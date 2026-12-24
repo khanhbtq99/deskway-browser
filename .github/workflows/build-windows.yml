@@ -150,6 +150,27 @@ jobs:
           if (-not (Test-Path dist/Deskway/manifest.json)) { throw "Không ký được bản cập nhật" }
           Get-Content dist/Deskway/manifest.json -TotalCount 14
 
+      - name: Dựng bộ cài Deskway-Setup.exe
+        # Cài cho riêng người dùng vào %LOCALAPPDATA%\Programs\Deskway, không cần quyền quản trị.
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          if (-not (Test-Path $iscc)) { throw "Không có Inno Setup" }
+          $lang = Join-Path (Split-Path $iscc) "Languages\Vietnamese.isl"
+          if (-not (Test-Path $lang)) {
+            try { Invoke-WebRequest "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Vietnamese.isl" -OutFile $lang }
+            catch { "Không tải được tiếng Việt cho bộ cài, dùng tiếng Anh: $_" }
+          }
+          & $iscc /Qp "/DMyVer=$env:DESKWAY_BUILD_VERSION" "/DSrc=$((Resolve-Path dist/Deskway).Path)" "/O$((Resolve-Path dist).Path)" installer/deskway.iss
+          if ($LASTEXITCODE -ne 0) { throw "Không dựng được bộ cài" }
+          "Bộ cài: {0:N1} MB" -f ((Get-Item dist/Deskway-Setup.exe).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deskway-setup
+          path: dist/Deskway-Setup.exe
+
       - name: Chuẩn bị file cho bản phát hành
         if: ${{ env.HAS_KEY == 'true' }}
         shell: pwsh
@@ -193,8 +214,14 @@ jobs:
           cargo build --release
           if ($LASTEXITCODE -ne 0) { throw "Không dựng được bản cũ" }
           $env:DESKWAY_UPDATE_URL = ""; $env:DESKWAY_UPDATE_PUBKEY = ""
-          $old = Join-Path $root "old"
-          Copy-Item -Recurse dist/Deskway $old
+          # Cài bằng Deskway-Setup.exe như người dùng, rồi thay file chạy bằng bản cũ: thử tự cập nhật ngay trong bản đã cài.
+          Start-Process -Wait -FilePath (Join-Path $root "Deskway-Setup.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          $old = Join-Path $env:LOCALAPPDATA "Programs\Deskway"
+          if (-not (Test-Path "$old/Deskway.exe")) { throw "Bộ cài không chép Deskway vào $old" }
+          $uk = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C9B2E-6D41-4A57-9E0C-DE5C0A7B2D11}_is1"
+          $u = Get-ItemProperty $uk -ErrorAction SilentlyContinue
+          if (-not $u) { throw "Không thấy Deskway trong danh sách gỡ cài đặt của Windows" }
+          "Đã cài vào $old; mục gỡ cài đặt: $($u.DisplayName) $($u.DisplayVersion); lối tắt menu Start: $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Deskway.lnk")"
           Remove-Item "$old/manifest.json*"
           Copy-Item -Force target/release/deskway.exe "$old/Deskway.exe"
           Push-Location $old; & "$old/Deskway.exe" --version | Out-Null; Start-Sleep 2; "Bản cũ báo: $(Get-Content deskway-version.txt)"; Remove-Item deskway-version.txt, deskway-build.json -ErrorAction SilentlyContinue; Pop-Location
@@ -220,6 +247,34 @@ jobs:
           if ($now -ne $ver) { throw "File chạy sau cập nhật là $now, cần $ver" }
           if ($second.status -ne "latest" -and $second.status -ne "ready") { throw "Bản mới không kiểm tra được địa chỉ cập nhật chính thức: $($second.message)" }
           $env:DESKWAY_UPDATE_KEY = $key
+
+      - name: Thử cài đè và gỡ cài đặt
+        if: ${{ env.HAS_KEY == 'true' }}
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $ver = $env:DESKWAY_BUILD_VERSION
+          $app = Join-Path $env:LOCALAPPDATA "Programs\Deskway"
+          $uk = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C9B2E-6D41-4A57-9E0C-DE5C0A7B2D11}_is1"
+          # Deskway đã tự cập nhật thì mục gỡ cài đặt phải báo phiên bản mới (Deskway tự sửa khi mở).
+          "Phiên bản trong mục gỡ cài đặt sau khi tự cập nhật: $((Get-ItemProperty $uk).DisplayVersion)"
+          # Dữ liệu người dùng: đặt một file đánh dấu, gỡ xong phải còn.
+          $data = Join-Path $env:LOCALAPPDATA "Deskway"; New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data "ci-giu-lai.txt") "x"
+          # Cài đè bản đang có.
+          Start-Process -Wait -FilePath dist/Deskway-Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          Push-Location $app; & "$app/Deskway.exe" --version | Out-Null; Start-Sleep 2; $v = Get-Content deskway-version.txt; Remove-Item deskway-version.txt, deskway-build.json -ErrorAction SilentlyContinue; Pop-Location
+          "Sau khi cài đè: $v"
+          if ($v -ne $ver) { throw "Cài đè xong file chạy là $v, cần $ver" }
+          # Gỡ như trong Cài đặt của Windows (chế độ im lặng thì không hỏi xoá dữ liệu).
+          $un = Get-ChildItem $app -Filter "unins*.exe" | Select-Object -First 1
+          if (-not $un) { throw "Không có trình gỡ cài đặt" }
+          Start-Process -Wait -FilePath $un.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          for ($i = 0; $i -lt 30 -and (Test-Path "$app/Deskway.exe"); $i++) { Start-Sleep 1 }
+          $left = Test-Path "$app/Deskway.exe"; $key = Test-Path $uk; $lnk = Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Deskway.lnk"; $kept = Test-Path (Join-Path $data "ci-giu-lai.txt")
+          "Sau khi gỡ: còn file chạy $left, còn mục gỡ cài đặt $key, còn lối tắt $lnk, dữ liệu còn nguyên $kept"
+          if ($left -or $key -or $lnk) { throw "Gỡ cài đặt chưa sạch" }
+          if (-not $kept) { throw "Gỡ cài đặt đã xoá dữ liệu người dùng" }
 
       - name: Thử giao diện trên Windows (phím tắt, chuột phải, kéo thanh bên)
         continue-on-error: true
@@ -258,15 +313,19 @@ jobs:
         with:
           name: Deskway-windows-x64
           path: zip
+      - uses: actions/download-artifact@v4
+        with:
+          name: Deskway-setup
+          path: zip
       - name: Đăng bản tải về trong mục Releases của repo này
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ver=$DESKWAY_BUILD_VERSION
-          notes="Bản Windows 64-bit. Giải nén rồi chạy Deskway.exe.
+          notes="Bản Windows 64-bit. Deskway-Setup.exe: bấm cài, không cần quyền quản trị. Deskway-windows-x64.zip: giải nén rồi chạy Deskway.exe.
 
           $(echo "$NOTES" | head -1)"
-          gh release create "v$ver" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Deskway $ver" --notes "$notes" zip/Deskway-windows-x64.zip
+          gh release create "v$ver" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Deskway $ver" --notes "$notes" zip/Deskway-windows-x64.zip zip/Deskway-Setup.exe
       - uses: actions/download-artifact@v4
         if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
         with:
@@ -278,6 +337,6 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
           ver=$DESKWAY_BUILD_VERSION
-          cp zip/Deskway-windows-x64.zip assets/
+          cp zip/Deskway-windows-x64.zip zip/Deskway-Setup.exe assets/
           test -f assets/manifest.json && test -f assets/manifest.json.sig
           gh release create "v$ver" --repo khanhbtq99/deskway-releases --title "Deskway $ver" --notes "$(echo "$NOTES" | head -1)" assets/*

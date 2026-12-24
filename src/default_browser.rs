@@ -97,6 +97,20 @@ mod imp {
     pub fn open_settings() {
         let _ = std::process::Command::new("explorer.exe").arg("ms-settings:defaultapps?registeredAppUser=Deskway").spawn();
     }
+
+    /// Bản cài bằng Deskway-Setup.exe: sau khi tự cập nhật, sửa số phiên bản trong mục gỡ cài đặt của Windows.
+    pub fn sync_installed_version() {
+        const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C9B2E-6D41-4A57-9E0C-DE5C0A7B2D11}_is1";
+        let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(KEY, KEY_READ | KEY_WRITE) else { return };
+        let Ok(loc) = k.get_value::<String, _>("InstallLocation") else { return };
+        let Some(dir) = exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) else { return };
+        let same = loc.trim_end_matches('\\').eq_ignore_ascii_case(dir.to_string_lossy().trim_end_matches('\\'));
+        let ver = crate::update::VERSION;
+        if same && k.get_value::<String, _>("DisplayVersion").ok().as_deref() != Some(ver) {
+            let _ = k.set_value("DisplayVersion", &ver.to_string());
+            let _ = k.set_value("DisplayName", &"Deskway".to_string());
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -111,12 +125,14 @@ mod imp {
         false
     }
     pub fn open_settings() {}
+    pub fn sync_installed_version() {}
 }
 
 pub use imp::*;
 
 /// Khi khởi động: đã đăng ký rồi thì cập nhật lại đường dẫn (người dùng có thể đã chuyển thư mục Deskway).
 pub fn refresh() {
+    sync_installed_version();
     if registered() {
         let _ = register();
     }
