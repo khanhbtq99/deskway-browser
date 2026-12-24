@@ -285,7 +285,7 @@ jobs:
       - name: Đo RAM trên Windows
         # Chỉ để so sánh, không chặn phát hành.
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 22
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 
