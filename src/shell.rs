@@ -270,6 +270,8 @@ pub struct Shell {
     prev_visible: Vec<TabId>,
     /// Tab có video đang nổi (picture-in-picture): không đóng băng.
     pip: std::collections::HashSet<TabId>,
+    /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
+    video: std::collections::HashSet<TabId>,
     /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
     mru_cycle: Option<(Vec<TabId>, usize, std::time::Instant)>,
     /// Ngữ cảnh cookie riêng theo hồ sơ của không gian (tạo khi cần).
@@ -375,6 +377,7 @@ pub fn start() {
         gen_done: Default::default(),
         prev_visible: Vec::new(),
         pip: Default::default(),
+        video: Default::default(),
         mru_cycle: None,
         contexts: HashMap::new(),
         chrome_rgb: 0xFF1E1E22,
@@ -715,6 +718,11 @@ impl Shell {
         if on { self.pip.insert(tab); } else { self.pip.remove(&tab); }
     }
 
+    pub fn on_video(&mut self, browser: i32, on: bool) {
+        let Some(tab) = self.tab_of(browser) else { return };
+        if on { self.video.insert(tab); } else { self.video.remove(&tab); }
+    }
+
     /// Trang mở hoặc đóng hết kết nối trực tiếp (WebSocket, WebRTC, WebTransport).
     pub fn on_live(&mut self, browser: i32, on: bool) {
         if on { self.live_conn.insert(browser); } else { self.live_conn.remove(&browser); }
@@ -1047,6 +1055,7 @@ impl Shell {
     /// Cho tab ngủ: đóng tiến trình, giữ lại địa chỉ và tiêu đề.
     /// Thứ tự an toàn của CEF: ẩn view, đóng trình duyệt, đợi on_before_close rồi mới gỡ view.
     fn put_to_sleep(&mut self, tab: TabId) {
+        self.video.remove(&tab);
         let Some(view) = self.live.remove(&tab) else { return };
         view.set_visible(0);
         let browser = view.browser();
@@ -1108,7 +1117,7 @@ impl Shell {
         if self.settings.auto_pip {
             const ENTER: &str = "(()=>{if(document.pictureInPictureElement)return;const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.ended&&v.readyState>2&&v.videoWidth>0&&!v.disablePictureInPicture);if(v)v.requestPictureInPicture().catch(()=>{});})()";
             const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
-            let left: Vec<TabId> = self.prev_visible.iter().copied().filter(|t| !visible.contains(t)).collect();
+            let left: Vec<TabId> = self.prev_visible.iter().copied().filter(|t| !visible.contains(t) && self.video.contains(t) && !self.session.tabs.get(t).map(|x| x.loading).unwrap_or(true)).collect();
             for t in left {
                 if let Some(b) = self.live.contains_key(&t).then(|| self.browser(t)).flatten() {
                     crate::cold::eval_gesture(&b, ENTER);

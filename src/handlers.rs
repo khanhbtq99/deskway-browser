@@ -62,6 +62,9 @@ const check=()=>{const on=[...document.querySelectorAll('video,audio')].some(m=>
 if(on!==last){last=on;console.log('[deskway-media]'+id+':'+(on?1:0));}};\
 for(const e of ['playing','pause','ended','volumechange','emptied'])document.addEventListener(e,check,true);\
 addEventListener('pagehide',()=>{if(last)console.log('[deskway-media]'+id+':0');});\
+let vlast=false;const vcheck=()=>{if(window.top!==window)return;const on=[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&v.readyState>2);\
+if(on!==vlast){vlast=on;console.log('[deskway-video]'+(on?1:0));}};\
+for(const e of ['playing','pause','ended','emptied'])document.addEventListener(e,vcheck,true);\
 document.addEventListener('enterpictureinpicture',()=>console.log('[deskway-pip]1'),true);\
 document.addEventListener('leavepictureinpicture',()=>console.log('[deskway-pip]0'),true);})();";
 
@@ -578,6 +581,11 @@ wrap_display_handler! {
                     if let Some(rest) = m.strip_prefix("[deskway-live]") {
                         let on = rest == "1";
                         defer(move |sh| sh.on_live(id, on));
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-video]") {
+                        let on = rest == "1";
+                        defer(move |sh| sh.on_video(id, on));
                         return 1;
                     }
                     if let Some(rest) = m.strip_prefix("[deskway-media]") {
