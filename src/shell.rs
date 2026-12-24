@@ -116,6 +116,7 @@ mod acc {
     pub const SPACE_NEXT: i32 = 1027;
     pub const SPACE_PREV: i32 = 1028;
     pub const CLEAR_SPACE: i32 = 1029;
+    pub const COPY_MD: i32 = 1030;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -604,6 +605,7 @@ impl Shell {
             (SPACE_NEXT, 0x27, 0, 1, 1),  // Ctrl+Alt+→, như Zen
             (SPACE_PREV, 0x25, 0, 1, 1),  // Ctrl+Alt+←
             (CLEAR_SPACE, 0x4B, 1, 1, 0), // Ctrl+Shift+K: đóng tab chưa ghim, như Zen
+            (COPY_MD, 0x43, 1, 1, 1),     // Ctrl+Alt+Shift+C: chép địa chỉ dạng Markdown, như Zen
         ];
         for &(id, key, sh, ct, al) in keys {
             w.set_accelerator(id, key, sh, ct, al, 1);
@@ -1628,6 +1630,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             COPY_URL => {
                 if let Some(u) = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
                     self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&u).unwrap()));
+                }
+            }
+            COPY_MD => {
+                if let Some((title, u)) = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| (t.title.clone(), t.url.clone())) {
+                    let t = title.replace(['[', ']'], "");
+                    let md = format!("[{}]({})", if t.is_empty() { u.clone() } else { t }, u);
+                    self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&md).unwrap()));
                 }
             }
             BOOKMARK => self.handle(Command::BookmarkToggle { tab: None }),

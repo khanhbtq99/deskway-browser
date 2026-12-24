@@ -12,6 +12,9 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
   public struct RECT { public int L, T, R, B; }
 }
 "@
@@ -79,6 +82,10 @@ for ($i = 1; $i -le 12; $i++) { [W]::SetCursorPos($x0 + 10 * $i, $y0) | Out-Null
 [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
 Shot "win-6-keo-thanh-ben.jpg"
 # Kéo hàng trên cùng của thanh bên để di chuyển cửa sổ (thanh bên giờ là lớp nổi, phải còn kéo được).
+"Cửa sổ đang phóng to: $([W]::IsZoomed($h))"
+if ([W]::IsZoomed($h)) { [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 1 }
+[W]::MoveWindow($h, 0, 0, 1000, 700, $true) | Out-Null; Start-Sleep 2
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
 $x0 = $r.L + 150; $y0 = $r.T + 16
 [W]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 300
 [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)

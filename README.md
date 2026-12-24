@@ -16,10 +16,10 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Tab dọc ở thanh bên, cửa sổ không viền | Arc, Zen | Nút đóng/thu nhỏ/phóng to nằm trong thanh bên, kéo cửa sổ ở hàng trên cùng. Mở lại đúng vị trí và cỡ cửa sổ lần trước |
 | Đảo tab (tab islands) tự động | Opera One | Ctrl+bấm hay `target=_blank` từ một tab: tab mới vào cùng đảo. Đảo có màu, tên (bấm đúp để đổi), thu gọn, bỏ nhóm, đóng cả đảo |
 | Tab ghim dạng ô vuông (Essentials) | Arc, Zen | Kéo tab lên khu ghim, hoặc Ctrl+Shift+P |
-| Không gian (Spaces / Workspaces) | Arc, Zen, Opera | Mỗi không gian có danh sách tab, màu nền và biểu tượng riêng. Ctrl+Alt+1…9 để đổi |
+| Không gian (Spaces / Workspaces) | Arc, Zen, Opera | Mỗi không gian có danh sách tab, biểu tượng và màu riêng; màu nhuộm cả thanh bên và khung quanh trang. Alt+1…9 hoặc Ctrl+Alt+→/← để đổi, Ctrl+lăn chuột hay vuốt ngang trên thanh bên cũng đổi (có hiệu ứng trượt). Cho cả không gian ngủ, hoặc các không gian khác ngủ |
 | Thanh lệnh | Arc (Command Bar) | Ctrl+L / Ctrl+T: gõ địa chỉ hoặc tìm, gợi ý từ tab đang mở, dấu trang, lịch sử và tab đã lưu trữ |
 | Chia đôi màn hình | Arc, Zen | Ctrl+Shift+D: tab đang xem và tab bấm chuột phải hiện cạnh nhau |
-| Xem nhanh liên kết | Arc (Peek), Zen (Glance) | Shift+bấm liên kết: trang mở trong khung nổi, Esc để đóng, một nút để biến thành tab |
+| Xem nhanh liên kết | Arc (Peek), Zen (Glance) | Shift+bấm liên kết: trang mở trong khung nổi, trang phía sau tối đi. Cột nút bên phải: đóng, mở thành tab (Ctrl+O), chia đôi. Bấm ra ngoài hoặc Esc để đóng |
 | Bảng web bên cạnh | Opera (Messengers) | Zalo, Messenger, Telegram (thêm trang tuỳ ý) mở ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập |
 | Chặn quảng cáo sẵn | Opera, Brave | adblock-rust (bộ máy của Brave) với EasyList, EasyPrivacy, uBlock, ABPVN (cho trang Việt). Chặn mạng + ẩn khung quảng cáo. Bấm số trên thanh lệnh để tắt cho trang đó |
 | Chặn quảng cáo YouTube | uBlock Origin | Xoá danh sách quảng cáo khỏi dữ liệu trình phát trước khi YouTube đọc, chặn yêu cầu quảng cáo, ẩn khung quảng cáo; nếu quảng cáo video vẫn lọt thì tự bấm bỏ qua hoặc tắt tiếng và tua hết |
@@ -28,6 +28,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Tab lạnh | mới | Tab ẩn 30 giây được xả bộ nhớ đệm, đóng băng và nén bộ nhớ; bấm lại chạy tiếp ngay, không tải lại. Xem mục RAM |
 | Tab ngủ | Arc, Opera, Edge | Tab không dùng quá 30 phút (đổi được) bị đóng tiến trình, giữ tiêu đề; bấm vào là tải lại. Tab đang phát nhạc, video thì không ngủ |
 | Tự cập nhật | Chrome | Tải ở nền phần file đã đổi, kiểm chữ ký, cài khi tắt app |
+| Bộ cài | | Deskway-Setup.exe cài cho riêng tài khoản Windows (không cần quyền quản trị) vào %LOCALAPPDATA%\Programs\Deskway, có lối tắt menu Start, gỡ được trong Cài đặt của Windows. Dữ liệu ở %LOCALAPPDATA%\Deskway dùng chung với bản giải nén, gỡ thì hỏi trước khi xoá. Vẫn có file zip |
 | Tự lưu trữ tab | Arc | Tuỳ chọn: tab không mở sau 12 giờ đến 30 ngày tự đóng, vẫn tìm lại được ở thanh lệnh |
 | Biểu tượng loa, tắt tiếng tab | Chrome, Arc | Bấm biểu tượng loa ở tab để tắt hoặc bật tiếng |
 | Khởi động lười | | Mở lại 50 tab cũ cũng chỉ tạo tiến trình cho tab đang xem |
@@ -37,7 +38,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Thêm tab trong đảo | | Nút + trên đầu đảo và mục trong menu chuột phải; kéo tab vào và ra khỏi đảo |
 | Kéo chỉnh độ rộng thanh bên | Arc, Zen | Kéo mép phải, bấm đúp để về mặc định, nhớ độ rộng |
 | Icon | | Chữ D bằng kính mờ trên nền than chì: thân chữ là ba tab dọc, tab đang mở có vạch cam. Vẽ ở lưới 1024, bản 16 đến 32 px vẽ riêng cho rõ trên thanh tác vụ (xem docs/11-icon-mau.png) |
-| Mật khẩu | Mọi trình duyệt | Nhập file CSV mà Opera, Chrome, Edge, Firefox, Zen, Bitwarden tự xuất. Lưu mã hoá bằng DPAPI của Windows, tự điền ở trang https đúng tên miền, cả ô đăng nhập vẽ muộn. Không đọc thẳng mật khẩu của trình duyệt khác vì không phá lớp mã hoá của nó |
+| Mật khẩu | Mọi trình duyệt | Đăng nhập một trang https thì thanh bên hỏi lưu (Lưu, Không, Không bao giờ). Nhập file CSV mà Opera, Chrome, Edge, Firefox, Zen, Bitwarden tự xuất. Lưu mã hoá bằng DPAPI của Windows, tự điền ở trang https đúng tên miền, cả ô đăng nhập vẽ muộn. Không đọc thẳng mật khẩu của trình duyệt khác vì không phá lớp mã hoá của nó |
 | Tiện ích Chrome | | Tiện ích chạy trong mọi tab (đã thử trên Windows và Linux bằng tiện ích có content script). Bấm liên kết Cửa hàng Chrome ở tab nào cũng mở trong cửa sổ kiểu Chrome, nơi nút "Thêm vào Chrome" chạy. Biểu tượng tiện ích nằm dưới thanh địa chỉ như Zen, bấm để mở bảng điều khiển của tiện ích |
 | Tải xuống | | Tự lưu vào thư mục Tải xuống, tiến độ trong thanh bên, mở file hoặc mở thư mục |
 | Hỏi quyền gọn | Arc | Trang xin camera, micro, vị trí…: thẻ hỏi trong thanh bên, có "Nhớ cho trang này" |
@@ -53,7 +54,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Chặn popup không do người bấm | | Popup đăng nhập (Google, Facebook) do người bấm vẫn mở thành cửa sổ nhỏ |
 | Chủ đề sáng / tối theo Windows, tiếng Việt toàn bộ | Deskmark | Cùng bảng màu than chì, phông Inter, Space Grotesk, JetBrains Mono với Deskmark |
 
-Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Ctrl+Alt+1…9 đổi không gian · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Esc đóng khung xem nhanh.
+Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.
 
 ## Kiến trúc
 
