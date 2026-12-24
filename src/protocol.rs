@@ -20,6 +20,8 @@ pub enum Command {
     Reload,
     Stop,
     Pin { tab: TabId, on: bool },
+    /// Đưa tab ghim vào Essentials dùng chung mọi không gian (on) hoặc trả về không gian đang xem.
+    Share { tab: TabId, on: bool },
     Move { tab: TabId, space: SpaceId, target: Target },
     Group { tabs: Vec<TabId>, #[serde(default)] name: String },
     Ungroup { island: IslandId },
@@ -29,6 +31,10 @@ pub enum Command {
     CloseIsland { island: IslandId },
     Split { tab: TabId },
     Unsplit,
+    /// Kiểu chia: 0 cột, 1 hàng, 2 lưới (chưa chia thì chia luôn).
+    SplitMode { mode: u8 },
+    /// Bỏ một tab khỏi nhóm chia màn hình.
+    SplitRemove { tab: TabId },
     Sleep { tab: TabId },
     KeepAwake { tab: TabId, on: bool },
     Duplicate { tab: TabId },
@@ -139,7 +145,8 @@ pub struct Extra<'a> {
     pub prompts: Value,
     pub peek: Option<String>,
     pub panel: Option<usize>,
-    pub split: Option<(TabId, TabId)>,
+    pub split: Option<Vec<TabId>>,
+    pub split_mode: u8,
     pub settings: &'a Settings,
     pub maximized: bool,
     pub adblock_total: u64,
@@ -182,7 +189,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
     json!({
         "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color, "profile": sp.profile})).collect::<Vec<_>>(),
         "space": {"id": space.id, "name": space.name, "icon": space.icon, "color": space.color, "profile": space.profile,
-                  "pinned": space.pinned.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
+                  "pinned": s.shared.iter().map(|t| { let mut v = tab_json(s, *t); v["shared"] = json!(true); v })
+                      .chain(space.pinned.iter().map(|t| tab_json(s, *t))).collect::<Vec<_>>(),
                   "items": items},
         "active": active,
         "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
@@ -190,7 +198,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "canBack": at.map(|t| t.can_back).unwrap_or(false),
         "canForward": at.map(|t| t.can_forward).unwrap_or(false),
         "loading": at.map(|t| t.loading).unwrap_or(false),
-        "split": x.split.map(|(a, b)| vec![a, b]),
+        "split": x.split,
+        "splitMode": x.split_mode,
         "settings": x.settings,
         "maximized": x.maximized,
         "adblock": {"total": x.adblock_total, "site": x.site_host, "siteAllowed": x.site_allowed,
@@ -319,7 +328,7 @@ mod tests {
         s.tabs.get_mut(&a).unwrap().title = "GitHub - rust-lang".into();
         s.record_visit("https://docs.rs/cef", "cef - Rust");
         let set = Settings::default();
-        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
+        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
         let v = snapshot(&s, &x);
         assert_eq!(v["active"], a);
         assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");

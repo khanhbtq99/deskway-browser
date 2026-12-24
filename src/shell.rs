@@ -118,6 +118,10 @@ mod acc {
     pub const CLEAR_SPACE: i32 = 1029;
     pub const COPY_MD: i32 = 1030;
     pub const PRIVATE: i32 = 1031;
+    pub const SPLIT_GRID: i32 = 1032;
+    pub const SPLIT_COLS: i32 = 1033;
+    pub const SPLIT_ROWS: i32 = 1034;
+    pub const UNSPLIT: i32 = 1035;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -195,7 +199,12 @@ pub struct Shell {
     live_conn: std::collections::HashSet<i32>,
     /// Mục trang Thư viện cần mở khi tab Thư viện vừa tải xong.
     library_section: String,
-    split: Option<(TabId, TabId)>,
+    /// Các tab đang chia màn hình (0 hoặc 2..=4), như Zen.
+    split: Vec<TabId>,
+    /// 0: cạnh nhau theo cột, 1: chồng theo hàng, 2: lưới.
+    split_mode: u8,
+    /// Chiều của khung nội dung đang đặt (true: ngang).
+    content_horizontal: bool,
     tab_client: Client,
     ui_client: Client,
     push_pending: bool,
@@ -299,7 +308,9 @@ pub fn start() {
         update_state: serde_json::json!({ "version": crate::update::VERSION, "status": "idle" }),
         update_busy: false,
         vault: None,
-        split: None,
+        split: vec![],
+        split_mode: 0,
+        content_horizontal: true,
         tab_client: handlers::tab_client(),
         ui_client: handlers::ui_client(),
         push_pending: false,
@@ -500,6 +511,7 @@ impl Shell {
             "closing": self.closing.len(),
             "total_blocked": crate::blocker::total_blocked(),
             "split": self.split,
+            "split_mode": self.split_mode,
             "islands": self.session.current().items.iter().filter(|i| matches!(i, crate::model::Item::Island(_))).count(),
             "tabs": tabs,
         });
@@ -623,6 +635,10 @@ impl Shell {
             (CLEAR_SPACE, 0x4B, 1, 1, 0), // Ctrl+Shift+K: đóng tab chưa ghim, như Zen
             (COPY_MD, 0x43, 1, 1, 1),     // Ctrl+Alt+Shift+C: chép địa chỉ dạng Markdown, như Zen
             (PRIVATE, 0x4E, 1, 1, 0),     // Ctrl+Shift+N: không gian riêng tư
+            (SPLIT_GRID, 0x47, 0, 1, 1),  // Ctrl+Alt+G: chia lưới, như Zen
+            (SPLIT_COLS, 0x56, 0, 1, 1),  // Ctrl+Alt+V: chia cột
+            (SPLIT_ROWS, 0x48, 0, 1, 1),  // Ctrl+Alt+H: chia hàng
+            (UNSPLIT, 0x55, 0, 1, 1),     // Ctrl+Alt+U: thôi chia
         ];
         for &(id, key, sh, ct, al) in keys {
             w.set_accelerator(id, key, sh, ct, al, 1);
@@ -782,7 +798,63 @@ impl Shell {
         self.schedule_push();
     }
 
+    /// Xếp các ô chia màn hình: cột hay hàng dùng bố cục hộp của khung nội dung, lưới thì đặt vị trí tay.
+    fn layout_split(&mut self, visible: &[TabId]) {
+        let Some(ct) = self.content.clone() else { return };
+        let horizontal = !(self.split_mode == 1 && visible.len() >= 2);
+        if horizontal != self.content_horizontal {
+            self.content_horizontal = horizontal;
+            self.content_layout = ct.set_to_box_layout(Some(&BoxLayoutSettings {
+                horizontal: horizontal as i32,
+                inside_border_insets: Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP },
+                between_child_spacing: CARD_GAP,
+                cross_axis_alignment: AxisAlignment::STRETCH,
+                ..Default::default()
+            }));
+            if let Some(l) = &self.content_layout {
+                for view in self.live.values() {
+                    let mut v = View::from(view);
+                    l.set_flex_for_view(Some(&mut v), 1);
+                }
+            }
+        }
+        ct.layout();
+        if self.split_mode == 2 && visible.len() >= 3 {
+            let b = ct.bounds();
+            let (x0, y0) = (0, CARD_GAP);
+            let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
+            let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
+            let rects: Vec<Rect> = if visible.len() == 3 {
+                // Ô đầu cao hết bên trái, hai ô còn lại chồng bên phải.
+                vec![
+                    Rect { x: x0, y: y0, width: cw, height: h },
+                    Rect { x: x0 + cw + CARD_GAP, y: y0, width: w - cw - CARD_GAP, height: rh },
+                    Rect { x: x0 + cw + CARD_GAP, y: y0 + rh + CARD_GAP, width: w - cw - CARD_GAP, height: h - rh - CARD_GAP },
+                ]
+            } else {
+                (0..4).map(|i| {
+                    let (c, r) = (i % 2, i / 2);
+                    Rect {
+                        x: x0 + c * (cw + CARD_GAP),
+                        y: y0 + r * (rh + CARD_GAP),
+                        width: if c == 0 { cw } else { w - cw - CARD_GAP },
+                        height: if r == 0 { rh } else { h - rh - CARD_GAP },
+                    }
+                }).collect()
+            };
+            for (t, r) in visible.iter().zip(rects) {
+                if let Some(view) = self.live.get(t) {
+                    View::from(view).set_bounds(Some(&r));
+                }
+            }
+        }
+    }
+
     pub fn on_bounds(&mut self) {
+        if self.split_mode == 2 && self.split.len() >= 3 {
+            // Bố cục hộp vừa xếp lại theo cột: đặt lại lưới sau khi khung nội dung xong.
+            post_ui_delayed(30, || defer(|sh| { let v = sh.visible_tabs(); sh.layout_split(&v); }));
+        }
         self.layout_sidebar();
         self.layout_peek();
         self.layout_panel();
@@ -930,18 +1002,20 @@ impl Shell {
             t.sleeping = true;
             t.loading = false;
         }
-        if let Some((a, b)) = self.split {
-            if a == tab || b == tab {
-                self.split = None;
+        if self.split.contains(&tab) {
+            self.split.retain(|t| *t != tab);
+            if self.split.len() < 2 {
+                self.split.clear();
             }
         }
     }
 
     fn visible_tabs(&self) -> Vec<TabId> {
         let Some(active) = self.session.active_tab() else { return vec![] };
-        match self.split {
-            Some((a, b)) if a == active || b == active => vec![a, b],
-            _ => vec![active],
+        if self.split.contains(&active) {
+            self.split.clone()
+        } else {
+            vec![active]
         }
     }
 
@@ -988,9 +1062,7 @@ impl Shell {
                 view.set_visible(on);
             }
         }
-        if let Some(ct) = &self.content {
-            ct.layout();
-        }
+        self.layout_split(&visible);
         if let Some(active) = self.session.active_tab() {
             if let Some(v) = self.live.get(&active) {
                 v.request_focus();
@@ -1608,9 +1680,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 (document.body||document.documentElement).appendChild(d);requestAnimationFrame(()=>{d.style.opacity='1';});})();";
         const OFF: &str = "(()=>{const d=document.getElementById('__dwGlanceDim');if(d)d.remove();})();";
         let mut tabs: Vec<TabId> = self.session.active_tab().into_iter().collect();
-        if let Some((a, b)) = self.split {
-            tabs.extend([a, b]);
-        }
+        tabs.extend(self.split.iter().copied());
         for t in tabs {
             if let Some(f) = self.browser(t).and_then(|b| b.main_frame()) {
                 f.execute_java_script(Some(&cs(if on { ON } else { OFF })), Some(&cs("deskway://glance")), 0);
@@ -1726,11 +1796,15 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let on = !self.settings.compact;
                 self.handle(Command::Settings { patch: serde_json::json!({ "compact": on }) })
             }
-            SPLIT => match (self.split, self.session.active_tab()) {
-                (Some(_), _) => self.handle(Command::Unsplit),
-                (None, Some(t)) => self.handle(Command::Split { tab: t }),
+            SPLIT => match (self.split.is_empty(), self.session.active_tab()) {
+                (false, _) => self.handle(Command::Unsplit),
+                (true, Some(t)) => self.handle(Command::Split { tab: t }),
                 _ => {}
             },
+            SPLIT_GRID => self.handle(Command::SplitMode { mode: 2 }),
+            SPLIT_COLS => self.handle(Command::SplitMode { mode: 0 }),
+            SPLIT_ROWS => self.handle(Command::SplitMode { mode: 1 }),
+            UNSPLIT => self.handle(Command::Unsplit),
             DEVTOOLS => self.handle(Command::DevTools),
             PIN => {
                 if let Some(t) = self.session.active_tab() {
@@ -1963,6 +2037,18 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.session.pin(tab, on);
                 self.after_change();
             }
+            Command::Share { tab, on } => {
+                let before = self.session.profile_of(tab);
+                if on && !self.session.is_pinned(tab) {
+                    self.session.pin(tab, true);
+                }
+                self.session.share(tab, on);
+                if self.session.profile_of(tab) != before && self.live.contains_key(&tab) {
+                    // Essentials dùng chung luôn ở đăng nhập chung: mở lại tab trong hồ sơ đó.
+                    self.put_to_sleep(tab);
+                }
+                self.show_active();
+            }
             Command::Move { tab, space, target } => {
                 let was_active = self.session.active_tab() == Some(tab);
                 let before = self.session.profile_of(tab);
@@ -2017,23 +2103,60 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Split { tab } => {
                 let active = self.session.active_tab();
-                let partner = match active {
-                    Some(a) if a != tab => Some(a),
-                    _ => {
-                        // Chia đôi với tab kế tiếp trong danh sách.
-                        let order = self.session.order(self.session.active_space);
-                        let i = order.iter().position(|t| *t == tab).unwrap_or(0);
-                        order.get(i + 1).or(order.get(i.wrapping_sub(1))).copied()
+                if active.map(|a| self.split.contains(&a)).unwrap_or(false) && !self.split.contains(&tab) && self.split.len() < 4 {
+                    // Đang chia màn hình: thêm một ô (tối đa 4), như kéo thêm tab vào nhóm chia của Zen.
+                    self.split.push(tab);
+                    if self.split.len() >= 3 && self.split_mode == 0 {
+                        self.split_mode = 2;
                     }
-                };
-                if let Some(p) = partner {
-                    self.split = Some((p, tab));
                     self.session.activate(tab);
+                } else {
+                    let partner = match active {
+                        Some(a) if a != tab => Some(a),
+                        _ => {
+                            // Chia đôi với tab kế tiếp trong danh sách.
+                            let order = self.session.order(self.session.active_space);
+                            let i = order.iter().position(|t| *t == tab).unwrap_or(0);
+                            order.get(i + 1).or(order.get(i.wrapping_sub(1))).copied()
+                        }
+                    };
+                    if let Some(p) = partner {
+                        self.split = vec![p, tab];
+                        self.session.activate(tab);
+                    }
+                }
+                self.show_active();
+            }
+            Command::SplitMode { mode } => {
+                let mode = mode.min(2);
+                if self.split.is_empty() {
+                    // Chưa chia: lấy tab đang xem và các tab kế tiếp (lưới 4 ô, cột hay hàng 2 ô).
+                    if let Some(a) = self.session.active_tab() {
+                        let order = self.session.order(self.session.active_space);
+                        let i = order.iter().position(|t| *t == a).unwrap_or(0);
+                        let want = if mode == 2 { 4 } else { 2 };
+                        let mut v = vec![a];
+                        v.extend(order.iter().skip(i + 1).copied().take(want - 1));
+                        if v.len() < want {
+                            v.extend(order.iter().take(i).rev().copied().take(want - v.len()));
+                        }
+                        if v.len() >= 2 {
+                            self.split = v;
+                        }
+                    }
+                }
+                self.split_mode = mode;
+                self.show_active();
+            }
+            Command::SplitRemove { tab } => {
+                self.split.retain(|t| *t != tab);
+                if self.split.len() < 2 {
+                    self.split.clear();
                 }
                 self.show_active();
             }
             Command::Unsplit => {
-                self.split = None;
+                self.split.clear();
                 self.show_active();
             }
             Command::Sleep { tab } => {
@@ -2521,7 +2644,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let active = self.session.active_tab();
                 let ids: Vec<_> = self.session.spaces.iter().map(|s| s.id).filter(|id| (*id == space) != others).collect();
                 for sp in ids {
-                    for t in self.session.order(sp) {
+                    for t in self.session.own_order(sp) {
                         if Some(t) != active {
                             self.put_to_sleep(t);
                         }
@@ -2753,7 +2876,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }),
             peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
             panel: self.panel_open,
-            split: self.split,
+            split: (!self.split.is_empty()).then(|| self.split.clone()),
+            split_mode: self.split_mode,
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
             adblock_total: crate::blocker::total_blocked(),

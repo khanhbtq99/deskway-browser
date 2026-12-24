@@ -223,7 +223,7 @@ function render() {
     : `Đã chặn ${ab.page || 0} quảng cáo/theo dõi trên trang này (tổng ${ab.total || 0}). Bấm để tắt trên ${ab.site || "trang này"}.`;
 
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
-    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" title="${esc(t.title)}">${fav(t, 20)}</div>`
+    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" title="${esc(t.title)}${t.shared ? " · mọi không gian" : ""}">${fav(t, 20)}</div>`
   ).join("");
 
   renderCards();
@@ -391,8 +391,12 @@ const ACTIONS = [
   ["Không gian mới", "tao them khong gian moi space new", () => doAct("space-add")],
   ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
-  ["Thôi chia đôi", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
+  ["Chia cột cạnh nhau", "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
+  ["Chia hàng chồng nhau", "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
   ["Ghim hoặc bỏ ghim tab", "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) })],
+  ["Ghim tab ở mọi không gian", "essentials ghim chung moi khong gian", () => S.active && send({ cmd: "share", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active && t.shared) })],
   ["Thu gọn thanh bên", "thu gon an thanh ben compact", () => doAct("compact")],
   ["Chụp màn hình trang", "chup man hinh anh trang screenshot", () => send({ cmd: "screenshot" })],
   ["Chế độ đọc", "che do doc bai viet reader", () => send({ cmd: "reader" })],
@@ -657,7 +661,11 @@ document.addEventListener("contextmenu", (e) => {
       t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
       "<hr>",
       item(`pin:${id}:${!pinned}`, pinned ? "Bỏ ghim" : "Ghim lên đầu", "Ctrl+Shift+P"),
-      item(`split:${id}`, S.split && S.split.includes(id) ? "Thôi chia đôi" : "Chia đôi với tab đang mở", "Ctrl+Shift+D"),
+      item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? "Chỉ ghim ở không gian này" : "Ghim ở mọi không gian"),
+      S.split && S.split.includes(id)
+        ? (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
+        : (S.split && S.split.includes(S.active) && S.split.length < 4 ? item(`split:${id}`, "Thêm vào màn hình chia")
+          : item(`split:${id}`, "Chia đôi với tab đang mở", "Ctrl+Shift+D")),
       inIsland ? item(`out:${id}`, "Đưa ra khỏi đảo") : (pinned ? "" : item(`group:${id}`, "Tạo đảo mới từ tab này")),
       pinned ? "" : islands.map((i) => item(`toisland:${id}:${i.id}`, `Đưa vào đảo “${i.name}”`)).join(""),
       moveToSpaceItems(id),
@@ -708,7 +716,7 @@ document.addEventListener("contextmenu", (e) => {
       S.canReopen ? item("reopen", "Mở lại tab vừa đóng", "Ctrl+Shift+T") : "",
       S.active ? item("island-new", "Gom tab đang mở vào đảo mới") : "",
       item("space-add", "Thêm không gian mới"),
-      S.split ? item("unsplit", "Thôi chia đôi màn hình") : "",
+      S.split ? item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U") : "",
       "<hr>",
       item("compact", S.settings.compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên", "Ctrl+Shift+S"),
       item("settings", "Cài đặt"),
@@ -752,7 +760,9 @@ menu.addEventListener("click", (e) => {
   const sp = S.spaces.find((s) => s.id === id);
   switch (k) {
     case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
+    case "share": return send({ cmd: "share", tab: id, on: b === "true" });
     case "split": return S.split && S.split.includes(id) ? send({ cmd: "unsplit" }) : send({ cmd: "split", tab: id });
+    case "splitrm": return send({ cmd: "split_remove", tab: id });
     case "group": return send({ cmd: "group", tabs: [id], name: "" });
     case "out": return send({ cmd: "move", tab: id, space: S.space.id, target: { to: "list", index: S.space.items.length } });
     case "dup": return send({ cmd: "duplicate", tab: id });

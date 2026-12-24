@@ -189,6 +189,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 }
 .pin img, .pin .fallback { width: 20px; height: 20px; }
 .pin.sleeping img, .pin.sleeping .fallback { opacity: .5; filter: grayscale(.6); }
+/* Ô dùng chung mọi không gian: chấm nhỏ ở góc. */
+.pin.shared::before {
+  content: ""; position: absolute; top: 5px; right: 5px; width: 4px; height: 4px;
+  border-radius: 50%; background: var(--fg-faint);
+}
 
 /* ---------- Không gian ---------- */
 .space-head { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 0 0 8px; margin-top: 8px; color: var(--fg-faint); flex: none; }

@@ -129,6 +129,9 @@ pub struct Session {
     /// Tab tự lưu trữ (Arc): đã đóng vì lâu không dùng, tìm lại được ở thanh lệnh.
     #[serde(default)]
     pub archived: Vec<Tab>,
+    /// Essentials dùng chung (Zen): tab ghim hiện ở mọi không gian, luôn dùng đăng nhập chung.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shared: Vec<TabId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -163,6 +166,7 @@ impl Session {
             history: vec![],
             bookmarks: vec![],
             archived: vec![],
+            shared: vec![],
         };
         let id = s.add_space("Cá nhân", "home", "orange");
         s.add_space("Công việc", "work", "blue");
@@ -195,6 +199,9 @@ impl Session {
 
     /// Hồ sơ cookie của không gian chứa tab.
     pub fn profile_of(&self, tab: TabId) -> String {
+        if self.shared.contains(&tab) {
+            return String::new();
+        }
         self.space_of(tab).and_then(|sp| self.space(sp)).map(|s| s.profile.clone()).unwrap_or_default()
     }
 
@@ -258,6 +265,9 @@ impl Session {
 
     /// Không gian chứa tab.
     pub fn space_of(&self, tab: TabId) -> Option<SpaceId> {
+        if self.shared.contains(&tab) {
+            return Some(self.active_space);
+        }
         self.spaces
             .iter()
             .find(|s| s.pinned.contains(&tab) || s.items.iter().any(|i| i.contains(tab)))
@@ -278,11 +288,25 @@ impl Session {
     }
 
     pub fn is_pinned(&self, tab: TabId) -> bool {
-        self.spaces.iter().any(|s| s.pinned.contains(&tab))
+        self.shared.contains(&tab) || self.spaces.iter().any(|s| s.pinned.contains(&tab))
     }
 
-    /// Thứ tự hiển thị của các tab trong một không gian (ghim trước, rồi danh sách).
+    pub fn is_shared(&self, tab: TabId) -> bool {
+        self.shared.contains(&tab)
+    }
+
+    /// Thứ tự hiển thị của các tab trong một không gian (Essentials dùng chung, ghim, rồi danh sách).
     pub fn order(&self, space: SpaceId) -> Vec<TabId> {
+        if self.space(space).is_none() {
+            return vec![];
+        }
+        let mut v = self.shared.clone();
+        v.extend(self.own_order(space));
+        v
+    }
+
+    /// Như `order` nhưng chỉ tab của riêng không gian đó.
+    pub fn own_order(&self, space: SpaceId) -> Vec<TabId> {
         let Some(s) = self.space(space) else {
             return vec![];
         };
@@ -393,7 +417,9 @@ impl Session {
 
     /// Gỡ tab khỏi mọi chỗ trong cây, trả về true nếu tìm thấy.
     fn detach(&mut self, tab: TabId) -> bool {
-        let mut found = false;
+        let before = self.shared.len();
+        self.shared.retain(|t| *t != tab);
+        let mut found = before != self.shared.len();
         for s in &mut self.spaces {
             let before = s.pinned.len();
             s.pinned.retain(|t| *t != tab);
@@ -467,6 +493,20 @@ impl Session {
     }
 
     // ---------- Ghim, đảo, kéo thả ----------
+
+    /// Đưa tab vào Essentials dùng chung mọi không gian, hoặc trả về ô ghim của không gian đang xem.
+    pub fn share(&mut self, tab: TabId, on: bool) {
+        if !self.tabs.contains_key(&tab) || self.is_shared(tab) == on {
+            return;
+        }
+        let space = self.active_space;
+        self.detach(tab);
+        if on {
+            self.shared.push(tab);
+        } else if let Some(s) = self.space_mut(space) {
+            s.pinned.push(tab);
+        }
+    }
 
     pub fn pin(&mut self, tab: TabId, pinned: bool) {
         let Some(space) = self.space_of(tab) else { return };
@@ -589,6 +629,15 @@ impl Session {
 
     pub fn move_tab(&mut self, tab: TabId, space: SpaceId, target: Target) {
         if !self.tabs.contains_key(&tab) || self.space(space).is_none() {
+            return;
+        }
+        if let (true, Target::Pinned { index }) = (self.is_shared(tab), target) {
+            // Kéo trong hàng Essentials dùng chung: chỉ xếp lại thứ tự, vẫn dùng chung.
+            if let Some(old) = self.shared.iter().position(|t| *t == tab) {
+                self.shared.remove(old);
+                let idx = if index > old { index - 1 } else { index };
+                self.shared.insert(idx.min(self.shared.len()), tab);
+            }
             return;
         }
         let was_active_in = self.space_of(tab);
@@ -842,8 +891,13 @@ impl Session {
     /// Kiểm tra tính nhất quán: mỗi tab xuất hiện đúng một lần trong cây.
     pub fn check(&self) -> Result<(), String> {
         let mut seen = std::collections::HashSet::new();
+        for t in &self.shared {
+            if !seen.insert(*t) || !self.tabs.contains_key(t) {
+                return Err(format!("shared tab {t} broken"));
+            }
+        }
         for s in &self.spaces {
-            for t in self.order(s.id) {
+            for t in self.own_order(s.id) {
                 if !seen.insert(t) {
                     return Err(format!("tab {t} appears twice"));
                 }
@@ -917,6 +971,31 @@ fn island_name(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_essentials_show_in_every_space() {
+        let mut s = Session::new();
+        let a = s.open_tab("https://mail.google.com/", None, true);
+        s.pin(a, true);
+        s.share(a, true);
+        assert!(s.is_shared(a) && s.is_pinned(a));
+        let ids: Vec<_> = s.spaces.iter().map(|x| x.id).collect();
+        for sp in &ids {
+            assert_eq!(s.order(*sp).first(), Some(&a));
+        }
+        s.check().unwrap();
+        s.active_space = ids[1];
+        assert_eq!(s.space_of(a), Some(ids[1]));
+        s.share(a, false);
+        assert!(!s.is_shared(a));
+        assert!(s.space(ids[1]).unwrap().pinned.contains(&a));
+        s.check().unwrap();
+        s.share(a, true);
+        let next = s.close_tab(a);
+        let _ = next;
+        assert!(s.shared.is_empty());
+        s.check().unwrap();
+    }
 
     fn s() -> Session {
         Session::new()

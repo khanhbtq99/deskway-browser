@@ -214,6 +214,18 @@ Shot "win-23-da-luu-mat-khau-manh.jpg"
 $vaultAfter = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorAction SilentlyContinue).LastWriteTime
 "Kho mật khẩu ghi lại sau đăng ký: $($vaultAfter -gt $vaultBefore)"
 "Nhật ký mật khẩu mạnh: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-newpw" | ForEach-Object { $_.Line }) -join ' / ')"
+# Chia màn hình như Zen: lưới 4 ô, chồng theo hàng, rồi thôi chia.
+[System.Windows.Forms.SendKeys]::SendWait("^%g"); Start-Sleep 4
+Shot "win-24-chia-luoi.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^%h"); Start-Sleep 3
+Shot "win-25-chia-hang.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^%u"); Start-Sleep 2
+# Ghim tab đang xem ở mọi không gian (bảng lệnh), sang không gian 2 vẫn thấy ô đó.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("ghim tab o moi"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+[System.Windows.Forms.SendKeys]::SendWait("%2"); Start-Sleep 3
+Shot "win-26-ghim-moi-khong-gian.jpg"
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }
