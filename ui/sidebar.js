@@ -1,0 +1,1017 @@
+// Deskway: thanh bên. JavaScript thuần, không thư viện, vẽ lại tối đa 60 lần/giây.
+"use strict";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const COLORS = ["violet", "blue", "cyan", "green", "yellow", "orange", "red", "pink"];
+const ICON = {
+  sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>',
+  muted: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="m16 10 4 4m0-4-4 4"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  reload: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+};
+// Biểu tượng không gian: nét mảnh, một bộ. Dữ liệu cũ hoặc nhập từ Arc/Zen có thể là emoji, đổi sang tên ở đây.
+const SPACE_ICONS = {
+  home: '<path d="M4 10.5 12 4l8 6.5"/><path d="M6 9v11h12V9"/><path d="M10 20v-5h4v5"/>',
+  work: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3 13h18"/>',
+  book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/>',
+  game: '<rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 12.5h4M9 10.5v4"/><path d="M15.5 11.5h.01M17.5 13.5h.01"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  shop: '<circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/><path d="M2.5 3.5h2.8l2.4 11.2a1.5 1.5 0 0 0 1.5 1.3h8.6a1.5 1.5 0 0 0 1.5-1.2L21 7.5H6"/>',
+  travel: '<path d="M3 13.5 21 6l-4 14-4.5-5.5z"/><path d="M12.5 14.5 21 6"/>',
+  idea: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
+  lab: '<path d="M10 3v6.5L4.8 18.6A1.6 1.6 0 0 0 6.2 21h11.6a1.6 1.6 0 0 0 1.4-2.4L14 9.5V3M8.5 3h7M7.2 15h9.6"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+};
+const EMOJI_ICON = { "🏠": "home", "💼": "work", "📚": "book", "🎮": "game", "🎵": "music", "🛒": "shop", "✈️": "travel", "💡": "idea", "🧪": "lab", "❤️": "heart" };
+const ICONS = Object.keys(SPACE_ICONS);
+function spaceIcon(sp) {
+  const key = SPACE_ICONS[sp.icon] ? sp.icon : EMOJI_ICON[sp.icon];
+  if (key) return `<svg viewBox="0 0 24 24">${SPACE_ICONS[key]}</svg>`;
+  return `<span>${esc((sp.name || "?").charAt(0).toUpperCase())}</span>`;
+}
+
+// Cầu nối tới vỏ Rust. Không có (mở file trong trình duyệt thường) thì chạy chế độ xem thử.
+const native = window.deskway;
+function send(cmd) {
+  if (native) native.send(JSON.stringify(cmd));
+  else demo.handle(cmd);
+}
+
+let S = null;           // trạng thái mới nhất từ vỏ
+let barMode = null;     // null | "go" | "new" | "find"
+let lastFind = "";
+let sugItems = [];
+let sugSel = 0;
+let dragTab = null;
+let renaming = null;    // id đảo đang đổi tên
+let pendingRender = false;
+let extList = [];
+let panelMode = "settings";
+const importState = { sources: [], scanned: false, busy: null, result: null };
+const pwState = { loaded: false, count: 0, sites: [], msg: null, open: false, confirm: false };
+
+window.__dw = {
+  update(state) {
+    S = state;
+    if (dragTab || renaming) { pendingRender = true; return; }
+    render();
+  },
+  suggestions(list) {
+    sugItems = buildSuggestions(list);
+    sugSel = 0;
+    renderSuggest();
+  },
+  focusBar(mode) { openBar(mode); },
+  toast(msg) { toast(msg); },
+  copy(text) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    toast(ok ? "Đã chép địa chỉ" : "Không chép được");
+  },
+  findResult(count, active) {
+    if (barMode !== "find") return;
+    $("#shield").className = "shield find-count";
+    $("#shield").textContent = count ? `${active}/${count}` : ($("#bar-input").value ? "0" : "");
+  },
+  extensions(list) { extList = list; renderExts(); if (!$("#panel").hidden) renderSettings(); },
+  importers(list) { importState.sources = list; importState.scanned = true; if (!$("#panel").hidden) renderSettings(); },
+  imported(r) {
+    importState.busy = null;
+    importState.result = r;
+    const s = r.summary;
+    toast(`Đã nhập từ ${r.source}: ${s.spaces} không gian, ${s.tabs} tab, ${s.bookmarks} dấu trang, ${s.history} mục lịch sử`);
+    if (!$("#panel").hidden) renderSettings();
+  },
+  passwords(sum, msg) {
+    Object.assign(pwState, { loaded: true, count: sum.count, sites: sum.sites, confirm: false });
+    if (msg) {
+      pwState.msg = msg;
+      toast(msg.ok && /nhập/i.test(msg.text) ? msg.text + ". Nhớ xoá file CSV vì nó chứa mật khẩu ở dạng chữ thường" : msg.text);
+    }
+    if (!$("#panel").hidden && panelMode === "settings") renderSettings();
+  },
+  find() { toast("Tìm trong trang: dùng Ctrl+F khi đang ở trang (đang hoàn thiện)"); },
+};
+
+// ---------------- Vẽ ----------------
+
+function fav(t, size = 16) {
+  const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
+  if (t.favicon) {
+    return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'fallback',textContent:'${letter}'}))">`;
+  }
+  return `<span class="fallback">${letter}</span>`;
+}
+
+function tabRow(t, ctx) {
+  if (!t) return "";
+  const active = S.active === t.id;
+  const split = S.split && S.split.includes(t.id);
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split"].filter(Boolean).join(" ");
+  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(t.title)}\n${esc(t.url)}">
+    <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
+    <span class="title">${esc(t.title || "Tab mới")}</span>
+    ${t.muted ? `<span class="snd" data-mute="${t.id}" title="Đã tắt tiếng, bấm để bật">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="Đang phát âm thanh, bấm để tắt tiếng">${ICON.sound}</span>` : ""}
+    ${t.sleeping ? '<span class="zz" title="Đang ngủ, không tốn RAM">ngủ</span>' : ""}
+    <button class="x" data-close="${t.id}" title="Đóng (Ctrl+W)">${ICON.close}</button>
+  </div>`;
+}
+
+function render() {
+  if (!S) return;
+  pendingRender = false;
+  const st = S.settings || {};
+  document.documentElement.dataset.theme = st.theme === "auto"
+    ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
+  document.body.classList.toggle("compact", !!st.compact && !barMode && !hover);
+  document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover));
+  $("#app").dataset.color = S.space.color;
+  // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
+  const chrome = getComputedStyle(document.body).backgroundColor;
+  if (chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+
+  $("#btn-back").disabled = !S.canBack;
+  $("#btn-fwd").disabled = !S.canForward;
+  $("#btn-reload").innerHTML = S.loading ? ICON.close : ICON.reload;
+  $("#btn-reload").dataset.act = S.loading ? "stop" : "reload";
+
+  if (!barMode) {
+    const host = prettyUrl(S.activeUrl);
+    $("#bar-host").textContent = host || "Tìm hoặc nhập địa chỉ";
+    $("#bar-ico").innerHTML = S.activeUrl.startsWith("https://")
+      ? ICON.lock
+      : '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
+  }
+  const ab = S.adblock || {};
+  const shield = $("#shield");
+  if (!st.adblock) { shield.textContent = ""; }
+  else if (ab.siteAllowed) { shield.textContent = "tắt"; shield.className = "shield off"; }
+  else { shield.textContent = String(ab.page || 0); shield.className = "shield"; }
+  shield.title = ab.siteAllowed
+    ? `Đã tắt chặn quảng cáo trên ${ab.site}. Bấm để bật lại.`
+    : `Đã chặn ${ab.page || 0} quảng cáo/theo dõi trên trang này (tổng ${ab.total || 0}). Bấm để tắt trên ${ab.site || "trang này"}.`;
+
+  $("#pinned").innerHTML = S.space.pinned.map((t) =>
+    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" title="${esc(t.title)}">${fav(t, 20)}</div>`
+  ).join("");
+
+  renderCards();
+  $("#panels").innerHTML = (st.panels || []).map((p, i) => {
+    let host = ""; try { host = new URL(p.url).host; } catch (e) {}
+    const icon = host ? `https://${host}/favicon.ico` : "";
+    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)}">${fav({ title: p.name, favicon: icon }, 18)}</button>`;
+  }).join("");
+  const running = (S.downloads || []).filter((d) => d.state === "running");
+  $("#dl-badge").textContent = running.length ? String(running.length) : "";
+  $("#dl-btn").style.display = (S.downloads || []).length ? "" : "none";
+
+  $("#space-ico").innerHTML = spaceIcon(S.space);
+  $("#space-name").textContent = S.space.name;
+
+  const scroll = $("#list").scrollTop;
+  $("#list").innerHTML = S.space.items.map((it) => {
+    if (it.kind === "tab") return tabRow(it.tab, "list");
+    const n = it.tabs.length;
+    const head = renaming === it.id
+      ? `<input id="rename" value="${esc(it.name)}" maxlength="40">`
+      : `<span class="name">${esc(it.name)}</span>`;
+    return `<section class="island ${it.collapsed ? "collapsed" : ""}" data-color="${esc(it.color)}" data-island="${it.id}">
+      <div class="island-head" data-island-head="${it.id}">
+        <span class="dot"></span>${head}<span class="count">${n}</span>
+        <button class="isl-add" data-island-add="${it.id}" title="Thêm tab vào đảo này"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+        ${ICON.chev}
+      </div>
+      <div class="tabs">${it.tabs.map((t) => tabRow(t, "island:" + it.id)).join("")}</div>
+    </section>`;
+  }).join("");
+  $("#list").scrollTop = scroll;
+  if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
+
+  $("#spaces").innerHTML = S.spaces.map((sp) =>
+    `<button class="sp ${sp.id === S.space.id ? "active" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)} (Ctrl+Alt+số)">${spaceIcon(sp)}</button>`
+  ).join("") + `<button class="sp add" data-act="space-add" title="Thêm không gian"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
+
+  if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
+}
+
+function renderCards() {
+  let h = "";
+  for (const p of S.prompts || []) {
+    h += `<div class="card"><div class="t">${esc(p.origin)} muốn dùng ${esc(p.perms.join(", "))}</div>
+      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1">Cho phép</button>
+      <button class="btn" data-perm="${p.id}" data-allow="0">Chặn</button>
+      <label><input type="checkbox" id="perm-rem-${p.id}" checked>Nhớ cho trang này</label></div></div>`;
+  }
+  if (S.peek) {
+    h += `<div class="card"><div class="t">Đang xem nhanh</div><div class="d">${esc(prettyUrl(S.peek))}</div>
+      <div class="row"><button class="btn primary" data-act="peek-tab">Mở thành tab</button><button class="btn" data-act="peek-close">Đóng (Esc)</button></div></div>`;
+  }
+  $("#cards").innerHTML = h;
+}
+
+function fmtBytes(n) {
+  if (!(n > 0)) return "";
+  const u = ["B", "KB", "MB", "GB"]; let i = 0;
+  while (n >= 1024 && i < 3) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + " " + u[i];
+}
+
+function renderDownloads() {
+  const list = S.downloads || [];
+  const st = { running: "Đang tải", paused: "Tạm dừng", done: "Xong", canceled: "Đã huỷ", failed: "Lỗi" };
+  $("#panel-head-title").textContent = "Tải xuống";
+  $("#panel-body").innerHTML = (list.length ? list.map((d) => `<div class="dl">
+      <div class="n" title="${esc(d.path)}">${esc(d.name || d.path.split(/[\\/]/).pop())}</div>
+      <div class="m">${st[d.state] || d.state} · ${fmtBytes(d.received)}${d.total > 0 ? " / " + fmtBytes(d.total) : ""}${d.state === "running" && d.speed > 0 ? " · " + fmtBytes(d.speed) + "/s" : ""}</div>
+      ${d.state === "running" ? `<div class="bar"><i style="width:${Math.max(2, d.percent)}%"></i></div>` : ""}
+      <div class="row">${d.state === "done" ? `<button class="btn" data-dl="open" data-id="${d.id}">Mở</button><button class="btn" data-dl="show" data-id="${d.id}">Mở thư mục</button>` : ""}
+      ${d.state === "running" ? `<button class="btn" data-dl="cancel" data-id="${d.id}">Huỷ</button>` : ""}</div></div>`).join("")
+    : `<div class="stat">Chưa có gì.</div>`) + (list.some((d) => d.state !== "running") ? `<button class="link-btn" data-dl="clear">Xoá danh sách đã xong</button>` : "");
+}
+
+function prettyUrl(u) {
+  if (!u) return "";
+  if (u.startsWith("file:") && u.includes("newtab.html")) return "";
+  try { const x = new URL(u); return x.protocol.startsWith("http") ? x.host.replace(/^www\./, "") + (x.pathname !== "/" ? x.pathname : "") : u; }
+  catch { return u; }
+}
+
+// ---------------- Biểu tượng tiện ích dưới thanh địa chỉ (như Zen) ----------------
+
+function renderExts() {
+  const el = $("#exts");
+  el.innerHTML = extList.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
+    + (extList.length ? `<button class="ext more" data-ext-manage title="Quản lý tiện ích"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+}
+function askExts() { send({ cmd: "extension_list" }); }
+setInterval(askExts, 15000);
+window.addEventListener("focus", askExts);
+setTimeout(askExts, 1500);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ext-popup]");
+  if (b) send({ cmd: "extension_popup", id: b.dataset.extPopup });
+  if (e.target.closest("[data-ext-manage]")) send({ cmd: "extensions" });
+});
+
+// ---------------- Thu gọn kiểu Zen: rê chuột ra mép trái để hiện thanh bên ----------------
+
+let hover = false, leaveT = 0;
+document.documentElement.addEventListener("mouseenter", () => {
+  clearTimeout(leaveT);
+  if (!S || !S.settings.compact || hover) return;
+  hover = true;
+  send({ cmd: "peek", on: true });
+  render();
+});
+document.documentElement.addEventListener("mouseleave", () => {
+  if (!S || !S.settings.compact || !hover) return;
+  clearTimeout(leaveT);
+  leaveT = setTimeout(() => {
+    if (barMode || !$("#menu").hidden) return;
+    hover = false;
+    send({ cmd: "peek", on: false });
+    render();
+  }, 350);
+});
+
+// ---------------- Thanh lệnh ----------------
+
+function openBar(mode) {
+  barMode = mode;
+  document.body.classList.remove("compact");
+  if (S && S.settings.compact) send({ cmd: "peek", on: true });
+  const bar = $("#bar"), input = $("#bar-input");
+  bar.classList.add("focus");
+  input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
+  input.placeholder = mode === "new" ? "Mở tab mới: tìm kiếm hoặc nhập địa chỉ" : mode === "find" ? "Tìm trong trang" : "Tìm kiếm hoặc nhập địa chỉ";
+  if (mode === "find") { input.value = lastFind; input.focus(); input.select(); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  input.focus();
+  input.select();
+  sugItems = buildSuggestions([]);
+  renderSuggest();
+}
+
+function closeBar() {
+  if (!barMode) return;
+  if (barMode === "find") { send({ cmd: "find_stop" }); }
+  const wasCompact = S && S.settings.compact;
+  barMode = null;
+  $("#bar").classList.remove("focus");
+  $("#suggest").hidden = true;
+  if (wasCompact && !hover) send({ cmd: "peek", on: false });
+  render();
+}
+
+function buildSuggestions(list) {
+  const q = $("#bar-input").value.trim();
+  const out = [];
+  if (q) out.push({ type: "go", title: q, url: "" });
+  for (const s of list) out.push(s);
+  return out;
+}
+
+function renderSuggest() {
+  const box = $("#suggest");
+  if (!barMode || !sugItems.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = sugItems.map((s, i) => {
+    const sel = i === sugSel ? "sel" : "";
+    if (s.type === "go") {
+      const looksUrl = /^[^\s]+\.[a-z]{2,}(\/|$)|^https?:|^localhost/i.test(s.title);
+      return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}
+        <span class="t">${looksUrl ? "Mở" : "Tìm"} “${esc(s.title)}”</span><span class="k">Enter</span></div>`;
+    }
+    const label = s.type === "tab" ? '<span class="k">Đang mở</span>' : s.type === "bookmark" ? '<span class="k">Dấu trang</span>' : s.type === "archived" ? '<span class="k">Đã lưu trữ</span>' : "";
+    return `<div class="sug ${sel}" data-sug="${i}">${fav(s)}<span class="t">${esc(s.title || s.url)}<br><span class="u">${esc(prettyUrl(s.url))}</span></span>${label}</div>`;
+  }).join("");
+}
+
+function pickSuggestion(i) {
+  const s = sugItems[i];
+  if (!s) return;
+  const newTab = barMode === "new";
+  if (s.type === "tab") send({ cmd: "activate", tab: s.tab });
+  else if (s.type === "archived") send({ cmd: "unarchive", url: s.url });
+  else if (s.type === "go") send({ cmd: "go", text: s.title, new_tab: newTab || !S.active });
+  else send({ cmd: "go", text: s.url, new_tab: newTab || !S.active });
+  $("#bar-input").blur();
+  closeBar();
+}
+
+$("#bar").addEventListener("mousedown", (e) => {
+  if (e.target.id === "shield") return;
+  if (!barMode) { e.preventDefault(); openBar("go"); }
+});
+$("#bar-input").addEventListener("input", () => {
+  const q = $("#bar-input").value;
+  if (barMode === "find") { lastFind = q; send({ cmd: "find", text: q, forward: true, next: false }); return; }
+  sugItems = buildSuggestions([]);
+  sugSel = 0;
+  renderSuggest();
+  send({ cmd: "suggest", q });
+});
+$("#bar-input").addEventListener("keydown", (e) => {
+  if (barMode === "find") {
+    if (e.key === "Enter") { send({ cmd: "find", text: $("#bar-input").value, forward: !e.shiftKey, next: true }); e.preventDefault(); }
+    else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
+    return;
+  }
+  if (e.key === "ArrowDown") { sugSel = Math.min(sugSel + 1, sugItems.length - 1); renderSuggest(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { sugSel = Math.max(sugSel - 1, 0); renderSuggest(); e.preventDefault(); }
+  else if (e.key === "Enter") { pickSuggestion(sugSel); e.preventDefault(); }
+  else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
+});
+$("#bar-input").addEventListener("blur", () => setTimeout(closeBar, 120));
+$("#suggest").addEventListener("mousedown", (e) => {
+  const el = e.target.closest("[data-sug]");
+  if (el) { e.preventDefault(); pickSuggestion(+el.dataset.sug); }
+});
+$("#shield").addEventListener("click", () => {
+  if (!S || !S.adblock.site) return;
+  send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed });
+  toast(S.adblock.siteAllowed ? `Đã bật lại chặn quảng cáo trên ${S.adblock.site}` : `Đã tắt chặn quảng cáo trên ${S.adblock.site}`);
+});
+
+// ---------------- Bấm chuột ----------------
+
+document.addEventListener("click", (e) => {
+  const perm = e.target.closest("[data-perm]");
+  if (perm) {
+    const id = +perm.dataset.perm;
+    const rem = document.getElementById("perm-rem-" + id);
+    send({ cmd: "permission", id, allow: perm.dataset.allow === "1", remember: !!(rem && rem.checked) });
+    return;
+  }
+  const dl = e.target.closest("[data-dl]");
+  if (dl) {
+    const k = dl.dataset.dl, id = +dl.dataset.id;
+    if (k === "clear") send({ cmd: "downloads_clear" });
+    else send({ cmd: "download_" + k, id });
+    return;
+  }
+  const pnl = e.target.closest("[data-panel]");
+  if (pnl) { send({ cmd: "panel", index: +pnl.dataset.panel }); return; }
+  const muteBtn = e.target.closest("[data-mute]");
+  if (muteBtn) {
+    const id = +muteBtn.dataset.mute;
+    const t = findTab(id);
+    send({ cmd: "mute", tab: id, on: !(t && t.muted) });
+    return;
+  }
+  const closeBtn = e.target.closest("[data-close]");
+  if (closeBtn) { send({ cmd: "close", tab: +closeBtn.dataset.close }); return; }
+  const act = e.target.closest("[data-act]");
+  if (act) return doAct(act.dataset.act, act);
+  const islAdd = e.target.closest("[data-island-add]");
+  if (islAdd) { send({ cmd: "new", island: +islAdd.dataset.islandAdd }); return; }
+  const head = e.target.closest("[data-island-head]");
+  if (head && !e.target.closest("input")) {
+    const id = +head.dataset.islandHead;
+    const isl = S.space.items.find((i) => i.id === id);
+    send({ cmd: "collapse", island: id, collapsed: !isl.collapsed });
+    return;
+  }
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { send({ cmd: "activate", tab: +tab.dataset.tab }); return; }
+  const sp = e.target.closest("[data-space]");
+  if (sp) { send({ cmd: "space_switch", space: +sp.dataset.space }); return; }
+});
+
+document.addEventListener("auxclick", (e) => {
+  // Chuột giữa đóng tab.
+  const tab = e.target.closest("[data-tab]");
+  if (e.button === 1 && tab) send({ cmd: "close", tab: +tab.dataset.tab });
+});
+
+document.addEventListener("dblclick", (e) => {
+  const head = e.target.closest("[data-island-head]");
+  if (head) { renaming = +head.dataset.islandHead; render(); return; }
+  if (e.target.closest(".top") && !e.target.closest("button")) send({ cmd: "window", action: "maximize" });
+});
+
+function doAct(a) {
+  switch (a) {
+    case "win-close": return send({ cmd: "window", action: "close" });
+    case "win-min": return send({ cmd: "window", action: "minimize" });
+    case "win-max": return send({ cmd: "window", action: "maximize" });
+    case "back": case "forward": case "reload": case "stop": return send({ cmd: a });
+    case "new": return openBar("new");
+    case "compact": return send({ cmd: "settings", patch: { compact: !S.settings.compact } });
+    case "settings": return send({ cmd: "open_settings" });
+    case "library": return send({ cmd: "open_library", section: "history" });
+    case "clear-space": return send({ cmd: "clear_space" });
+    case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
+    case "peek-tab": return send({ cmd: "peek_to_tab" });
+    case "peek-close": return send({ cmd: "peek_close" });
+    case "settings-close": $("#panel").hidden = true; return;
+    case "space-add": {
+      const n = S.spaces.length;
+      return send({ cmd: "space_add", name: `Không gian ${n + 1}`, icon: ICONS[n % ICONS.length], color: COLORS[(n * 3) % COLORS.length] });
+    }
+    case "island-new": {
+      if (S.active) send({ cmd: "group", tabs: [S.active], name: "" });
+      return;
+    }
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (renaming && e.target.id === "rename") {
+    if (e.key === "Enter") finishRename(true);
+    if (e.key === "Escape") finishRename(false);
+  }
+});
+document.addEventListener("focusout", (e) => { if (e.target.id === "rename") finishRename(true); });
+function finishRename(save) {
+  const id = renaming;
+  const v = $("#rename")?.value.trim();
+  renaming = null;
+  if (save && v) send({ cmd: "rename_island", island: id, name: v });
+  render();
+}
+
+// ---------------- Menu chuột phải ----------------
+
+const menu = $("#menu");
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  const tabEl = e.target.closest("[data-tab]");
+  const head = e.target.closest("[data-island-head]");
+  const sp = e.target.closest("[data-space]");
+  let html = "";
+  if (tabEl) {
+    const id = +tabEl.dataset.tab;
+    const t = findTab(id);
+    const pinned = tabEl.dataset.ctx === "pinned";
+    const inIsland = tabEl.dataset.ctx.startsWith("island:");
+    const myIsland = inIsland ? +tabEl.dataset.ctx.split(":")[1] : null;
+    const islands = S.space.items.filter((i) => i.kind === "island" && i.id !== myIsland);
+    const order = allTabs();
+    const below = order.slice(order.indexOf(id) + 1).length;
+    html = [
+      item(`new-after:${id}`, inIsland ? "Tab mới trong đảo này" : "Tab mới", inIsland ? "" : "Ctrl+T"),
+      item(`reload:${id}`, "Tải lại"),
+      item(`dup:${id}`, "Nhân bản tab"),
+      t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? "Bỏ dấu trang" : "Thêm dấu trang") : "Thêm hoặc bỏ dấu trang", id === S.active ? "Ctrl+D" : "") : "",
+      t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
+      "<hr>",
+      item(`pin:${id}:${!pinned}`, pinned ? "Bỏ ghim" : "Ghim lên đầu", "Ctrl+Shift+P"),
+      item(`split:${id}`, S.split && S.split.includes(id) ? "Thôi chia đôi" : "Chia đôi với tab đang mở", "Ctrl+Shift+D"),
+      inIsland ? item(`out:${id}`, "Đưa ra khỏi đảo") : (pinned ? "" : item(`group:${id}`, "Tạo đảo mới từ tab này")),
+      pinned ? "" : islands.map((i) => item(`toisland:${id}:${i.id}`, `Đưa vào đảo “${i.name}”`)).join(""),
+      moveToSpaceItems(id),
+      "<hr>",
+      t && !t.sleeping && S.active !== id ? item(`sleep:${id}`, "Cho ngủ ngay") : "",
+      t ? item(`mute:${id}:${!t.muted}`, t.muted ? "Bật tiếng tab" : "Tắt tiếng tab") : "",
+      t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? "Cho phép tự ngủ" : "Không bao giờ cho ngủ") : "",
+      t && !t.sleeping ? item(`zap:${id}`, "Ẩn phần tử trên trang…") : "",
+      "<hr>",
+      item(`close:${id}`, "Đóng tab", "Ctrl+W", "danger"),
+      order.length > 1 ? item(`closeothers:${id}`, "Đóng các tab khác", "", "danger") : "",
+      below ? item(`closebelow:${id}`, `Đóng ${below} tab bên dưới`, "", "danger") : "",
+    ].join("");
+  } else if (head) {
+    const id = +head.dataset.islandHead;
+    const isl = S.space.items.find((i) => i.id === id);
+    html = [
+      item(`isladd:${id}`, "Thêm tab vào đảo"),
+      item(`collapse:${id}:${!isl.collapsed}`, isl.collapsed ? "Mở rộng đảo" : "Thu gọn đảo"),
+      item(`rename:${id}`, "Đổi tên đảo"),
+      `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="color:${id}:${c}" title="${c}"></span>`).join("")}</div>`,
+      "<hr>",
+      item(`islsleep:${id}`, "Cho cả đảo ngủ"),
+      item(`islcopy:${id}`, "Chép mọi địa chỉ trong đảo"),
+      item(`ungroup:${id}`, "Bỏ nhóm, giữ các tab"),
+      "<hr>",
+      item(`closeisland:${id}`, "Đóng cả đảo", "", "danger"),
+    ].join("");
+  } else if (sp) {
+    const id = +sp.dataset.space;
+    html = [
+      item(`spswitch:${id}`, "Chuyển sang không gian này", "Ctrl+Alt+số"),
+      item(`sprename:${id}`, "Đổi tên không gian"),
+      `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
+      `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
+      "<hr>",
+      item("space-add", "Thêm không gian mới"),
+      S.spaces.length > 1 ? item(`spremove:${id}`, "Xoá không gian và các tab trong đó", "", "danger") : "",
+    ].join("");
+  } else {
+    html = [
+      item("new", "Tab mới", "Ctrl+T"),
+      S.canReopen ? item("reopen", "Mở lại tab vừa đóng", "Ctrl+Shift+T") : "",
+      S.active ? item("island-new", "Gom tab đang mở vào đảo mới") : "",
+      item("space-add", "Thêm không gian mới"),
+      S.split ? item("unsplit", "Thôi chia đôi màn hình") : "",
+      "<hr>",
+      item("compact", S.settings.compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên", "Ctrl+Shift+S"),
+      item("settings", "Cài đặt"),
+    ].join("");
+  }
+  if (!html) return;
+  menu.innerHTML = html;
+  menu.hidden = false;
+  const r = menu.getBoundingClientRect();
+  // Menu nằm gọn trong thanh bên (thanh bên là một khung riêng, phần tràn ra sẽ bị cắt).
+  menu.style.left = Math.max(6, Math.min(e.clientX, innerWidth - r.width - 6)) + "px";
+  menu.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + "px";
+});
+function item(m, label, key = "", cls = "") {
+  return `<button class="${cls}" data-m="${m}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
+}
+function allTabs() {
+  const out = [];
+  for (const it of S.space.items) {
+    if (it.kind === "tab") out.push(it.tab.id);
+    else for (const t of it.tabs) out.push(t.id);
+  }
+  return out;
+}
+function islandOf(id) {
+  return S.space.items.find((i) => i.kind === "island" && i.tabs.some((t) => t.id === id));
+}
+function moveToSpaceItems(id) {
+  return S.spaces.filter((s) => s.id !== S.space.id)
+    .map((s) => item(`tospace:${id}:${s.id}`, `Chuyển sang ${s.name}`)).join("");
+}
+document.addEventListener("mousedown", (e) => {
+  if (!menu.hidden && !e.target.closest("#menu")) menu.hidden = true;
+});
+menu.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-m]");
+  if (!el) return;
+  menu.hidden = true;
+  const [k, a, b] = el.dataset.m.split(":");
+  const id = +a;
+  const sp = S.spaces.find((s) => s.id === id);
+  switch (k) {
+    case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
+    case "split": return S.split && S.split.includes(id) ? send({ cmd: "unsplit" }) : send({ cmd: "split", tab: id });
+    case "group": return send({ cmd: "group", tabs: [id], name: "" });
+    case "out": return send({ cmd: "move", tab: id, space: S.space.id, target: { to: "list", index: S.space.items.length } });
+    case "dup": return send({ cmd: "duplicate", tab: id });
+    case "bm": return send({ cmd: "bookmark_toggle", tab: id });
+    case "sleep": return send({ cmd: "sleep", tab: id });
+    case "zap": return send({ cmd: "zap", tab: id });
+    case "mute": return send({ cmd: "mute", tab: id, on: b === "true" });
+    case "awake": return send({ cmd: "keep_awake", tab: id, on: b === "true" });
+    case "tospace": return send({ cmd: "move", tab: id, space: +b, target: { to: "list", index: 0 } });
+    case "close": return send({ cmd: "close", tab: id });
+    case "rename": renaming = id; return render();
+    case "color": return send({ cmd: "color_island", island: id, color: b });
+    case "ungroup": return send({ cmd: "ungroup", island: id });
+    case "closeisland": return send({ cmd: "close_island", island: id });
+    case "sprename": {
+      const name = prompt("Tên không gian", sp.name);
+      if (name) send({ cmd: "space_edit", space: id, name, icon: sp.icon, color: sp.color });
+      return;
+    }
+    case "spcolor": return send({ cmd: "space_edit", space: id, name: sp.name, icon: sp.icon, color: b });
+    case "spicon": return send({ cmd: "space_edit", space: id, name: sp.name, icon: b, color: sp.color });
+    case "spremove": return send({ cmd: "space_remove", space: id });
+    case "new": return openBar("new");
+    case "reopen": return send({ cmd: "reopen_closed" });
+    case "unsplit": return send({ cmd: "unsplit" });
+    case "new-after": {
+      const isl = islandOf(id);
+      return isl ? send({ cmd: "new", island: isl.id }) : openBar("new");
+    }
+    case "reload": return send({ cmd: "reload_tab", tab: id });
+    case "copyurl": { const t = findTab(id); return t && __dw.copy(t.url); }
+    case "toisland": {
+      const isl = S.space.items.find((i) => i.id === +b);
+      return send({ cmd: "move", tab: id, space: S.space.id, target: { to: "island", island: +b, index: isl ? isl.tabs.length : 0 } });
+    }
+    case "closeothers": return send({ cmd: "close_others", tab: id });
+    case "closebelow": return send({ cmd: "close_below", tab: id });
+    case "isladd": return send({ cmd: "new", island: id });
+    case "collapse": return send({ cmd: "collapse", island: id, collapsed: b === "true" });
+    case "islsleep": return send({ cmd: "sleep_island", island: id });
+    case "islcopy": {
+      const isl = S.space.items.find((i) => i.id === id);
+      return isl && __dw.copy(isl.tabs.map((t) => t.url).filter(Boolean).join("\n"));
+    }
+    case "spswitch": return send({ cmd: "space_switch", space: id });
+    case "space-add": case "island-new": case "compact": case "settings": return doAct(k);
+  }
+});
+
+function findTab(id) {
+  for (const t of S.space.pinned) if (t.id === id) return t;
+  for (const it of S.space.items) {
+    if (it.kind === "tab" && it.tab.id === id) return it.tab;
+    if (it.kind === "island") for (const t of it.tabs) if (t.id === id) return t;
+  }
+  return null;
+}
+
+// ---------------- Kéo thả ----------------
+
+let dropTarget = null;
+function clearDrop() {
+  document.querySelectorAll(".drop-before,.drop-after,.drop-into").forEach((el) => el.classList.remove("drop-before", "drop-after", "drop-into"));
+}
+document.addEventListener("dragstart", (e) => {
+  const el = e.target.closest("[data-tab]");
+  if (!el) return;
+  dragTab = +el.dataset.tab;
+  el.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", String(dragTab));
+});
+document.addEventListener("dragend", () => {
+  dragTab = null;
+  clearDrop();
+  if (pendingRender) render();
+});
+document.addEventListener("dragover", (e) => {
+  if (dragTab == null) return;
+  e.preventDefault();
+  clearDrop();
+  dropTarget = computeDrop(e);
+  if (dropTarget?.el) dropTarget.el.classList.add(dropTarget.cls);
+});
+document.addEventListener("drop", (e) => {
+  if (dragTab == null || !dropTarget) return;
+  e.preventDefault();
+  const t = dropTarget;
+  if (t.space != null) send({ cmd: "move", tab: dragTab, space: t.space, target: { to: "list", index: 0 } });
+  else send({ cmd: "move", tab: dragTab, space: S.space.id, target: t.target });
+  if (t.target?.to === "pinned") send({ cmd: "pin", tab: dragTab, on: true });
+  clearDrop();
+});
+
+function computeDrop(e) {
+  const sp = e.target.closest("[data-space]");
+  if (sp) return { el: sp, cls: "drop-into", space: +sp.dataset.space };
+  if (e.target.closest("#pinned")) {
+    return { el: $("#pinned"), cls: "drop-into", target: { to: "pinned", index: S.space.pinned.length } };
+  }
+  const head = e.target.closest("[data-island-head]");
+  if (head) {
+    const id = +head.dataset.islandHead;
+    return { el: head.parentElement, cls: "drop-into", target: { to: "island", island: id, index: 999 } };
+  }
+  const row = e.target.closest(".list [data-tab]");
+  if (row) {
+    const r = row.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    const ctx = row.dataset.ctx;
+    const id = +row.dataset.tab;
+    let target;
+    if (ctx.startsWith("island:")) {
+      const isl = +ctx.split(":")[1];
+      const tabs = S.space.items.find((i) => i.id === isl).tabs;
+      const idx = tabs.findIndex((t) => t.id === id) + (after ? 1 : 0);
+      target = { to: "island", island: isl, index: idx };
+    } else {
+      const idx = S.space.items.findIndex((i) => i.kind === "tab" && i.tab.id === id) + (after ? 1 : 0);
+      target = { to: "list", index: idx };
+    }
+    return { el: row, cls: after ? "drop-after" : "drop-before", target };
+  }
+  const isl = e.target.closest("[data-island]");
+  if (isl) return { el: isl, cls: "drop-into", target: { to: "island", island: +isl.dataset.island, index: 999 } };
+  if (e.target.closest("#list")) return { el: null, target: { to: "list", index: S.space.items.length } };
+  return null;
+}
+
+// ---------------- Cài đặt ----------------
+
+function renderSettings() {
+  const st = S.settings;
+  const sw = (key, on) => `<button class="switch ${on ? "on" : ""}" data-sw="${key}"></button>`;
+  const sel = (key, opts) => `<select data-sel="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(st[key]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  $("#panel-body").innerHTML = `
+    <div class="group"><h4>Tiết kiệm RAM</h4>
+      <div class="field"><div>Cho tab ngủ sau<small>Tab ngủ không còn tiến trình, bấm vào sẽ tải lại</small></div>
+        ${sel("sleep_minutes", [[5, "5 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [240, "4 giờ"], [0, "Không bao giờ"]])}</div>
+      <div class="field"><div>Nén tab ẩn sau<small>Tab ẩn được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ. Bấm lại là chạy tiếp ngay, không tải lại</small></div>
+        ${sel("cold_seconds", [[10, "10 giây"], [30, "30 giây"], [120, "2 phút"], [600, "10 phút"], [0, "Tắt"]])}</div>
+      <div class="field"><div>Số tab thức cùng lúc<small>Vượt quá thì tab lâu không dùng nhất ngủ ngay. Tab đang phát nhạc không tính</small></div>
+        ${sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, "Không giới hạn"]])}</div>
+      <div class="field"><div>Chế độ bộ nhớ<small>"Tiết kiệm" thu nhỏ bộ nhớ đệm của Chromium, nhẹ hơn khoảng 15%. Cần mở lại Deskway</small></div>
+        ${sel("memory_mode", [["balanced", "Cân bằng"], ["saver", "Tiết kiệm"]])}</div>
+      <div class="field"><div>Tự lưu trữ tab lâu không dùng<small>Như Arc: tab đóng lại nhưng tìm lại được ở thanh lệnh (${S.archived || 0} tab đã lưu trữ)</small></div>
+        ${sel("archive_hours", [[0, "Tắt"], [12, "12 giờ"], [24, "1 ngày"], [168, "7 ngày"], [720, "30 ngày"]])}</div>
+      <div class="stat">${S.stats.tabs} tab: ${S.stats.awake} đang mở, trong đó ${S.stats.cold || 0} đã nén; ${S.stats.tabs - S.stats.awake} đang ngủ</div>
+    </div>
+    <div class="group"><h4>Chặn quảng cáo</h4>
+      <div class="field"><div>Chặn quảng cáo và theo dõi<small>EasyList, EasyPrivacy, uBlock, ABPVN</small></div>${sw("adblock", st.adblock)}</div>
+      <div class="field"><div>SponsorBlock trên YouTube<small>Tự bỏ qua đoạn tài trợ, tự quảng cáo, kêu gọi đăng ký (dữ liệu cộng đồng sponsor.ajay.app)</small></div>${sw("sponsorblock", st.sponsorblock)}</div>
+      <div class="stat">Đã chặn ${S.adblock.total} yêu cầu từ lúc mở. ${st.allow_sites.length ? "Trang tắt chặn: " + esc(st.allow_sites.join(", ")) : ""}</div>
+    </div>
+    ${Object.keys(st.zapped || {}).length ? `<div class="group"><h4>Phần tử đã ẩn</h4>
+      ${Object.entries(st.zapped).map(([h, l]) => `<div class="field"><div>${esc(h)}<small>${l.length} phần tử</small></div><button class="btn" data-unzap="${esc(h)}">Khôi phục</button></div>`).join("")}
+    </div>` : ""}
+    <div class="group"><h4>Giao diện</h4>
+      <div class="field"><div>Chủ đề</div>${sel("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]])}</div>
+      <div class="field"><div>Thanh bên thu gọn<small>Ẩn thanh bên, rê chuột ra mép trái để hiện. Ctrl+Shift+S</small></div>${sw("compact", st.compact)}</div>
+      <div class="field"><div>Độ rộng thanh bên</div>${sel("sidebar_width", [[232, "Hẹp"], [264, "Vừa"], [300, "Rộng"]])}</div>
+    </div>
+    <div class="group"><h4>Tìm kiếm và phiên</h4>
+      <div class="field"><div>Công cụ tìm kiếm</div>${sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])}</div>
+      <div class="field"><div>Mở lại các tab lần trước</div>${sw("restore_session", st.restore_session)}</div>
+    </div>
+    <div class="group"><h4>Bảng web bên cạnh</h4>
+      <div class="stat">Mở Zalo, Messenger, Telegram… trong khung bên phải mà không cần tab, giữ đăng nhập.</div>
+      ${(st.panels || []).map((p, i) => `<div class="field"><div>${esc(p.name)}<small>${esc(p.url)}</small></div><button class="btn" data-panel-rm="${i}">Bỏ</button></div>`).join("")}
+      <div class="field"><div><input id="pn-url" placeholder="Địa chỉ, ví dụ web.whatsapp.com" style="width:100%;background:var(--row-active);border:0;border-radius:6px;padding:5px 7px;color:var(--fg);font:inherit"></div><button class="btn" data-panel-add>Thêm</button></div>
+    </div>
+    <div class="group"><h4>Nhập dữ liệu</h4>
+      ${importHtml()}
+    </div>
+    <div class="group"><h4>Mật khẩu</h4>
+      ${passwordsHtml()}
+    </div>
+    <div class="group"><h4>Tiện ích mở rộng</h4>
+      <div class="stat">Cài và quản lý tiện ích ở cửa sổ kiểu Chrome. Tiện ích đã cài chạy trong mọi tab.</div>
+      <button class="link-btn" data-open="web_store">Mở Cửa hàng Chrome</button>
+      <button class="link-btn" data-open="extensions">Quản lý tiện ích (chrome://extensions)</button>
+      ${extList.map((x) => x.popup ? `<button class="link-btn" data-popup="${esc(x.id)}">${esc(x.name)} · mở bảng điều khiển</button>` : `<div class="stat">· ${esc(x.name)}</div>`).join("")}
+    </div>
+    <div class="group"><h4>Cập nhật</h4>
+      ${updateHtml()}
+    </div>
+    <div class="group"><h4>Phím tắt</h4>
+      <div class="stat">Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+W đóng · Ctrl+Shift+T mở lại · Ctrl+Tab chuyển tab · Ctrl+1…9 tới tab · Ctrl+Alt+1…9 đổi không gian · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+F tìm trong trang · F12 công cụ nhà phát triển</div>
+    </div>`;
+}
+function updateHtml() {
+  const u = S.update || {};
+  const broken = u.status === "off";
+  const auto = !!S.settings.auto_update && !broken;
+  const line = broken
+    ? `Bản này không tự cập nhật được${u.message ? " (" + esc(u.message) + ")" : ""}`
+    : {
+        idle: auto ? "Deskway tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt",
+        checking: "Đang kiểm tra bản mới",
+        latest: "Đang dùng bản mới nhất",
+        ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
+        error: `Không kiểm tra được: ${esc(u.message || "")}`,
+      }[u.status] || "";
+  const swHtml = broken
+    ? `<button class="switch" disabled title="Bản này không tự cập nhật được"></button>`
+    : `<button class="switch ${auto ? "on" : ""}" data-sw="auto_update" title="Tự tải bản mới"></button>`;
+  return `<div class="field"><div>Deskway ${esc(u.version || "")}<small>${line}</small></div>${swHtml}</div>
+    ${u.status === "ready"
+      ? `<button class="link-btn" data-open="update_restart">Khởi động lại để cập nhật</button>`
+      : `<button class="link-btn" data-open="update_check">Kiểm tra bản mới</button>`}
+    ${u.status === "ready" && u.notes ? `<div class="stat">${esc(u.notes)}</div>` : ""}`;
+}
+const IMPORT_CAN = "Nhập được: tab đang mở, tab ghim và đảo tab (Opera, Chrome, Edge, Brave, Cốc Cốc), không gian và thư mục của Arc và Zen, dấu trang (cả Speed Dial của Opera), lịch sử, danh sách tiện ích để cài lại. Không sửa gì ở trình duyệt cũ.";
+const IMPORT_CANNOT = "Chưa nhập được: mật khẩu đọc thẳng (dùng file CSV ở mục Mật khẩu), cookie và phiên đăng nhập (phải đăng nhập lại), Workspaces của Opera (tab vẫn sang, gom theo cửa sổ), cài đặt của trình duyệt cũ.";
+function importHtml() {
+  if (!importState.scanned) {
+    return `<button class="link-btn" data-imp="scan">Tìm Opera One, Arc, Zen, Chrome, Edge… trên máy</button>
+      <div class="stat">${IMPORT_CAN}</div><div class="stat">${IMPORT_CANNOT}</div>`;
+  }
+  let h = importState.sources.length
+    ? importState.sources.map((s) => `<div class="field"><div>${esc(s.name)}<small>${esc(s.path)}</small></div>
+        <button class="link-btn" style="width:auto;margin:0" data-imp="${esc(s.id)}">${importState.busy === s.id ? "Đang nhập…" : "Nhập"}</button></div>`).join("")
+    : `<div class="stat">Không thấy trình duyệt nào khác trên máy.</div>`;
+  const r = importState.result;
+  if (r) {
+    const s = r.summary;
+    h += `<div class="stat">Từ ${esc(r.source)}: thêm ${s.spaces} không gian, ${s.tabs} tab (đều đang ngủ), ${s.islands} đảo, ${s.bookmarks} dấu trang mới, ${s.history} mục lịch sử mới.</div>`;
+    h += (r.report || []).map((p) => `<div class="part ${p.ok ? "ok" : "no"}"><span>${p.ok ? "✓" : "✕"}</span><div><b>${esc(p.what)}</b> ${esc(p.detail)}</div></div>`).join("");
+    h += r.notes.map((n) => `<div class="stat">${esc(n)}</div>`).join("");
+    if (r.extensions.length) {
+      h += `<div class="stat">Tiện ích đã dùng, bấm để cài lại:</div>` + r.extensions.map((x) => x.store_url
+        ? `<button class="link-btn" data-ext="${esc(x.store_url)}">${esc(x.name)}</button>`
+        : `<div class="stat">· ${esc(x.name)} (tiện ích Firefox, tìm bản Chrome cùng tên)</div>`).join("");
+    }
+  }
+  return h;
+}
+
+function passwordsHtml() {
+  if (!pwState.loaded) { send({ cmd: "passwords_list" }); pwState.loaded = true; }
+  const steps = `<div class="stat">Lấy mật khẩu từ Opera One: mở Cài đặt, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu và lưu file CSV. Chrome, Edge, Brave, Firefox, Zen và Bitwarden đều xuất được file như vậy.</div>`;
+  let h = `<div class="field"><div>Tự điền khi đăng nhập<small>${pwState.count ? `${pwState.count} mật khẩu đã lưu, mã hoá theo tài khoản Windows này` : "Chưa có mật khẩu nào"}. Chỉ điền ở trang https đúng tên miền</small></div><button class="switch ${S.settings.autofill_passwords ? "on" : ""}" data-sw="autofill_passwords"></button></div>
+    ${steps}
+    <button class="link-btn" data-pw="pick">Nhập từ file CSV…</button>
+    <input type="file" id="pw-file" accept=".csv,text/csv" hidden>`;
+  if (pwState.msg) h += `<div class="part ${pwState.msg.ok ? "ok" : "no"}"><span>${pwState.msg.ok ? "✓" : "✕"}</span><div>${esc(pwState.msg.text)}${pwState.msg.ok && /nhập/i.test(pwState.msg.text) ? ". Giờ xoá file CSV đi (cả trong Thùng rác), vì nó chứa mật khẩu ở dạng chữ thường." : ""}</div></div>`;
+  if (pwState.count) {
+    h += `<button class="link-btn" data-pw="toggle">${pwState.open ? "Ẩn danh sách" : `Xem ${pwState.count} trang đã lưu`}</button>`;
+    if (pwState.open) h += pwState.sites.map((x) => `<div class="field"><div>${esc(x.host)}<small>${esc(x.user || "(không có tên đăng nhập)")}</small></div><button class="btn" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">Xoá</button></div>`).join("");
+    h += `<button class="link-btn danger" data-pw="clear">${pwState.confirm ? "Bấm lần nữa để xoá hết mật khẩu" : "Xoá hết mật khẩu đã lưu"}</button>`;
+  }
+  return h;
+}
+
+$("#panel-body").addEventListener("change", (e) => {
+  if (e.target.id !== "pw-file" || !e.target.files[0]) return;
+  const f = e.target.files[0];
+  if (f.size > 5e6) { toast("File quá lớn, đây không giống file mật khẩu"); return; }
+  const rd = new FileReader();
+  rd.onload = () => { send({ cmd: "passwords_import", csv: String(rd.result) }); e.target.value = ""; };
+  rd.readAsText(f);
+});
+
+$("#panel-body").addEventListener("click", (e) => {
+  const pw = e.target.closest("[data-pw]");
+  if (pw) {
+    const a = pw.dataset.pw;
+    if (a === "pick") $("#pw-file").click();
+    if (a === "toggle") { pwState.open = !pwState.open; renderSettings(); }
+    if (a === "clear") { if (pwState.confirm) send({ cmd: "passwords_clear" }); else { pwState.confirm = true; renderSettings(); } }
+    return;
+  }
+  const pr = e.target.closest("[data-pw-rm]");
+  if (pr) { send({ cmd: "password_remove", host: pr.dataset.pwRm, user: pr.dataset.pwUser }); return; }
+  const imp = e.target.closest("[data-imp]");
+  if (imp) {
+    if (imp.dataset.imp === "scan") send({ cmd: "import_scan" });
+    else if (!importState.busy) { importState.busy = imp.dataset.imp; send({ cmd: "import", source: imp.dataset.imp }); renderSettings(); }
+    return;
+  }
+  const uz = e.target.closest("[data-unzap]");
+  if (uz) { send({ cmd: "unzap", host: uz.dataset.unzap }); return; }
+  const rm = e.target.closest("[data-panel-rm]");
+  if (rm) { send({ cmd: "panel_remove", index: +rm.dataset.panelRm }); return; }
+  if (e.target.closest("[data-panel-add]")) {
+    const u = $("#pn-url").value.trim();
+    if (u) { let name = u.replace(/^https?:\/\//, "").split(/[/.]/)[0]; if (name === "www" || name === "web") name = u.replace(/^https?:\/\//, "").split(".")[1] || name; send({ cmd: "panel_add", name: name.charAt(0).toUpperCase() + name.slice(1), url: u }); }
+    return;
+  }
+  const pop = e.target.closest("[data-popup]");
+  if (pop) { send({ cmd: "extension_popup", id: pop.dataset.popup }); return; }
+  const ext = e.target.closest("[data-ext]");
+  if (ext) { send({ cmd: "new", url: ext.dataset.ext }); return; }
+  const sw = e.target.closest("[data-sw]");
+  if (sw) { const k = sw.dataset.sw; send({ cmd: "settings", patch: { [k]: !S.settings[k] } }); return; }
+  const op = e.target.closest("[data-open]");
+  if (op) { send({ cmd: op.dataset.open }); }
+});
+$("#panel-body").addEventListener("change", (e) => {
+  const s = e.target.closest("[data-sel]");
+  if (!s) return;
+  const k = s.dataset.sel;
+  const v = /^\d+$/.test(s.value) ? +s.value : s.value;
+  send({ cmd: "settings", patch: { [k]: v } });
+});
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => (t.hidden = true), 2200);
+}
+
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
+
+// ---------------- Kéo mép để chỉnh độ rộng ----------------
+
+(() => {
+  const r = $("#resizer");
+  let start = null, raf = 0, px = 0;
+  r.addEventListener("pointerdown", (e) => {
+    if (!S || S.settings.compact || e.button !== 0) return;
+    start = { x: e.screenX, w: S.settings.sidebar_width };
+    r.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+  });
+  r.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    px = Math.max(200, Math.min(420, Math.round((start.w + e.screenX - start.x) / 4) * 4));
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; send({ cmd: "sidebar_resize", px }); });
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    document.body.classList.remove("resizing");
+    if (px) send({ cmd: "settings", patch: { sidebar_width: px } });
+    px = 0;
+  };
+  r.addEventListener("pointerup", end);
+  r.addEventListener("pointercancel", end);
+  r.addEventListener("dblclick", () => send({ cmd: "settings", patch: { sidebar_width: 264 } }));
+})();
+
+// ---------------- Chế độ xem thử (không có vỏ Rust) ----------------
+
+const demo = (() => {
+  let id = 100;
+  const T = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, ...extra });
+  const gh = T("GitHub · rust-lang/rust", "https://github.com/rust-lang/rust");
+  const yt = T("YouTube", "https://www.youtube.com/", { sleeping: true });
+  const mail = T("Hộp thư · Gmail", "https://mail.google.com/");
+  const vne = T("VnExpress - Báo tiếng Việt nhiều người xem nhất", "https://vnexpress.net/", { blocked: 37 });
+  const a1 = T("Thời tiết Hà Nội cuối tuần", "https://vnexpress.net/thoi-tiet", { loading: true });
+  const a2 = T("Giá xăng dầu hôm nay", "https://vnexpress.net/kinh-doanh");
+  const rs = T("Lofi chill mix · YouTube Music", "https://music.youtube.com/watch?v=x", { audible: true });
+  const rs2 = T("adblock - Rust", "https://docs.rs/adblock/", { muted: true });
+  const fb = T("Facebook", "https://www.facebook.com/", { sleeping: true });
+  const st = {
+    spaces: [{ id: 1, name: "Cá nhân", icon: "home", color: "violet" }, { id: 2, name: "Công việc", icon: "work", color: "blue" }, { id: 3, name: "Học Rust", icon: "book", color: "green" }],
+    space: {
+      id: 1, name: "Cá nhân", icon: "home", color: "violet",
+      pinned: [mail, yt, fb, gh],
+      items: [
+        { kind: "island", id: 50, name: "Vnexpress", color: "orange", collapsed: false, tabs: [vne, a1, a2] },
+        { kind: "tab", tab: T("Shopee Việt Nam", "https://shopee.vn/", { sleeping: true }) },
+        { kind: "island", id: 51, name: "Rust", color: "green", collapsed: false, tabs: [rs, rs2] },
+        { kind: "tab", tab: T("Google Dịch", "https://translate.google.com/") },
+      ],
+    },
+    active: vne.id, activeUrl: vne.url, canBack: true, canForward: false, loading: false, split: null,
+    settings: { sleep_minutes: 30, search: "google", adblock: true, allow_sites: [], compact: false, sidebar_width: 264, theme: "dark", extension_bar: false, memory_mode: "balanced", restore_session: true, sponsorblock: true, archive_hours: 0,
+      panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }, { name: "Telegram", url: "https://web.telegram.org/a/" }] },
+    maximized: false, adblock: { total: 412, site: "vnexpress.net", siteAllowed: false, page: 37 },
+    stats: { tabs: 13, awake: 7 }, canReopen: true,
+    prompts: [{ id: 1, origin: "meet.google.com", perms: ["camera", "micro"] }],
+    peek: null,
+    downloads: [{ id: 1, name: "bao-cao-quy-4.pdf", path: "C:\\Users\\an\\Downloads\\bao-cao-quy-4.pdf", percent: 64, received: 3400000, total: 5300000, speed: 820000, state: "running" }, { id: 2, name: "Desktalk-v2.3.13.apk", path: "C:\\Users\\an\\Downloads\\Desktalk-v2.3.13.apk", percent: 100, received: 18200000, total: 18200000, speed: 0, state: "done" }],
+  };
+  return {
+    state: st,
+    handle(cmd) {
+      if (cmd.cmd === "activate") { st.active = cmd.tab; const t = findTab(cmd.tab); if (t) { t.sleeping = false; st.activeUrl = t.url; } }
+      if (cmd.cmd === "collapse") { const i = st.space.items.find((x) => x.id === cmd.island); if (i) i.collapsed = cmd.collapsed; }
+      if (cmd.cmd === "settings") Object.assign(st.settings, cmd.patch);
+      if (cmd.cmd === "import_scan") return __dw.importers([{ id: "arc", name: "Arc", path: "C:\\Users\\an\\AppData\\Local\\Packages\\TheBrowserCompany.Arc_ttt1ap7aakyb4\\LocalCache\\Local\\Arc" }, { id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
+      if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
+      if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 3, tabs: 41, islands: 6, bookmarks: 0, history: 2980 }, notes: ["Không gian làm việc (Workspaces) của Opera: chưa đọc được, tab của mọi không gian được gom theo cửa sổ."], report: [{ what: "Dấu trang", ok: true, detail: "214 dấu trang" }, { what: "Lịch sử", ok: true, detail: "2980 trang hay vào" }, { what: "Tab đang mở", ok: true, detail: "41 tab, 6 đảo tab, 3 cửa sổ" }, { what: "Tiện ích", ok: true, detail: "2 tiện ích (cài lại bằng một cú bấm)" }, { what: "Mật khẩu", ok: false, detail: "không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu bên dưới" }, { what: "Cookie và phiên đăng nhập", ok: false, detail: "được mã hoá theo máy, cần đăng nhập lại các trang" }], extensions: [{ name: "uBlock Origin Lite", store_url: "https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh" }, { name: "Bitwarden", store_url: "https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb" }] }), 300);
+      if (cmd.cmd === "suggest") return __dw.suggestions([{ type: "tab", tab: rs.id, title: rs.title, url: rs.url }, { type: "history", title: "Rust Programming Language", url: "https://www.rust-lang.org/" }]);
+      __dw.update(st);
+    },
+  };
+})();
+
+if (native) send({ cmd: "ready" });
+else {
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme")) demo.state.settings.theme = q.get("theme");
+  if (q.get("compact")) demo.state.settings.compact = true;
+  __dw.update(demo.state);
+  if (q.get("menu")) setTimeout(() => {
+    const el = document.querySelector(`[data-tab="${demo.state.active}"]`);
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 60, clientY: r.top + 20 }));
+  }, 50);
+  if (q.get("islandmenu")) setTimeout(() => {
+    const el = document.querySelector("[data-island-head]");
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 40, clientY: r.top + 12 }));
+  }, 50);
+  if (q.get("emptymenu")) setTimeout(() => {
+    const el = $("#list");
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 40, clientY: r.bottom - 160 }));
+  }, 50);
+  if (q.get("bar")) setTimeout(() => { openBar("go"); $("#bar-input").value = "rust"; $("#bar-input").dispatchEvent(new Event("input")); }, 50);
+  if (q.get("settings")) setTimeout(() => doAct("settings"), 50);
+  if (q.get("downloads")) setTimeout(() => doAct("downloads"), 50);
+  if (q.get("import")) setTimeout(() => { doAct("settings"); send({ cmd: "import_scan" }); send({ cmd: "import", source: "arc" }); setTimeout(() => { $("#panel-body").scrollTop = 99999; }, 400); }, 50);
+}

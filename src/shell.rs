@@ -1,0 +1,2327 @@
+//! Vỏ trình duyệt: cửa sổ, thanh bên, khung nội dung, quản lý tab sống / ngủ.
+//! Mọi thứ ở đây chạy trên luồng UI của CEF.
+
+use crate::handlers::{self, MainWindowDelegate, TabViewDelegate, UiViewDelegate};
+use crate::model::{host_of, now, Session, TabId};
+use crate::protocol::{self, Command, Extra};
+use crate::settings::{to_url, write_atomic, Settings};
+use crate::tasks::{post_ui, post_ui_delayed};
+use cef::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+static UI_URL: OnceLock<String> = OnceLock::new();
+static PROFILE: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn ui_url() -> String {
+    UI_URL.get().cloned().unwrap_or_default()
+}
+
+pub fn set_profile(p: PathBuf) {
+    let _ = PROFILE.set(p);
+}
+
+fn profile() -> PathBuf {
+    PROFILE.get().cloned().unwrap_or_else(crate::settings::profile_dir)
+}
+
+/// Ghi các file giao diện ra thư mục hồ sơ (chúng được nhúng trong file chạy).
+pub fn install_ui() -> String {
+    let dir = profile().join("ui");
+    let _ = std::fs::create_dir_all(&dir);
+    for (name, body) in crate::ui::FILES {
+        let path = dir.join(name);
+        if std::fs::read(&path).map(|b| b != body.as_bytes()).unwrap_or(true) {
+            let _ = std::fs::write(&path, body);
+        }
+    }
+    let _ = std::fs::create_dir_all(dir.join("fonts"));
+    for (name, body) in crate::ui::FONTS {
+        let path = dir.join(name);
+        if std::fs::read(&path).map(|b| b != *body).unwrap_or(true) {
+            let _ = std::fs::write(&path, body);
+        }
+    }
+    let url = url::Url::from_file_path(dir.join("sidebar.html"))
+        .map(|u| u.to_string())
+        .unwrap_or_default();
+    let _ = UI_URL.set(url.clone());
+    url
+}
+
+/// Trang cài đặt mở như một tab; đằng sau là file settings.html của Deskway.
+pub const SETTINGS_URL: &str = "deskway://settings";
+
+pub fn settings_page_url() -> String {
+    ui_url().replace("sidebar.html", "settings.html")
+}
+
+/// Trang Thư viện (dấu trang, lịch sử, xoá dữ liệu duyệt), cũng mở như một tab.
+pub const LIBRARY_URL: &str = "deskway://library";
+
+/// Trang nội bộ của Deskway: địa chỉ thật, tiêu đề tab.
+fn internal_page(url: &str) -> Option<(String, &'static str)> {
+    match url {
+        SETTINGS_URL => Some((settings_page_url(), "Cài đặt")),
+        LIBRARY_URL => Some((ui_url().replace("sidebar.html", "library.html"), "Thư viện")),
+        _ => None,
+    }
+}
+
+/// Trang giao diện của chính Deskway (thanh bên, cài đặt) được gửi lệnh cho vỏ.
+pub fn is_ui_page(url: &str, sidebar_url: &str) -> bool {
+    if sidebar_url.is_empty() {
+        return false;
+    }
+    let base = sidebar_url.trim_end_matches("sidebar.html");
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    path == sidebar_url || path == format!("{base}settings.html") || path == format!("{base}library.html")
+}
+
+pub fn newtab_url() -> String {
+    ui_url().replace("sidebar.html", "newtab.html")
+}
+
+// Mã lệnh phím tắt.
+/// Khoảng cách quanh thẻ trang web (Zen dùng 8 px).
+const CARD_GAP: i32 = 8;
+/// Khe thanh bên khi thu gọn: rộng hơn viền kéo đổi cỡ cửa sổ của Windows (khoảng 6-8 px ở mép trong),
+/// để rê chuột ra mép trái vẫn chạm được khe.
+const HOVER_STRIP: i32 = 14;
+
+mod acc {
+    pub const NEW_TAB: i32 = 1001;
+    pub const FOCUS_BAR: i32 = 1002;
+    pub const CLOSE_TAB: i32 = 1003;
+    pub const REOPEN: i32 = 1004;
+    pub const NEXT: i32 = 1005;
+    pub const PREV: i32 = 1006;
+    pub const RELOAD: i32 = 1007;
+    pub const RELOAD_F5: i32 = 1008;
+    pub const BACK: i32 = 1009;
+    pub const FORWARD: i32 = 1010;
+    pub const COMPACT: i32 = 1011;
+    pub const SPLIT: i32 = 1012;
+    pub const DEVTOOLS: i32 = 1013;
+    pub const PIN: i32 = 1014;
+    pub const ZOOM_IN: i32 = 1015;
+    pub const ZOOM_OUT: i32 = 1016;
+    pub const ZOOM_RESET: i32 = 1017;
+    pub const FULLSCREEN: i32 = 1018;
+    pub const FIND: i32 = 1019;
+    pub const PEEK_CLOSE: i32 = 1020;
+    pub const COPY_URL: i32 = 1021;
+    pub const BOOKMARK: i32 = 1022;
+    pub const HISTORY: i32 = 1023;
+    pub const BOOKMARKS: i32 = 1024;
+    pub const PRINT: i32 = 1025;
+    pub const GOTO_BASE: i32 = 1100; // +1..9
+    pub const SPACE_BASE: i32 = 1200; // Ctrl+Alt+1..9
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Download {
+    pub id: u32,
+    pub name: String,
+    pub path: String,
+    pub url: String,
+    pub percent: i32,
+    pub received: i64,
+    pub total: i64,
+    pub speed: i64,
+    pub state: String,
+}
+
+enum PromptCb {
+    Media(MediaAccessCallback),
+    Prompt(PermissionPromptCallback),
+}
+
+struct Prompt {
+    origin: String,
+    perms: u32,
+    media: bool,
+    cb: PromptCb,
+}
+
+/// Tên quyền dễ hiểu.
+fn perm_names(bits: u32, media: bool) -> Vec<&'static str> {
+    let table: &[(u32, &str)] = if media {
+        &[(1, "micro"), (2, "camera"), (4, "âm thanh màn hình"), (8, "chia sẻ màn hình")]
+    } else {
+        &[(4, "camera"), (4096, "micro"), (256, "vị trí"), (32768, "thông báo"), (16, "bộ nhớ tạm"),
+          (16384, "tải nhiều file"), (128, "phông chữ máy"), (8192, "thiết bị MIDI"), (8388608, "quản lý cửa sổ"),
+          (16777216, "đọc ghi file"), (65536, "khoá bàn phím"), (131072, "khoá chuột"), (67108864, "mạng nội bộ"), (268435456, "cảm biến")]
+    };
+    let v: Vec<&str> = table.iter().filter(|(b, _)| bits & b != 0).map(|(_, n)| *n).collect();
+    if v.is_empty() { vec!["quyền khác"] } else { v }
+}
+
+pub struct Shell {
+    pub session: Session,
+    pub settings: Settings,
+    window: Option<Window>,
+    sidebar: Option<BrowserView>,
+    sidebar_ctrl: Option<OverlayController>,
+    content: Option<Panel>,
+    content_layout: Option<BoxLayout>,
+    root_layout: Option<BoxLayout>,
+    /// Tab đang có tiến trình Chromium.
+    live: HashMap<TabId, BrowserView>,
+    by_browser: HashMap<i32, TabId>,
+    /// View của tab đang đóng trình duyệt, gỡ khỏi cửa sổ khi CEF báo đã đóng xong.
+    closing: HashMap<i32, BrowserView>,
+    /// Tab lạnh: lúc tab bắt đầu bị ẩn, và các tab đã lạnh.
+    hidden_since: HashMap<TabId, std::time::Instant>,
+    cold: std::collections::HashSet<TabId>,
+    resume_probe: Option<(i32, std::time::Instant)>,
+    /// Trạng thái tự cập nhật cho thanh bên.
+    update_state: serde_json::Value,
+    update_busy: bool,
+    /// Kho mật khẩu, mở khi cần lần đầu.
+    vault: Option<crate::vault::Vault>,
+    /// Khung đang phát âm thanh của từng trình duyệt.
+    media: HashMap<i32, std::collections::HashSet<String>>,
+    /// Trang đang giữ kết nối trực tiếp (theo mã trình duyệt): tab lạnh không đóng băng các trang này.
+    live_conn: std::collections::HashSet<i32>,
+    /// Mục trang Thư viện cần mở khi tab Thư viện vừa tải xong.
+    library_section: String,
+    split: Option<(TabId, TabId)>,
+    tab_client: Client,
+    ui_client: Client,
+    push_pending: bool,
+    save_pending: bool,
+    peek: bool,
+    downloads: Vec<Download>,
+    download_cbs: HashMap<u32, DownloadItemCallback>,
+    prompts: HashMap<u64, Prompt>,
+    next_prompt: u64,
+    peek_view: Option<(BrowserView, OverlayController, String)>,
+    /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
+    panels: HashMap<usize, (BrowserView, OverlayController)>,
+    panel_open: Option<usize>,
+}
+
+thread_local! {
+    static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
+}
+
+/// Chạy `f` với vỏ trình duyệt. Nếu vỏ đang bận (gọi lồng từ một callback của CEF)
+/// thì để sang lượt sau, tránh mượn RefCell hai lần.
+pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
+    if !crate::tasks::on_ui() {
+        post_ui(move || defer(f));
+        return;
+    }
+    let mut f = Some(f);
+    let ran = SHELL.with(|cell| match cell.try_borrow_mut() {
+        Ok(mut g) => {
+            if let Some(sh) = g.as_mut() {
+                (f.take().unwrap())(sh);
+            }
+            true
+        }
+        Err(_) => false,
+    });
+    if !ran {
+        if let Some(f) = f {
+            post_ui(move || defer(f));
+        }
+    }
+}
+
+/// Gọi khi CEF sẵn sàng (on_context_initialized).
+pub fn start() {
+    let profile = profile();
+    let settings = crate::settings_global().clone();
+    crate::blocker::set_enabled(settings.adblock);
+    crate::blocker::set_allowlist(settings.allow_sites.clone());
+    crate::blocker::load_in_background(profile.clone(), settings.lists.clone());
+    handlers::set_sidebar_width(if settings.compact { HOVER_STRIP } else { settings.sidebar_width });
+    handlers::set_slot_width(if settings.compact { HOVER_STRIP } else { settings.sidebar_width });
+    // Đã đăng ký với Windows thì cập nhật đường dẫn (thư mục Deskway có thể đã chuyển chỗ).
+    std::thread::spawn(crate::default_browser::refresh);
+
+    let mut session = if settings.restore_session {
+        std::fs::read_to_string(profile.join("session.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Session>(&t).ok())
+            .filter(|s| !s.spaces.is_empty())
+            .unwrap_or_default()
+    } else {
+        Session::new()
+    };
+    session.prepare_restore();
+
+    let shell = Shell {
+        session,
+        settings,
+        window: None,
+        sidebar: None,
+        content: None,
+        content_layout: None,
+        root_layout: None,
+        sidebar_ctrl: None,
+        live: HashMap::new(),
+        by_browser: HashMap::new(),
+        closing: HashMap::new(),
+        media: HashMap::new(),
+        live_conn: Default::default(),
+        library_section: String::new(),
+        hidden_since: HashMap::new(),
+        cold: Default::default(),
+        resume_probe: None,
+        update_state: serde_json::json!({ "version": crate::update::VERSION, "status": "idle" }),
+        update_busy: false,
+        vault: None,
+        split: None,
+        tab_client: handlers::tab_client(),
+        ui_client: handlers::ui_client(),
+        push_pending: false,
+        save_pending: false,
+        peek: false,
+        downloads: vec![],
+        download_cbs: HashMap::new(),
+        prompts: HashMap::new(),
+        next_prompt: 1 << 48,
+        peek_view: None,
+        panels: HashMap::new(),
+        panel_open: None,
+    };
+    SHELL.with(|c| *c.borrow_mut() = Some(shell));
+
+    let mut delegate = MainWindowDelegate::new();
+    window_create_top_level(Some(&mut delegate));
+
+    // Đồng hồ cho tab ngủ: kiểm tra mỗi phút. Tab lạnh: mỗi 5 giây. Bản mới: sau 20 giây, rồi mỗi 6 giờ.
+    schedule_sleep_check();
+    schedule_cool_check();
+    // Thử tự cập nhật trên máy CI: kiểm tra ngay, không đợi 20 giây.
+    schedule_update_check(if std::env::var("DESKWAY_UPDATE_SELFTEST").is_ok() { 3_000 } else { 20_000 });
+}
+
+fn schedule_cool_check() {
+    post_ui_delayed(5_000, || {
+        defer(|sh| sh.cool_idle());
+        schedule_cool_check();
+    });
+}
+
+fn schedule_update_check(delay: i64) {
+    post_ui_delayed(delay, || {
+        defer(|sh| {
+            if sh.settings.auto_update {
+                sh.check_update();
+            }
+        });
+        schedule_update_check(6 * 3600 * 1000);
+    });
+}
+
+fn schedule_sleep_check() {
+    post_ui_delayed(60_000, || {
+        defer(|sh| sh.sleep_idle());
+        schedule_sleep_check();
+    });
+}
+
+fn cs(v: &str) -> CefString {
+    CefString::from(v)
+}
+
+impl Shell {
+    // ---------------- Dựng cửa sổ ----------------
+
+    pub fn on_window_created(&mut self, window: Window) {
+        // Icon Deskway cho cửa sổ và thanh tác vụ (file chạy trên Windows cũng có icon riêng, xem build.rs).
+        if let Some(mut img) = image_create() {
+            img.add_png(1.0, Some(crate::ui::ICON_32));
+            img.add_png(2.0, Some(crate::ui::ICON_64));
+            window.set_window_icon(Some(&mut img));
+        }
+        if let Some(mut img) = image_create() {
+            img.add_png(1.0, Some(crate::ui::ICON_256));
+            window.set_window_app_icon(Some(&mut img));
+        }
+        let settings = BrowserSettings { background_color: 0x00000000, ..Default::default() };
+
+        // Thanh bên: một BrowserView nhỏ chạy trang HTML cục bộ.
+        let ui = ui_url();
+        let mut ui_delegate = UiViewDelegate::new();
+        let sidebar = browser_view_create(
+            Some(&mut self.ui_client),
+            Some(&cs(&ui)),
+            Some(&settings),
+            None,
+            None,
+            Some(&mut ui_delegate),
+        );
+
+        // Khung nội dung: các tab nằm cạnh nhau, chỉ tab đang xem (và tab chia đôi) hiện.
+        let content = panel_create(None);
+        let root = window.set_to_box_layout(Some(&BoxLayoutSettings {
+            horizontal: 1,
+            cross_axis_alignment: AxisAlignment::STRETCH,
+            ..Default::default()
+        }));
+        let slot = panel_create(Some(&mut handlers::SlotDelegate::new()));
+        if let (Some(_), Some(ct), Some(sl)) = (sidebar.as_ref(), content.as_ref(), slot.as_ref()) {
+            let mut v = View::from(sl);
+            window.add_child_view(Some(&mut v));
+            let mut cv = View::from(ct);
+            window.add_child_view(Some(&mut cv));
+            if let Some(l) = root.as_ref() {
+                l.set_flex_for_view(Some(&mut cv), 1);
+            }
+            ct.set_background_color(0xFF1E1E22);
+            // Như Zen: trang web nằm trong một thẻ cách mép cửa sổ 8 px, nền xung quanh cùng màu thanh bên.
+            self.content_layout = ct.set_to_box_layout(Some(&BoxLayoutSettings {
+                horizontal: 1,
+                inside_border_insets: Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP },
+                between_child_spacing: CARD_GAP,
+                cross_axis_alignment: AxisAlignment::STRETCH,
+                ..Default::default()
+            }));
+        }
+        window.set_background_color(0xFF1E1E22);
+        window.set_title(Some(&cs("Deskway")));
+        self.root_layout = root;
+        self.sidebar = sidebar;
+        self.content = content;
+        self.register_accelerators(&window);
+        window.show();
+        // Thanh bên nằm trên một lớp nổi đặt đúng chỗ chừa sẵn (xem handlers::SLOT_WIDTH).
+        if let Some(sb) = self.sidebar.as_ref() {
+            let mut v = View::from(sb);
+            self.sidebar_ctrl = window.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1);
+        }
+        self.window = Some(window);
+        self.apply_sidebar_width();
+
+        // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
+        if self.session.active_tab().is_none() {
+            let url = std::env::args()
+                .skip(1)
+                .find(|a| !a.starts_with('-'))
+                .map(|a| to_url(&a, &self.settings))
+                .unwrap_or_else(newtab_url);
+            self.session.open_tab(&url, None, true);
+        }
+        self.show_active();
+        if std::env::var("DESKWAY_SELFTEST").is_ok() {
+            self.selftest_start();
+        }
+    }
+
+    // ---------------- Tự kiểm tra (chạy trên máy ảo CI) ----------------
+    // DESKWAY_SELFTEST=<thư mục kết quả>, DESKWAY_SELFTEST_URLS="url1 url2 ..."
+    // Mở các trang, chờ tải, ghi kết quả, cho tab ngủ, ghi lại, thử đảo tab và chia đôi, rồi đóng.
+
+    fn selftest_start(&mut self) {
+        if let Ok(dir) = std::env::var("DESKWAY_SELFTEST") {
+            let ms = crate::START.get().map(|s| s.elapsed().as_millis()).unwrap_or(0);
+            let _ = std::fs::write(PathBuf::from(dir).join("startup.json"), format!("{{\"window_ms\": {ms}}}"));
+        }
+        if let Ok(p) = std::env::var("DESKWAY_SELFTEST_CSV") {
+            let csv = std::fs::read_to_string(p).unwrap_or_default();
+            let r = self.vault().import_csv(&csv);
+            let _ = self.vault().save();
+            eprintln!("[deskway-login] nhập CSV thử: {r:?}");
+        }
+        let urls: Vec<String> = std::env::var("DESKWAY_SELFTEST_URLS")
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        let first = self.session.active_tab();
+        for u in &urls {
+            let id = self.session.open_tab(u, None, false);
+            self.wake(id);
+        }
+        if let Some(f) = first {
+            self.session.activate(f);
+        }
+        if let Some(t) = self.session.order(self.session.active_space).get(1).copied() {
+            self.session.activate(t);
+        }
+        self.show_active();
+        let wait: i64 = std::env::var("DESKWAY_SELFTEST_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(40) * 1000;
+        post_ui_delayed(wait, || defer(|sh| sh.selftest_phase(1)));
+
+    }
+
+    fn selftest_report(&self, phase: u32) {
+        let Ok(dir) = std::env::var("DESKWAY_SELFTEST") else { return };
+        let tabs: Vec<serde_json::Value> = self
+            .session
+            .order(self.session.active_space)
+            .iter()
+            .filter_map(|t| self.session.tabs.get(t))
+            .map(|t| serde_json::json!({"title": t.title, "url": t.url, "blocked": t.blocked, "sleeping": t.sleeping, "loading": t.loading}))
+            .collect();
+        let v = serde_json::json!({
+            "phase": phase,
+            "live": self.live.len(),
+            "browsers_alive": crate::handlers::browser_count(),
+            "cold": self.cold.len(),
+            "closing": self.closing.len(),
+            "total_blocked": crate::blocker::total_blocked(),
+            "split": self.split,
+            "islands": self.session.current().items.iter().filter(|i| matches!(i, crate::model::Item::Island(_))).count(),
+            "tabs": tabs,
+        });
+        let _ = std::fs::write(PathBuf::from(dir).join(format!("phase{phase}.json")), serde_json::to_string_pretty(&v).unwrap());
+    }
+
+    fn selftest_phase(&mut self, phase: u32) {
+        self.refresh_blocked();
+        self.selftest_report(phase);
+        match phase {
+            1 => {
+                // Đợi 8 giây để đo RAM khi mọi tab cùng thức, rồi cho mọi tab không xem ngủ.
+                post_ui_delayed(8_000, || {
+                    defer(|sh| {
+                        let visible = sh.visible_tabs();
+                        let all: Vec<TabId> = sh.live.keys().copied().filter(|t| !visible.contains(t)).collect();
+                        let cold = std::env::var("DESKWAY_SELFTEST_MODE").map(|m| m == "cold").unwrap_or(false);
+                        for t in all {
+                            if cold {
+                                // Đánh dấu trạng thái trong trang để kiểm tra lúc rã đông có giữ nguyên không.
+                                if let Some(f) = sh.browser(t).and_then(|b| b.main_frame()) {
+                                    f.execute_java_script(Some(&cs("window.__dwMark='dw-mark-42';window.__dwTicks=0;setInterval(()=>window.__dwTicks++,100);console.log('[deskway-frozencheck] đánh dấu '+location.host)")), Some(&cs("deskway://selftest")), 0);
+                                }
+                                sh.make_cold(t);
+                                // 5 giây sau gửi một dòng lệnh: trang đã đóng băng thì không chạy, chỉ chạy khi rã đông.
+                                if let Some(id) = sh.browser(t).map(|b| b.identifier()) {
+                                    post_ui_delayed(5_000, move || defer(move |sh| {
+                                        if let Some(f) = sh.tab_of(id).and_then(|t| sh.browser(t)).and_then(|b| b.main_frame()) {
+                                            f.execute_java_script(Some(&cs("console.log('[deskway-frozencheck] 5 giây sau, hẹn giờ đã chạy '+window.__dwTicks+' lần (0 là đã đóng băng), dấu='+window.__dwMark)")), Some(&cs("deskway://selftest")), 0);
+                                        }
+                                    }));
+                                }
+                            } else {
+                                sh.put_to_sleep(t);
+                            }
+                        }
+                        if cold {
+                            // Sau khi đo: mở lại tab lạnh thứ hai (VnExpress) và đo thời gian nó chạy lại.
+                            post_ui_delayed(12_000, || defer(|sh| {
+                                // Chọn một tab đang lạnh (không phải tab đang xem).
+                                let order = sh.session.order(sh.session.active_space);
+                                let Some(&t) = order.iter().find(|t| sh.cold.contains(t)) else { return };
+                                let Some(id) = sh.browser(t).map(|b| b.identifier()) else { return };
+                                sh.resume_probe = Some((id, std::time::Instant::now()));
+                                sh.handle(Command::Activate { tab: t });
+                                if let Some(f) = sh.browser(t).and_then(|b| b.main_frame()) {
+                                    f.execute_java_script(Some(&cs("console.log('[deskway-resume]'+(window.__dwMark||'none')+' '+location.href+' tuổi trang '+Math.round(performance.now()/1000)+' giây, hẹn giờ '+window.__dwTicks)")), Some(&cs("deskway://selftest")), 0);
+                                }
+                            }));
+                        }
+                        sh.schedule_push();
+                        post_ui_delayed(8_000, || defer(|sh| sh.selftest_report(15)));
+                        if std::env::var("DESKWAY_SELFTEST_QUICK").is_ok() {
+                            post_ui_delayed(20_000, || defer(|sh| {
+                                sh.save_now();
+                                std::process::exit(0);
+                            }));
+                        }
+                        post_ui_delayed(10_000, || defer(|sh| sh.selftest_phase(2)));
+                    })
+                });
+            }
+            2 => {
+                // Gom 2 tab đầu thành đảo, chia đôi màn hình với tab kế tiếp.
+                let order = self.session.order(self.session.active_space);
+                if order.len() >= 3 {
+                    self.handle(Command::Group { tabs: vec![order[1], order[2]], name: "Đảo thử".into() });
+                    self.handle(Command::Split { tab: order[2] });
+                }
+                self.ui_call("__dw.focusBar('go')");
+                post_ui_delayed(12_000, || defer(|sh| sh.selftest_phase(3)));
+            }
+            _ => {
+                // Mở cửa sổ kiểu Chrome của Cửa hàng Chrome để thử phần tiện ích.
+                handlers::open_chrome_window("https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh");
+                // Thử cài tiện ích trên Windows cần cửa sổ cửa hàng còn mở: không tự thoát.
+                if std::env::var("DESKWAY_SELFTEST_NOEXIT").is_ok() {
+                    return;
+                }
+                post_ui_delayed(12_000, || {
+                    defer(|sh| {
+                        sh.save_now();
+                        // Tự kiểm tra xong: thoát hẳn (cửa sổ tiện ích vẫn đang mở).
+                        std::process::exit(0);
+                    })
+                });
+            }
+        }
+    }
+
+    fn register_accelerators(&self, w: &Window) {
+        use acc::*;
+        // (lệnh, phím, shift, ctrl, alt)
+        let keys: &[(i32, i32, i32, i32, i32)] = &[
+            (NEW_TAB, 0x54, 0, 1, 0),     // Ctrl+T
+            (FOCUS_BAR, 0x4C, 0, 1, 0),   // Ctrl+L
+            (CLOSE_TAB, 0x57, 0, 1, 0),   // Ctrl+W
+            (REOPEN, 0x54, 1, 1, 0),      // Ctrl+Shift+T
+            (NEXT, 0x09, 0, 1, 0),        // Ctrl+Tab
+            (PREV, 0x09, 1, 1, 0),        // Ctrl+Shift+Tab
+            (RELOAD, 0x52, 0, 1, 0),      // Ctrl+R
+            (RELOAD_F5, 0x74, 0, 0, 0),   // F5
+            (BACK, 0x25, 0, 0, 1),        // Alt+←
+            (FORWARD, 0x27, 0, 0, 1),     // Alt+→
+            (COMPACT, 0x53, 1, 1, 0),     // Ctrl+Shift+S
+            (SPLIT, 0x44, 1, 1, 0),       // Ctrl+Shift+D
+            (DEVTOOLS, 0x7B, 0, 0, 0),    // F12
+            (PIN, 0x50, 1, 1, 0),         // Ctrl+Shift+P
+            (ZOOM_IN, 0xBB, 0, 1, 0),     // Ctrl+=
+            (ZOOM_OUT, 0xBD, 0, 1, 0),    // Ctrl+-
+            (ZOOM_RESET, 0x30, 0, 1, 0),  // Ctrl+0
+            (FULLSCREEN, 0x7A, 0, 0, 0),  // F11
+            (FIND, 0x46, 0, 1, 0),        // Ctrl+F
+            (COPY_URL, 0x43, 1, 1, 0),    // Ctrl+Shift+C, chép địa chỉ như Arc
+            (BOOKMARK, 0x44, 0, 1, 0),    // Ctrl+D
+            (HISTORY, 0x48, 0, 1, 0),     // Ctrl+H
+            (BOOKMARKS, 0x4F, 1, 1, 0),   // Ctrl+Shift+O
+            (PRINT, 0x50, 0, 1, 0),       // Ctrl+P
+        ];
+        for &(id, key, sh, ct, al) in keys {
+            w.set_accelerator(id, key, sh, ct, al, 1);
+        }
+        for n in 1..=9 {
+            w.set_accelerator(GOTO_BASE + n, 0x30 + n, 0, 1, 0, 1);
+            w.set_accelerator(SPACE_BASE + n, 0x30 + n, 0, 1, 1, 1);
+        }
+    }
+
+    pub fn on_window_destroyed(&mut self) {
+        self.save_now();
+        // CEF đã huỷ các view nổi cùng cửa sổ: chỉ bỏ tham chiếu.
+        self.peek_view = None;
+        self.panels.clear();
+        self.panel_open = None;
+        self.live.clear();
+        self.sidebar = None;
+        self.sidebar_ctrl = None;
+        self.content = None;
+        self.window = None;
+        handlers::window_destroyed();
+    }
+
+    pub fn on_media(&mut self, browser: i32, frame: String, on: bool) {
+        let set = self.media.entry(browser).or_default();
+        if on { set.insert(frame); } else { set.remove(&frame); }
+        let audible = !set.is_empty();
+        if let Some(tab) = self.tab_of(browser) {
+            if let Some(t) = self.session.tabs.get_mut(&tab) {
+                if t.audible != audible {
+                    t.audible = audible;
+                    self.schedule_push();
+                }
+            }
+        }
+    }
+
+    /// Trang mở hoặc đóng hết kết nối trực tiếp (WebSocket, WebRTC, WebTransport).
+    pub fn on_live(&mut self, browser: i32, on: bool) {
+        if on { self.live_conn.insert(browser); } else { self.live_conn.remove(&browser); }
+    }
+
+    pub fn on_media_reset(&mut self, browser: i32) {
+        if self.media.remove(&browser).map(|s| !s.is_empty()).unwrap_or(false) {
+            self.on_media(browser, String::new(), false);
+        }
+    }
+
+    fn vault(&mut self) -> &mut crate::vault::Vault {
+        self.vault.get_or_insert_with(|| crate::vault::Vault::open(&profile()))
+    }
+
+    /// Trang có ô đăng nhập: điền mật khẩu đã lưu cho đúng tên miền của khung chính.
+    /// `url` là địa chỉ khung chính do Chromium báo, không phải do trang tự nói.
+    pub fn on_login_form(&mut self, browser: i32, url: String) {
+        if !self.settings.autofill_passwords {
+            return;
+        }
+        let found = self.vault().find(&url).first().map(|l| (l.username.clone(), l.password.clone()));
+        let Some((user, pass)) = found else { return };
+        let Some(tab) = self.by_browser.get(&browser).copied() else { return };
+        let Some(b) = self.browser(tab) else { return };
+        let Some(f) = b.main_frame() else { return };
+        // Chỉ điền nếu khung chính vẫn là trang đó (trang có thể đã chuyển đi).
+        if crate::vault::norm_host(&crate::tasks::s(&f.url())) != crate::vault::norm_host(&url) {
+            return;
+        }
+        let js = format!(
+            "window.__dwFill&&window.__dwFill({},{});",
+            serde_json::to_string(&user).unwrap_or_default(),
+            serde_json::to_string(&pass).unwrap_or_default()
+        );
+        f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://passwords")), 0);
+        if std::env::var("DESKWAY_SELFTEST").is_ok() {
+            eprintln!("[deskway-login] đã điền cho {}", crate::vault::norm_host(&url));
+        }
+    }
+
+    pub fn on_zap(&mut self, browser: i32, host: String, sel: String, done: bool) {
+        if done {
+            crate::handlers::zapping().lock().unwrap().remove(&browser);
+            self.ui_call("__dw.toast('Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này')");
+            return;
+        }
+        let h = host.trim_start_matches("www.").to_string();
+        if h.is_empty() || sel.is_empty() || sel.len() > 300 {
+            return;
+        }
+        let list = self.settings.zapped.entry(h).or_default();
+        if !list.contains(&sel) && list.len() < 100 {
+            list.push(sel);
+        }
+        crate::set_settings_global(self.settings.clone());
+        self.settings.save(&profile());
+        self.schedule_push();
+    }
+
+    pub fn on_bounds(&mut self) {
+        self.layout_sidebar();
+        self.layout_peek();
+        self.layout_panel();
+        if let Some(w) = &self.window {
+            let max = w.is_maximized() != 0;
+            self.settings.window_maximized = max;
+            if !max && w.is_minimized() == 0 && w.is_fullscreen() == 0 {
+                let b = w.bounds();
+                self.settings.window = Some((b.x, b.y, b.width, b.height));
+            }
+        }
+        self.schedule_push();
+    }
+
+    pub fn set_drag_regions(&mut self, regions: Vec<DraggableRegion>) {
+        if let Some(w) = &self.window {
+            w.set_draggable_regions(Some(&regions));
+        }
+    }
+
+    pub fn relaunch(&mut self, url: String) {
+        if !url.is_empty() {
+            let u = to_url(&url, &self.settings);
+            self.session.open_tab(&u, None, true);
+            self.show_active();
+        }
+        if let Some(w) = &self.window {
+            w.activate();
+            w.bring_to_top();
+        }
+    }
+
+    // ---------------- Tab sống / ngủ ----------------
+
+    fn browser_settings(&self) -> BrowserSettings {
+        BrowserSettings { background_color: 0xFFFFFFFF, ..Default::default() }
+    }
+
+    fn wake(&mut self, tab: TabId) {
+        if self.live.contains_key(&tab) {
+            return;
+        }
+        let Some(t) = self.session.tabs.get_mut(&tab) else { return };
+        t.sleeping = false;
+        t.loading = true;
+        let internal = internal_page(&t.url);
+        let is_settings = internal.is_some();
+        if let Some((_, title)) = &internal {
+            t.loading = false;
+            t.title = (*title).into();
+        }
+        let url = if let Some((u, _)) = internal { u } else if t.url.is_empty() { newtab_url() } else { t.url.clone() };
+        let settings = self.browser_settings();
+        let mut delegate = TabViewDelegate::new(tab);
+        let client = if is_settings { &mut self.ui_client } else { &mut self.tab_client };
+        let Some(view) = browser_view_create(
+            Some(client),
+            Some(&cs(&url)),
+            Some(&settings),
+            None,
+            None,
+            Some(&mut delegate),
+        ) else {
+            return;
+        };
+        view.set_prefer_accelerators(1);
+        if self.session.tabs.get(&tab).map(|t| t.muted).unwrap_or(false) {
+            // Áp lại tắt tiếng khi trình duyệt sẵn sàng.
+            let id = tab;
+            post_ui_delayed(500, move || defer(move |sh| {
+                if let Some(h) = sh.browser(id).and_then(|b| b.host()) { h.set_audio_muted(1); }
+            }));
+        }
+        if let Some(ct) = &self.content {
+            let mut v = View::from(&view);
+            v.set_visible(0);
+            ct.add_child_view(Some(&mut v));
+            if let Some(l) = &self.content_layout {
+                l.set_flex_for_view(Some(&mut v), 1);
+            }
+        }
+        self.live.insert(tab, view);
+    }
+
+    /// Cho tab ngủ: đóng tiến trình, giữ lại địa chỉ và tiêu đề.
+    /// Thứ tự an toàn của CEF: ẩn view, đóng trình duyệt, đợi on_before_close rồi mới gỡ view.
+    fn put_to_sleep(&mut self, tab: TabId) {
+        let Some(view) = self.live.remove(&tab) else { return };
+        view.set_visible(0);
+        let browser = view.browser();
+        match browser.as_ref().and_then(|b| b.host()) {
+            Some(_) => {
+                let id = browser.as_ref().map(|b| b.identifier()).unwrap_or(-1);
+                self.by_browser.remove(&id);
+                self.media.remove(&id);
+                self.cold.remove(&tab);
+                self.hidden_since.remove(&tab);
+                if let Some(ct) = &self.content {
+                    let mut v = View::from(&view);
+                    ct.remove_child_view(Some(&mut v));
+                }
+                drop(browser);
+                // Dỡ view trong một cửa sổ ẩn: CEF huỷ trình duyệt và tiến trình của nó.
+                crate::handlers::bury(view);
+            }
+            None => {
+                // Trình duyệt chưa kịp tạo: gỡ view luôn.
+                if let Some(ct) = &self.content {
+                    let mut v = View::from(&view);
+                    ct.remove_child_view(Some(&mut v));
+                }
+            }
+        }
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.sleeping = true;
+            t.loading = false;
+        }
+        if let Some((a, b)) = self.split {
+            if a == tab || b == tab {
+                self.split = None;
+            }
+        }
+    }
+
+    fn visible_tabs(&self) -> Vec<TabId> {
+        let Some(active) = self.session.active_tab() else { return vec![] };
+        match self.split {
+            Some((a, b)) if a == active || b == active => vec![a, b],
+            _ => vec![active],
+        }
+    }
+
+    /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
+    fn show_active(&mut self) {
+        let visible = self.visible_tabs();
+        for t in &visible {
+            self.wake(*t);
+            self.hidden_since.remove(t);
+            if self.cold.remove(t) {
+                if let Some(b) = self.browser(*t) {
+                    crate::cold::thaw(&b);
+                }
+            }
+        }
+        let now = std::time::Instant::now();
+        for id in self.live.keys() {
+            if !visible.contains(id) {
+                self.hidden_since.entry(*id).or_insert(now);
+            }
+        }
+        for (id, view) in &self.live {
+            let on = visible.contains(id) as i32;
+            if view.is_visible() != on {
+                view.set_visible(on);
+            }
+        }
+        if let Some(ct) = &self.content {
+            ct.layout();
+        }
+        if let Some(active) = self.session.active_tab() {
+            if let Some(v) = self.live.get(&active) {
+                v.request_focus();
+            }
+            if let Some(w) = &self.window {
+                let title = self.session.tabs.get(&active).map(|t| t.title.clone()).unwrap_or_default();
+                w.set_title(Some(&cs(&format!("{title} – Deskway"))));
+            }
+        }
+        self.enforce_cap();
+        self.schedule_push();
+        self.schedule_save();
+    }
+
+    /// Tab lạnh: tab ẩn đủ lâu thì xả bộ nhớ đệm, đóng băng rồi đẩy bộ nhớ vào vùng nén.
+    pub fn cool_idle(&mut self) {
+        let secs = self.settings.cold_seconds;
+        // Tự kiểm tra tự điều khiển lúc nào tab lạnh, để số đo "6 tab mở" không bị lẫn.
+        if secs == 0 || std::env::var("DESKWAY_SELFTEST").is_ok() {
+            return;
+        }
+        let visible = self.visible_tabs();
+        let due: Vec<TabId> = self
+            .hidden_since
+            .iter()
+            .filter(|(t, since)| since.elapsed().as_secs() >= secs as u64 && !visible.contains(t) && !self.cold.contains(t))
+            .map(|(t, _)| *t)
+            .collect();
+        for t in due {
+            let audible = self.session.tabs.get(&t).map(|x| x.audible || x.keep_awake).unwrap_or(true);
+            if !audible && self.live.contains_key(&t) {
+                self.make_cold(t);
+            }
+        }
+    }
+
+    fn make_cold(&mut self, tab: TabId) {
+        let Some(b) = self.browser(tab) else { return };
+        let live = self.live_conn.contains(&b.identifier());
+        crate::cold::freeze(&b, live);
+        self.cold.insert(tab);
+        // Đợi Chromium dọn xong rồi mới đẩy bộ nhớ ra, kẻo đẩy cả phần sắp bị xoá.
+        let id = b.identifier();
+        if std::env::var("DESKWAY_COLD_NOTRIM").map(|v| !v.is_empty()).unwrap_or(false) {
+            return;
+        }
+        post_ui_delayed(1500, move || defer(move |sh| {
+            let Some(t) = sh.tab_of(id) else { return };
+            if sh.cold.contains(&t) {
+                if let Some(b) = sh.browser(t) {
+                    crate::cold::trim(&b);
+                }
+            }
+        }));
+    }
+
+    /// Thử tự cập nhật thật (CI): ghi kết quả lần kiểm tra của phiên bản này, rồi
+    /// có bản mới thì khởi động lại để cài như người dùng bấm nút, không có thì thoát.
+    fn update_selftest_step(&mut self) {
+        let Ok(dir) = std::env::var("DESKWAY_UPDATE_SELFTEST") else { return };
+        let file = PathBuf::from(dir).join(format!("check-{}.json", crate::update::VERSION));
+        let _ = std::fs::write(&file, self.update_state.to_string());
+        eprintln!("[deskway-update] {}", self.update_state);
+        if self.update_state["status"] == "ready" {
+            self.handle(Command::UpdateRestart);
+        } else {
+            self.save_now();
+            if let Some(w) = self.window.clone() {
+                w.close();
+            }
+        }
+    }
+
+    /// Kiểm tra và tải bản mới ở luồng nền.
+    pub fn check_update(&mut self) {
+        if self.update_busy {
+            return;
+        }
+        let install = crate::update::install_dir();
+        if let Some(r) = crate::update::pending(&install) {
+            self.update_state = serde_json::json!({ "version": crate::update::VERSION, "status": "ready", "new": r.version, "notes": r.notes });
+            self.schedule_push();
+            self.update_selftest_step();
+            return;
+        }
+        let feed = crate::update::feed_for(&self.settings.update_url);
+        self.update_busy = true;
+        self.update_state["status"] = "checking".into();
+        self.schedule_push();
+        std::thread::spawn(move || {
+            // Lỗi bất ngờ trong luồng tải không được làm kẹt trạng thái "đang kiểm tra" mãi mãi.
+            let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed))
+                .unwrap_or_else(|_| Err("lỗi bất ngờ khi tải bản mới".into()));
+            post_ui(move || defer(move |sh| {
+                sh.update_busy = false;
+                let v = crate::update::VERSION;
+                sh.update_state = match r {
+                    Ok(crate::update::Check::Disabled(why)) => serde_json::json!({ "version": v, "status": "off", "message": why }),
+                    Ok(crate::update::Check::UpToDate) => serde_json::json!({ "version": v, "status": "latest" }),
+                    Ok(crate::update::Check::Ready(r)) => serde_json::json!({ "version": v, "status": "ready", "new": r.version, "notes": r.notes, "mb": r.bytes / 1_048_576 }),
+                    Err(e) => serde_json::json!({ "version": v, "status": "error", "message": e }),
+                };
+                sh.schedule_push();
+                sh.update_selftest_step();
+            }));
+        });
+    }
+
+    /// Tự kiểm tra: trang lạnh chạy lại sau bao lâu, và có giữ nguyên trạng thái không.
+    pub fn on_resume_probe(&mut self, browser: i32, text: String) {
+        let Some((id, at)) = self.resume_probe else { return };
+        if id != browser {
+            return;
+        }
+        self.resume_probe = None;
+        if let Ok(dir) = std::env::var("DESKWAY_SELFTEST") {
+            let v = serde_json::json!({ "resume_ms": at.elapsed().as_millis() as u64, "state_kept": text.contains("dw-mark-42"), "probe": text });
+            let _ = std::fs::write(PathBuf::from(dir).join("resume.json"), v.to_string());
+        }
+    }
+
+    /// Giữ số tab thức trong giới hạn: cho tab lâu không dùng nhất ngủ ngay.
+    fn enforce_cap(&mut self) {
+        let visible = self.visible_tabs();
+        let over = self.session.over_cap(self.settings.max_awake as usize, &visible);
+        let mut changed = false;
+        for t in over {
+            if self.live.contains_key(&t) {
+                self.put_to_sleep(t);
+                changed = true;
+            }
+        }
+        if changed {
+            self.schedule_push();
+        }
+    }
+
+    pub fn sleep_idle(&mut self) {
+        if self.settings.archive_hours > 0 {
+            let visible = self.visible_tabs();
+            let gone = self.session.archive_idle(self.settings.archive_hours as u64 * 3600, &visible, now());
+            for t in &gone {
+                if self.live.contains_key(t) {
+                    self.put_to_sleep(*t);
+                }
+            }
+            if !gone.is_empty() {
+                self.after_change();
+            }
+        }
+        self.enforce_cap();
+        if self.settings.sleep_minutes == 0 {
+            return;
+        }
+        let visible = self.visible_tabs();
+        let idle = self.settings.sleep_minutes as u64 * 60;
+        let cands = self.session.sleep_candidates(idle, &visible, now());
+        let mut changed = false;
+        for t in cands {
+            // Tab đang phát nhạc, video thì để thức, như Chrome.
+            if self.session.tabs.get(&t).map(|x| x.audible).unwrap_or(false) {
+                continue;
+            }
+            if self.live.contains_key(&t) {
+                self.put_to_sleep(t);
+                changed = true;
+            }
+        }
+        if changed {
+            self.schedule_push();
+        }
+    }
+
+    fn tab_of(&self, browser_id: i32) -> Option<TabId> {
+        self.by_browser.get(&browser_id).copied()
+    }
+
+    fn browser(&self, tab: TabId) -> Option<Browser> {
+        self.live.get(&tab).and_then(|v| v.browser())
+    }
+
+    fn active_browser(&self) -> Option<Browser> {
+        self.session.active_tab().and_then(|t| self.browser(t))
+    }
+
+    // ---------------- Sự kiện từ trình duyệt ----------------
+
+    pub fn on_browser_created(&mut self, tab: TabId, browser_id: i32) {
+        self.by_browser.insert(browser_id, tab);
+    }
+
+    pub fn on_browser_closed(&mut self, browser_id: i32) {
+        self.by_browser.remove(&browser_id);
+        if let Some(view) = self.closing.remove(&browser_id) {
+            if let Some(ct) = &self.content {
+                let mut v = View::from(&view);
+                ct.remove_child_view(Some(&mut v));
+            }
+        }
+    }
+
+    pub fn on_url(&mut self, browser_id: i32, url: String) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            // Không lưu địa chỉ file của trang tab mới.
+            t.url = if url == newtab_url() { String::new() } else { url };
+        }
+        self.schedule_push();
+        self.schedule_save();
+    }
+
+    pub fn on_title(&mut self, browser_id: i32, title: String) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        let mut visit = None;
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.title = title.clone();
+            visit = Some(t.url.clone());
+        }
+        if let Some(url) = visit {
+            self.session.record_visit(&url, &title);
+        }
+        if self.session.active_tab() == Some(tab) {
+            if let Some(w) = &self.window {
+                w.set_title(Some(&cs(&format!("{title} – Deskway"))));
+            }
+        }
+        self.schedule_push();
+    }
+
+    pub fn on_favicon(&mut self, browser_id: i32, icon: String) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.favicon = icon;
+        }
+        self.schedule_push();
+    }
+
+    pub fn on_loading(&mut self, browser_id: i32, loading: bool, back: bool, fwd: bool) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.loading = loading;
+            t.can_back = back;
+            t.can_forward = fwd;
+        }
+        self.schedule_push();
+    }
+
+    pub fn on_crashed(&mut self, browser_id: i32) {
+        // Tiến trình của tab bị sập: cho tab ngủ, bấm vào sẽ tải lại.
+        if let Some(tab) = self.tab_of(browser_id) {
+            self.put_to_sleep(tab);
+            self.show_active();
+        }
+    }
+
+    pub fn refresh_blocked(&mut self) {
+        let ids: Vec<(i32, TabId)> = self.by_browser.iter().map(|(b, t)| (*b, *t)).collect();
+        for (b, t) in ids {
+            if let Some(tab) = self.session.tabs.get_mut(&t) {
+                tab.blocked = handlers::blocked_for(b);
+            }
+        }
+        self.schedule_push();
+    }
+
+    /// Mở liên kết từ một trang (Ctrl+bấm, target=_blank...). Tab mới vào đảo của tab mở nó.
+    /// Lệnh trong menu chuột phải trên trang.
+    pub fn on_page_menu(&mut self, browser: i32, cmd: i32, t: crate::handlers::MenuTarget) {
+        use crate::handlers::menu_id::*;
+        let tab = self.tab_of(browser);
+        let copy = |sh: &Self, text: &str| sh.ui_call(&format!("__dw.copy({})", serde_json::to_string(text).unwrap_or_default()));
+        match cmd {
+            OPEN_TAB => self.open_from(browser, t.link, false),
+            OPEN_BG => self.open_from(browser, t.link, true),
+            OPEN_SPLIT => {
+                let id = self.session.open_tab(&t.link, None, false);
+                self.wake(id);
+                self.handle(Command::Split { tab: id });
+            }
+            PEEK => self.open_peek(t.link),
+            COPY_LINK => copy(self, &t.link),
+            SAVE_LINK | SAVE_IMAGE => {
+                let url = if cmd == SAVE_LINK { t.link } else { t.src };
+                if let Some(h) = self.browser_by_id(browser).and_then(|b| b.host()) {
+                    h.start_download(Some(&cs(&url)));
+                }
+            }
+            OPEN_IMAGE => self.open_from(browser, t.src, false),
+            COPY_IMAGE_URL => copy(self, &t.src),
+            PIP => {
+                let js = format!(
+                    "(()=>{{let e=document.elementFromPoint({},{});while(e&&e.tagName!=='VIDEO')e=e.parentElement;e=e||document.querySelector('video');if(e)e.requestPictureInPicture().catch(()=>{{}});}})()",
+                    t.x, t.y
+                );
+                if let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://menu")), 0);
+                }
+            }
+            SEARCH => {
+                let u = self.settings.search_url(t.selection.trim());
+                self.open_from(browser, u, false);
+            }
+            TRANSLATE_TEXT => {
+                let q: String = url::form_urlencoded::byte_serialize(t.selection.trim().as_bytes()).collect();
+                self.open_from(browser, format!("https://translate.google.com/?sl=auto&tl=vi&op=translate&text={q}"), false);
+            }
+            OPEN_TEXT_URL => {
+                let u = to_url(t.selection.trim(), &self.settings);
+                self.open_from(browser, u, false);
+            }
+            COPY_PAGE_URL => copy(self, &t.page),
+            TRANSLATE_PAGE => {
+                let q: String = url::form_urlencoded::byte_serialize(t.page.as_bytes()).collect();
+                self.open_from(browser, format!("https://translate.google.com/translate?sl=auto&tl=vi&u={q}"), false);
+            }
+            ZAP => {
+                if let Some(tab) = tab {
+                    self.handle(Command::Zap { tab });
+                }
+            }
+            ADBLOCK => {
+                let on = crate::blocker::is_allowed_site(&host_of(&t.page));
+                self.handle(Command::SiteAdblock { on });
+            }
+            VIEW_SOURCE => self.open_from(browser, format!("view-source:{}", t.page), false),
+            PIN => {
+                if let Some(tab) = tab {
+                    let on = !self.session.is_pinned(tab);
+                    self.handle(Command::Pin { tab, on });
+                }
+            }
+            SPLIT_PAGE => {
+                if let Some(tab) = tab {
+                    self.handle(Command::Split { tab });
+                }
+            }
+            BOOKMARK => {
+                if let Some(tab) = tab {
+                    self.handle(Command::BookmarkToggle { tab: Some(tab) });
+                }
+            }
+            INSPECT => {
+                if let Some(h) = self.browser_by_id(browser).and_then(|b| b.host()) {
+                    let info = WindowInfo::default();
+                    let settings = BrowserSettings::default();
+                    let at = Point { x: t.x, y: t.y };
+                    h.show_dev_tools(Some(&info), None, Some(&settings), Some(&at));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn browser_by_id(&self, id: i32) -> Option<Browser> {
+        self.tab_of(id).and_then(|t| self.browser(t))
+    }
+
+    pub fn open_from(&mut self, opener_browser: i32, url: String, background: bool) {
+        if url.is_empty() {
+            return;
+        }
+        if handlers::is_web_store(&url) {
+            handlers::open_chrome_window(&url);
+            return;
+        }
+        let opener = self.tab_of(opener_browser);
+        let id = self.session.open_tab(&url, opener, !background);
+        if background {
+            // Tab nền vẫn tải ngay để khi bấm vào là xem được, như Chrome.
+            self.wake(id);
+        }
+        self.show_active();
+    }
+
+    // ---------------- Tải xuống ----------------
+
+    pub fn on_download(&mut self, d: Download, cb: Option<DownloadItemCallback>) {
+        if let Some(cb) = cb {
+            self.download_cbs.insert(d.id, cb);
+        }
+        let done = d.state != "running" && d.state != "paused";
+        if done {
+            self.download_cbs.remove(&d.id);
+        }
+        match self.downloads.iter_mut().find(|x| x.id == d.id) {
+            Some(x) => *x = d,
+            None => self.downloads.insert(0, d),
+        }
+        self.downloads.truncate(30);
+        self.schedule_push();
+    }
+
+    fn reveal(path: &str, select: bool) {
+        #[cfg(windows)]
+        {
+            let _ = if select {
+                std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn()
+            } else {
+                std::process::Command::new("explorer").arg(path).spawn()
+            };
+        }
+        #[cfg(not(windows))]
+        {
+            let target = if select {
+                std::path::Path::new(path).parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default()
+            } else {
+                path.to_string()
+            };
+            let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+        }
+    }
+
+    // ---------------- Hỏi quyền ----------------
+
+    fn remembered(&self, origin: &str, bits: u32) -> Option<bool> {
+        let (allow, deny) = self.settings.site_permissions.get(origin).copied()?;
+        if allow & bits == bits {
+            Some(true)
+        } else if deny & bits != 0 {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    pub fn ask_media(&mut self, origin: String, bits: u32, cb: MediaAccessCallback) {
+        // Bit quyền media khác bảng quyền chung: đổi sang bit chung để nhớ chung một chỗ.
+        let general = (if bits & 1 != 0 { 4096 } else { 0 }) | (if bits & 2 != 0 { 4 } else { 0 }) | (if bits & 12 != 0 { 1 << 31 } else { 0 });
+        match self.remembered(&origin, general) {
+            Some(true) => cb.cont(bits),
+            Some(false) => cb.cancel(),
+            None => {
+                let id = self.next_prompt;
+                self.next_prompt += 1;
+                self.prompts.insert(id, Prompt { origin, perms: bits, media: true, cb: PromptCb::Media(cb) });
+                self.schedule_push();
+            }
+        }
+    }
+
+    pub fn ask_permission(&mut self, id: u64, origin: String, bits: u32, cb: PermissionPromptCallback) {
+        match self.remembered(&origin, bits) {
+            Some(true) => cb.cont(PermissionRequestResult::ACCEPT),
+            Some(false) => cb.cont(PermissionRequestResult::DENY),
+            None => {
+                self.prompts.insert(id, Prompt { origin, perms: bits, media: false, cb: PromptCb::Prompt(cb) });
+                self.schedule_push();
+            }
+        }
+    }
+
+    pub fn dismiss_prompt(&mut self, id: u64) {
+        if self.prompts.remove(&id).is_some() {
+            self.schedule_push();
+        }
+    }
+
+    fn answer_prompt(&mut self, id: u64, allow: bool, remember: bool) {
+        let Some(p) = self.prompts.remove(&id) else { return };
+        match &p.cb {
+            PromptCb::Media(cb) => {
+                if allow { cb.cont(p.perms) } else { cb.cancel() }
+            }
+            PromptCb::Prompt(cb) => cb.cont(if allow { PermissionRequestResult::ACCEPT } else { PermissionRequestResult::DENY }),
+        }
+        if remember {
+            let general = if p.media {
+                (if p.perms & 1 != 0 { 4096 } else { 0 }) | (if p.perms & 2 != 0 { 4 } else { 0 }) | (if p.perms & 12 != 0 { 1 << 31 } else { 0 })
+            } else {
+                p.perms
+            };
+            let e = self.settings.site_permissions.entry(p.origin.clone()).or_insert((0, 0));
+            if allow {
+                e.0 |= general;
+                e.1 &= !general;
+            } else {
+                e.1 |= general;
+                e.0 &= !general;
+            }
+            self.settings.save(&profile());
+        }
+        self.schedule_push();
+    }
+
+    // ---------------- Xem nhanh (Peek / Glance) ----------------
+
+    pub fn open_peek(&mut self, url: String) {
+        self.close_peek();
+        let Some(w) = self.window.clone() else { return };
+        let settings = self.browser_settings();
+        let mut delegate = TabViewDelegate::new(0);
+        let Some(view) = browser_view_create(Some(&mut self.tab_client), Some(&cs(&url)), Some(&settings), None, None, Some(&mut delegate)) else {
+            return;
+        };
+        let mut v = View::from(&view);
+        let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
+        self.peek_view = Some((view, ctrl, url));
+        self.layout_peek();
+        // Esc đóng khung xem nhanh.
+        w.set_accelerator(acc::PEEK_CLOSE, 0x1B, 0, 0, 0, 1);
+        self.schedule_push();
+    }
+
+    fn layout_peek(&self) {
+        let (Some((_, ctrl, _)), Some(w)) = (&self.peek_view, &self.window) else { return };
+        let b = w.bounds();
+        let sb = handlers::slot_width();
+        let (cw, ch) = (b.width - sb, b.height);
+        let (mw, mh) = ((cw as f32 * 0.08) as i32 + 12, (ch as f32 * 0.06) as i32 + 12);
+        ctrl.set_bounds(Some(&Rect { x: sb + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) }));
+        ctrl.set_visible(1);
+    }
+
+    fn close_peek(&mut self) {
+        if let Some((view, ctrl, _)) = self.peek_view.take() {
+            if let Some(h) = view.browser().and_then(|b| b.host()) {
+                h.close_browser(1);
+            }
+            ctrl.destroy();
+            if let Some(w) = &self.window {
+                w.remove_accelerator(acc::PEEK_CLOSE);
+            }
+            self.schedule_push();
+        }
+    }
+
+    // ---------------- Bảng web (Opera sidebar messengers) ----------------
+
+    fn toggle_panel(&mut self, index: usize) {
+        if self.panel_open == Some(index) {
+            if let Some((_, c)) = self.panels.get(&index) {
+                c.set_visible(0);
+            }
+            self.panel_open = None;
+            self.schedule_push();
+            return;
+        }
+        if let Some(prev) = self.panel_open.take() {
+            if let Some((_, c)) = self.panels.get(&prev) {
+                c.set_visible(0);
+            }
+        }
+        let Some(p) = self.settings.panels.get(index).cloned() else { return };
+        if !self.panels.contains_key(&index) {
+            let Some(w) = self.window.clone() else { return };
+            let settings = self.browser_settings();
+            let mut delegate = TabViewDelegate::new(0);
+            let Some(view) = browser_view_create(Some(&mut self.tab_client), Some(&cs(&p.url)), Some(&settings), None, None, Some(&mut delegate)) else {
+                return;
+            };
+            let mut v = View::from(&view);
+            let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
+            self.panels.insert(index, (view, ctrl));
+        }
+        self.panel_open = Some(index);
+        self.layout_panel();
+        self.schedule_push();
+    }
+
+    fn layout_panel(&self) {
+        let (Some(i), Some(w)) = (self.panel_open, &self.window) else { return };
+        let Some((v, ctrl)) = self.panels.get(&i) else { return };
+        let b = w.bounds();
+        let width = 420.min(b.width / 2);
+        ctrl.set_bounds(Some(&Rect { x: b.width - width - 8, y: 8, width, height: (b.height - 16).max(200) }));
+        ctrl.set_visible(1);
+        v.request_focus();
+    }
+
+    fn close_panels(&mut self) {
+        for (_, (view, ctrl)) in self.panels.drain() {
+            if let Some(h) = view.browser().and_then(|b| b.host()) {
+                h.close_browser(1);
+            }
+            ctrl.destroy();
+        }
+        self.panel_open = None;
+    }
+
+    // ---------------- Tìm trong trang ----------------
+
+    pub fn on_find_result(&mut self, count: i32, active: i32) {
+        self.ui_call(&format!("__dw.findResult({count},{active})"));
+    }
+
+    // ---------------- Phím tắt ----------------
+
+    pub fn on_accelerator(&mut self, id: i32) {
+        use acc::*;
+        match id {
+            NEW_TAB => self.focus_bar("new"),
+            FOCUS_BAR => self.focus_bar("go"),
+            CLOSE_TAB => {
+                if let Some(t) = self.session.active_tab() {
+                    self.close(t)
+                }
+            }
+            REOPEN => self.handle(Command::ReopenClosed),
+            NEXT | PREV => self.cycle(if id == NEXT { 1 } else { -1 }),
+            RELOAD | RELOAD_F5 => self.handle(Command::Reload),
+            BACK => self.handle(Command::Back),
+            FORWARD => self.handle(Command::Forward),
+            COMPACT => {
+                let on = !self.settings.compact;
+                self.handle(Command::Settings { patch: serde_json::json!({ "compact": on }) })
+            }
+            SPLIT => match (self.split, self.session.active_tab()) {
+                (Some(_), _) => self.handle(Command::Unsplit),
+                (None, Some(t)) => self.handle(Command::Split { tab: t }),
+                _ => {}
+            },
+            DEVTOOLS => self.handle(Command::DevTools),
+            PIN => {
+                if let Some(t) = self.session.active_tab() {
+                    let on = !self.session.is_pinned(t);
+                    self.handle(Command::Pin { tab: t, on })
+                }
+            }
+            ZOOM_IN => self.handle(Command::Zoom { dir: 1 }),
+            ZOOM_OUT => self.handle(Command::Zoom { dir: -1 }),
+            ZOOM_RESET => self.handle(Command::Zoom { dir: 0 }),
+            FULLSCREEN => {
+                if let Some(w) = &self.window {
+                    w.set_fullscreen((w.is_fullscreen() == 0) as i32);
+                }
+            }
+            FIND => self.focus_bar("find"),
+            PEEK_CLOSE => self.close_peek(),
+            COPY_URL => {
+                if let Some(u) = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
+                    self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&u).unwrap()));
+                }
+            }
+            BOOKMARK => self.handle(Command::BookmarkToggle { tab: None }),
+            HISTORY => self.handle(Command::OpenLibrary { section: "history".into() }),
+            BOOKMARKS => self.handle(Command::OpenLibrary { section: "bookmarks".into() }),
+            PRINT => self.handle(Command::Print),
+            n if (GOTO_BASE + 1..=GOTO_BASE + 9).contains(&n) => {
+                let order = self.session.order(self.session.active_space);
+                let k = (n - GOTO_BASE) as usize;
+                // Ctrl+9 là tab cuối, như Chrome.
+                let pick = if k == 9 { order.last() } else { order.get(k - 1) };
+                if let Some(&t) = pick {
+                    self.handle(Command::Activate { tab: t });
+                }
+            }
+            n if (SPACE_BASE + 1..=SPACE_BASE + 9).contains(&n) => {
+                if let Some(sp) = self.session.spaces.get((n - SPACE_BASE - 1) as usize) {
+                    let id = sp.id;
+                    self.handle(Command::SpaceSwitch { space: id });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn cycle(&mut self, dir: i32) {
+        let order = self.session.order(self.session.active_space);
+        if order.is_empty() {
+            return;
+        }
+        let cur = self.session.active_tab().and_then(|a| order.iter().position(|t| *t == a)).unwrap_or(0) as i32;
+        let n = order.len() as i32;
+        let next = order[((cur + dir).rem_euclid(n)) as usize];
+        self.handle(Command::Activate { tab: next });
+    }
+
+    fn focus_bar(&mut self, mode: &str) {
+        if let Some(sb) = &self.sidebar {
+            sb.request_focus();
+        }
+        self.ui_call(&format!("__dw.focusBar({})", serde_json::to_string(mode).unwrap()));
+    }
+
+    pub fn close_browser_tab(&mut self, browser: i32) {
+        if let Some(t) = self.tab_of(browser) {
+            self.close(t);
+            self.schedule_push();
+        }
+    }
+
+    fn close(&mut self, tab: TabId) {
+        self.put_to_sleep(tab);
+        self.session.close_tab(tab);
+        if self.session.active_tab().is_none() && self.session.current().items.is_empty() && self.session.current().pinned.is_empty() {
+            // Không gian trống: mở tab mới để cửa sổ không trắng.
+            self.session.open_tab(&newtab_url(), None, true);
+        }
+        self.show_active();
+    }
+
+    // ---------------- Lệnh từ thanh bên ----------------
+
+    pub fn handle(&mut self, cmd: Command) {
+        match cmd {
+            Command::Ready => {
+                if let (Ok(dir), Some(s)) = (std::env::var("DESKWAY_SELFTEST"), crate::START.get()) {
+                    let _ = std::fs::write(PathBuf::from(dir).join("ready.json"), format!("{{\"sidebar_ready_ms\": {}}}", s.elapsed().as_millis()));
+                }
+                self.push_now()
+            }
+            Command::Activate { tab } => {
+                self.session.activate(tab);
+                self.show_active();
+            }
+            Command::Close { tab } => self.close(tab),
+            Command::ClearSpace => {
+                let loose: Vec<TabId> = self
+                    .session
+                    .current()
+                    .items
+                    .iter()
+                    .filter_map(|i| if let crate::model::Item::Tab { id } = i { Some(*id) } else { None })
+                    .collect();
+                // Đóng hết rồi mới hiện tab còn lại, để không đánh thức từng tab sắp bị đóng.
+                for t in loose {
+                    self.put_to_sleep(t);
+                    self.session.close_tab(t);
+                }
+                if self.session.active_tab().is_none() && self.session.current().items.is_empty() && self.session.current().pinned.is_empty() {
+                    self.session.open_tab(&newtab_url(), None, true);
+                }
+                self.show_active();
+                self.schedule_push();
+            }
+            Command::New { url, background, island } => {
+                let u = url.map(|u| to_url(&u, &self.settings)).filter(|u| !u.is_empty()).unwrap_or_else(newtab_url);
+                if handlers::is_web_store(&u) {
+                    handlers::open_chrome_window(&u);
+                    return;
+                }
+                let id = match island.and_then(|i| self.session.open_in_island(&u, i, !background)) {
+                    Some(id) => id,
+                    None => self.session.open_tab(&u, None, !background),
+                };
+                if background {
+                    self.wake(id);
+                }
+                self.show_active();
+            }
+            Command::Go { text, new_tab } => {
+                let u = to_url(&text, &self.settings);
+                if u.is_empty() {
+                    return;
+                }
+                // Cửa hàng Chrome: mở thẳng ở cửa sổ kiểu Chrome (cài tiện ích chỉ chạy ở đó).
+                if handlers::is_web_store(&u) {
+                    handlers::open_chrome_window(&u);
+                    return;
+                }
+                match (new_tab, self.active_browser()) {
+                    (false, Some(b)) => {
+                        if let Some(f) = b.main_frame() {
+                            f.load_url(Some(&cs(&u)));
+                        }
+                        if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
+                            v.request_focus();
+                        }
+                    }
+                    _ => {
+                        self.session.open_tab(&u, None, true);
+                        self.show_active();
+                    }
+                }
+            }
+            Command::Back => {
+                if let Some(b) = self.active_browser() {
+                    b.go_back()
+                }
+            }
+            Command::Forward => {
+                if let Some(b) = self.active_browser() {
+                    b.go_forward()
+                }
+            }
+            Command::Reload => {
+                if let Some(b) = self.active_browser() {
+                    b.reload()
+                }
+            }
+            Command::Stop => {
+                if let Some(b) = self.active_browser() {
+                    b.stop_load()
+                }
+            }
+            Command::Pin { tab, on } => {
+                self.session.pin(tab, on);
+                self.after_change();
+            }
+            Command::Move { tab, space, target } => {
+                let was_active = self.session.active_tab() == Some(tab);
+                self.session.move_tab(tab, space, target);
+                if was_active && space != self.session.active_space {
+                    // Kéo tab đang mở sang không gian khác: đi theo nó.
+                    self.session.activate(tab);
+                }
+                self.show_active();
+            }
+            Command::Group { tabs, name } => {
+                self.session.group(&tabs, &name);
+                self.after_change();
+            }
+            Command::Ungroup { island } => {
+                self.session.ungroup(island);
+                self.after_change();
+            }
+            Command::RenameIsland { island, name } => {
+                if let Some(i) = self.session.island_mut(island) {
+                    i.name = name.chars().take(40).collect();
+                }
+                self.after_change();
+            }
+            Command::ColorIsland { island, color } => {
+                if crate::model::ISLAND_COLORS.contains(&color.as_str()) {
+                    if let Some(i) = self.session.island_mut(island) {
+                        i.color = color;
+                    }
+                }
+                self.after_change();
+            }
+            Command::Collapse { island, collapsed } => {
+                if let Some(i) = self.session.island_mut(island) {
+                    i.collapsed = collapsed;
+                }
+                self.after_change();
+            }
+            Command::CloseIsland { island } => {
+                for t in self.session.island_tabs(island) {
+                    self.put_to_sleep(t);
+                    self.session.close_tab(t);
+                }
+                if self.session.active_tab().is_none() {
+                    self.session.open_tab(&newtab_url(), None, true);
+                }
+                self.show_active();
+            }
+            Command::Split { tab } => {
+                let active = self.session.active_tab();
+                let partner = match active {
+                    Some(a) if a != tab => Some(a),
+                    _ => {
+                        // Chia đôi với tab kế tiếp trong danh sách.
+                        let order = self.session.order(self.session.active_space);
+                        let i = order.iter().position(|t| *t == tab).unwrap_or(0);
+                        order.get(i + 1).or(order.get(i.wrapping_sub(1))).copied()
+                    }
+                };
+                if let Some(p) = partner {
+                    self.split = Some((p, tab));
+                    self.session.activate(tab);
+                }
+                self.show_active();
+            }
+            Command::Unsplit => {
+                self.split = None;
+                self.show_active();
+            }
+            Command::Sleep { tab } => {
+                if Some(tab) != self.session.active_tab() {
+                    self.put_to_sleep(tab);
+                }
+                self.after_change();
+            }
+            Command::KeepAwake { tab, on } => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.keep_awake = on;
+                }
+                self.after_change();
+            }
+            Command::Mute { tab, on } => {
+                if let Some(h) = self.browser(tab).and_then(|b| b.host()) {
+                    h.set_audio_muted(on as i32);
+                }
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.muted = on;
+                }
+                self.after_change();
+            }
+            Command::UpdateCheck => self.check_update(),
+            Command::UpdateRestart => {
+                if crate::update::pending(&crate::update::install_dir()).is_some() {
+                    crate::RESTART_AFTER_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
+                    self.save_now();
+                    if let Some(w) = &self.window {
+                        w.close();
+                    }
+                }
+            }
+            Command::Zap { tab } => {
+                self.handle(Command::Activate { tab });
+                if let Some(b) = self.browser(tab) {
+                    crate::handlers::zapping().lock().unwrap().insert(b.identifier());
+                    if let Some(f) = b.main_frame() {
+                        f.execute_java_script(Some(&cs(crate::ui::ZAP_JS)), Some(&cs("deskway://zap")), 0);
+                    }
+                    if let Some(h) = b.host() { h.set_focus(1); }
+                }
+            }
+            Command::Unzap { host } => {
+                self.settings.zapped.remove(&host);
+                crate::set_settings_global(self.settings.clone());
+                self.settings.save(&profile());
+                if let Some(b) = self.session.active_tab().and_then(|t| self.browser(t)) {
+                    b.reload();
+                }
+                self.schedule_push();
+            }
+            Command::Duplicate { tab } => {
+                if let Some(url) = self.session.tabs.get(&tab).map(|t| t.url.clone()) {
+                    self.session.open_tab(&url, Some(tab), true);
+                    self.show_active();
+                }
+            }
+            Command::ReopenClosed => {
+                if self.session.reopen_closed().is_some() {
+                    self.show_active();
+                }
+            }
+            Command::SpaceSwitch { space } => {
+                if self.session.space(space).is_some() {
+                    self.session.active_space = space;
+                    if self.session.active_tab().is_none() {
+                        let first = self.session.order(space).first().copied();
+                        match first {
+                            Some(t) => self.session.activate(t),
+                            None => {
+                                self.session.open_tab(&newtab_url(), None, true);
+                            }
+                        }
+                    }
+                    self.show_active();
+                }
+            }
+            Command::SpaceAdd { name, icon, color } => {
+                let id = self.session.add_space(&name, &icon, &color);
+                self.handle(Command::SpaceSwitch { space: id });
+            }
+            Command::SpaceEdit { space, name, icon, color } => {
+                if let Some(sp) = self.session.space_mut(space) {
+                    sp.name = name;
+                    sp.icon = icon;
+                    sp.color = color;
+                }
+                self.after_change();
+            }
+            Command::SpaceRemove { space } => {
+                for t in self.session.order(space) {
+                    self.put_to_sleep(t);
+                }
+                self.session.remove_space(space);
+                let cur = self.session.active_space;
+                self.handle(Command::SpaceSwitch { space: cur });
+            }
+            Command::SiteAdblock { on } => {
+                let host = self.active_host();
+                if !host.is_empty() {
+                    self.settings.allow_sites.retain(|h| h != &host);
+                    if !on {
+                        self.settings.allow_sites.push(host);
+                    }
+                    crate::blocker::set_allowlist(self.settings.allow_sites.clone());
+                    self.settings.save(&profile());
+                    if let Some(b) = self.active_browser() {
+                        b.reload();
+                    }
+                }
+                self.schedule_push();
+            }
+            Command::Settings { patch } => {
+                let before = self.settings.clone();
+                self.settings.patch(&patch);
+                crate::blocker::set_enabled(self.settings.adblock);
+                if before.compact != self.settings.compact || before.sidebar_width != self.settings.sidebar_width {
+                    self.apply_sidebar_width();
+                }
+                if before.allow_sites != self.settings.allow_sites {
+                    crate::blocker::set_allowlist(self.settings.allow_sites.clone());
+                }
+                if before.lists != self.settings.lists {
+                    crate::blocker::load_in_background(profile(), self.settings.lists.clone());
+                }
+                crate::set_settings_global(self.settings.clone());
+                self.settings.save(&profile());
+                self.schedule_push();
+            }
+            Command::Window { action } => {
+                if let Some(w) = &self.window {
+                    match action.as_str() {
+                        "minimize" => w.minimize(),
+                        "maximize" => {
+                            if w.is_maximized() != 0 {
+                                w.restore()
+                            } else {
+                                w.maximize()
+                            }
+                        }
+                        "close" => w.close(),
+                        _ => {}
+                    }
+                }
+                self.schedule_push();
+            }
+            Command::Suggest { q } => {
+                let v = protocol::suggest(&self.session, &q);
+                self.ui_call(&format!("__dw.suggestions({v})"));
+            }
+            Command::DevTools => {
+                if let Some(h) = self.active_browser().and_then(|b| b.host()) {
+                    let info = WindowInfo::default();
+                    let settings = BrowserSettings::default();
+                    h.show_dev_tools(Some(&info), None, Some(&settings), None);
+                }
+            }
+            Command::Extensions => handlers::open_chrome_window("chrome://extensions"),
+            Command::WebStore => handlers::open_chrome_window("https://chromewebstore.google.com/"),
+            Command::ExtensionList => {
+                let dir = profile().join("User Data").join("Default");
+                let list = crate::import::installed_extensions(&dir);
+                let v = serde_json::to_value(list).unwrap_or_default();
+                self.ui_call(&format!("__dw.extensions({v})"));
+            }
+            Command::ExtensionPopup { id } => {
+                let dir = profile().join("User Data").join("Default");
+                if let Some(e) = crate::import::installed_extensions(&dir).into_iter().find(|e| e.id == id) {
+                    if !e.popup.is_empty() {
+                        handlers::open_chrome_window(&format!("chrome-extension://{}/{}", e.id, e.popup));
+                    } else {
+                        handlers::open_chrome_window(&format!("chrome://extensions/?id={}", e.id));
+                    }
+                }
+            }
+            Command::Zoom { dir } => {
+                if let Some(h) = self.active_browser().and_then(|b| b.host()) {
+                    let z = h.zoom_level();
+                    h.set_zoom_level(match dir {
+                        0 => 0.0,
+                        d if d > 0 => (z + 0.5).min(5.0),
+                        _ => (z - 0.5).max(-5.0),
+                    });
+                }
+            }
+            Command::ImportScan => {
+                std::thread::spawn(|| {
+                    let found = crate::import::scan();
+                    let list: Vec<serde_json::Value> = found
+                        .iter()
+                        .map(|s| serde_json::json!({"id": s.id, "name": s.name, "kind": s.kind, "path": s.profile.display().to_string()}))
+                        .collect();
+                    let v = serde_json::Value::Array(list);
+                    post_ui(move || defer(move |sh| sh.ui_call(&format!("__dw.importers({v})"))));
+                });
+            }
+            Command::Import { source } => {
+                std::thread::spawn(move || {
+                    let Some(src) = crate::import::scan().into_iter().find(|s| s.id == source) else { return };
+                    let imp = crate::import::import(&src);
+                    post_ui(move || {
+                        defer(move |sh| {
+                            let sum = sh.session.apply_import(&imp);
+                            let report = serde_json::json!({
+                                "source": imp.source, "summary": sum, "notes": imp.notes,
+                                "extensions": imp.extensions,
+                            });
+                            sh.ui_call(&format!("__dw.imported({report})"));
+                            sh.after_change();
+                        })
+                    });
+                });
+            }
+            Command::PasswordsImport { csv } => {
+                let v = self.vault();
+                let msg = match v.import_csv(&csv) {
+                    Ok((added, replaced, skipped)) => match v.save() {
+                        Ok(()) => {
+                            let mut m = format!("Đã nhập {added} mật khẩu");
+                            if replaced > 0 {
+                                m += &format!(", cập nhật {replaced}");
+                            }
+                            if skipped > 0 {
+                                m += &format!(", bỏ qua {skipped} dòng không phải trang web");
+                            }
+                            serde_json::json!({"ok": true, "text": m})
+                        }
+                        Err(e) => serde_json::json!({"ok": false, "text": format!("Không lưu được: {e}")}),
+                    },
+                    Err(e) => serde_json::json!({"ok": false, "text": format!("Không đọc được file: {e}")}),
+                };
+                let sum = self.vault().summary();
+                self.ui_call(&format!("__dw.passwords({sum},{msg})"));
+            }
+            Command::SidebarResize { px } => {
+                if !self.settings.compact {
+                    let px = px.clamp(200, 420);
+                    handlers::set_sidebar_width(px);
+                    handlers::set_slot_width(px);
+                    if let Some(w) = &self.window {
+                        w.invalidate_layout();
+                        w.layout();
+                    }
+                    self.layout_sidebar();
+                }
+            }
+            Command::OpenSettings => self.open_settings(),
+            Command::ChromeColor { color } => {
+                if let Some(c) = protocol::css_rgb(&color) {
+                    if let Some(ct) = &self.content {
+                        ct.set_background_color(c);
+                    }
+                    if let Some(w) = &self.window {
+                        w.set_background_color(c);
+                    }
+                }
+            }
+            Command::DefaultBrowser => {
+                match crate::default_browser::register() {
+                    Ok(()) => {
+                        crate::default_browser::open_settings();
+                        self.ui_call("window.__dw&&__dw.toast('Đã đăng ký với Windows. Trong cửa sổ vừa mở, chọn Deskway cho HTTP và HTTPS')");
+                    }
+                    Err(e) => self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&format!("Không đăng ký được: {e}")).unwrap())),
+                }
+                self.schedule_push();
+            }
+            Command::OpenLibrary { section } => {
+                let fresh = !self.session.tabs.values().any(|t| t.url == LIBRARY_URL);
+                self.open_internal(LIBRARY_URL);
+                // Tab mới đọc mục cần mở khi tải xong (hỏi lại vỏ); tab cũ thì chuyển mục ngay.
+                self.library_section = section.clone();
+                if !fresh {
+                    self.ui_call(&format!("window.__dw&&__dw.section({})", serde_json::to_string(&section).unwrap()));
+                }
+            }
+            Command::LibraryQuery { kind, q } => {
+                if kind == "section" {
+                    let sec = std::mem::take(&mut self.library_section);
+                    self.ui_call(&format!("window.__dw&&__dw.section({})", serde_json::to_string(&sec).unwrap()));
+                    return;
+                }
+                let v = protocol::library(&self.session, &kind, &q);
+                self.ui_call(&format!("window.__dw&&__dw.library({v})"));
+            }
+            Command::BookmarkToggle { tab } => {
+                let Some(t) = tab.or_else(|| self.session.active_tab()) else { return };
+                let Some((url, title)) = self.session.tabs.get(&t).map(|x| (x.url.clone(), x.title.clone())) else { return };
+                if url.starts_with("deskway:") || url.is_empty() {
+                    self.ui_call("window.__dw&&__dw.toast('Trang này không thêm dấu trang được')");
+                    return;
+                }
+                let added = self.session.toggle_bookmark(&url, &title);
+                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(if added { "Đã thêm dấu trang. Xem tất cả: Ctrl+Shift+O" } else { "Đã bỏ dấu trang" }).unwrap()));
+                self.schedule_save();
+                self.schedule_push();
+            }
+            Command::BookmarkRemove { url } => {
+                self.session.remove_bookmark(&url);
+                self.schedule_save();
+                self.schedule_push();
+                let v = protocol::library(&self.session, "bookmarks", "");
+                self.ui_call(&format!("window.__dw&&__dw.library({v})"));
+            }
+            Command::HistoryRemove { url } => {
+                self.session.remove_history(&url);
+                self.schedule_save();
+            }
+            Command::ClearData { hours, history, cookies, cache, site_data } => {
+                let mut done: Vec<&str> = vec![];
+                if history {
+                    let since = if hours == 0 { 0 } else { crate::model::now().saturating_sub(hours * 3600) };
+                    self.session.clear_history_since(since);
+                    self.schedule_save();
+                    done.push("lịch sử");
+                }
+                if cookies {
+                    if let Some(m) = cookie_manager_get_global_manager(None) {
+                        m.delete_cookies(None, None, None);
+                    }
+                    done.push("cookie");
+                }
+                if cache {
+                    // Bộ nhớ đệm HTTP dùng chung cho cả hồ sơ: xoá qua một trang bất kỳ đang mở.
+                    if let Some(h) = self.live.keys().next().and_then(|t| self.browser(*t)).and_then(|b| b.host()) {
+                        let mut dict = dictionary_value_create();
+                        h.execute_dev_tools_method(21, Some(&cs("Network.clearBrowserCache")), dict.as_mut());
+                    }
+                    done.push("bộ nhớ đệm");
+                }
+                if site_data {
+                    // Dữ liệu trang (localStorage, IndexedDB, Service Worker) đang được Chromium giữ mở:
+                    // đánh dấu, xoá lúc Deskway khởi động lại.
+                    let _ = std::fs::write(profile().join("clear-site-data"), b"1");
+                    done.push("dữ liệu trang (khi mở lại Deskway)");
+                }
+                let msg = if done.is_empty() { "Chưa chọn gì để xoá".to_string() } else { format!("Đã xoá {}", done.join(", ")) };
+                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&msg).unwrap()));
+            }
+            Command::Print => {
+                if let Some(h) = self.session.active_tab().and_then(|t| self.browser(t)).and_then(|b| b.host()) {
+                    h.print();
+                }
+            }
+            Command::Refresh => self.push_now(),
+            Command::CloseOthers { tab } => {
+                if let Some(sp) = self.session.space_of(tab) {
+                    let others: Vec<TabId> = self.session.order(sp).into_iter().filter(|t| *t != tab && !self.session.is_pinned(*t)).collect();
+                    for t in others {
+                        self.close(t);
+                    }
+                }
+            }
+            Command::CloseBelow { tab } => {
+                if let Some(sp) = self.session.space_of(tab) {
+                    let order = self.session.order(sp);
+                    let below: Vec<TabId> = order.iter().skip_while(|t| **t != tab).skip(1).copied().filter(|t| !self.session.is_pinned(*t)).collect();
+                    for t in below {
+                        self.close(t);
+                    }
+                }
+            }
+            Command::ReloadTab { tab } => {
+                match self.browser(tab) {
+                    Some(b) => b.reload(),
+                    None => {
+                        self.session.activate(tab);
+                        self.show_active();
+                    }
+                }
+            }
+            Command::SleepIsland { island } => {
+                let tabs: Vec<TabId> = self
+                    .session
+                    .spaces
+                    .iter()
+                    .flat_map(|s| s.items.iter())
+                    .filter_map(|i| match i {
+                        crate::model::Item::Island(is) if is.id == island => Some(is.tabs.clone()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
+                let active = self.session.active_tab();
+                for t in tabs {
+                    if Some(t) != active {
+                        self.put_to_sleep(t);
+                    }
+                }
+                self.after_change();
+            }
+            Command::PasswordsList => {
+                let sum = self.vault().summary();
+                self.ui_call(&format!("__dw.passwords({sum},null)"));
+            }
+            Command::PasswordRemove { host, user } => {
+                let v = self.vault();
+                v.remove(&host, &user);
+                let _ = v.save();
+                let sum = v.summary();
+                self.ui_call(&format!("__dw.passwords({sum},null)"));
+            }
+            Command::PasswordsClear => {
+                let v = self.vault();
+                v.logins.clear();
+                let _ = v.save();
+                let sum = v.summary();
+                self.ui_call(&format!("__dw.passwords({sum},{{\"ok\":true,\"text\":\"Đã xoá hết mật khẩu đã lưu\"}})"));
+            }
+            Command::Permission { id, allow, remember } => self.answer_prompt(id, allow, remember),
+            Command::DownloadOpen { id } => {
+                if let Some(d) = self.downloads.iter().find(|d| d.id == id) {
+                    Self::reveal(&d.path, false);
+                }
+            }
+            Command::DownloadShow { id } => {
+                if let Some(d) = self.downloads.iter().find(|d| d.id == id) {
+                    Self::reveal(&d.path, true);
+                }
+            }
+            Command::DownloadCancel { id } => {
+                if let Some(cb) = self.download_cbs.remove(&id) {
+                    cb.cancel();
+                }
+            }
+            Command::DownloadsClear => {
+                self.downloads.retain(|d| d.state == "running" || d.state == "paused");
+                self.schedule_push();
+            }
+            Command::PeekClose => self.close_peek(),
+            Command::Panel { index } => self.toggle_panel(index),
+            Command::PanelAdd { name, url } => {
+                let url = to_url(&url, &self.settings);
+                if !url.is_empty() {
+                    self.settings.panels.push(crate::settings::WebPanel { name: name.chars().take(30).collect(), url });
+                    self.settings.save(&profile());
+                }
+                self.schedule_push();
+            }
+            Command::PanelRemove { index } => {
+                if index < self.settings.panels.len() {
+                    self.close_panels();
+                    self.settings.panels.remove(index);
+                    self.settings.save(&profile());
+                }
+                self.schedule_push();
+            }
+            Command::Unarchive { url } => {
+                self.session.archived.retain(|a| a.url != url);
+                self.session.open_tab(&url, None, true);
+                self.show_active();
+            }
+            Command::PeekToTab => {
+                if let Some((_, _, url)) = &self.peek_view {
+                    let url = url.clone();
+                    self.close_peek();
+                    let active = self.session.active_tab();
+                    self.session.open_tab(&url, active, true);
+                    self.show_active();
+                }
+            }
+            Command::Find { text, forward, next } => {
+                if let Some(h) = self.active_browser().and_then(|b| b.host()) {
+                    if text.is_empty() {
+                        h.stop_finding(1);
+                        self.on_find_result(0, 0);
+                    } else {
+                        h.find(Some(&cs(&text)), forward as i32, 0, next as i32);
+                    }
+                }
+            }
+            Command::FindStop => {
+                if let Some(h) = self.active_browser().and_then(|b| b.host()) {
+                    h.stop_finding(1);
+                }
+            }
+            Command::Peek { on } => {
+                if std::env::var("DESKWAY_SELFTEST").is_ok() {
+                    eprintln!("[deskway-peek] {on}");
+                }
+                self.peek = on;
+                self.apply_sidebar_width();
+            }
+        }
+    }
+
+    fn after_change(&mut self) {
+        self.schedule_push();
+        self.schedule_save();
+    }
+
+    fn apply_sidebar_width(&mut self) {
+        // Thu gọn kiểu Zen: thanh bên ẩn, chỉ còn khe 8 px ở mép trái; rê chuột vào khe thì thanh bên
+        // hiện đè lên trang (không đẩy trang), rời chuột thì ẩn lại.
+        let full = self.settings.sidebar_width.clamp(200, 420);
+        let (slot, over) = if self.settings.compact { (HOVER_STRIP, if self.peek { full } else { HOVER_STRIP }) } else { (full, full) };
+        handlers::set_sidebar_width(over);
+        handlers::set_slot_width(slot);
+        if let Some(w) = &self.window {
+            w.invalidate_layout();
+            w.layout();
+        }
+        self.layout_sidebar();
+        self.schedule_push();
+    }
+
+    fn layout_sidebar(&self) {
+        let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
+        let size = w.size();
+        ctrl.set_bounds(Some(&Rect { x: 0, y: 0, width: handlers::sidebar_width(), height: size.height }));
+        ctrl.set_visible(1);
+    }
+
+    fn active_host(&self) -> String {
+        self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| host_of(&t.url)).unwrap_or_default()
+    }
+
+    // ---------------- Đẩy trạng thái sang thanh bên ----------------
+
+    pub fn ui_call(&self, js: &str) {
+        if let Some(f) = self.sidebar.as_ref().and_then(|v| v.browser()).and_then(|b| b.main_frame()) {
+            f.execute_java_script(Some(&cs(js)), Some(&cs("deskway://shell")), 0);
+        }
+        // Trang cài đặt (nếu đang mở) cũng nhận trạng thái và kết quả.
+        for (id, t) in &self.session.tabs {
+            if t.url.starts_with("deskway://") {
+                if let Some(f) = self.browser(*id).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(js)), Some(&cs("deskway://shell")), 0);
+                }
+            }
+        }
+    }
+
+    fn open_settings(&mut self) {
+        self.open_internal(SETTINGS_URL);
+    }
+
+    /// Mở trang nội bộ: có tab rồi thì chuyển sang tab đó.
+    fn open_internal(&mut self, page: &str) {
+        let existing = self.session.tabs.values().find(|t| t.url == page).map(|t| t.id);
+        let id = match existing {
+            Some(id) => {
+                if let Some(sp) = self.session.space_of(id) {
+                    if sp != self.session.active_space {
+                        self.handle(Command::SpaceSwitch { space: sp });
+                    }
+                }
+                self.session.activate(id);
+                id
+            }
+            None => self.session.open_tab(page, None, true),
+        };
+        let _ = id;
+        self.show_active();
+    }
+
+    fn schedule_push(&mut self) {
+        if self.push_pending {
+            return;
+        }
+        self.push_pending = true;
+        // Gộp các cập nhật trong 16 ms thành một lần vẽ lại.
+        post_ui_delayed(16, || defer(|sh| sh.push_now()));
+    }
+
+    fn push_now(&mut self) {
+        self.push_pending = false;
+        let host = self.active_host();
+        let prompts: Vec<serde_json::Value> = self
+            .prompts
+            .iter()
+            .map(|(id, p)| serde_json::json!({"id": id, "origin": host_of(&p.origin), "perms": perm_names(p.perms, p.media)}))
+            .collect();
+        let x = Extra {
+            downloads: serde_json::to_value(&self.downloads).unwrap_or_default(),
+            prompts: serde_json::Value::Array(prompts),
+            peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
+            panel: self.panel_open,
+            split: self.split,
+            settings: &self.settings,
+            maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
+            adblock_total: crate::blocker::total_blocked(),
+            site_allowed: crate::blocker::is_allowed_site(&host),
+            site_host: host,
+            live_count: self.live.len(),
+            cold_count: self.cold.len(),
+            update: self.update_state.clone(),
+            default_browser: serde_json::json!({ "registered": crate::default_browser::registered(), "is_default": crate::default_browser::is_default() }),
+        };
+        let v = protocol::snapshot(&self.session, &x);
+        self.ui_call(&format!("window.__dw&&__dw.update({v})"));
+    }
+
+    fn schedule_save(&mut self) {
+        if self.save_pending {
+            return;
+        }
+        self.save_pending = true;
+        post_ui_delayed(2000, || defer(|sh| sh.save_now()));
+    }
+
+    pub fn save_now(&mut self) {
+        self.save_pending = false;
+        self.settings.save(&profile());
+        if let Ok(t) = serde_json::to_string(&self.session) {
+            let _ = write_atomic(&profile().join("session.json"), t.as_bytes());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn ui_page_check() {
+        let sb = "file:///C:/Users/k/AppData/Local/Deskway/ui/sidebar.html";
+        assert!(super::is_ui_page(sb, sb));
+        assert!(super::is_ui_page("file:///C:/Users/k/AppData/Local/Deskway/ui/settings.html#memory", sb));
+        assert!(!super::is_ui_page("file:///C:/Users/k/AppData/Local/Deskway/ui/newtab.html", sb));
+        assert!(!super::is_ui_page("file:///C:/evil/settings.html", sb));
+        assert!(!super::is_ui_page("https://example.com/sidebar.html", sb));
+        assert!(!super::is_ui_page(sb, ""));
+        assert!(super::is_ui_page("file:///C:/Users/k/AppData/Local/Deskway/ui/library.html", sb));
+    }
+}

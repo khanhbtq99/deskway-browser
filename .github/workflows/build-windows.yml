@@ -1,0 +1,283 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Mỗi lần build là một phiên bản mới: 0.1.<số lần chạy>. Dùng chung cho mọi job.
+  DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Kiểm thử phần không cần CEF (mô hình tab, chặn quảng cáo, lệnh).
+      - run: cargo test --release --features dox
+
+  linux-run:
+    # Chạy Deskway thật trên máy ảo Linux: mở trang, chặn quảng cáo, đo RAM, chụp màn hình.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Thư viện hệ thống
+        run: sudo apt-get update && sudo apt-get install -y xvfb x11-utils imagemagick libnss3 libgbm1 libasound2t64 libxkbcommon0 libgtk-3-0t64 fonts-noto-color-emoji
+      - name: Tải CEF
+        run: |
+          cargo install export-cef-dir --version 158.1.1 --locked
+          export-cef-dir --force "$RUNNER_TEMP/cef"
+          echo "CEF_PATH=$RUNNER_TEMP/cef" >> $GITHUB_ENV
+      - name: Biên dịch
+        run: cargo build --release
+      - name: Gói
+        run: |
+          mkdir dist-linux && cp -r "$CEF_PATH"/* dist-linux/ && cp target/release/deskway dist-linux/
+          du -sh dist-linux
+      - name: Tải Zen để so sánh
+        continue-on-error: true
+        run: |
+          curl -sSL -o zen.tar.xz https://github.com/zen-browser/desktop/releases/latest/download/zen.linux-x86_64.tar.xz
+          tar -xf zen.tar.xz && ls zen | head -3
+      - name: Chạy thử
+        timeout-minutes: 20
+        run: bash ci/linux-run.sh
+      - name: Thử kho mật khẩu và tự điền
+        timeout-minutes: 5
+        run: bash ci/login-test.sh
+      - name: Thử tiện ích Chrome trong tab
+        timeout-minutes: 4
+        continue-on-error: true
+        run: bash ci/ext-test.sh
+      - name: So RAM với các bộ cờ Chromium
+        timeout-minutes: 20
+        continue-on-error: true
+        run: bash ci/ram-matrix.sh
+
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+      # Mỗi lần build là một phiên bản mới: 0.1.<số lần chạy>.
+      DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - name: Kiểm tra khoá ký và token
+        shell: bash
+        run: |
+          echo "DESKWAY_UPDATE_KEY (secret): $HAS_KEY"
+          echo "RELEASES_TOKEN (secret): $HAS_RELEASE_TOKEN"
+          echo "DESKWAY_UPDATE_PUBKEY (variable): ${{ vars.DESKWAY_UPDATE_PUBKEY != '' }}"
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tải CEF 158 (Chromium 158)
+        shell: pwsh
+        run: |
+          cargo install export-cef-dir --version 158.1.1 --locked
+          $cef = Join-Path $env:RUNNER_TEMP "cef"
+          export-cef-dir --force $cef
+          "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Biên dịch
+        env:
+          # Khoá công khai và địa chỉ cập nhật: đặt ở Settings > Secrets and variables > Actions > Variables.
+          DESKWAY_UPDATE_PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+          DESKWAY_UPDATE_URL: ${{ vars.DESKWAY_UPDATE_URL }}
+        run: cargo build --release
+
+      - name: Đóng gói thư mục chạy được
+        shell: pwsh
+        run: |
+          $out = "dist/Deskway"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item target/release/deskway.exe $out/Deskway.exe
+          # Thư viện và tài nguyên Chromium phải nằm cạnh file chạy.
+          Get-ChildItem $env:CEF_PATH -File | Where-Object { $_.Extension -in ".dll",".pak",".dat",".bin",".json" } | Copy-Item -Destination $out
+          Copy-Item -Recurse -Force (Join-Path $env:CEF_PATH "locales") $out
+          Compress-Archive -Path $out -DestinationPath dist/Deskway-windows-x64.zip -Force
+          Get-ChildItem dist -Recurse | Measure-Object -Property Length -Sum | % { "Tổng: {0:N0} MB" -f ($_.Sum / 1MB) }
+
+      - name: Kiểm tra số phiên bản trong file chạy
+        shell: pwsh
+        run: |
+          Start-Process -Wait -NoNewWindow -WorkingDirectory dist -FilePath dist/Deskway/Deskway.exe -ArgumentList "--version"
+          $v = Get-Content dist/deskway-version.txt
+          "Deskway.exe báo phiên bản: $v"
+          if ($v -ne $env:DESKWAY_BUILD_VERSION) { throw "Phiên bản trong file chạy ($v) khác bản build ($env:DESKWAY_BUILD_VERSION)" }
+          Remove-Item dist/deskway-version.txt
+
+      - name: Kiểm tra địa chỉ cập nhật và khoá trong file chạy
+        # 0.1.20–0.1.25 phát hành mà không có địa chỉ cập nhật, nên không bản nào tự cập nhật được.
+        # Bước này chặn phát hành nếu lặp lại.
+        shell: pwsh
+        env:
+          WANT_PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+        run: |
+          $b = Get-Content dist/deskway-build.json | ConvertFrom-Json
+          "Phiên bản: $($b.version)"
+          "Địa chỉ cập nhật: $($b.feed)"
+          "Có khoá kiểm chữ ký: $($b.pubkey.Length -eq 64)"
+          if ($b.feed -ne "https://github.com/khanhbtq99/deskway-releases/releases/latest/download") { throw "Địa chỉ cập nhật sai hoặc rỗng: '$($b.feed)'" }
+          if ($env:WANT_PUBKEY -and $b.pubkey -ne $env:WANT_PUBKEY.Trim()) { throw "Khoá công khai trong file chạy khác biến DESKWAY_UPDATE_PUBKEY" }
+          if ("${{ github.ref }}" -eq "refs/heads/main" -and $b.pubkey -notmatch '^[0-9a-f]{64}$') { throw "Bản phát hành phải có khoá kiểm chữ ký" }
+          Remove-Item dist/deskway-build.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deskway-windows-x64
+          path: dist/Deskway-windows-x64.zip
+
+      - name: Ký bản cập nhật (khi đã có khoá)
+        if: ${{ env.HAS_KEY == 'true' }}
+        shell: pwsh
+        env:
+          DESKWAY_UPDATE_KEY: ${{ secrets.DESKWAY_UPDATE_KEY }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          $ver = $env:DESKWAY_BUILD_VERSION
+          $notes = ($env:NOTES -split "`n")[0]
+          $base = "https://github.com/khanhbtq99/deskway-releases/releases/download/v$ver"
+          Start-Process -Wait -NoNewWindow -FilePath dist/Deskway/Deskway.exe -ArgumentList @("--update-sign", "dist/Deskway", $ver, "`"$notes`"", $base)
+          if (-not (Test-Path dist/Deskway/manifest.json)) { throw "Không ký được bản cập nhật" }
+          Get-Content dist/Deskway/manifest.json -TotalCount 14
+
+      - name: Chuẩn bị file cho bản phát hành
+        if: ${{ env.HAS_KEY == 'true' }}
+        shell: pwsh
+        run: |
+          $assets = "dist/assets"
+          New-Item -ItemType Directory -Force $assets | Out-Null
+          # Bản phát hành GitHub không cho thư mục: locales/vi.pak đăng thành locales--vi.pak (khớp trường "name" trong manifest).
+          Get-ChildItem dist/Deskway -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring((Resolve-Path dist/Deskway).Path.Length + 1).Replace('\', '/')
+            Copy-Item $_.FullName (Join-Path $assets ($rel.Replace('/', '--')))
+          }
+
+      - name: Thử tự cập nhật thật (bản cũ tự tải, thay file, mở lại bản mới)
+        # Dựng một bản cũ 0.0.1 trỏ vào máy chủ thử trên chính máy này, chạy nó như người dùng:
+        # nó tự kiểm tra, tải đúng file khác, khởi động lại để cài. Bản mới mở lên phải báo đúng
+        # phiên bản và kiểm tra được địa chỉ cập nhật chính thức. Không qua thì không phát hành.
+        if: ${{ env.HAS_KEY == 'true' }}
+        timeout-minutes: 25
+        shell: pwsh
+        env:
+          DESKWAY_UPDATE_KEY: ${{ secrets.DESKWAY_UPDATE_KEY }}
+          PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+        run: |
+          $ver = $env:DESKWAY_BUILD_VERSION
+          $root = (Resolve-Path dist).Path
+          # 1. Máy chủ thử: bản mới, ký với địa chỉ file trên máy này.
+          $src = Join-Path $root "feedsrc"; $feed = Join-Path $root "feed"
+          Copy-Item -Recurse dist/Deskway $src
+          Remove-Item "$src/manifest.json*"
+          Start-Process -Wait -NoNewWindow -FilePath "$src/Deskway.exe" -ArgumentList @("--update-sign", $src, $ver, "thu", "http://127.0.0.1:8765")
+          New-Item -ItemType Directory -Force $feed | Out-Null
+          Get-ChildItem $src -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring($src.Length + 1).Replace('\', '/')
+            $name = if ($rel.StartsWith("manifest.json")) { $rel } else { $rel.Replace('/', '--') }
+            Copy-Item $_.FullName (Join-Path $feed $name)
+          }
+          $server = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @("-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $feed)
+          # 2. Bản cũ: cùng thư viện, file chạy dựng lại với phiên bản 0.0.1 và địa chỉ máy chủ thử.
+          $env:DESKWAY_BUILD_VERSION = "0.0.1"; $env:DESKWAY_UPDATE_URL = "http://127.0.0.1:8765"; $env:DESKWAY_UPDATE_PUBKEY = $env:PUBKEY
+          $key = $env:DESKWAY_UPDATE_KEY; $env:DESKWAY_UPDATE_KEY = ""
+          cargo build --release
+          if ($LASTEXITCODE -ne 0) { throw "Không dựng được bản cũ" }
+          $env:DESKWAY_UPDATE_URL = ""; $env:DESKWAY_UPDATE_PUBKEY = ""
+          $old = Join-Path $root "old"
+          Copy-Item -Recurse dist/Deskway $old
+          Remove-Item "$old/manifest.json*"
+          Copy-Item -Force target/release/deskway.exe "$old/Deskway.exe"
+          Push-Location $old; & "$old/Deskway.exe" --version | Out-Null; Start-Sleep 2; "Bản cũ báo: $(Get-Content deskway-version.txt)"; Remove-Item deskway-version.txt, deskway-build.json -ErrorAction SilentlyContinue; Pop-Location
+          # 3. Chạy bản cũ như người dùng mở Deskway.
+          $log = Join-Path $root "updtest"; New-Item -ItemType Directory -Force $log | Out-Null
+          $env:DESKWAY_UPDATE_SELFTEST = $log
+          $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dw-update-profile"
+          $p = Start-Process -PassThru -FilePath "$old/Deskway.exe" -RedirectStandardError (Join-Path $log "old-stderr.txt")
+          $done = Join-Path $log "check-$ver.json"
+          for ($i = 0; $i -lt 300 -and -not (Test-Path $done); $i++) { Start-Sleep 1 }
+          Start-Sleep 8
+          Get-ChildItem $log | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -TotalCount 40 }
+          $plog = Join-Path $env:DESKWAY_PROFILE "deskway.log"
+          if (Test-Path $plog) { "--- deskway.log"; Get-Content $plog -Tail 40 }
+          Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          $first = Get-Content (Join-Path $log "check-0.0.1.json") -ErrorAction SilentlyContinue | ConvertFrom-Json
+          if (-not $first -or $first.status -ne "ready") { throw "Bản cũ không tải được bản mới: $($first | ConvertTo-Json -Compress)" }
+          if (-not (Test-Path $done)) { throw "Bản mới không tự mở lại sau khi cài" }
+          $second = Get-Content $done | ConvertFrom-Json
+          Push-Location $old; & "$old/Deskway.exe" --version | Out-Null; Start-Sleep 2; $now = Get-Content deskway-version.txt; Pop-Location
+          "Sau khi tự cập nhật, Deskway.exe báo: $now; bản mới kiểm tra địa chỉ chính thức: $($second.status) $($second.message)"
+          if ($now -ne $ver) { throw "File chạy sau cập nhật là $now, cần $ver" }
+          if ($second.status -ne "latest" -and $second.status -ne "ready") { throw "Bản mới không kiểm tra được địa chỉ cập nhật chính thức: $($second.message)" }
+          $env:DESKWAY_UPDATE_KEY = $key
+
+      - name: Thử giao diện trên Windows (phím tắt, chuột phải, kéo thanh bên)
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: pwsh
+        run: ./ci/win-ui.ps1 -Dir dist/Deskway
+
+      - name: Đo RAM trên Windows
+        # Chỉ để so sánh, không chặn phát hành.
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: ./ci/win-ram.ps1 -Dir dist/Deskway
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ env.HAS_KEY == 'true' }}
+        with:
+          name: Deskway-update-assets
+          path: dist/assets
+
+  publish:
+    # Chỉ đăng bản mới khi kiểm thử, chạy thử trên Linux và build Windows đều qua,
+    # vì máy đã cài Deskway sẽ tự cập nhật lên bản này.
+    needs: [test, linux-run, windows]
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
+      HAS_RELEASE_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
+      DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+      NOTES: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Deskway-windows-x64
+          path: zip
+      - name: Đăng bản tải về trong mục Releases của repo này
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$DESKWAY_BUILD_VERSION
+          notes="Bản Windows 64-bit. Giải nén rồi chạy Deskway.exe.
+
+          $(echo "$NOTES" | head -1)"
+          gh release create "v$ver" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Deskway $ver" --notes "$notes" zip/Deskway-windows-x64.zip
+      - uses: actions/download-artifact@v4
+        if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
+        with:
+          name: Deskway-update-assets
+          path: assets
+      - name: Đăng bản phát hành lên deskway-releases
+        if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          ver=$DESKWAY_BUILD_VERSION
+          cp zip/Deskway-windows-x64.zip assets/
+          test -f assets/manifest.json && test -f assets/manifest.json.sig
+          gh release create "v$ver" --repo khanhbtq99/deskway-releases --title "Deskway $ver" --notes "$(echo "$NOTES" | head -1)" assets/*

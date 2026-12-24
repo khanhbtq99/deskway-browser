@@ -1,0 +1,1093 @@
+//! Mô hình dữ liệu tab: không gian (space), đảo tab (island), tab ghim (essentials).
+//! Phần này không phụ thuộc CEF nên kiểm thử được độc lập.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+pub type TabId = u64;
+pub type IslandId = u64;
+pub type SpaceId = u64;
+
+/// Màu cho đảo tab và không gian, giống bảng màu của Opera/Arc.
+pub const ISLAND_COLORS: [&str; 8] = [
+    "violet", "blue", "cyan", "green", "yellow", "orange", "red", "pink",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Tab {
+    pub id: TabId,
+    pub url: String,
+    pub title: String,
+    #[serde(default)]
+    pub favicon: String,
+    /// Thời điểm dùng gần nhất (giây UNIX), để quyết định cho tab ngủ.
+    #[serde(default)]
+    pub last_active: u64,
+    /// Tab đang ngủ: không có tiến trình Chromium nào, chỉ giữ địa chỉ và tiêu đề.
+    #[serde(default = "yes")]
+    pub sleeping: bool,
+    #[serde(skip)]
+    pub loading: bool,
+    #[serde(skip)]
+    pub blocked: u32,
+    #[serde(skip)]
+    pub can_back: bool,
+    #[serde(skip)]
+    pub can_forward: bool,
+    /// Không cho tab này ngủ (ví dụ trang nghe nhạc).
+    #[serde(default)]
+    pub keep_awake: bool,
+    #[serde(default)]
+    pub muted: bool,
+    /// Đang phát âm thanh (không lưu).
+    #[serde(skip)]
+    pub audible: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Island {
+    pub id: IslandId,
+    pub name: String,
+    pub color: String,
+    #[serde(default)]
+    pub collapsed: bool,
+    pub tabs: Vec<TabId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Item {
+    Tab { id: TabId },
+    Island(Island),
+}
+
+impl Item {
+    fn contains(&self, tab: TabId) -> bool {
+        match self {
+            Item::Tab { id } => *id == tab,
+            Item::Island(i) => i.tabs.contains(&tab),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Space {
+    pub id: SpaceId,
+    pub name: String,
+    pub icon: String,
+    pub color: String,
+    /// Tab ghim dạng ô vuông ở đầu thanh bên (Essentials của Arc/Zen).
+    #[serde(default)]
+    pub pinned: Vec<TabId>,
+    #[serde(default)]
+    pub items: Vec<Item>,
+    #[serde(default)]
+    pub active: Option<TabId>,
+}
+
+/// Nơi đặt một tab khi kéo thả.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "to", rename_all = "lowercase")]
+pub enum Target {
+    /// Vị trí `index` trong danh sách chính của không gian.
+    List { index: usize },
+    /// Vị trí `index` trong một đảo.
+    Island { island: IslandId, index: usize },
+    /// Vào khu tab ghim.
+    Pinned { index: usize },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Session {
+    pub spaces: Vec<Space>,
+    pub active_space: SpaceId,
+    pub tabs: HashMap<TabId, Tab>,
+    pub next_id: u64,
+    /// Tab vừa đóng, để mở lại bằng Ctrl+Shift+T.
+    #[serde(default)]
+    pub closed: Vec<Tab>,
+    /// Lịch sử địa chỉ đã mở, dùng cho gợi ý ở thanh lệnh.
+    #[serde(default)]
+    pub history: Vec<HistoryEntry>,
+    /// Dấu trang (nhập từ trình duyệt khác), tìm được ở thanh lệnh.
+    #[serde(default)]
+    pub bookmarks: Vec<crate::import::Bookmark>,
+    /// Tab tự lưu trữ (Arc): đã đóng vì lâu không dùng, tìm lại được ở thanh lệnh.
+    #[serde(default)]
+    pub archived: Vec<Tab>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct HistoryEntry {
+    pub url: String,
+    pub title: String,
+    pub visits: u32,
+    pub last: u64,
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Session {
+    pub fn new() -> Self {
+        let mut s = Session {
+            spaces: vec![],
+            active_space: 0,
+            tabs: HashMap::new(),
+            next_id: 1,
+            closed: vec![],
+            history: vec![],
+            bookmarks: vec![],
+            archived: vec![],
+        };
+        let id = s.add_space("Cá nhân", "home", "orange");
+        s.add_space("Công việc", "work", "blue");
+        s.active_space = id;
+        s
+    }
+
+    fn alloc(&mut self) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+
+    // ---------- Không gian ----------
+
+    pub fn add_space(&mut self, name: &str, icon: &str, color: &str) -> SpaceId {
+        let id = self.alloc();
+        self.spaces.push(Space {
+            id,
+            name: name.into(),
+            icon: icon.into(),
+            color: color.into(),
+            pinned: vec![],
+            items: vec![],
+            active: None,
+        });
+        id
+    }
+
+    pub fn space(&self, id: SpaceId) -> Option<&Space> {
+        self.spaces.iter().find(|s| s.id == id)
+    }
+
+    pub fn space_mut(&mut self, id: SpaceId) -> Option<&mut Space> {
+        self.spaces.iter_mut().find(|s| s.id == id)
+    }
+
+    pub fn current(&self) -> &Space {
+        self.space(self.active_space)
+            .or(self.spaces.first())
+            .expect("session has at least one space")
+    }
+
+    fn current_mut(&mut self) -> &mut Space {
+        let id = self.active_space;
+        let idx = self.spaces.iter().position(|s| s.id == id).unwrap_or(0);
+        &mut self.spaces[idx]
+    }
+
+    pub fn remove_space(&mut self, id: SpaceId) -> Vec<TabId> {
+        if self.spaces.len() <= 1 {
+            return vec![];
+        }
+        let Some(pos) = self.spaces.iter().position(|s| s.id == id) else {
+            return vec![];
+        };
+        let space = self.spaces.remove(pos);
+        let mut removed = space.pinned.clone();
+        for item in &space.items {
+            match item {
+                Item::Tab { id } => removed.push(*id),
+                Item::Island(i) => removed.extend(i.tabs.iter().copied()),
+            }
+        }
+        for t in &removed {
+            self.tabs.remove(t);
+        }
+        if self.active_space == id {
+            self.active_space = self.spaces[pos.min(self.spaces.len() - 1)].id;
+        }
+        removed
+    }
+
+    // ---------- Tìm tab ----------
+
+    /// Không gian chứa tab.
+    pub fn space_of(&self, tab: TabId) -> Option<SpaceId> {
+        self.spaces
+            .iter()
+            .find(|s| s.pinned.contains(&tab) || s.items.iter().any(|i| i.contains(tab)))
+            .map(|s| s.id)
+    }
+
+    pub fn island_of(&self, tab: TabId) -> Option<IslandId> {
+        for s in &self.spaces {
+            for item in &s.items {
+                if let Item::Island(i) = item {
+                    if i.tabs.contains(&tab) {
+                        return Some(i.id);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    pub fn is_pinned(&self, tab: TabId) -> bool {
+        self.spaces.iter().any(|s| s.pinned.contains(&tab))
+    }
+
+    /// Thứ tự hiển thị của các tab trong một không gian (ghim trước, rồi danh sách).
+    pub fn order(&self, space: SpaceId) -> Vec<TabId> {
+        let Some(s) = self.space(space) else {
+            return vec![];
+        };
+        let mut v = s.pinned.clone();
+        for item in &s.items {
+            match item {
+                Item::Tab { id } => v.push(*id),
+                Item::Island(i) => v.extend(i.tabs.iter().copied()),
+            }
+        }
+        v
+    }
+
+    // ---------- Tạo, đóng, kích hoạt ----------
+
+    /// Mở tab mới. Nếu có `opener` (tab mở ra nó, như Ctrl+bấm vào liên kết)
+    /// thì tab mới vào cùng đảo với opener, giống "tab islands" của Opera One.
+    pub fn open_tab(&mut self, url: &str, opener: Option<TabId>, activate: bool) -> TabId {
+        let id = self.alloc();
+        self.tabs.insert(
+            id,
+            Tab {
+                id,
+                url: url.into(),
+                title: title_from_url(url),
+                favicon: String::new(),
+                last_active: now(),
+                sleeping: false,
+                loading: true,
+                blocked: 0,
+                can_back: false,
+                can_forward: false,
+                keep_awake: false,
+                muted: false,
+                audible: false,
+            },
+        );
+
+        let opener_space = opener.and_then(|o| self.space_of(o));
+        let placed = match (opener, opener_space) {
+            (Some(o), Some(sp)) if !self.is_pinned(o) => {
+                self.place_near_opener(sp, o, id);
+                true
+            }
+            _ => false,
+        };
+        if !placed {
+            let space = self.current_mut();
+            space.items.push(Item::Tab { id });
+        }
+        if activate {
+            self.activate(id);
+        }
+        id
+    }
+
+    fn place_near_opener(&mut self, space: SpaceId, opener: TabId, tab: TabId) {
+        let island_id = self.alloc();
+        let color = ISLAND_COLORS[(island_id as usize) % ISLAND_COLORS.len()].to_string();
+        let opener_title = self.tabs.get(&opener).map(|t| island_name(&t.url)).unwrap_or_default();
+        let s = self.space_mut(space).unwrap();
+        for idx in 0..s.items.len() {
+            match &mut s.items[idx] {
+                Item::Island(i) if i.tabs.contains(&opener) => {
+                    // Chèn ngay sau các tab cùng opener cho dễ nhìn.
+                    let pos = i.tabs.iter().position(|t| *t == opener).unwrap() + 1;
+                    i.tabs.insert(pos.min(i.tabs.len()), tab);
+                    return;
+                }
+                Item::Tab { id } if *id == opener => {
+                    s.items[idx] = Item::Island(Island {
+                        id: island_id,
+                        name: opener_title,
+                        color,
+                        collapsed: false,
+                        tabs: vec![opener, tab],
+                    });
+                    return;
+                }
+                _ => {}
+            }
+        }
+        s.items.push(Item::Tab { id: tab });
+    }
+
+    pub fn activate(&mut self, tab: TabId) {
+        let Some(space) = self.space_of(tab) else { return };
+        self.active_space = space;
+        if let Some(s) = self.space_mut(space) {
+            s.active = Some(tab);
+        }
+        if let Some(t) = self.tabs.get_mut(&tab) {
+            t.last_active = now();
+        }
+        // Mở đảo nếu đang thu gọn, để thấy tab đang xem.
+        if let Some(isl) = self.island_of(tab) {
+            if let Some(i) = self.island_mut(isl) {
+                i.collapsed = false;
+            }
+        }
+    }
+
+    pub fn active_tab(&self) -> Option<TabId> {
+        self.current().active.filter(|t| self.tabs.contains_key(t))
+    }
+
+    /// Gỡ tab khỏi mọi chỗ trong cây, trả về true nếu tìm thấy.
+    fn detach(&mut self, tab: TabId) -> bool {
+        let mut found = false;
+        for s in &mut self.spaces {
+            let before = s.pinned.len();
+            s.pinned.retain(|t| *t != tab);
+            found |= before != s.pinned.len();
+            let mut i = 0;
+            while i < s.items.len() {
+                match &mut s.items[i] {
+                    Item::Tab { id } if *id == tab => {
+                        s.items.remove(i);
+                        found = true;
+                        continue;
+                    }
+                    Item::Island(isl) => {
+                        let before = isl.tabs.len();
+                        isl.tabs.retain(|t| *t != tab);
+                        if before != isl.tabs.len() {
+                            found = true;
+                            // Đảo chỉ còn 1 tab thì tan đảo, như Opera.
+                            if isl.tabs.len() == 1 {
+                                let last = isl.tabs[0];
+                                s.items[i] = Item::Tab { id: last };
+                            } else if isl.tabs.is_empty() {
+                                s.items.remove(i);
+                                continue;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        found
+    }
+
+    /// Đóng tab. Trả về tab nên được kích hoạt tiếp theo (nếu tab đóng đang mở).
+    pub fn close_tab(&mut self, tab: TabId) -> Option<TabId> {
+        let space = self.space_of(tab)?;
+        let order = self.order(space);
+        let pos = order.iter().position(|t| *t == tab)?;
+        let was_active = self.space(space).and_then(|s| s.active) == Some(tab);
+        self.detach(tab);
+        if let Some(t) = self.tabs.remove(&tab) {
+            self.closed.push(t);
+            if self.closed.len() > 25 {
+                self.closed.remove(0);
+            }
+        }
+        if !was_active {
+            return None;
+        }
+        let order = self.order(space);
+        // Ưu tiên tab dùng gần nhất, như Arc.
+        let next = order
+            .iter()
+            .copied()
+            .max_by_key(|t| self.tabs.get(t).map(|x| x.last_active).unwrap_or(0))
+            .or_else(|| order.get(pos.saturating_sub(1)).copied());
+        if let Some(s) = self.space_mut(space) {
+            s.active = next;
+        }
+        if let Some(n) = next {
+            self.activate(n);
+        }
+        next
+    }
+
+    pub fn reopen_closed(&mut self) -> Option<TabId> {
+        let t = self.closed.pop()?;
+        Some(self.open_tab(&t.url, None, true))
+    }
+
+    // ---------- Ghim, đảo, kéo thả ----------
+
+    pub fn pin(&mut self, tab: TabId, pinned: bool) {
+        let Some(space) = self.space_of(tab) else { return };
+        if self.is_pinned(tab) == pinned {
+            return;
+        }
+        self.detach(tab);
+        let s = self.space_mut(space).unwrap();
+        if pinned {
+            s.pinned.push(tab);
+        } else {
+            s.items.insert(0, Item::Tab { id: tab });
+        }
+    }
+
+    pub fn island_mut(&mut self, id: IslandId) -> Option<&mut Island> {
+        for s in &mut self.spaces {
+            for item in &mut s.items {
+                if let Item::Island(i) = item {
+                    if i.id == id {
+                        return Some(i);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Tạo đảo mới từ các tab (thứ tự giữ nguyên), đặt ở vị trí tab đầu tiên.
+    pub fn group(&mut self, tabs: &[TabId], name: &str) -> Option<IslandId> {
+        let first = *tabs.first()?;
+        let space = self.space_of(first)?;
+        let tabs: Vec<TabId> = tabs
+            .iter()
+            .copied()
+            .filter(|t| self.space_of(*t) == Some(space) && !self.is_pinned(*t))
+            .collect();
+        if tabs.is_empty() {
+            return None;
+        }
+        // Vị trí chèn: chỗ của tab đầu tiên trong danh sách chính.
+        let index = self
+            .space(space)?
+            .items
+            .iter()
+            .position(|i| i.contains(tabs[0]))
+            .unwrap_or(0);
+        for t in &tabs {
+            self.detach(*t);
+        }
+        let id = self.alloc();
+        let color = ISLAND_COLORS[(id as usize) % ISLAND_COLORS.len()].to_string();
+        let s = self.space_mut(space)?;
+        let index = index.min(s.items.len());
+        s.items.insert(
+            index,
+            Item::Island(Island {
+                id,
+                name: if name.is_empty() { "Đảo mới".into() } else { name.into() },
+                color,
+                collapsed: false,
+                tabs,
+            }),
+        );
+        Some(id)
+    }
+
+    /// Bỏ nhóm: các tab trong đảo trở lại danh sách chính.
+    pub fn ungroup(&mut self, island: IslandId) {
+        for s in &mut self.spaces {
+            if let Some(idx) = s
+                .items
+                .iter()
+                .position(|i| matches!(i, Item::Island(x) if x.id == island))
+            {
+                if let Item::Island(isl) = s.items.remove(idx) {
+                    for (k, t) in isl.tabs.into_iter().enumerate() {
+                        s.items.insert(idx + k, Item::Tab { id: t });
+                    }
+                }
+                return;
+            }
+        }
+    }
+
+    pub fn island_tabs(&self, island: IslandId) -> Vec<TabId> {
+        for s in &self.spaces {
+            for item in &s.items {
+                if let Item::Island(i) = item {
+                    if i.id == island {
+                        return i.tabs.clone();
+                    }
+                }
+            }
+        }
+        vec![]
+    }
+
+    /// Kéo tab tới vị trí mới trong không gian hiện tại (hoặc không gian `space`).
+    /// Không gian và số tab của một đảo.
+    pub fn island_info(&self, island: IslandId) -> Option<(SpaceId, usize)> {
+        self.spaces.iter().find_map(|s| {
+            s.items.iter().find_map(|i| match i {
+                Item::Island(is) if is.id == island => Some((s.id, is.tabs.len())),
+                _ => None,
+            })
+        })
+    }
+
+    /// Mở tab mới ở cuối một đảo (nút + trên đảo).
+    pub fn open_in_island(&mut self, url: &str, island: IslandId, activate: bool) -> Option<TabId> {
+        let (space, len) = self.island_info(island)?;
+        let id = self.open_tab(url, None, activate);
+        self.move_tab(id, space, Target::Island { island, index: len });
+        if activate {
+            self.activate(id);
+        }
+        Some(id)
+    }
+
+    pub fn move_tab(&mut self, tab: TabId, space: SpaceId, target: Target) {
+        if !self.tabs.contains_key(&tab) || self.space(space).is_none() {
+            return;
+        }
+        let was_active_in = self.space_of(tab);
+        // Nếu kéo vào chính đảo đang chứa nó, tính lại chỉ số sau khi gỡ ra.
+        let old_pos_in_target_island = match target {
+            Target::Island { island, .. } => {
+                self.island_tabs(island).iter().position(|t| *t == tab)
+            }
+            _ => None,
+        };
+        let old_pos_in_list = match target {
+            Target::List { .. } => self
+                .space(space)
+                .and_then(|s| s.items.iter().position(|i| matches!(i, Item::Tab { id } if *id == tab))),
+            _ => None,
+        };
+        // Nếu tab là 1 trong 2 tab cuối của đảo đích, gỡ ra sẽ làm đảo tan:
+        // giữ đảo bằng cách chỉ xếp lại thứ tự.
+        if let Target::Island { island, index } = target {
+            if let Some(old) = old_pos_in_target_island {
+                if let Some(i) = self.island_mut(island) {
+                    i.tabs.remove(old);
+                    let idx = if index > old { index - 1 } else { index };
+                    i.tabs.insert(idx.min(i.tabs.len()), tab);
+                }
+                return;
+            }
+        }
+        self.detach(tab);
+        if was_active_in != Some(space) {
+            if let Some(old) = was_active_in.and_then(|sp| self.space_mut(sp)) {
+                if old.active == Some(tab) {
+                    old.active = None;
+                }
+            }
+        }
+        let Some(s) = self.space_mut(space) else { return };
+        match target {
+            Target::List { index } => {
+                let idx = match old_pos_in_list {
+                    Some(old) if index > old => index - 1,
+                    _ => index,
+                };
+                s.items.insert(idx.min(s.items.len()), Item::Tab { id: tab });
+            }
+            Target::Pinned { index } => s.pinned.insert(index.min(s.pinned.len()), tab),
+            Target::Island { island, index } => {
+                let mut done = false;
+                for item in &mut s.items {
+                    if let Item::Island(i) = item {
+                        if i.id == island {
+                            i.tabs.insert(index.min(i.tabs.len()), tab);
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+                if !done {
+                    s.items.push(Item::Tab { id: tab });
+                }
+            }
+        }
+    }
+
+    /// Tab có thể cho ngủ: không mở, không ghim, không giữ thức, quá thời gian chờ.
+    pub fn sleep_candidates(&self, idle_secs: u64, visible: &[TabId], now: u64) -> Vec<TabId> {
+        let mut v: Vec<TabId> = self
+            .tabs
+            .values()
+            .filter(|t| {
+                !t.sleeping
+                    && !t.keep_awake
+                    && !visible.contains(&t.id)
+                    && now.saturating_sub(t.last_active) >= idle_secs
+            })
+            .map(|t| t.id)
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// Giữ tối đa `max_awake` tab thức: trả về các tab thức lâu không dùng nhất vượt quá giới hạn.
+    pub fn over_cap(&self, max_awake: usize, visible: &[TabId]) -> Vec<TabId> {
+        if max_awake == 0 {
+            return vec![];
+        }
+        let mut awake: Vec<&Tab> = self
+            .tabs
+            .values()
+            .filter(|t| !t.sleeping && !t.keep_awake && !t.audible && !visible.contains(&t.id))
+            .collect();
+        let room = max_awake.saturating_sub(visible.len());
+        if awake.len() <= room {
+            return vec![];
+        }
+        awake.sort_by_key(|t| std::cmp::Reverse(t.last_active));
+        let mut v: Vec<TabId> = awake[room..].iter().map(|t| t.id).collect();
+        v.sort();
+        v
+    }
+
+    /// Tab không ghim, không mở, lâu không dùng: đưa vào kho lưu trữ.
+    pub fn archive_idle(&mut self, idle_secs: u64, visible: &[TabId], now: u64) -> Vec<TabId> {
+        let ids: Vec<TabId> = self
+            .tabs
+            .values()
+            .filter(|t| !visible.contains(&t.id) && !t.keep_awake && t.last_active > 0 && now.saturating_sub(t.last_active) >= idle_secs)
+            .map(|t| t.id)
+            .filter(|id| !self.is_pinned(*id))
+            .collect();
+        for id in &ids {
+            self.detach(*id);
+            if let Some(t) = self.tabs.remove(id) {
+                self.archived.insert(0, t);
+            }
+        }
+        self.archived.truncate(500);
+        for s in &mut self.spaces {
+            if s.active.map(|a| ids.contains(&a)).unwrap_or(false) {
+                s.active = None;
+            }
+        }
+        ids
+    }
+
+    pub fn record_visit(&mut self, url: &str, title: &str) {
+        if url.is_empty() || url.starts_with("chrome") || url.starts_with("file:") || url.starts_with("about:") || url.starts_with("deskway:") {
+            return;
+        }
+        let t = now();
+        if let Some(h) = self.history.iter_mut().find(|h| h.url == url) {
+            h.visits += 1;
+            h.last = t;
+            if !title.is_empty() {
+                h.title = title.into();
+            }
+            return;
+        }
+        self.history.push(HistoryEntry { url: url.into(), title: title.into(), visits: 1, last: t });
+        if self.history.len() > 3000 {
+            self.history.sort_by_key(|h| std::cmp::Reverse((h.visits, h.last)));
+            self.history.truncate(2000);
+        }
+    }
+
+    pub fn is_bookmarked(&self, url: &str) -> bool {
+        !url.is_empty() && self.bookmarks.iter().any(|b| b.url == url)
+    }
+
+    /// Ctrl+D: thêm dấu trang, có rồi thì bỏ. Trả về true nếu vừa thêm.
+    pub fn toggle_bookmark(&mut self, url: &str, title: &str) -> bool {
+        if url.is_empty() || url.starts_with("deskway:") || url.starts_with("file:") {
+            return false;
+        }
+        if self.is_bookmarked(url) {
+            self.bookmarks.retain(|b| b.url != url);
+            return false;
+        }
+        let title = if title.is_empty() { url } else { title };
+        self.bookmarks.push(crate::import::Bookmark { title: title.into(), url: url.into(), folder: String::new() });
+        true
+    }
+
+    pub fn remove_bookmark(&mut self, url: &str) {
+        self.bookmarks.retain(|b| b.url != url);
+    }
+
+    pub fn remove_history(&mut self, url: &str) {
+        self.history.retain(|h| h.url != url);
+    }
+
+    /// Xoá lịch sử từ `since` (giây Unix) tới giờ; 0 là xoá hết.
+    pub fn clear_history_since(&mut self, since: u64) -> usize {
+        let before = self.history.len();
+        self.history.retain(|h| since > 0 && h.last < since);
+        self.closed.clear();
+        before - self.history.len()
+    }
+
+    /// Thêm một tab ngủ vào cuối không gian (dùng khi nhập dữ liệu).
+    fn add_sleeping(&mut self, space: SpaceId, title: &str, url: &str, pinned: bool) -> TabId {
+        let id = self.alloc();
+        self.tabs.insert(id, Tab {
+            id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false,
+        });
+        let s = self.space_mut(space).expect("space");
+        if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }
+        id
+    }
+
+    /// Đưa dữ liệu nhập vào phiên: mỗi không gian nguồn thành một không gian mới (tab đều ngủ,
+    /// không tốn RAM), thư mục thành đảo tab, Essentials/Favorites thành tab ghim.
+    pub fn apply_import(&mut self, imp: &crate::import::Imported) -> ImportSummary {
+        use crate::import::IItem;
+        let mut sum = ImportSummary::default();
+        for (n, sp) in imp.spaces.iter().enumerate() {
+            let color = ISLAND_COLORS[(n * 3 + 1) % ISLAND_COLORS.len()];
+            let name = format!("{} · {}", imp.source, sp.name);
+            // Nhập lại lần nữa: không tạo trùng không gian đã có.
+            if self.spaces.iter().any(|s| s.name == name) {
+                continue;
+            }
+            let id = self.add_space(&name, &sp.icon, color);
+            sum.spaces += 1;
+            for l in &sp.pinned {
+                self.add_sleeping(id, &l.title, &l.url, true);
+                sum.tabs += 1;
+            }
+            for it in &sp.items {
+                match it {
+                    IItem::Tab(l) => {
+                        self.add_sleeping(id, &l.title, &l.url, false);
+                        sum.tabs += 1;
+                    }
+                    IItem::Folder { name, tabs } => {
+                        let ids: Vec<TabId> = tabs.iter().map(|l| self.add_sleeping(id, &l.title, &l.url, false)).collect();
+                        sum.tabs += ids.len();
+                        if ids.len() >= 2 && self.group(&ids, name).is_some() {
+                            sum.islands += 1;
+                        }
+                    }
+                }
+            }
+        }
+        for b in &imp.bookmarks {
+            if !self.bookmarks.iter().any(|x| x.url == b.url) {
+                self.bookmarks.push(b.clone());
+                sum.bookmarks += 1;
+            }
+        }
+        for h in &imp.history {
+            match self.history.iter_mut().find(|x| x.url == h.url) {
+                Some(x) => {
+                    x.visits = x.visits.max(h.visits);
+                    x.last = x.last.max(h.last);
+                }
+                None => {
+                    self.history.push(h.clone());
+                    sum.history += 1;
+                }
+            }
+        }
+        if self.history.len() > 5000 {
+            self.history.sort_by_key(|h| std::cmp::Reverse((h.visits, h.last)));
+            self.history.truncate(5000);
+        }
+        sum
+    }
+
+    /// Kiểm tra tính nhất quán: mỗi tab xuất hiện đúng một lần trong cây.
+    pub fn check(&self) -> Result<(), String> {
+        let mut seen = std::collections::HashSet::new();
+        for s in &self.spaces {
+            for t in self.order(s.id) {
+                if !seen.insert(t) {
+                    return Err(format!("tab {t} appears twice"));
+                }
+                if !self.tabs.contains_key(&t) {
+                    return Err(format!("tab {t} missing metadata"));
+                }
+            }
+            for item in &s.items {
+                if let Item::Island(i) = item {
+                    if i.tabs.len() < 2 {
+                        return Err(format!("island {} has {} tabs", i.id, i.tabs.len()));
+                    }
+                }
+            }
+        }
+        if seen.len() != self.tabs.len() {
+            return Err(format!("{} tabs in tree, {} in map", seen.len(), self.tabs.len()));
+        }
+        Ok(())
+    }
+
+    /// Khi khôi phục phiên: mọi tab đều ngủ, chỉ tab đang mở được tạo trình duyệt.
+    /// Đây là chỗ tiết kiệm RAM lớn nhất lúc khởi động.
+    pub fn prepare_restore(&mut self) {
+        for t in self.tabs.values_mut() {
+            t.sleeping = true;
+            t.loading = false;
+        }
+        // Dọn tab mồ côi nếu file phiên bị sửa tay.
+        let ids: std::collections::HashSet<TabId> =
+            self.spaces.iter().flat_map(|s| self.order(s.id)).collect();
+        self.tabs.retain(|k, _| ids.contains(k));
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
+pub struct ImportSummary {
+    pub spaces: usize,
+    pub tabs: usize,
+    pub islands: usize,
+    pub bookmarks: usize,
+    pub history: usize,
+}
+
+pub fn host_of(url: &str) -> String {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string()))
+        .unwrap_or_default()
+}
+
+fn title_from_url(url: &str) -> String {
+    let h = host_of(url);
+    if h.is_empty() {
+        "Tab mới".into()
+    } else {
+        h
+    }
+}
+
+fn island_name(url: &str) -> String {
+    let h = host_of(url);
+    let base = h.split('.').next().unwrap_or("").to_string();
+    let mut c = base.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => "Đảo".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s() -> Session {
+        Session::new()
+    }
+
+    #[test]
+    fn opener_creates_island_and_joins_it() {
+        let mut s = s();
+        let a = s.open_tab("https://news.ycombinator.com", None, true);
+        let b = s.open_tab("https://example.com/1", Some(a), false);
+        let c = s.open_tab("https://example.com/2", Some(a), false);
+        let isl = s.island_of(a).expect("island");
+        assert_eq!(s.island_of(b), Some(isl));
+        assert_eq!(s.island_tabs(isl), vec![a, c, b]);
+        assert_eq!(s.island_mut(isl).unwrap().name, "News");
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn closing_leaves_single_tab_dissolves_island() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let b = s.open_tab("https://b.com", Some(a), false);
+        assert!(s.island_of(a).is_some());
+        s.close_tab(b);
+        assert!(s.island_of(a).is_none());
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn close_active_picks_most_recent() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let b = s.open_tab("https://b.com", None, true);
+        let c = s.open_tab("https://c.com", None, true);
+        s.tabs.get_mut(&a).unwrap().last_active = 10;
+        s.tabs.get_mut(&b).unwrap().last_active = 20;
+        assert_eq!(s.close_tab(c), Some(b));
+        assert_eq!(s.active_tab(), Some(b));
+        assert_eq!(s.reopen_closed().is_some(), true);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn pin_and_move() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let b = s.open_tab("https://b.com", None, false);
+        let c = s.open_tab("https://c.com", None, false);
+        s.pin(a, true);
+        assert!(s.is_pinned(a));
+        let sp = s.active_space;
+        s.move_tab(c, sp, Target::List { index: 0 });
+        assert_eq!(s.order(sp), vec![a, c, b]);
+        let isl = s.group(&[b, c], "Học").unwrap();
+        assert_eq!(s.island_tabs(isl), vec![b, c]);
+        s.move_tab(a, sp, Target::Island { island: isl, index: 1 });
+        assert_eq!(s.island_tabs(isl), vec![b, a, c]);
+        // Xếp lại trong đảo hai tab không được làm tan đảo.
+        s.move_tab(c, sp, Target::Island { island: isl, index: 0 });
+        assert_eq!(s.island_tabs(isl), vec![c, b, a]);
+        s.ungroup(isl);
+        assert_eq!(s.order(sp), vec![c, b, a]);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn move_between_spaces() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let work = s.spaces[1].id;
+        s.move_tab(a, work, Target::List { index: 0 });
+        assert_eq!(s.space_of(a), Some(work));
+        assert_eq!(s.spaces[0].active, None);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn sleep_rules() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let b = s.open_tab("https://b.com", None, false);
+        let c = s.open_tab("https://c.com", None, false);
+        for t in [a, b, c] {
+            s.tabs.get_mut(&t).unwrap().last_active = 0;
+        }
+        s.tabs.get_mut(&c).unwrap().keep_awake = true;
+        assert_eq!(s.sleep_candidates(60, &[a], 1000), vec![b]);
+    }
+
+    #[test]
+    fn restore_round_trip() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        s.open_tab("https://b.com", Some(a), false);
+        let json = serde_json::to_string(&s).unwrap();
+        let mut back: Session = serde_json::from_str(&json).unwrap();
+        back.prepare_restore();
+        assert!(back.tabs.values().all(|t| t.sleeping));
+        back.check().unwrap();
+        assert_eq!(back.order(back.active_space), s.order(s.active_space));
+    }
+
+    #[test]
+    fn new_tab_inside_island() {
+        let mut s = s();
+        let a = s.open_tab("https://a.vn/", None, true);
+        let b = s.open_tab("https://b.vn/", None, true);
+        let isl = s.group(&[a, b], "Đọc").unwrap();
+        let c = s.open_in_island("https://c.vn/", isl, true).unwrap();
+        assert_eq!(s.island_info(isl).unwrap().1, 3);
+        assert_eq!(s.active_tab(), Some(c));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn apply_import_builds_spaces_and_islands() {
+        use crate::import::{IItem, ISpace, Imported, Link};
+        let l = |t: &str| Link { title: t.into(), url: format!("https://{t}.vn/") };
+        let imp = Imported {
+            source: "Arc".into(),
+            spaces: vec![ISpace {
+                name: "Công việc".into(),
+                icon: "💼".into(),
+                pinned: vec![l("gmail")],
+                items: vec![IItem::Folder { name: "Hồ sơ".into(), tabs: vec![l("a"), l("b")] }, IItem::Tab(l("c"))],
+            }],
+            ..Default::default()
+        };
+        let mut s = s();
+        let sum = s.apply_import(&imp);
+        assert_eq!(sum, ImportSummary { spaces: 1, tabs: 4, islands: 1, bookmarks: 0, history: 0 });
+        let sp = s.spaces.last().unwrap();
+        assert_eq!(sp.name, "Arc · Công việc");
+        assert_eq!(sp.pinned.len(), 1);
+        assert!(matches!(&sp.items[0], Item::Island(i) if i.name == "Hồ sơ" && i.tabs.len() == 2));
+        assert!(s.tabs.values().all(|t| t.sleeping));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn archive_skips_pinned_and_visible() {
+        let mut s = s();
+        let a = s.open_tab("https://a.com", None, true);
+        let b = s.open_tab("https://b.com", None, false);
+        let c = s.open_tab("https://c.com", None, false);
+        s.pin(c, true);
+        for t in [a, b, c] {
+            s.tabs.get_mut(&t).unwrap().last_active = 10;
+        }
+        assert_eq!(s.archive_idle(100, &[a], 1000), vec![b]);
+        assert_eq!(s.archived[0].url, "https://b.com");
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn remove_space_keeps_one() {
+        let mut s = s();
+        let first = s.spaces[0].id;
+        let second = s.spaces[1].id;
+        s.remove_space(second);
+        assert_eq!(s.spaces.len(), 1);
+        assert!(s.remove_space(first).is_empty());
+        assert_eq!(s.spaces.len(), 1);
+    }
+
+    #[test]
+    fn cap_awake_tabs() {
+        let mut s = Session::default();
+        let ids: Vec<TabId> = (0..5).map(|i| s.open_tab(&format!("https://a{i}.vn/"), None, true)).collect();
+        for (i, id) in ids.iter().enumerate() {
+            let t = s.tabs.get_mut(id).unwrap();
+            t.sleeping = false;
+            t.last_active = 100 + i as u64;
+        }
+        s.tabs.get_mut(&ids[1]).unwrap().audible = true;
+        // Tab đang xem là tab cuối; giữ 3 tab thức: tab đang xem + 2 tab mới dùng nhất (bỏ qua tab đang phát nhạc).
+        let over = s.over_cap(3, &[ids[4]]);
+        assert_eq!(over, vec![ids[0]]);
+        assert!(s.over_cap(0, &[ids[4]]).is_empty());
+    }
+
+    #[test]
+    fn bookmarks_and_history_clear() {
+        let mut s = Session::new();
+        assert!(s.toggle_bookmark("https://a.vn/", "A"));
+        assert!(s.is_bookmarked("https://a.vn/"));
+        assert!(!s.toggle_bookmark("https://a.vn/", "A"));
+        assert!(!s.is_bookmarked("https://a.vn/"));
+        assert!(!s.toggle_bookmark("deskway://library", "Thư viện"));
+        s.record_visit("https://a.vn/", "A");
+        s.record_visit("https://b.vn/", "B");
+        s.record_visit("deskway://settings", "Cài đặt");
+        assert_eq!(s.history.len(), 2);
+        s.history[0].last = 100;
+        assert_eq!(s.clear_history_since(1000), 1);
+        assert_eq!(s.history[0].url, "https://a.vn/");
+        s.record_visit("https://c.vn/", "C");
+        s.remove_history("https://a.vn/");
+        assert_eq!(s.history.len(), 1);
+        assert_eq!(s.clear_history_since(0), 1);
+        assert!(s.history.is_empty());
+    }
+}

@@ -1,0 +1,1242 @@
+//! Các handler CEF: tab nội dung, thanh bên, cửa sổ, popup, chặn quảng cáo.
+
+use crate::model::TabId;
+use crate::shell::{defer, ui_url};
+use crate::tasks::{opt, s};
+use cef::*;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+// ---------------- Đếm trình duyệt để thoát đúng lúc ----------------
+
+static BROWSERS: AtomicI32 = AtomicI32::new(0);
+/// Trình duyệt của các tab (không phải popup): đóng chúng không được đóng cả cửa sổ.
+static TAB_BROWSERS: OnceLock<Mutex<std::collections::HashSet<i32>>> = OnceLock::new();
+
+pub fn tab_browsers() -> &'static Mutex<std::collections::HashSet<i32>> {
+    TAB_BROWSERS.get_or_init(|| Mutex::new(Default::default()))
+}
+/// Tab đang ở chế độ ẩn phần tử: chỉ nhận lệnh zap từ các tab này.
+static ZAPPING: OnceLock<Mutex<std::collections::HashSet<i32>>> = OnceLock::new();
+
+pub fn zapping() -> &'static Mutex<std::collections::HashSet<i32>> {
+    ZAPPING.get_or_init(|| Mutex::new(Default::default()))
+}
+static WINDOW_GONE: AtomicBool = AtomicBool::new(false);
+/// Cửa sổ chính đang đóng: để CEF tự đóng mọi tab như bình thường.
+static APP_CLOSING: AtomicBool = AtomicBool::new(false);
+
+pub fn window_destroyed() {
+    WINDOW_GONE.store(true, Ordering::SeqCst);
+    if BROWSERS.load(Ordering::SeqCst) <= 0 {
+        quit_message_loop();
+    }
+}
+
+/// Tìm ô đăng nhập trên trang (cả khi trang vẽ ô muộn bằng JavaScript) rồi báo cho Deskway một lần.
+/// Deskway tự lấy địa chỉ khung chính để tìm mật khẩu, rồi gọi __dwFill(tên, mật khẩu).
+const LOGIN_JS: &str = "(()=>{if(window.__dwLogin)return;window.__dwLogin=1;let sent=false;\
+const vis=e=>e&&!e.disabled&&e.offsetParent!==null&&e.getClientRects().length>0;\
+const pw=()=>[...document.querySelectorAll('input[type=password]')].filter(vis);\
+const users=()=>[...document.querySelectorAll('input[autocomplete~=username],input[type=email],input[name*=user i],input[name*=login i],input[name*=email i],input[id*=user i],input[id*=email i]')].filter(e=>vis(e)&&e.type!=='password'&&e.type!=='hidden');\
+const check=()=>{if(sent)return;if(pw().length||users().length){sent=true;console.log('[deskway-login]');}};\
+const set=(e,v)=>{if(!e||e.value)return;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);\
+e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};\
+window.__dwFill=(u,p)=>{const ps=pw();const box=ps[0];let user=null;\
+if(box){const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type));\
+user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||users()[0];set(box,p);}\
+else user=users()[0];if(u)set(user,u);};\
+const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
+mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});\
+setTimeout(()=>mo.disconnect(),15000);};\
+if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
+
+const MEDIA_JS: &str = "(()=>{if(window.__dwMedia)return;window.__dwMedia=1;const id=Math.random().toString(36).slice(2,8);let last=false;\
+const check=()=>{const on=[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted&&m.volume>0);\
+if(on!==last){last=on;console.log('[deskway-media]'+id+':'+(on?1:0));}};\
+for(const e of ['playing','pause','ended','volumechange','emptied'])document.addEventListener(e,check,true);\
+addEventListener('pagehide',()=>{if(last)console.log('[deskway-media]'+id+':0');});})();";
+
+pub fn browser_count() -> i32 {
+    BROWSERS.load(Ordering::SeqCst)
+}
+
+fn browser_closed() {
+    let left = BROWSERS.fetch_sub(1, Ordering::SeqCst) - 1;
+    if left <= 0 && WINDOW_GONE.load(Ordering::SeqCst) {
+        quit_message_loop();
+    }
+}
+
+// ---------------- Đếm quảng cáo bị chặn theo trình duyệt ----------------
+
+static BLOCKED: OnceLock<Mutex<HashMap<i32, u32>>> = OnceLock::new();
+static FLUSH_PENDING: AtomicBool = AtomicBool::new(false);
+
+fn blocked_map() -> &'static Mutex<HashMap<i32, u32>> {
+    BLOCKED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn reset_blocked(browser_id: i32) {
+    blocked_map().lock().unwrap().remove(&browser_id);
+}
+
+pub fn blocked_for(browser_id: i32) -> u32 {
+    blocked_map().lock().unwrap().get(&browser_id).copied().unwrap_or(0)
+}
+
+fn count_block(browser_id: i32) {
+    *blocked_map().lock().unwrap().entry(browser_id).or_insert(0) += 1;
+    // Gộp nhiều lần chặn thành một lần cập nhật giao diện (tối đa 4 lần/giây).
+    if !FLUSH_PENDING.swap(true, Ordering::AcqRel) {
+        crate::tasks::post_ui_delayed(250, || {
+            FLUSH_PENDING.store(false, Ordering::Release);
+            defer(|sh| sh.refresh_blocked());
+        });
+    }
+}
+
+// ---------------- Chặn quảng cáo: chạy trên luồng IO ----------------
+
+wrap_resource_request_handler! {
+    pub struct AdblockResourceHandler;
+
+    impl ResourceRequestHandler {
+        fn on_before_resource_load(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _callback: Option<&mut Callback>,
+        ) -> ReturnValue {
+            let (Some(browser), Some(request)) = (browser, request) else {
+                return ReturnValue::CONTINUE;
+            };
+            let kind_raw: cef::sys::cef_resource_type_t = request.resource_type().into();
+            let kind = crate::blocker::request_type(kind_raw as i32);
+            if kind == "document" {
+                return ReturnValue::CONTINUE;
+            }
+            let url = s(&request.url());
+            let mut source = browser.main_frame().map(|f| s(&f.url())).unwrap_or_default();
+            if source.is_empty() {
+                source = s(&request.referrer_url());
+            }
+            if crate::blocker::should_block(&url, &source, kind) {
+                count_block(browser.identifier());
+                return ReturnValue::CANCEL;
+            }
+            ReturnValue::CONTINUE
+        }
+    }
+}
+
+fn adblock_handler() -> ResourceRequestHandler {
+    AdblockResourceHandler::new()
+}
+
+// ---------------- Client cho tab nội dung ----------------
+
+wrap_client! {
+    pub struct TabClient {
+        display: DisplayHandler,
+        life: LifeSpanHandler,
+        load: LoadHandler,
+        request: RequestHandler,
+        download: DownloadHandler,
+        permission: PermissionHandler,
+        find: FindHandler,
+        menu: ContextMenuHandler,
+    }
+
+    impl Client {
+        fn context_menu_handler(&self) -> Option<ContextMenuHandler> { Some(self.menu.clone()) }
+        fn display_handler(&self) -> Option<DisplayHandler> { Some(self.display.clone()) }
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn load_handler(&self) -> Option<LoadHandler> { Some(self.load.clone()) }
+        fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+        fn download_handler(&self) -> Option<DownloadHandler> { Some(self.download.clone()) }
+        fn permission_handler(&self) -> Option<PermissionHandler> { Some(self.permission.clone()) }
+        fn find_handler(&self) -> Option<FindHandler> { Some(self.find.clone()) }
+    }
+}
+
+pub fn tab_client() -> Client {
+    TabClient::new(
+        TabDisplay::new(),
+        TabLife::new(),
+        TabLoad::new(),
+        TabRequest::new(adblock_handler()),
+        TabDownload::new(),
+        TabPermission::new(),
+        TabFind::new(),
+        TabMenu::new(),
+    )
+}
+
+// ---------------- Menu chuột phải trên trang ----------------
+
+/// Những gì người dùng bấm chuột phải vào, giữ lại để xử lý lệnh trong menu.
+#[derive(Debug, Clone, Default)]
+pub struct MenuTarget {
+    pub link: String,
+    pub link_text: String,
+    pub src: String,
+    pub is_image: bool,
+    pub is_media: bool,
+    pub selection: String,
+    pub page: String,
+    pub x: i32,
+    pub y: i32,
+}
+
+fn menu_targets() -> &'static Mutex<HashMap<i32, MenuTarget>> {
+    static M: OnceLock<Mutex<HashMap<i32, MenuTarget>>> = OnceLock::new();
+    M.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub mod menu_id {
+    pub const OPEN_TAB: i32 = 26501;
+    pub const OPEN_BG: i32 = 26502;
+    pub const OPEN_SPLIT: i32 = 26503;
+    pub const PEEK: i32 = 26504;
+    pub const COPY_LINK: i32 = 26505;
+    pub const SAVE_LINK: i32 = 26506;
+    pub const OPEN_IMAGE: i32 = 26510;
+    pub const SAVE_IMAGE: i32 = 26511;
+    pub const COPY_IMAGE_URL: i32 = 26512;
+    pub const PIP: i32 = 26513;
+    pub const SEARCH: i32 = 26520;
+    pub const TRANSLATE_TEXT: i32 = 26521;
+    pub const OPEN_TEXT_URL: i32 = 26522;
+    pub const COPY_PAGE_URL: i32 = 26530;
+    pub const TRANSLATE_PAGE: i32 = 26531;
+    pub const ZAP: i32 = 26532;
+    pub const INSPECT: i32 = 26533;
+    pub const ADBLOCK: i32 = 26534;
+    pub const VIEW_SOURCE: i32 = 26535;
+    pub const PIN: i32 = 26536;
+    pub const SPLIT_PAGE: i32 = 26537;
+    pub const BOOKMARK: i32 = 26538;
+}
+
+fn short(t: &str, n: usize) -> String {
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() > n { format!("{}…", t.chars().take(n).collect::<String>()) } else { t }
+}
+
+wrap_context_menu_handler! {
+    struct TabMenu;
+
+    impl ContextMenuHandler {
+        fn on_before_context_menu(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            params: Option<&mut ContextMenuParams>,
+            model: Option<&mut MenuModel>,
+        ) {
+            let (Some(b), Some(p), Some(m)) = (browser, params, model) else { return };
+            use menu_id::*;
+            let flags = cef::sys::cef_context_menu_type_flags_t::from(p.type_flags()).0 as u32;
+            const LINK: u32 = 1 << 2;
+            const SELECTION: u32 = 1 << 4;
+            const EDITABLE: u32 = 1 << 5;
+            let media = p.media_type();
+            let t = MenuTarget {
+                link: if flags & LINK != 0 { s(&p.link_url()) } else { String::new() },
+                link_text: String::new(),
+                src: s(&p.source_url()),
+                is_image: media == ContextMenuMediaType::IMAGE,
+                is_media: media == ContextMenuMediaType::VIDEO || media == ContextMenuMediaType::AUDIO,
+                selection: if flags & SELECTION != 0 { s(&p.selection_text()) } else { String::new() },
+                page: s(&p.page_url()),
+                x: p.xcoord(),
+                y: p.ycoord(),
+            };
+            let add = |id: i32, label: &str| { m.add_item(id, Some(&CefString::from(label))); };
+            let builtin = |id: cef::sys::cef_menu_id_t| id as i32;
+            if flags & EDITABLE != 0 {
+                // Ô nhập liệu: giữ menu sẵn có (hoàn tác, cắt, chép, dán, chọn hết, gợi ý chính tả).
+                if !t.selection.is_empty() {
+                    m.add_separator();
+                    add(SEARCH, &format!("Tìm “{}”", short(&t.selection, 24)));
+                }
+                menu_targets().lock().unwrap().insert(b.identifier(), t);
+                return;
+            }
+            m.clear();
+            if !t.link.is_empty() {
+                add(OPEN_TAB, "Mở liên kết trong tab mới");
+                add(OPEN_BG, "Mở trong tab nền");
+                add(OPEN_SPLIT, "Mở bên cạnh (chia đôi)");
+                add(PEEK, "Xem nhanh");
+                m.add_separator();
+                add(COPY_LINK, "Chép địa chỉ liên kết");
+                add(SAVE_LINK, "Tải liên kết về máy");
+                m.add_separator();
+            }
+            if t.is_image && !t.src.is_empty() {
+                add(OPEN_IMAGE, "Mở ảnh trong tab mới");
+                add(SAVE_IMAGE, "Lưu ảnh về máy");
+                add(COPY_IMAGE_URL, "Chép địa chỉ ảnh");
+                m.add_separator();
+            }
+            if t.is_media {
+                add(PIP, "Xem trong cửa sổ nổi");
+                if t.src.starts_with("http") {
+                    add(SAVE_IMAGE, "Tải về máy");
+                }
+                m.add_separator();
+            }
+            if !t.selection.is_empty() {
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_COPY), Some(&CefString::from("Chép")));
+                let sel = t.selection.trim();
+                if !sel.contains(' ') && (sel.starts_with("http://") || sel.starts_with("https://") || (sel.contains('.') && !sel.ends_with('.'))) {
+                    add(OPEN_TEXT_URL, &format!("Mở {}", short(sel, 28)));
+                }
+                add(SEARCH, &format!("Tìm “{}”", short(&t.selection, 24)));
+                add(TRANSLATE_TEXT, "Dịch đoạn này");
+                m.add_separator();
+            }
+            if t.link.is_empty() && !t.is_image && t.selection.is_empty() {
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_BACK), Some(&CefString::from("Lùi")));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_FORWARD), Some(&CefString::from("Tiến")));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_RELOAD), Some(&CefString::from("Tải lại")));
+                m.set_enabled(builtin(cef::sys::cef_menu_id_t::MENU_ID_BACK), b.can_go_back());
+                m.set_enabled(builtin(cef::sys::cef_menu_id_t::MENU_ID_FORWARD), b.can_go_forward());
+                m.add_separator();
+                add(COPY_PAGE_URL, "Chép địa chỉ trang");
+                add(TRANSLATE_PAGE, "Dịch trang sang tiếng Việt");
+                add(SPLIT_PAGE, "Chia đôi với tab này");
+                add(PIN, "Ghim tab");
+                if t.page.starts_with("http") {
+                    add(BOOKMARK, "Thêm hoặc bỏ dấu trang");
+                }
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_PRINT), Some(&CefString::from("In…")));
+                m.add_separator();
+                add(ZAP, "Ẩn phần tử trên trang…");
+                add(ADBLOCK, if crate::blocker::is_allowed_site(&crate::model::host_of(&t.page)) { "Bật lại chặn quảng cáo ở trang này" } else { "Tắt chặn quảng cáo ở trang này" });
+                add(VIEW_SOURCE, "Xem mã nguồn");
+            }
+            add(INSPECT, "Kiểm tra phần tử");
+            // Bỏ vạch ngăn thừa ở cuối.
+            while m.count() > 0 && m.type_at(m.count() - 1) == MenuItemType::SEPARATOR {
+                m.remove_at(m.count() - 1);
+            }
+            menu_targets().lock().unwrap().insert(b.identifier(), t);
+        }
+
+        fn on_context_menu_command(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _params: Option<&mut ContextMenuParams>,
+            command_id: ::std::os::raw::c_int,
+            _event_flags: EventFlags,
+        ) -> ::std::os::raw::c_int {
+            let Some(b) = browser else { return 0 };
+            if !(26500..26600).contains(&command_id) {
+                return 0;
+            }
+            let id = b.identifier();
+            let t = menu_targets().lock().unwrap().get(&id).cloned().unwrap_or_default();
+            defer(move |sh| sh.on_page_menu(id, command_id, t));
+            1
+        }
+    }
+}
+
+// ---------------- Tải xuống ----------------
+
+/// Đặt tên file không trùng trong thư mục Tải xuống.
+pub fn unique_download_path(name: &str) -> std::path::PathBuf {
+    let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
+    let _ = std::fs::create_dir_all(&dir);
+    let clean: String = name
+        .chars()
+        .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
+        .collect();
+    let clean = if clean.trim().is_empty() { "tai-xuong".to_string() } else { clean };
+    let p = std::path::Path::new(&clean);
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
+    let mut path = dir.join(&clean);
+    let mut n = 1;
+    while path.exists() {
+        path = dir.join(format!("{stem} ({n}){ext}"));
+        n += 1;
+    }
+    path
+}
+
+wrap_download_handler! {
+    struct TabDownload;
+
+    impl DownloadHandler {
+        fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn on_before_download(
+            &self,
+            _browser: Option<&mut Browser>,
+            _download_item: Option<&mut DownloadItem>,
+            suggested_name: Option<&CefString>,
+            callback: Option<&mut BeforeDownloadCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback else { return 0 };
+            let path = unique_download_path(&opt(suggested_name));
+            cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+            1
+        }
+
+        fn on_download_updated(
+            &self,
+            _browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            callback: Option<&mut DownloadItemCallback>,
+        ) {
+            let Some(d) = download_item else { return };
+            let info = crate::shell::Download {
+                id: d.id(),
+                name: s(&d.suggested_file_name()),
+                path: s(&d.full_path()),
+                url: s(&d.url()),
+                percent: d.percent_complete(),
+                received: d.received_bytes(),
+                total: d.total_bytes(),
+                speed: d.current_speed(),
+                state: if d.is_complete() != 0 { "done" } else if d.is_canceled() != 0 { "canceled" } else if d.is_interrupted() != 0 { "failed" } else if d.is_paused() != 0 { "paused" } else { "running" }.into(),
+            };
+            let cb = callback.cloned();
+            defer(move |sh| sh.on_download(info, cb));
+        }
+    }
+}
+
+// ---------------- Quyền (camera, micro, vị trí, thông báo...) ----------------
+
+wrap_permission_handler! {
+    struct TabPermission;
+
+    impl PermissionHandler {
+        fn on_request_media_access_permission(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut MediaAccessCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback.cloned() else { return 0 };
+            let origin = opt(requesting_origin);
+            defer(move |sh| sh.ask_media(origin, requested_permissions, cb));
+            1
+        }
+
+        fn on_show_permission_prompt(
+            &self,
+            _browser: Option<&mut Browser>,
+            prompt_id: u64,
+            requesting_origin: Option<&CefString>,
+            requested_permissions: u32,
+            callback: Option<&mut PermissionPromptCallback>,
+        ) -> ::std::os::raw::c_int {
+            let Some(cb) = callback.cloned() else { return 0 };
+            let origin = opt(requesting_origin);
+            defer(move |sh| sh.ask_permission(prompt_id, origin, requested_permissions, cb));
+            1
+        }
+
+        fn on_dismiss_permission_prompt(&self, _browser: Option<&mut Browser>, prompt_id: u64, _result: PermissionRequestResult) {
+            defer(move |sh| sh.dismiss_prompt(prompt_id));
+        }
+    }
+}
+
+// ---------------- Tìm trong trang ----------------
+
+wrap_find_handler! {
+    struct TabFind;
+
+    impl FindHandler {
+        fn on_find_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            _identifier: ::std::os::raw::c_int,
+            count: ::std::os::raw::c_int,
+            _selection_rect: Option<&Rect>,
+            active_match_ordinal: ::std::os::raw::c_int,
+            final_update: ::std::os::raw::c_int,
+        ) {
+            if final_update != 0 {
+                defer(move |sh| sh.on_find_result(count, active_match_ordinal));
+            }
+        }
+    }
+}
+
+wrap_display_handler! {
+    struct TabDisplay;
+
+    impl DisplayHandler {
+        fn on_address_change(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+            let (Some(b), Some(f)) = (browser, frame) else { return };
+            if f.is_main() == 0 { return; }
+            let id = b.identifier();
+            let url = opt(url);
+            defer(move |sh| sh.on_url(id, url));
+        }
+
+        fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
+            let Some(b) = browser else { return };
+            let id = b.identifier();
+            let title = opt(title);
+            defer(move |sh| sh.on_title(id, title));
+        }
+
+        fn on_console_message(
+            &self,
+            browser: Option<&mut Browser>,
+            _level: LogSeverity,
+            message: Option<&CefString>,
+            _source: Option<&CefString>,
+            _line: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            if let Some(b) = browser {
+                let id = b.identifier();
+                {
+                    let m = opt(message);
+                    if m.starts_with("[deskway-frozencheck]") {
+                        eprintln!("[deskway-cold] browser {id}: {m}");
+                        return 1;
+                    }
+                    if m.starts_with("[deskway-resume]") && std::env::var("DESKWAY_SELFTEST").is_ok() {
+                        defer(move |sh| sh.on_resume_probe(id, m));
+                        return 1;
+                    }
+                    if m == "[deskway-login]" {
+                        // Địa chỉ lấy từ khung chính của trình duyệt, không lấy từ lời trang.
+                        if let Some(url) = b.main_frame().map(|f| s(&f.url())) {
+                            if crate::vault::can_fill(&url) {
+                                defer(move |sh| sh.on_login_form(id, url));
+                            }
+                        }
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-live]") {
+                        let on = rest == "1";
+                        defer(move |sh| sh.on_live(id, on));
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-media]") {
+                        // "mã-khung:1" khi có âm thanh đang phát, ":0" khi dừng.
+                        if let Some((frame, on)) = rest.split_once(':') {
+                            let (frame, on) = (frame.chars().take(12).collect::<String>(), on == "1");
+                            defer(move |sh| sh.on_media(id, frame, on));
+                        }
+                        return 1;
+                    }
+                }
+                if zapping().lock().unwrap().contains(&id) {
+                    let m = opt(message);
+                    if let Some(rest) = m.strip_prefix("[deskway-zap]") {
+                        // Chỉ tin trang đang mở trong khung chính của tab.
+                        let host = b.main_frame().map(|f| crate::model::host_of(&s(&f.url()))).unwrap_or_default();
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(rest) {
+                            let done = v.get("done").is_some();
+                            let sel = v.get("sel").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                            defer(move |sh| sh.on_zap(id, host, sel, done));
+                        }
+                        return 1;
+                    }
+                }
+            }
+            // Khi tự kiểm tra: in nhật ký của mô-đun YouTube ra stderr để CI đọc được.
+            if std::env::var("DESKWAY_SELFTEST").is_ok() {
+                let m = opt(message);
+                if m.starts_with("[deskway-yt]") || m.starts_with("[deskway-loginprobe]") {
+                    eprintln!("{m}");
+                }
+            }
+            0
+        }
+
+        fn on_favicon_urlchange(&self, browser: Option<&mut Browser>, icon_urls: Option<&mut CefStringList>) {
+            let Some(b) = browser else { return };
+            let id = b.identifier();
+            let icon = icon_urls
+                .map(|l| std::mem::take(l).into_iter().next().unwrap_or_default())
+                .unwrap_or_default();
+            defer(move |sh| sh.on_favicon(id, icon));
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct TabLife;
+
+    impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            let url = opt(target_url);
+            let opener = browser.map(|b| b.identifier()).unwrap_or(-1);
+            // Cửa sổ popup thật (đăng nhập OAuth, thanh toán) giữ nguyên để trang mở nó vẫn liên lạc được.
+            if target_disposition == WindowOpenDisposition::NEW_POPUP && user_gesture != 0 {
+                return 0;
+            }
+            // Popup không do người dùng bấm: chặn (popup quảng cáo).
+            if target_disposition == WindowOpenDisposition::NEW_POPUP {
+                return 1;
+            }
+            if target_disposition == WindowOpenDisposition::NEW_WINDOW {
+                // Shift+bấm: xem nhanh trong khung nổi (Peek của Arc, Glance của Zen).
+                defer(move |sh| sh.open_peek(url));
+                return 1;
+            }
+            let background = target_disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
+            defer(move |sh| sh.open_from(opener, url, background));
+            1
+        }
+
+        fn on_after_created(&self, _browser: Option<&mut Browser>) {
+            BROWSERS.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn do_close(&self, browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            // Với tab: trả về 1 để CEF không đóng cả cửa sổ; vỏ tự gỡ view của tab.
+            // Với popup (cửa sổ riêng): để CEF đóng cửa sổ như bình thường.
+            let Some(b) = browser else { return 0 };
+            let id = b.identifier();
+            if !APP_CLOSING.load(Ordering::SeqCst) && tab_browsers().lock().unwrap().contains(&id) {
+                defer(move |sh| sh.on_browser_closed(id));
+                return 1;
+            }
+            0
+        }
+
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(b) = browser {
+                let id = b.identifier();
+                tab_browsers().lock().unwrap().remove(&id);
+                reset_blocked(id);
+                defer(move |sh| sh.on_browser_closed(id));
+            }
+            browser_closed();
+        }
+    }
+}
+
+wrap_load_handler! {
+    struct TabLoad;
+
+    impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            can_go_back: ::std::os::raw::c_int,
+            can_go_forward: ::std::os::raw::c_int,
+        ) {
+            let Some(b) = browser else { return };
+            let id = b.identifier();
+            let (l, bk, fw) = (is_loading != 0, can_go_back != 0, can_go_forward != 0);
+            defer(move |sh| sh.on_loading(id, l, bk, fw));
+        }
+
+        fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
+            let (Some(b), Some(f)) = (browser, frame) else { return };
+            // Báo khi trang phát âm thanh: để không cho tab đang phát nhạc ngủ, và hiện biểu tượng loa.
+            f.execute_java_script(Some(&CefString::from(MEDIA_JS)), Some(&CefString::from("deskway://media")), 0);
+            if f.is_main() == 0 { return; }
+            f.execute_java_script(Some(&CefString::from(LOGIN_JS)), Some(&CefString::from("deskway://passwords")), 0);
+            let bid = b.identifier();
+            defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); });
+            reset_blocked(b.identifier());
+            let url = s(&f.url());
+            if let Some(css) = crate::blocker::cosmetic_css(&url) {
+                // Dùng adoptedStyleSheets để không vướng chính sách CSP của trang.
+                let js = format!(
+                    "(()=>{{try{{const s=new CSSStyleSheet();s.replaceSync({css});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}catch(e){{}}}})();",
+                    css = serde_json::to_string(&css).unwrap_or_default()
+                );
+                f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://adblock")), 0);
+            }
+            if let Some(css) = crate::settings_global().zap_css(&crate::model::host_of(&url)) {
+                let js = format!(
+                    "(()=>{{try{{const s=new CSSStyleSheet();s.replaceSync({css});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}catch(e){{}}}})();",
+                    css = serde_json::to_string(&css).unwrap_or_default()
+                );
+                f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://zap")), 0);
+            }
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct TabRequest {
+        resources: ResourceRequestHandler,
+    }
+
+    impl RequestHandler {
+        fn resource_request_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            is_navigation: ::std::os::raw::c_int,
+            is_download: ::std::os::raw::c_int,
+            _request_initiator: Option<&CefString>,
+            _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
+        ) -> Option<ResourceRequestHandler> {
+            if is_navigation != 0 || is_download != 0 {
+                return None;
+            }
+            Some(self.resources.clone())
+        }
+
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            // Cửa hàng Chrome chỉ cài được tiện ích trong cửa sổ kiểu Chrome: bấm vào liên kết cửa hàng
+            // trong tab thường thì mở trang đó ở cửa sổ kiểu Chrome, nút "Thêm vào Chrome" mới chạy.
+            let Some(b) = browser else { return 0 };
+            if frame.map(|f| f.is_main() == 0).unwrap_or(true) {
+                return 0;
+            }
+            let url = request.map(|r| s(&r.url())).unwrap_or_default();
+            if !is_web_store(&url) {
+                return 0;
+            }
+            let alloy = b.host().map(|h| h.runtime_style() == RuntimeStyle::ALLOY).unwrap_or(false);
+            if !alloy {
+                return 0;
+            }
+            // Làm sau khi CEF xong lượt điều hướng này, không mở cửa sổ hay đóng tab ngay trong lúc đang điều hướng.
+            let fresh = b.can_go_back() == 0;
+            let id = b.identifier();
+            let _ = (fresh, id);
+            open_chrome_window(&url);
+            1
+        }
+
+        fn on_open_urlfrom_tab(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            target_url: Option<&CefString>,
+            target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            // Bấm chuột giữa / Ctrl+bấm vào liên kết: mở tab mới trong cùng đảo.
+            let url = opt(target_url);
+            let opener = browser.map(|b| b.identifier()).unwrap_or(-1);
+            if target_disposition == WindowOpenDisposition::NEW_WINDOW {
+                defer(move |sh| sh.open_peek(url));
+                return 1;
+            }
+            let background = target_disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB;
+            defer(move |sh| sh.open_from(opener, url, background));
+            1
+        }
+
+        fn on_render_process_terminated(
+            &self,
+            browser: Option<&mut Browser>,
+            _status: TerminationStatus,
+            _error_code: ::std::os::raw::c_int,
+            _error_string: Option<&CefString>,
+        ) {
+            if let Some(b) = browser {
+                let id = b.identifier();
+                defer(move |sh| sh.on_crashed(id));
+            }
+        }
+    }
+}
+
+// ---------------- Client cho thanh bên ----------------
+
+wrap_client! {
+    pub struct UiClient {
+        life: LifeSpanHandler,
+        drag: DragHandler,
+        request: RequestHandler,
+    }
+
+    impl Client {
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn drag_handler(&self) -> Option<DragHandler> { Some(self.drag.clone()) }
+        fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+
+        fn on_process_message_received(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> ::std::os::raw::c_int {
+            let (Some(frame), Some(msg)) = (frame, message) else { return 0 };
+            if s(&msg.name()) != crate::app::MSG_CMD {
+                return 0;
+            }
+            // Kiểm tra lại ở tiến trình chính: chỉ nhận lệnh từ đúng trang thanh bên.
+            if !crate::shell::is_ui_page(&s(&frame.url()), &ui_url()) {
+                return 1;
+            }
+            let text = msg.argument_list().map(|a| s(&a.string(0))).unwrap_or_default();
+            if let Some(cmd) = crate::protocol::parse(&text) {
+                defer(move |sh| sh.handle(cmd));
+            }
+            1
+        }
+    }
+}
+
+pub fn ui_client() -> Client {
+    UiClient::new(UiLife::new(), UiDrag::new(), UiRequest::new())
+}
+
+wrap_life_span_handler! {
+    struct UiLife;
+
+    impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            let url = opt(target_url);
+            defer(move |sh| sh.open_from(-1, url, false));
+            1
+        }
+
+        fn on_after_created(&self, _browser: Option<&mut Browser>) {
+            BROWSERS.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+            browser_closed();
+        }
+    }
+}
+
+wrap_drag_handler! {
+    struct UiDrag;
+
+    impl DragHandler {
+        fn on_draggable_regions_changed(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            regions: Option<&[DraggableRegion]>,
+        ) {
+            let regions: Vec<DraggableRegion> = regions.map(|r| r.to_vec()).unwrap_or_default();
+            defer(move |sh| sh.set_drag_regions(regions));
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct UiRequest;
+
+    impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            // Thanh bên không bao giờ rời khỏi trang của nó: liên kết mở thành tab.
+            let url = request.map(|r| s(&r.url())).unwrap_or_default();
+            let main = frame.map(|f| f.is_main() != 0).unwrap_or(true);
+            // Thanh bên và trang cài đặt (cùng dùng client này) được tải trang của chính mình.
+            if !main || crate::shell::is_ui_page(&url, &ui_url()) {
+                return 0;
+            }
+            defer(move |sh| sh.open_from(-1, url, false));
+            1
+        }
+    }
+}
+
+// ---------------- Delegate cho các view ----------------
+
+wrap_browser_view_delegate! {
+    pub struct TabViewDelegate {
+        tab: TabId,
+    }
+
+    impl ViewDelegate {}
+
+    impl BrowserViewDelegate {
+        fn on_browser_created(&self, _browser_view: Option<&mut BrowserView>, browser: Option<&mut Browser>) {
+            let Some(b) = browser else { return };
+            let (id, tab) = (b.identifier(), self.tab);
+            tab_browsers().lock().unwrap().insert(id);
+            defer(move |sh| sh.on_browser_created(tab, id));
+        }
+
+        fn on_popup_browser_view_created(
+            &self,
+            _browser_view: Option<&mut BrowserView>,
+            popup_browser_view: Option<&mut BrowserView>,
+            _is_devtools: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let mut d = PopupWindowDelegate::new(std::cell::RefCell::new(popup_browser_view.cloned()));
+            window_create_top_level(Some(&mut d));
+            1
+        }
+
+        fn browser_runtime_style(&self) -> RuntimeStyle {
+            // CEF chỉ cho một BrowserView kiểu Chrome trong mỗi cửa sổ, nên tab dùng kiểu Alloy
+            // (nhẹ hơn, nhiều view trong một cửa sổ). Tiện ích cài ở cửa sổ kiểu Chrome
+            // vẫn chạy trong tab Alloy vì dùng chung hồ sơ.
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+pub fn sidebar_width() -> i32 {
+    SIDEBAR_WIDTH.load(Ordering::Relaxed)
+}
+
+pub fn set_sidebar_width(w: i32) {
+    SIDEBAR_WIDTH.store(w, Ordering::Relaxed);
+}
+
+static SIDEBAR_WIDTH: AtomicI32 = AtomicI32::new(264);
+
+/// Chỗ chừa cho thanh bên trong bố cục. Thanh bên là một lớp nổi đặt lên chỗ này: khi thu gọn kiểu Zen,
+/// chỗ chừa chỉ còn khe 8 px, thanh bên hiện đè lên trang khi rê chuột ra mép trái, trang không bị dàn lại.
+static SLOT_WIDTH: AtomicI32 = AtomicI32::new(264);
+
+pub fn slot_width() -> i32 {
+    SLOT_WIDTH.load(Ordering::Relaxed)
+}
+
+pub fn set_slot_width(w: i32) {
+    SLOT_WIDTH.store(w, Ordering::Relaxed);
+}
+
+wrap_panel_delegate! {
+    pub struct SlotDelegate {}
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: slot_width(), height: 100 }
+        }
+        fn minimum_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: slot_width(), height: 100 }
+        }
+    }
+
+    impl PanelDelegate {}
+}
+
+wrap_browser_view_delegate! {
+    pub struct UiViewDelegate {}
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: sidebar_width(), height: 600 }
+        }
+        fn minimum_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: sidebar_width(), height: 200 }
+        }
+    }
+
+    impl BrowserViewDelegate {
+        fn chrome_toolbar_type(&self, _browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
+            ChromeToolbarType::NONE
+        }
+        fn browser_runtime_style(&self) -> RuntimeStyle {
+            // Thanh bên không cần tiện ích Chrome: kiểu Alloy nhẹ hơn.
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+wrap_window_delegate! {
+    pub struct MainWindowDelegate {}
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 1280, height: 800 }
+        }
+        fn minimum_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 640, height: 420 }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            if let Some(w) = window {
+                let w = w.clone();
+                defer(move |sh| sh.on_window_created(w));
+            }
+        }
+
+        fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
+            // Mở lại đúng chỗ và cỡ lần trước.
+            match crate::settings_global().window {
+                Some((x, y, w, h)) if w >= 640 && h >= 420 => Rect { x, y, width: w, height: h },
+                _ => Rect::default(),
+            }
+        }
+
+        fn initial_show_state(&self, _window: Option<&mut Window>) -> ShowState {
+            if crate::settings_global().window_maximized { ShowState::MAXIMIZED } else { ShowState::NORMAL }
+        }
+
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            defer(|sh| sh.on_window_destroyed());
+        }
+
+        fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            APP_CLOSING.store(true, Ordering::SeqCst);
+            defer(|sh| sh.save_now());
+            1
+        }
+
+        fn on_window_bounds_changed(&self, _window: Option<&mut Window>, _new_bounds: Option<&Rect>) {
+            defer(|sh| sh.on_bounds());
+        }
+
+        fn is_frameless(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            // Không viền như Arc/Zen: nút cửa sổ nằm trong thanh bên.
+            (std::env::var("DESKWAY_FRAMED").is_err()) as i32
+        }
+
+        fn can_resize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int { 1 }
+        fn can_maximize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int { 1 }
+        fn can_minimize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int { 1 }
+
+        fn on_accelerator(&self, _window: Option<&mut Window>, command_id: ::std::os::raw::c_int) -> ::std::os::raw::c_int {
+            defer(move |sh| sh.on_accelerator(command_id));
+            1
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+wrap_window_delegate! {
+    pub struct PopupWindowDelegate {
+        view: std::cell::RefCell<Option<BrowserView>>,
+    }
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 520, height: 680 }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let (Some(w), Some(v)) = (window, self.view.borrow().clone()) else { return };
+            let mut view = View::from(&v);
+            w.add_child_view(Some(&mut view));
+            w.show();
+        }
+
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            *self.view.borrow_mut() = None;
+        }
+
+        fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            match self.view.borrow().as_ref().and_then(|v| v.browser()).and_then(|b| b.host()) {
+                Some(h) => h.try_close_browser(),
+                None => 1,
+            }
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+
+// ---------------- Huỷ trình duyệt của tab ngủ ----------------
+// Gỡ BrowserView khỏi khung rồi nhả tham chiếu không đủ để CEF huỷ trình duyệt (đo trên CI:
+// tab ngủ vẫn còn tiến trình). CEF chắc chắn huỷ trình duyệt khi cây view chứa nó bị dỡ,
+// nên đặt view vào một cửa sổ ẩn rồi đóng cửa sổ đó.
+
+wrap_window_delegate! {
+    pub struct GraveWindowDelegate {
+        view: std::cell::RefCell<Option<BrowserView>>,
+    }
+
+    impl ViewDelegate {}
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let Some(w) = window else { return };
+            if let Some(v) = self.view.borrow().clone() {
+                let mut view = View::from(&v);
+                w.add_child_view(Some(&mut view));
+            }
+            *self.view.borrow_mut() = None;
+            let w = w.clone();
+            crate::tasks::post_ui(move || w.close());
+        }
+
+        fn is_frameless(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn initial_show_state(&self, _window: Option<&mut Window>) -> ShowState {
+            ShowState::HIDDEN
+        }
+
+        fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+/// Huỷ hẳn trình duyệt trong view (đã gỡ khỏi cửa sổ chính).
+pub fn bury(view: BrowserView) {
+    let mut d = GraveWindowDelegate::new(std::cell::RefCell::new(Some(view)));
+    window_create_top_level(Some(&mut d));
+}
+
+// ---------------- Cửa sổ kiểu Chrome cho tiện ích và Cửa hàng Chrome ----------------
+
+wrap_browser_view_delegate! {
+    pub struct ChromeViewDelegate {}
+
+    impl ViewDelegate {}
+
+    impl BrowserViewDelegate {
+        fn chrome_toolbar_type(&self, _browser_view: Option<&mut BrowserView>) -> ChromeToolbarType {
+            // Có thanh địa chỉ và biểu tượng tiện ích của Chrome.
+            ChromeToolbarType::NORMAL
+        }
+        fn browser_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::CHROME
+        }
+        fn on_popup_browser_view_created(
+            &self,
+            _browser_view: Option<&mut BrowserView>,
+            popup_browser_view: Option<&mut BrowserView>,
+            _is_devtools: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let mut d = ChromeWindowDelegate::new(std::cell::RefCell::new(popup_browser_view.cloned()));
+            window_create_top_level(Some(&mut d));
+            1
+        }
+    }
+}
+
+wrap_window_delegate! {
+    pub struct ChromeWindowDelegate {
+        view: std::cell::RefCell<Option<BrowserView>>,
+    }
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 1000, height: 720 }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let (Some(w), Some(v)) = (window, self.view.borrow().clone()) else { return };
+            let mut view = View::from(&v);
+            w.add_child_view(Some(&mut view));
+            w.set_title(Some(&CefString::from("Deskway – Tiện ích")));
+            w.show();
+        }
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            *self.view.borrow_mut() = None;
+        }
+        fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            match self.view.borrow().as_ref().and_then(|v| v.browser()).and_then(|b| b.host()) {
+                Some(h) => h.try_close_browser(),
+                None => 1,
+            }
+        }
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::CHROME
+        }
+    }
+}
+
+/// Mở một cửa sổ kiểu Chrome (chrome://extensions, Cửa hàng Chrome, trang popup của tiện ích).
+/// Trang của Cửa hàng Chrome (cài tiện ích).
+pub fn is_web_store(url: &str) -> bool {
+    let host = crate::model::host_of(url);
+    host == "chromewebstore.google.com" || (host == "chrome.google.com" && url.contains("/webstore"))
+}
+
+/// Mở cửa sổ kiểu Chrome ở lượt sau của vòng lặp giao diện: tạo cửa sổ ngay trong lúc đang xử lý
+/// lệnh từ thanh bên hay một lượt điều hướng làm libcef sập trên Windows (đã gặp khi mở Cửa hàng).
+pub fn open_chrome_window(url: &str) {
+    let url = url.to_string();
+    crate::tasks::post_ui_delayed(30, move || open_chrome_window_now(&url));
+}
+
+fn open_chrome_window_now(url: &str) {
+    let mut client = tab_client();
+    let mut delegate = ChromeViewDelegate::new();
+    let view = browser_view_create(
+        Some(&mut client),
+        Some(&CefString::from(url)),
+        Some(&BrowserSettings::default()),
+        None,
+        None,
+        Some(&mut delegate),
+    );
+    let mut w = ChromeWindowDelegate::new(std::cell::RefCell::new(view));
+    window_create_top_level(Some(&mut w));
+}

@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Ô đăng nhập vẽ muộn</title>
+<div id="app"></div>
+<script>
+// Như trang dùng React: ô mật khẩu xuất hiện sau 1,5 giây.
+setTimeout(() => { document.getElementById('app').innerHTML = '<input id="u" autocomplete="username"><input type="password" id="pw">'; }, 1500);
+setTimeout(() => console.log('[deskway-loginprobe] trang=' + location.pathname + ' user=' + document.getElementById('u').value + ' passlen=' + document.getElementById('pw').value.length), 6000);
+</script>

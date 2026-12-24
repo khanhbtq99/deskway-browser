@@ -1,0 +1,166 @@
+# Thử giao diện trên Windows thật (máy của GitHub Actions): mở trang Thư viện, bấm phím tắt,
+# bấm chuột phải trong trang, kéo mép thanh bên. Mỗi bước chụp màn hình, in ra nhật ký dạng base64.
+param([string]$Dir)
+$ErrorActionPreference = "Continue"
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class W {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public struct RECT { public int L, T, R, B; }
+}
+"@
+[W]::SetProcessDPIAware() | Out-Null
+$exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
+$out = Join-Path $env:RUNNER_TEMP "win-ui"; New-Item -ItemType Directory -Force $out | Out-Null
+# Đăng ký trình duyệt với Windows (như bấm "Đặt làm mặc định") và kiểm tra khoá đăng ký, lối tắt menu Start.
+Push-Location $out; Start-Process -Wait -FilePath $exe -ArgumentList "--register-browser"; "Đăng ký: $(Get-Content deskway-register.txt -ErrorAction SilentlyContinue)"; Pop-Location
+"Khoá RegisteredApplications: $((Get-ItemProperty HKCU:\Software\RegisteredApplications -ErrorAction SilentlyContinue).Deskway)"
+"Lệnh mở liên kết: $((Get-ItemProperty 'HKCU:\Software\Classes\DeskwayURL\shell\open\command' -ErrorAction SilentlyContinue).'(default)')"
+"Lối tắt menu Start: $(Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Deskway.lnk'))"
+$env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "wui-profile"
+$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "600"
+$env:DESKWAY_SELFTEST_URLS = "deskway://library https://example.com/"
+Remove-Item Env:DESKWAY_SELFTEST_QUICK, Env:DESKWAY_SELFTEST_MODE, Env:DESKWAY_COLD_NOTRIM -ErrorAction SilentlyContinue
+# Nạp tiện ích thử: tiêu đề tab example.com phải có "[dw-ext]" nếu tiện ích Chrome chạy trong tab.
+$extDir = (Resolve-Path ci/test-extension).Path
+$env:DESKWAY_CHROMIUM_FLAGS = "--load-extension=$extDir --disable-features=DisableLoadExtensionCommandLineSwitch"
+$p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
+Start-Sleep 20
+$p.Refresh()
+$h = $p.MainWindowHandle
+"Cửa sổ: $h"
+[W]::SetForegroundWindow($h) | Out-Null
+$r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null
+"Khung cửa sổ: $($r.L),$($r.T) - $($r.R),$($r.B)"
+
+function Shot($name) {
+  "  (${name}: Deskway đang chạy: $(-not $p.HasExited))"
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+  $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 70L
+  $f = Join-Path $out $name; $bmp.Save($f, $codec, $ep); $g.Dispose(); $bmp.Dispose()
+  "BEGIN-IMAGE $name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
+}
+function Click($x, $y, $right) {
+  [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150
+  if ($right) { [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero) }
+  else { [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero) }
+}
+
+Shot "win-1-mo.jpg"
+# Trang Thư viện bằng phím tắt.
+[System.Windows.Forms.SendKeys]::SendWait("^h"); Start-Sleep 3
+Shot "win-2-lich-su.jpg"
+# Mở tab example.com rồi bấm chuột phải giữa trang.
+[System.Windows.Forms.SendKeys]::SendWait("^3"); Start-Sleep 3
+$cx = [int](($r.L + 264 + $r.R) / 2); $cy = [int](($r.T + $r.B) / 2)
+Click $cx $cy $true; Start-Sleep 2
+Shot "win-3-chuot-phai.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# Ctrl+D thêm dấu trang, rồi xem danh sách dấu trang.
+[System.Windows.Forms.SendKeys]::SendWait("^d"); Start-Sleep 1
+Shot "win-4-them-dau-trang.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^+o"); Start-Sleep 3
+Shot "win-5-dau-trang.jpg"
+# Kéo mép phải thanh bên (mặc định rộng 264 px) thêm 120 px.
+$x0 = $r.L + 263; $y0 = $r.T + 400
+[W]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 300
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+for ($i = 1; $i -le 12; $i++) { [W]::SetCursorPos($x0 + 10 * $i, $y0) | Out-Null; Start-Sleep -Milliseconds 40 }
+[W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+Shot "win-6-keo-thanh-ben.jpg"
+# Kéo hàng trên cùng của thanh bên để di chuyển cửa sổ (thanh bên giờ là lớp nổi, phải còn kéo được).
+$x0 = $r.L + 150; $y0 = $r.T + 16
+[W]::SetCursorPos($x0, $y0) | Out-Null; Start-Sleep -Milliseconds 300
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
+for ($i = 1; $i -le 10; $i++) { [W]::SetCursorPos($x0 + 6 * $i, $y0 + 4 * $i) | Out-Null; Start-Sleep -Milliseconds 40 }
+[W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+$r2 = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r2) | Out-Null
+"Kéo cửa sổ: từ $($r.L),$($r.T) tới $($r2.L),$($r2.T) (cần dịch khoảng 60,40)"
+$r = $r2
+# Thu gọn kiểu Zen: Ctrl+Shift+S, thanh bên ẩn; rê chuột ra mép trái, thanh bên hiện đè lên trang.
+[W]::SetCursorPos($r.L + 600, $r.T + 300) | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait("^+s"); Start-Sleep 2
+Shot "win-7-thu-gon.jpg"
+# Mép ngoài 4-5 px là viền kéo đổi cỡ cửa sổ của Windows; khe thanh bên nằm ngay trong đó.
+[W]::SetCursorPos($r.L + 10, $r.T + 300) | Out-Null; Start-Sleep -Milliseconds 200; [W]::SetCursorPos($r.L + 11, $r.T + 301) | Out-Null; Start-Sleep 2
+Shot "win-8-re-chuot-mep-trai.jpg"
+[W]::SetCursorPos($r.L + 700, $r.T + 300) | Out-Null; Start-Sleep 2
+Shot "win-9-roi-chuot.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^+s"); Start-Sleep 1
+
+"--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }
+"--- deskway.log (cuối)"; Get-Content (Join-Path $env:DESKWAY_PROFILE "deskway.log") -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }
+"--- Lỗi ứng dụng trong Event Log"; Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000, 1001, 1026 } -MaxEvents 4 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-Object -First 6) -join " | " }
+# Mở trang cửa hàng từ thanh lệnh (trước đây làm Deskway sập trên Windows).
+[W]::SetForegroundWindow($h) | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh{ENTER}"); Start-Sleep 10
+Shot "win-10-cua-hang-tu-thanh-lenh.jpg"
+$set = Join-Path $env:DESKWAY_PROFILE "settings.json"
+Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3
+Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
+if (Test-Path $set) { "Độ rộng thanh bên đã lưu: $((Get-Content $set | ConvertFrom-Json).sidebar_width)" }
+$sess = Join-Path $env:DESKWAY_PROFILE "session.json"
+if (Test-Path $sess) { "Tiêu đề các tab: $(((Get-Content $sess -Raw | ConvertFrom-Json).tabs.PSObject.Properties.Value | ForEach-Object { $_.title }) -join ' | ')" }
+if (Test-Path $sess) { "Dấu trang đã lưu: $(((Get-Content $sess -Raw | ConvertFrom-Json).bookmarks | ForEach-Object { $_.url }) -join ', ')" }
+
+
+# Ảnh giới thiệu (để so với Zen): giao diện sáng, 5 trang thật, đảo tab và chia đôi màn hình do tự kiểm tra tạo.
+$show = Join-Path $env:RUNNER_TEMP "wui-show"; New-Item -ItemType Directory -Force $show | Out-Null
+'{"theme":"light"}' | Out-File -Encoding ascii (Join-Path $show "settings.json")
+$env:DESKWAY_PROFILE = $show; $env:DESKWAY_SELFTEST_WAIT = "25"; $env:DESKWAY_SELFTEST_NOEXIT = "1"
+$env:DESKWAY_SELFTEST_URLS = "https://vnexpress.net/ https://github.com/ https://www.youtube.com/ https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam https://dantri.com.vn/"
+Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
+$p = Start-Process -PassThru -FilePath $exe
+Start-Sleep 22
+"Tiến trình ảnh giới thiệu: $($p.Id) đã thoát: $($p.HasExited) mã $($p.ExitCode)"
+Shot "show-1-binh-thuong.jpg"
+Start-Sleep 20
+[W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2
+Shot "show-2-dao-tab-chia-doi.jpg"
+# Tự kiểm tra mở Cửa hàng Chrome bằng cửa sổ kiểu Chrome khoảng 55 giây sau khi mở (và thoát sau 12 giây nữa,
+# nên tắt chế độ tự thoát bằng cách đọc nhanh).
+Start-Sleep 14
+Shot "show-3-cua-so-chrome.jpg"
+# Cài thử tiện ích từ cửa hàng (trang uBlock Origin Lite tự kiểm tra vừa mở) bằng UI Automation.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function FindButton($names, $secs) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  for ($i = 0; $i -lt $secs; $i++) {
+    foreach ($n in $names) {
+      $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $n
+      $e = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+      if ($e) { return $e }
+    }
+    Start-Sleep 1
+  }
+  return $null
+}
+function Press($e) {
+  try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+  catch { $b = $e.Current.BoundingRectangle; Click ([int]($b.X + $b.Width / 2)) ([int]($b.Y + $b.Height / 2)) $false }
+}
+$no = FindButton @("Không dùng Chrome", "No thanks") 5
+if ($no) { Press $no; Start-Sleep 1 }
+$add = FindButton @("Thêm vào Chrome", "Add to Chrome") 20
+if ($add) {
+  "Tìm thấy nút: $($add.Current.Name), bật: $($add.Current.IsEnabled)"
+  Press $add; Start-Sleep 4
+  Shot "show-4-hoi-cai.jpg"
+  $ok = FindButton @("Thêm tiện ích", "Add extension") 15
+  if ($ok) { "Tìm thấy nút: $($ok.Current.Name)"; Press $ok; Start-Sleep 10 } else { "Không thấy hộp hỏi cài tiện ích" }
+  Shot "show-5-da-cai.jpg"
+} else { "Không thấy nút Thêm vào Chrome" }
+"Tiện ích từ cửa hàng đã cài: $(Test-Path (Join-Path $show 'User Data\Default\Extensions\ddkjiahejlhfcafbddmgiahcphecmpfh'))"
+Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
+Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
+"--- deskway.log ảnh giới thiệu"; Get-Content (Join-Path $show "deskway.log") -Tail 20 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }

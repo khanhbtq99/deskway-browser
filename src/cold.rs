@@ -1,0 +1,152 @@
+//! Tab lạnh: cách giảm RAM mà không đóng tab.
+//!
+//! Tab ngủ (đóng tiến trình, bấm lại thì tải lại trang) tiết kiệm nhiều nhưng mất trạng thái
+//! và phải chờ tải lại, nên chỉ dùng được cho tab bỏ lâu. Tab lạnh nhắm vào khoảng giữa:
+//! tab vừa ẩn vài chục giây. Ba bước, theo thứ tự:
+//! 1. Báo cho Chromium trong tiến trình đó là máy đang thiếu bộ nhớ (áp lực "critical"):
+//!    Blink bỏ ảnh đã giải mã, bộ nhớ đệm phông và tài nguyên, V8 dọn rác và bỏ mã đã biên dịch.
+//! 2. Đóng băng trang (vòng đời web "frozen"): JavaScript, hẹn giờ, hoạt hình dừng hẳn,
+//!    nên trang không chạm lại vào bộ nhớ vừa dọn.
+//! 3. Tiến trình render tự đẩy các trang bộ nhớ của mình ra khỏi RAM đang dùng:
+//!    Windows: SetProcessWorkingSetSize(-1, -1), các trang đi vào vùng nén bộ nhớ của Windows 10/11.
+//!    Linux: madvise(MADV_PAGEOUT), các trang đi vào zram hoặc swap.
+//! Bấm lại tab: trang được rã đông, các trang bộ nhớ quay về khi dùng tới. Không tải lại,
+//! giữ nguyên vị trí cuộn, chữ đang gõ, video đang dừng ở đâu.
+
+use cef::*;
+
+pub const MSG_TRIM: &str = "dw.trim";
+
+wrap_dev_tools_message_observer! {
+    struct ColdObserver;
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if std::env::var("DESKWAY_SELFTEST").is_ok() {
+                let id = browser.map(|b| b.identifier()).unwrap_or(-1);
+                let body = result.map(|r| String::from_utf8_lossy(&r[..r.len().min(200)]).to_string()).unwrap_or_default();
+                eprintln!("[deskway-cold] devtools browser {id} lệnh {message_id} {} {body}", if success != 0 { "được" } else { "LỖI" });
+            }
+        }
+    }
+}
+
+thread_local! {
+    static OBSERVERS: std::cell::RefCell<std::collections::HashMap<i32, Registration>> = Default::default();
+}
+
+fn observe(browser: &Browser, host: &BrowserHost) {
+    if std::env::var("DESKWAY_SELFTEST").is_err() {
+        return;
+    }
+    let id = browser.identifier();
+    OBSERVERS.with(|o| {
+        let mut o = o.borrow_mut();
+        if !o.contains_key(&id) {
+            let mut obs = ColdObserver::new();
+            if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
+                o.insert(id, reg);
+            }
+        }
+    });
+}
+
+/// Gửi một lệnh DevTools tới trang của trình duyệt (không cần mở DevTools).
+fn devtools(host: &BrowserHost, id: i32, method: &str, params: &[(&str, &str)]) {
+    let mut dict = dictionary_value_create();
+    if let Some(d) = dict.as_mut() {
+        for (k, v) in params {
+            d.set_string(Some(&CefString::from(*k)), Some(&CefString::from(*v)));
+        }
+    }
+    host.execute_dev_tools_method(id, Some(&CefString::from(method)), dict.as_mut());
+}
+
+/// Bước 1 và 2: xả bộ nhớ đệm, dọn rác, đóng băng.
+/// Trang đang giữ kết nối trực tiếp (WebSocket, WebRTC) thì không đóng băng, vì đóng băng làm
+/// rớt kết nối: tin nhắn Zalo, Messenger không về nữa. Trang đó vẫn được dọn và đẩy bộ nhớ ra.
+pub fn freeze(browser: &Browser, live_connection: bool) {
+    let Some(host) = browser.host() else { return };
+    observe(browser, &host);
+    devtools(&host, 11, "Memory.simulatePressureNotification", &[("level", "critical")]);
+    devtools(&host, 12, "HeapProfiler.collectGarbage", &[]);
+    if !live_connection {
+        devtools(&host, 13, "Page.setWebLifecycleState", &[("state", "frozen")]);
+    } else if std::env::var("DESKWAY_SELFTEST").is_ok() {
+        eprintln!("[deskway-cold] browser {} giữ kết nối trực tiếp: dọn bộ nhớ, không đóng băng", browser.identifier());
+    }
+}
+
+/// Bước 3: nhờ tiến trình render của tab tự đẩy bộ nhớ ra vùng nén.
+pub fn trim(browser: &Browser) {
+    let Some(frame) = browser.main_frame() else { return };
+    if let Some(mut msg) = process_message_create(Some(&CefString::from(MSG_TRIM))) {
+        frame.send_process_message(ProcessId::RENDERER, Some(&mut msg));
+    }
+}
+
+/// Rã đông khi người dùng mở lại tab.
+pub fn thaw(browser: &Browser) {
+    let Some(host) = browser.host() else { return };
+    devtools(&host, 14, "Page.setWebLifecycleState", &[("state", "active")]);
+}
+
+/// Chạy trong tiến trình render: đẩy bộ nhớ của chính tiến trình này ra khỏi RAM đang dùng.
+/// Trả về số byte đã xử lý (ước lượng), để ghi nhật ký.
+pub fn trim_self() -> usize {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+        let ws = || unsafe {
+            let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb);
+            c.WorkingSetSize
+        };
+        let before = ws();
+        // (-1, -1) nghĩa là bỏ hết các trang ra khỏi tập làm việc; Windows nén chúng trong RAM
+        // (Memory Compression) hoặc ghi ra pagefile khi cần, và trả lại ngay khi tiến trình dùng tới.
+        let ok = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
+        let after = ws();
+        if let Ok(dir) = std::env::var("DESKWAY_SELFTEST") {
+            let _ = std::fs::write(
+                std::path::Path::new(&dir).join(format!("trim-{}.txt", std::process::id())),
+                format!("ok={ok} truoc={} MB sau={} MB", before >> 20, after >> 20),
+            );
+        }
+        return before.saturating_sub(after);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(maps) = std::fs::read_to_string("/proc/self/maps") else { return 0 };
+        let mut total = 0usize;
+        for line in maps.lines() {
+            let mut parts = line.split_whitespace();
+            let (Some(range), Some(perms)) = (parts.next(), parts.next()) else { continue };
+            let name = line.split_whitespace().nth(5).unwrap_or("");
+            // Bỏ vùng không đọc được và vùng đặc biệt của nhân.
+            if !perms.starts_with('r') || name.starts_with("[v") {
+                continue;
+            }
+            let Some((a, b)) = range.split_once('-') else { continue };
+            let (Ok(a), Ok(b)) = (usize::from_str_radix(a, 16), usize::from_str_radix(b, 16)) else { continue };
+            if b <= a {
+                continue;
+            }
+            let r = unsafe { libc::madvise(a as *mut libc::c_void, b - a, libc::MADV_PAGEOUT) };
+            if r == 0 {
+                total += b - a;
+            }
+        }
+        return total;
+    }
+    #[allow(unreachable_code)]
+    0
+}

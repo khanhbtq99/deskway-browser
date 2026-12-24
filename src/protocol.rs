@@ -1,0 +1,307 @@
+//! Lệnh giữa thanh bên (HTML) và vỏ Rust.
+//! Thanh bên gửi `deskway.send(JSON)`; vỏ trả lời bằng `window.__dw.update(trạng thái)`.
+
+use crate::model::{IslandId, Item, Session, SpaceId, TabId, Target};
+use crate::settings::Settings;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum Command {
+    Ready,
+    Activate { tab: TabId },
+    Close { tab: TabId },
+    New { #[serde(default)] url: Option<String>, #[serde(default)] background: bool, #[serde(default)] island: Option<IslandId> },
+    /// Chữ gõ ở thanh lệnh: mở ở tab hiện tại hoặc tab mới.
+    Go { text: String, #[serde(default)] new_tab: bool },
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    Pin { tab: TabId, on: bool },
+    Move { tab: TabId, space: SpaceId, target: Target },
+    Group { tabs: Vec<TabId>, #[serde(default)] name: String },
+    Ungroup { island: IslandId },
+    RenameIsland { island: IslandId, name: String },
+    ColorIsland { island: IslandId, color: String },
+    Collapse { island: IslandId, collapsed: bool },
+    CloseIsland { island: IslandId },
+    Split { tab: TabId },
+    Unsplit,
+    Sleep { tab: TabId },
+    KeepAwake { tab: TabId, on: bool },
+    Duplicate { tab: TabId },
+    Mute { tab: TabId, on: bool },
+    Zap { tab: TabId },
+    UpdateCheck,
+    UpdateRestart,
+    Unzap { host: String },
+    ReopenClosed,
+    SpaceSwitch { space: SpaceId },
+    SpaceAdd { name: String, icon: String, color: String },
+    SpaceEdit { space: SpaceId, name: String, icon: String, color: String },
+    SpaceRemove { space: SpaceId },
+    SiteAdblock { on: bool },
+    Settings { patch: Value },
+    Window { action: String },
+    Suggest { q: String },
+    DevTools,
+    Extensions,
+    /// Liệt kê tiện ích đã cài trong hồ sơ Deskway.
+    ExtensionList,
+    /// Mở trang popup của tiện ích (thay cho biểu tượng trên thanh công cụ).
+    ExtensionPopup { id: String },
+    WebStore,
+    Zoom { dir: i32 },
+    /// Tìm trình duyệt khác trên máy để nhập dữ liệu.
+    ImportScan,
+    /// Nhập từ một trình duyệt (theo id trả về từ ImportScan).
+    Import { source: String },
+    /// Nội dung file CSV mật khẩu do trình duyệt khác xuất ra.
+    PasswordsImport { csv: String },
+    /// Kéo mép thanh bên: đổi độ rộng ngay, chưa lưu (lưu bằng Settings khi thả chuột).
+    SidebarResize { px: i32 },
+    OpenSettings,
+    /// Như nút Clear của Zen: đóng các tab lẻ của không gian đang xem (giữ tab ghim và đảo tab).
+    ClearSpace,
+    /// Màu nền thanh bên (rgb(...) theo CSS), để khung quanh trang web cùng màu.
+    ChromeColor { color: String },
+    /// Đăng ký Deskway với Windows và mở trang chọn trình duyệt mặc định.
+    DefaultBrowser,
+    /// Trang Thư viện: dấu trang, lịch sử, xoá dữ liệu duyệt. section: "bookmarks" | "history" | "clear".
+    OpenLibrary { #[serde(default)] section: String },
+    LibraryQuery { kind: String, #[serde(default)] q: String },
+    /// Thêm hoặc bỏ dấu trang của tab (không có tab thì tab đang xem).
+    BookmarkToggle { #[serde(default)] tab: Option<TabId> },
+    BookmarkRemove { url: String },
+    HistoryRemove { url: String },
+    /// Xoá dữ liệu duyệt. hours = 0 là mọi lúc (chỉ áp cho lịch sử; cookie và bộ nhớ đệm xoá hết).
+    ClearData { #[serde(default)] hours: u64, #[serde(default)] history: bool, #[serde(default)] cookies: bool, #[serde(default)] cache: bool, #[serde(default)] site_data: bool },
+    Print,
+    /// Trang cài đặt vừa mở: gửi lại trạng thái.
+    Refresh,
+    CloseOthers { tab: TabId },
+    CloseBelow { tab: TabId },
+    ReloadTab { tab: TabId },
+    SleepIsland { island: IslandId },
+    PasswordsList,
+    PasswordRemove { host: String, user: String },
+    PasswordsClear,
+    /// Trả lời hỏi quyền (camera, micro, thông báo...).
+    Permission { id: u64, allow: bool, remember: bool },
+    DownloadOpen { id: u32 },
+    DownloadShow { id: u32 },
+    DownloadCancel { id: u32 },
+    DownloadsClear,
+    PeekClose,
+    PeekToTab,
+    Find { text: String, #[serde(default = "yes")] forward: bool, #[serde(default)] next: bool },
+    FindStop,
+    /// Bật/tắt bảng web bên phải (Zalo, Messenger...).
+    Panel { index: usize },
+    PanelAdd { name: String, url: String },
+    PanelRemove { index: usize },
+    /// Mở lại tab đã lưu trữ.
+    Unarchive { url: String },
+    /// Thanh bên xin mở rộng tạm khi đang ở chế độ thu gọn (gõ ở thanh lệnh).
+    Peek { on: bool },
+}
+
+fn yes() -> bool {
+    true
+}
+
+pub fn parse(text: &str) -> Option<Command> {
+    serde_json::from_str(text).ok()
+}
+
+pub struct Extra<'a> {
+    pub downloads: Value,
+    pub prompts: Value,
+    pub peek: Option<String>,
+    pub panel: Option<usize>,
+    pub split: Option<(TabId, TabId)>,
+    pub settings: &'a Settings,
+    pub maximized: bool,
+    pub adblock_total: u64,
+    pub site_host: String,
+    pub site_allowed: bool,
+    pub live_count: usize,
+    pub cold_count: usize,
+    pub update: Value,
+    pub default_browser: Value,
+}
+
+fn tab_json(s: &Session, id: TabId) -> Value {
+    match s.tabs.get(&id) {
+        Some(t) => json!({
+            "id": t.id, "url": t.url, "title": t.title, "favicon": t.favicon,
+            "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
+            "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
+        }),
+        None => Value::Null,
+    }
+}
+
+/// Ảnh chụp trạng thái để thanh bên vẽ lại.
+pub fn snapshot(s: &Session, x: &Extra) -> Value {
+    let space = s.current();
+    let items: Vec<Value> = space
+        .items
+        .iter()
+        .map(|it| match it {
+            Item::Tab { id } => json!({"kind": "tab", "tab": tab_json(s, *id)}),
+            Item::Island(i) => json!({
+                "kind": "island", "id": i.id, "name": i.name, "color": i.color,
+                "collapsed": i.collapsed,
+                "tabs": i.tabs.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
+            }),
+        })
+        .collect();
+    let active = s.active_tab();
+    let at = active.and_then(|a| s.tabs.get(&a));
+    json!({
+        "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color})).collect::<Vec<_>>(),
+        "space": {"id": space.id, "name": space.name, "icon": space.icon, "color": space.color,
+                  "pinned": space.pinned.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
+                  "items": items},
+        "active": active,
+        "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
+        "bookmarked": at.map(|t| s.is_bookmarked(&t.url)).unwrap_or(false),
+        "canBack": at.map(|t| t.can_back).unwrap_or(false),
+        "canForward": at.map(|t| t.can_forward).unwrap_or(false),
+        "loading": at.map(|t| t.loading).unwrap_or(false),
+        "split": x.split.map(|(a, b)| vec![a, b]),
+        "settings": x.settings,
+        "maximized": x.maximized,
+        "adblock": {"total": x.adblock_total, "site": x.site_host, "siteAllowed": x.site_allowed,
+                     "page": at.map(|t| t.blocked).unwrap_or(0)},
+        "stats": {"tabs": s.tabs.len(), "awake": x.live_count, "cold": x.cold_count},
+        "update": x.update.clone(),
+        "defaultBrowser": x.default_browser.clone(),
+        "canReopen": !s.closed.is_empty(),
+        "downloads": x.downloads,
+        "prompts": x.prompts,
+        "peek": x.peek,
+        "panel": x.panel,
+        "archived": s.archived.len(),
+    })
+}
+
+/// "rgb(15, 15, 17)" hoặc "rgba(...)" thành màu ARGB cho CEF.
+pub fn css_rgb(c: &str) -> Option<u32> {
+    let inner = c.trim().strip_prefix("rgba(").or_else(|| c.trim().strip_prefix("rgb("))?.strip_suffix(')')?;
+    let v: Vec<u32> = inner.split(',').take(3).filter_map(|x| x.trim().parse::<f32>().ok()).map(|x| x.clamp(0.0, 255.0) as u32).collect();
+    if v.len() != 3 {
+        return None;
+    }
+    Some(0xFF00_0000 | (v[0] << 16) | (v[1] << 8) | v[2])
+}
+
+/// Dữ liệu cho trang Thư viện. Lịch sử: mới nhất trước, tối đa 500 mục; dấu trang: theo thư mục.
+pub fn library(s: &Session, kind: &str, q: &str) -> Value {
+    let q = q.trim().to_lowercase();
+    let hit = |title: &str, url: &str| q.is_empty() || title.to_lowercase().contains(&q) || url.to_lowercase().contains(&q);
+    match kind {
+        "history" => {
+            let mut v: Vec<&crate::model::HistoryEntry> = s.history.iter().filter(|h| hit(&h.title, &h.url)).collect();
+            v.sort_by_key(|h| std::cmp::Reverse(h.last));
+            let total = v.len();
+            json!({"kind": "history", "q": q, "total": total,
+                   "items": v.iter().take(500).map(|h| json!({"url": h.url, "title": h.title, "last": h.last, "visits": h.visits})).collect::<Vec<_>>()})
+        }
+        _ => {
+            let v: Vec<Value> = s.bookmarks.iter().filter(|b| hit(&b.title, &b.url))
+                .map(|b| json!({"url": b.url, "title": b.title, "folder": b.folder})).collect();
+            json!({"kind": "bookmarks", "q": q, "total": v.len(), "items": v})
+        }
+    }
+}
+
+/// Gợi ý cho thanh lệnh: tab đang mở trước, rồi lịch sử.
+pub fn suggest(s: &Session, q: &str) -> Value {
+    let q = q.trim().to_lowercase();
+    if q.is_empty() {
+        return json!([]);
+    }
+    let words: Vec<&str> = q.split_whitespace().collect();
+    let hit = |text: &str| {
+        let t = text.to_lowercase();
+        words.iter().all(|w| t.contains(w))
+    };
+    let mut out = vec![];
+    let mut tabs: Vec<_> = s.tabs.values().filter(|t| hit(&format!("{} {}", t.title, t.url))).collect();
+    tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
+    for t in tabs.into_iter().take(4) {
+        out.push(json!({"type": "tab", "tab": t.id, "title": t.title, "url": t.url, "favicon": t.favicon}));
+    }
+    let mut hist: Vec<_> = s
+        .history
+        .iter()
+        .filter(|h| hit(&format!("{} {}", h.title, h.url)) && !s.tabs.values().any(|t| t.url == h.url))
+        .collect();
+    hist.sort_by_key(|h| std::cmp::Reverse((h.visits, h.last)));
+    for h in hist.into_iter().take(6) {
+        out.push(json!({"type": "history", "title": h.title, "url": h.url}));
+    }
+    let mut bms: Vec<_> = s
+        .bookmarks
+        .iter()
+        .filter(|b| hit(&format!("{} {} {}", b.title, b.url, b.folder)) && !out.iter().any(|o| o["url"] == b.url.as_str()))
+        .collect();
+    bms.truncate(4);
+    // Dấu trang đứng trước lịch sử, sau tab đang mở.
+    let tabs_n = out.iter().filter(|o| o["type"] == "tab").count();
+    for (k, b) in bms.into_iter().enumerate() {
+        out.insert(tabs_n + k, json!({"type": "bookmark", "title": b.title, "url": b.url}));
+    }
+    let tabs_n2 = out.len();
+    for a in s.archived.iter().filter(|a| hit(&format!("{} {}", a.title, a.url))).take(3) {
+        if !out.iter().any(|o| o["url"] == a.url.as_str()) {
+            out.insert(tabs_n2.min(out.len()), json!({"type": "archived", "title": a.title, "url": a.url}));
+        }
+    }
+    out.truncate(10);
+    Value::Array(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn css_colors() {
+        assert_eq!(css_rgb("rgb(15, 15, 17)"), Some(0xFF0F0F11));
+        assert_eq!(css_rgb("rgba(244, 244, 245, 1)"), Some(0xFFF4F4F5));
+        assert_eq!(css_rgb("red"), None);
+    }
+
+    #[test]
+    fn parse_commands() {
+        assert_eq!(parse(r#"{"cmd":"activate","tab":3}"#), Some(Command::Activate { tab: 3 }));
+        assert_eq!(
+            parse(r#"{"cmd":"move","tab":3,"space":1,"target":{"to":"island","island":9,"index":0}}"#),
+            Some(Command::Move { tab: 3, space: 1, target: Target::Island { island: 9, index: 0 } })
+        );
+        assert_eq!(parse(r#"{"cmd":"new"}"#), Some(Command::New { url: None, background: false, island: None }));
+        assert_eq!(parse(r#"{"cmd":"rm -rf"}"#), None);
+    }
+
+    #[test]
+    fn snapshot_and_suggest() {
+        let mut s = Session::new();
+        let a = s.open_tab("https://github.com/rust-lang", None, true);
+        s.tabs.get_mut(&a).unwrap().title = "GitHub - rust-lang".into();
+        s.record_visit("https://docs.rs/cef", "cef - Rust");
+        let set = Settings::default();
+        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
+        let v = snapshot(&s, &x);
+        assert_eq!(v["active"], a);
+        assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");
+        let sug = suggest(&s, "git");
+        assert_eq!(sug[0]["type"], "tab");
+        let sug = suggest(&s, "rust cef");
+        assert_eq!(sug[0]["url"], "https://docs.rs/cef");
+    }
+}
