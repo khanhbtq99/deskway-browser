@@ -190,8 +190,14 @@ function render() {
   const st = S.settings || {};
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
-  document.body.classList.toggle("compact", !!st.compact && !barMode && !hover);
-  document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover));
+  // Như Zen: thanh bên thu gọn hiện thoáng khi đổi không gian, để thấy mình đang ở đâu.
+  if (st.compact && render.space != null && render.space !== S.space.id && !hover && !barMode) {
+    if (!flashT) send({ cmd: "peek", on: true });
+    clearTimeout(flashT);
+    flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && S.settings.compact) { send({ cmd: "peek", on: false }); render(); } }, 1400);
+  }
+  document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
+  document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover || !!flashT));
   if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
   render.space = S.space.id;
   $("#app").dataset.color = S.space.color;
@@ -337,11 +343,12 @@ document.addEventListener("click", (e) => {
 
 // ---------------- Thu gọn kiểu Zen: rê chuột ra mép trái để hiện thanh bên ----------------
 
-let hover = false, leaveT = 0;
+let hover = false, leaveT = 0, flashT = 0;
 document.documentElement.addEventListener("mouseenter", () => {
   clearTimeout(leaveT);
   if (!S || !S.settings.compact || hover) return;
   hover = true;
+  clearTimeout(flashT); flashT = 0;
   send({ cmd: "peek", on: true });
   render();
 });
