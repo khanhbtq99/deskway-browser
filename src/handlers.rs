@@ -47,7 +47,7 @@ window.__dwFill=(u,p)=>{const ps=pw();const box=ps[0];let user=null;\
 if(box){const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type));\
 user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||users()[0];set(box,p);}\
 else user=users()[0];if(u)set(user,u);};\
-const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
+let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value}));};document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
 mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});\
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
@@ -515,6 +515,21 @@ wrap_display_handler! {
                     }
                     if m.starts_with("[deskway-resume]") && std::env::var("DESKWAY_SELFTEST").is_ok() {
                         defer(move |sh| sh.on_resume_probe(id, m));
+                        return 1;
+                    }
+                    if m == "[deskway-glance-out]" {
+                        defer(|sh| sh.on_glance_out());
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-loginsave]") {
+                        // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
+                        if let (Some(url), Ok(v)) = (b.main_frame().map(|f| s(&f.url())), serde_json::from_str::<serde_json::Value>(rest)) {
+                            let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect::<String>();
+                            let p = v.get("p").and_then(|x| x.as_str()).unwrap_or("").chars().take(500).collect::<String>();
+                            if !p.is_empty() && crate::vault::can_fill(&url) {
+                                defer(move |sh| sh.on_login_submit(url, u, p));
+                            }
+                        }
                         return 1;
                     }
                     if m == "[deskway-login]" {

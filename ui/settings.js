@@ -97,6 +97,7 @@ function passwords() {
   const st = S.settings;
   let h = `<div class="card">
     ${row("Tự điền khi đăng nhập", pw.count ? `<span class="num">${pw.count}</span> mật khẩu đã lưu, mã hoá theo tài khoản Windows này. Chỉ điền ở trang https đúng tên miền` : "Chưa có mật khẩu nào", sw("autofill_passwords"))}
+    ${row("Hỏi lưu mật khẩu khi đăng nhập", (S.settings.never_save_passwords || []).length ? `Không hỏi ở ${(S.settings.never_save_passwords || []).map(esc).join(", ")}` : "Đăng nhập một trang https thì thanh bên hỏi có lưu không", sw("offer_save_passwords"))}
     ${row("Nhập từ file CSV", "File do Opera, Chrome, Edge, Brave, Firefox, Zen hoặc Bitwarden xuất ra", `<button class="btn primary" data-pw="pick">Chọn file…</button><input type="file" id="pw-file" accept=".csv,text/csv" hidden>`)}
   </div>`;
   if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && /nhập/i.test(pw.msg.text) ? "<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>" : ""}</div></div></div></div>`;
@@ -304,7 +305,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

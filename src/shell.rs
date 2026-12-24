@@ -206,6 +206,8 @@ pub struct Shell {
     peek_view: Option<(BrowserView, OverlayController, String)>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
     peek_extra: Vec<OverlayController>,
+    /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
+    pending_login: Option<(String, String, String, bool)>,
     /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
     chrome_rgb: u32,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
@@ -297,6 +299,7 @@ pub fn start() {
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
+        pending_login: None,
         chrome_rgb: 0xFF1E1E22,
         panels: HashMap::new(),
         panel_open: None,
@@ -679,6 +682,26 @@ impl Shell {
         if std::env::var("DESKWAY_SELFTEST").is_ok() {
             eprintln!("[deskway-login] đã điền cho {}", crate::vault::norm_host(&url));
         }
+    }
+
+    /// Trang https vừa gửi ô đăng nhập. Địa chỉ là của khung chính do Chromium báo.
+    pub fn on_login_submit(&mut self, url: String, user: String, pass: String) {
+        if !self.settings.offer_save_passwords {
+            return;
+        }
+        let host = crate::vault::norm_host(&url);
+        if host.is_empty() || self.settings.never_save_passwords.contains(&host) {
+            return;
+        }
+        let same = self.vault().find(&url).iter().find(|l| l.username == user).map(|l| l.password == pass);
+        if same == Some(true) {
+            return;
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-loginsave] hỏi lưu cho {host}");
+        }
+        self.pending_login = Some((url, user, pass, same.is_some()));
+        self.schedule_push();
     }
 
     pub fn on_zap(&mut self, browser: i32, host: String, sel: String, done: bool) {
@@ -1353,22 +1376,9 @@ impl Shell {
     pub fn open_peek(&mut self, url: String) {
         self.close_peek();
         let Some(w) = self.window.clone() else { return };
-        // Lớp nền mờ phủ trang đang xem; bấm vào đó thì đóng, như Glance của Zen.
-        // Một khung nền màu tối trong suốt một phần, trong đó là một nút phủ kín để nhận cú bấm.
-        if let (Some(panel), Some(bg)) = (panel_create(None), label_button_create(Some(&mut handlers::GlanceButton::new(0)), Some(&cs("")))) {
-            panel.set_background_color(0x59000000);
-            if let Some(l) = panel.set_to_fill_layout() {
-                let _ = l;
-            }
-            bg.set_ink_drop_enabled(0);
-            bg.set_focusable(0);
-            let mut bv = View::from(&bg);
-            panel.add_child_view(Some(&mut bv));
-            let mut v = View::from(&panel);
-            if let Some(c) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 0) {
-                self.peek_extra.push(c);
-            }
-        }
+        // Làm tối trang đang xem bằng một lớp phủ trong chính trang (lớp nổi của CEF không trong suốt được);
+        // bấm vào lớp phủ thì đóng, như Glance của Zen.
+        self.glance_dim(true);
         let settings = self.browser_settings();
         let mut delegate = TabViewDelegate::new(0);
         let Some(view) = browser_view_create(Some(&mut self.tab_client), Some(&cs(&url)), Some(&settings), None, None, Some(&mut delegate)) else {
@@ -1460,19 +1470,44 @@ impl Shell {
         let r = Rect { x: sb + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) };
         ctrl.set_bounds(Some(&r));
         ctrl.set_visible(1);
-        if let Some(bg) = self.peek_extra.first() {
-            bg.set_bounds(Some(&Rect { x: sb, y: 0, width: cw, height: ch }));
-            bg.set_visible(1);
-        }
-        if let Some(bar) = self.peek_extra.get(1) {
+        if let Some(bar) = self.peek_extra.first() {
             bar.set_bounds(Some(&Rect { x: r.x + r.width + 8, y: r.y, width: 34, height: 3 * 34 + 12 }));
             bar.set_visible(1);
         }
     }
 
+    /// Lớp phủ tối trong tab đang xem (và tab chia đôi) khi mở xem nhanh.
+    fn glance_dim(&mut self, on: bool) {
+        const ON: &str = "(()=>{if(document.getElementById('__dwGlanceDim'))return;const d=document.createElement('div');d.id='__dwGlanceDim';\
+Object.assign(d.style,{position:'fixed',inset:'0',background:'rgba(0,0,0,.36)',zIndex:'2147483647',opacity:'0',transition:'opacity .18s ease-out'});\
+d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();console.log('[deskway-glance-out]');},true);\
+(document.body||document.documentElement).appendChild(d);requestAnimationFrame(()=>{d.style.opacity='1';});})();";
+        const OFF: &str = "(()=>{const d=document.getElementById('__dwGlanceDim');if(d)d.remove();})();";
+        let mut tabs: Vec<TabId> = self.session.active_tab().into_iter().collect();
+        if let Some((a, b)) = self.split {
+            tabs.extend([a, b]);
+        }
+        for t in tabs {
+            if let Some(f) = self.browser(t).and_then(|b| b.main_frame()) {
+                f.execute_java_script(Some(&cs(if on { ON } else { OFF })), Some(&cs("deskway://glance")), 0);
+            }
+        }
+    }
+
+    /// Trang báo người dùng bấm vào lớp phủ tối quanh khung xem nhanh.
+    pub fn on_glance_out(&mut self) {
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-glance] bấm ra ngoài, đóng");
+        }
+        self.close_peek();
+    }
+
     fn close_peek(&mut self) {
         for c in self.peek_extra.drain(..) {
             c.destroy();
+        }
+        if self.peek_view.is_some() {
+            self.glance_dim(false);
         }
         if let Some((view, ctrl, _)) = self.peek_view.take() {
             if let Some(h) = view.browser().and_then(|b| b.host()) {
@@ -2065,7 +2100,7 @@ impl Shell {
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
                     eprintln!("[deskway-resize] {px}");
                 }
-                if !self.settings.compact {
+                if !self.settings.compact && px > 0 {
                     let px = px.clamp(200, 420);
                     handlers::set_sidebar_width(px);
                     handlers::set_slot_width(px);
@@ -2201,6 +2236,29 @@ impl Shell {
                         self.show_active();
                     }
                 }
+            }
+            Command::LoginSave { save, never } => {
+                if let Some((url, user, pass, _)) = self.pending_login.take() {
+                    let host = crate::vault::norm_host(&url);
+                    if save {
+                        let origin = match url.split_once("://") {
+                            Some((sch, rest)) => format!("{sch}://{}/", rest.split(['/', '?', '#']).next().unwrap_or("")),
+                            None => url.clone(),
+                        };
+                        let v = self.vault();
+                        v.remove(&host, &user);
+                        v.logins.push(crate::vault::Login { url: origin, username: user, password: pass, note: String::new() });
+                        let r = v.save();
+                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&match r {
+                            Ok(()) => format!("Đã lưu mật khẩu cho {host}"),
+                            Err(e) => format!("Không lưu được mật khẩu: {e}"),
+                        }).unwrap_or_default()));
+                    } else if never && !self.settings.never_save_passwords.contains(&host) {
+                        self.settings.never_save_passwords.push(host);
+                        self.settings.save(&profile());
+                    }
+                }
+                self.schedule_push();
             }
             Command::SleepSpace { space, others } => {
                 let active = self.session.active_tab();
@@ -2426,7 +2484,13 @@ impl Shell {
             .collect();
         let x = Extra {
             downloads: serde_json::to_value(&self.downloads).unwrap_or_default(),
-            prompts: serde_json::Value::Array(prompts),
+            prompts: serde_json::Value::Array({
+                let mut v = prompts;
+                if let Some((url, user, _, update)) = &self.pending_login {
+                    v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
+                }
+                v
+            }),
             peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
             panel: self.panel_open,
             split: self.split,

@@ -106,6 +106,13 @@ $gx = [int](($r.L + 300 + $r.R) / 2); $gy = [int](($r.T + $r.B) / 2)
 [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
 Start-Sleep -Milliseconds 100; [W]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero); Start-Sleep 4
 Shot "win-11-xem-nhanh.jpg"
+# Bấm ra ngoài khung (góc trên trái của trang) để đóng, rồi mở lại để thử Ctrl+O.
+Click ($r.L + 420) ($r.T + 30) $false; Start-Sleep 2
+Shot "win-11b-bam-ra-ngoai.jpg"
+[W]::SetCursorPos($gx, $gy) | Out-Null; Start-Sleep -Milliseconds 200
+[W]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 100; [W]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero); Start-Sleep 4
 [System.Windows.Forms.SendKeys]::SendWait("^o"); Start-Sleep 3
 Shot "win-12-xem-nhanh-thanh-tab.jpg"
 # Không gian: Ctrl+Alt+→ sang không gian kế (nền nhuộm màu không gian), Alt+1 về lại.
@@ -184,6 +191,15 @@ if ($add) {
   Shot "show-5-da-cai.jpg"
 } else { "Không thấy nút Thêm vào Chrome" }
 "Tiện ích từ cửa hàng đã cài: $(Test-Path (Join-Path $show 'User Data\Default\Extensions\ddkjiahejlhfcafbddmgiahcphecmpfh'))"
+# Như người dùng thật (không nạp tiện ích bằng dòng lệnh): mở cửa hàng từ thanh lệnh của cửa sổ Deskway.
+[W]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh{ENTER}"); Start-Sleep 10
+Shot "show-6-cua-hang-tu-thanh-lenh.jpg"
+if ($p.HasExited) {
+  "Deskway (không nạp tiện ích dòng lệnh) thoát khi mở cửa hàng từ thanh lệnh, mã $($p.ExitCode)"
+  Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-Object -First 9) -join " | " }
+} else { "Mở cửa hàng từ thanh lệnh: Deskway vẫn chạy" }
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 "--- deskway.log ảnh giới thiệu"; Get-Content (Join-Path $show "deskway.log") -Tail 20 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }

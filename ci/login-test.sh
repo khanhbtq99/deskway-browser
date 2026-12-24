@@ -15,7 +15,7 @@ khac,https://example.com/,nguoi-khac,khong-duoc-dien,
 CSV
 export DESKWAY_PROFILE=$RUNNER_TEMP/dw-login DESKWAY_SELFTEST=$OUT DESKWAY_SELFTEST_WAIT=12 DESKWAY_SELFTEST_QUICK=1
 export DESKWAY_SELFTEST_CSV=$RUNNER_TEMP/pw.csv
-export DESKWAY_SELFTEST_URLS="deskway://settings http://127.0.0.1:8765/index.html http://127.0.0.1:8765/late.html"
+export DESKWAY_SELFTEST_URLS="deskway://settings http://127.0.0.1:8765/index.html http://127.0.0.1:8765/late.html http://127.0.0.1:8765/save.html"
 export DESKWAY_CHROMIUM_FLAGS="--disable-gpu --disable-dev-shm-usage"
 export LD_LIBRARY_PATH=$PWD/dist-linux:${LD_LIBRARY_PATH:-}
 timeout 120 ./dist-linux/deskway > $OUT/deskway.log 2>&1 &
@@ -27,6 +27,8 @@ echo "--- Tab sau khi tải ---"
 python3 -c "import json;[print(t['url'],'|',t['title']) for t in json.load(open('$OUT/phase1.json'))['tabs']]" 2>/dev/null
 echo "--- File kho trên đĩa có lộ mật khẩu không ---"
 if grep -q "mat-khau-thu-123" "$DESKWAY_PROFILE/passwords.bin"; then echo "LỘ"; else echo "không thấy mật khẩu dạng chữ thường"; fi
+grep -a "\[deskway-loginsave\] hỏi lưu cho 127.0.0.1" $OUT/deskway.log >/dev/null && echo "LOGINSAVE_OK" || echo "LOGINSAVE_FAIL"
+grep -a -c "mat-khau-moi-456" $OUT/deskway.log | sed 's/^/Số dòng nhật ký có mật khẩu (phải là 0): /'
 grep -a "trang=/index.html user=nguoi-thu@example.com passlen=16" $OUT/deskway.log >/dev/null && grep -a "trang=/late.html user=nguoi-thu@example.com passlen=16" $OUT/deskway.log >/dev/null && echo "LOGIN_OK" || echo "LOGIN_FAIL"
 
 echo "BEGIN-IMAGE settings-tab.jpg"; base64 -w 0 $OUT/settings-tab.jpg; echo; echo "END-IMAGE"

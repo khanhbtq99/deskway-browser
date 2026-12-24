@@ -258,14 +258,18 @@ function render() {
 function renderCards() {
   let h = "";
   for (const p of S.prompts || []) {
+    if (p.kind === "login") {
+      h += `<div class="card"><div class="t">${p.update ? "Cập nhật" : "Lưu"} mật khẩu cho ${esc(p.origin)}?</div>
+        ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
+        <div class="row"><button class="btn primary" data-act="login-save">${p.update ? "Cập nhật" : "Lưu"}</button>
+        <button class="btn" data-act="login-no">Không</button>
+        <button class="btn" data-act="login-never">Không bao giờ</button></div></div>`;
+      continue;
+    }
     h += `<div class="card"><div class="t">${esc(p.origin)} muốn dùng ${esc(p.perms.join(", "))}</div>
       <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1">Cho phép</button>
       <button class="btn" data-perm="${p.id}" data-allow="0">Chặn</button>
       <label><input type="checkbox" id="perm-rem-${p.id}" checked>Nhớ cho trang này</label></div></div>`;
-  }
-  if (S.peek) {
-    h += `<div class="card"><div class="t">Đang xem nhanh</div><div class="d">${esc(prettyUrl(S.peek))}</div>
-      <div class="row"><button class="btn primary" data-act="peek-tab">Mở thành tab</button><button class="btn" data-act="peek-close">Đóng (Esc)</button></div></div>`;
   }
   $("#cards").innerHTML = h;
 }
@@ -502,6 +506,9 @@ function doAct(a) {
     case "library": return send({ cmd: "open_library", section: "history" });
     case "clear-space": return send({ cmd: "clear_space" });
     case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
+    case "login-save": return send({ cmd: "login_save", save: true });
+    case "login-no": return send({ cmd: "login_save", save: false });
+    case "login-never": return send({ cmd: "login_save", save: false, never: true });
     case "peek-tab": return send({ cmd: "peek_to_tab" });
     case "peek-close": return send({ cmd: "peek_close" });
     case "settings-close": $("#panel").hidden = true; return;
@@ -982,13 +989,14 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   r.addEventListener("pointermove", (e) => {
     if (!start) return;
     px = Math.max(200, Math.min(420, Math.round((start.w + e.screenX - start.x) / 4) * 4));
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; send({ cmd: "sidebar_resize", px }); });
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (px) send({ cmd: "sidebar_resize", px }); });
   });
   const end = () => {
     if (!start) return;
     start = null;
     document.body.classList.remove("resizing");
-    if (px) send({ cmd: "settings", patch: { sidebar_width: px } });
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (px) { send({ cmd: "sidebar_resize", px }); send({ cmd: "settings", patch: { sidebar_width: px } }); }
     px = 0;
   };
   r.addEventListener("pointerup", end);

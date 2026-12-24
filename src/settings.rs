@@ -50,6 +50,10 @@ pub struct Settings {
     pub update_url: String,
     /// Tự điền mật khẩu đã lưu vào trang đăng nhập https.
     pub autofill_passwords: bool,
+    /// Hỏi lưu mật khẩu khi đăng nhập một trang.
+    pub offer_save_passwords: bool,
+    /// Trang đã chọn "Không bao giờ lưu".
+    pub never_save_passwords: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -89,6 +93,8 @@ impl Default for Settings {
             auto_update: true,
             update_url: String::new(),
             autofill_passwords: true,
+            offer_save_passwords: true,
+            never_save_passwords: vec![],
         }
     }
 }
