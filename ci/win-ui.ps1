@@ -193,6 +193,27 @@ Shot "win-19-bang-lenh.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("che do doc"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 Shot "win-20-che-do-doc.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# Máy tính trong thanh lệnh: Enter chép kết quả.
+Set-Clipboard -Value "trong"
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("(2{+}3)*4"); Start-Sleep 1
+Shot "win-21-may-tinh.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 1
+"Máy tính chép: $(Get-Clipboard)"
+# Trang đăng ký: Deskway gợi ý mật khẩu mạnh, bấm Dùng rồi Đăng ký là tự lưu.
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/login-site/signup.html{ENTER}"); Start-Sleep 6
+Shot "win-22-goi-y-mat-khau.jpg"
+$use = FindEl @("Dùng") 5
+if ($use) { PressEl $use; Start-Sleep 2; "Bấm Dùng mật khẩu mạnh: xong" } else { "Không thấy nút Dùng mật khẩu mạnh" }
+$vaultBefore = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorAction SilentlyContinue).LastWriteTime
+$reg = FindEl @("Đăng ký") 4
+if ($reg) { PressEl $reg; Start-Sleep 3 } else { "Không thấy nút Đăng ký" }
+Shot "win-23-da-luu-mat-khau-manh.jpg"
+$vaultAfter = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorAction SilentlyContinue).LastWriteTime
+"Kho mật khẩu ghi lại sau đăng ký: $($vaultAfter -gt $vaultBefore)"
+"Nhật ký mật khẩu mạnh: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-newpw" | ForEach-Object { $_.Line }) -join ' / ')"
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }

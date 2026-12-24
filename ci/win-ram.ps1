@@ -18,6 +18,8 @@ function CompMB {
 }
 
 function Run($name, $mode, $flags, $extra) {
+  # Một Deskway còn sót từ bước trước sẽ giữ khoá một phiên và làm lần đo này hỏng.
+  Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
   $out = Join-Path $env:RUNNER_TEMP "wm-$name"; Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue; New-Item -ItemType Directory $out | Out-Null
   $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "wp-$name"
   $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_QUICK = "1"; $env:DESKWAY_SELFTEST_MODE = $mode
@@ -37,7 +39,10 @@ function Run($name, $mode, $flags, $extra) {
   $cd = [math]::Max(0, $cb - $ca)
   $resume = if (Test-Path "$out/resume.json") { Get-Content "$out/resume.json" } else { "-" }
   "MATRIX-WIN $name | 6 tab mở: $($a.mb) MB ($($a.n) tiến trình) | sau khi ẩn 5 tab: $($b.mb) MB + nén $cd MB = $($b.mb + $cd) MB ($($b.n) tiến trình) | mở lại: $resume"
-  if (-not (Test-Path "$out/phase1.json")) { "  (không chạy tới phase1)"; Get-Content (Join-Path $out "stderr.txt") -Tail 20 }
+  if (-not (Test-Path "$out/phase1.json")) {
+    "  (không chạy tới phase1, mã thoát: $($p.ExitCode))"; Get-Content (Join-Path $out "stderr.txt") -Tail 40
+    Get-ChildItem $env:DESKWAY_PROFILE -Recurse -Filter "*.dmp" -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { "  dump: $($_.FullName)" }
+  }
   Get-ChildItem $out -Filter "trim-*.txt" | ForEach-Object { "  trim $($_.BaseName): $(Get-Content $_.FullName)" }
   Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-cold" | Where-Object { $_.Line -notmatch "lệnh 1[12] được" } | Select-Object -First 8 | ForEach-Object { "  $($_.Line)" }
 }

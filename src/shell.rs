@@ -210,6 +210,8 @@ pub struct Shell {
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
     pending_login: Option<(String, String, String, bool)>,
+    /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
+    pending_gen: Option<(i32, String)>,
     /// Tab đang hiện ở lần vẽ trước (để biết tab nào vừa bị rời đi).
     prev_visible: Vec<TabId>,
     /// Tab có video đang nổi (picture-in-picture): không đóng băng.
@@ -310,6 +312,7 @@ pub fn start() {
         peek_view: None,
         peek_extra: Vec::new(),
         pending_login: None,
+        pending_gen: None,
         prev_visible: Vec::new(),
         pip: Default::default(),
         mru_cycle: None,
@@ -723,11 +726,29 @@ impl Shell {
     }
 
     /// Trang https vừa gửi ô đăng nhập. Địa chỉ là của khung chính do Chromium báo.
-    pub fn on_login_submit(&mut self, url: String, user: String, pass: String) {
+    pub fn on_new_password_field(&mut self, browser: i32, url: String) {
+        if !self.settings.offer_save_passwords || self.settings.never_save_passwords.contains(&crate::vault::norm_host(&url)) {
+            return;
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-newpw] gợi ý mật khẩu mạnh cho {}", crate::vault::norm_host(&url));
+        }
+        self.pending_gen = Some((browser, url));
+        self.schedule_push();
+    }
+
+    pub fn on_login_submit(&mut self, url: String, user: String, pass: String, generated: bool) {
         if !self.settings.offer_save_passwords {
             return;
         }
         let host = crate::vault::norm_host(&url);
+        if generated && !host.is_empty() {
+            // Mật khẩu do Deskway tạo: lưu luôn như Chrome, không hỏi.
+            self.pending_gen = None;
+            self.pending_login = Some((url, user, pass, false));
+            self.handle(Command::LoginSave { save: true, never: false });
+            return;
+        }
         if host.is_empty() || self.settings.never_save_passwords.contains(&host) {
             return;
         }
@@ -2459,6 +2480,20 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
+            Command::GenPassword { use_it } => {
+                if let Some((browser, url)) = self.pending_gen.take() {
+                    if use_it {
+                        if let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) {
+                            // Chỉ điền khi khung chính vẫn là trang đó.
+                            if crate::vault::norm_host(&crate::tasks::s(&f.url())) == crate::vault::norm_host(&url) {
+                                f.execute_java_script(Some(&cs("window.__dwGenFill&&window.__dwGenFill();")), Some(&cs("deskway://passwords")), 0);
+                                self.ui_call("__dw.toast('Đã điền mật khẩu mạnh. Bấm đăng ký là Deskway lưu lại')");
+                            }
+                        }
+                    }
+                }
+                self.schedule_push();
+            }
             Command::LoginSave { save, never } => {
                 if let Some((url, user, pass, _)) = self.pending_login.take() {
                     let host = crate::vault::norm_host(&url);
@@ -2710,6 +2745,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let mut v = prompts;
                 if let Some((url, user, _, update)) = &self.pending_login {
                     v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
+                }
+                if let Some((_, url)) = &self.pending_gen {
+                    v.push(serde_json::json!({"kind": "genpw", "origin": crate::vault::norm_host(url)}));
                 }
                 v
             }),

@@ -268,6 +268,13 @@ function render() {
 function renderCards() {
   let h = "";
   for (const p of S.prompts || []) {
+    if (p.kind === "genpw") {
+      h += `<div class="card"><div class="t">Dùng mật khẩu mạnh cho ${esc(p.origin)}?</div>
+        <div class="d">Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.</div>
+        <div class="row"><button class="btn primary" data-act="genpw-yes">Dùng</button>
+        <button class="btn" data-act="genpw-no">Không</button></div></div>`;
+      continue;
+    }
     if (p.kind === "login") {
       h += `<div class="card"><div class="t">${p.update ? "Cập nhật" : "Lưu"} mật khẩu cho ${esc(p.origin)}?</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
@@ -401,9 +408,39 @@ const ACTIONS = [
 ];
 const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
+// Máy tính ở thanh lệnh: + - * / ^ % ( ), dấu phẩy thập phân kiểu Việt. Tự phân tích, không dùng eval.
+function calc(q) {
+  const src = q.replace(/^=\s*/, "").replace(/\s+/g, "").replace(/×/g, "*").replace(/÷/g, "/").replace(/:/g, "/");
+  if (!/^[\d.,+\-*/^%()]+$/.test(src) || !/[+\-*/^%]/.test(src.replace(/^-/, "")) || !/\d/.test(src)) return null;
+  const toks = src.replace(/(\d),(\d)/g, "$1.$2").match(/\d+(?:\.\d+)?|[+\-*/^%()]/g);
+  if (!toks || toks.join("") !== src.replace(/(\d),(\d)/g, "$1.$2")) return null;
+  let i = 0;
+  const peek = () => toks[i], take = () => toks[i++];
+  const prim = () => {
+    const t = take();
+    if (t === "(") { const v = add(); if (take() !== ")") throw 0; return v; }
+    if (t === "-") return -prim();
+    if (t === "+") return prim();
+    if (t === undefined || isNaN(+t)) throw 0;
+    let v = +t;
+    if (peek() === "%") { take(); v /= 100; }
+    return v;
+  };
+  const pow = () => { const b = prim(); if (peek() === "^") { take(); return Math.pow(b, pow()); } return b; };
+  const mul = () => { let v = pow(); while (peek() === "*" || peek() === "/") { const o = take(); const r = pow(); v = o === "*" ? v * r : v / r; } return v; };
+  const add = () => { let v = mul(); while (peek() === "+" || peek() === "-") { const o = take(); const r = mul(); v = o === "+" ? v + r : v - r; } return v; };
+  try {
+    const v = add();
+    if (i !== toks.length || !isFinite(v)) return null;
+    return +v.toPrecision(12);
+  } catch (e) { return null; }
+}
+
 function buildSuggestions(list) {
   const q = $("#bar-input").value.trim();
   const out = [];
+  const c = q ? calc(q) : null;
+  if (c !== null) out.push({ type: "calc", title: c.toLocaleString("vi-VN", { maximumFractionDigits: 10 }), value: String(c) });
   if (q) out.push({ type: "go", title: q, url: "" });
   if (q.length >= 2 && barMode !== "find") {
     const f = fold(q).replace(/^>\s*/, "");
@@ -422,6 +459,9 @@ function renderSuggest() {
   box.hidden = false;
   box.innerHTML = sugItems.map((s, i) => {
     const sel = i === sugSel ? "sel" : "";
+    if (s.type === "calc") {
+      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg><span class="t">= ${esc(s.title)}</span><span class="k">Enter để chép</span></div>`;
+    }
     if (s.type === "action") {
       return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${esc(s.title)}</span><span class="k">Lệnh</span></div>`;
     }
@@ -442,6 +482,7 @@ function pickSuggestion(i) {
   const s = sugItems[i];
   if (!s) return;
   const newTab = barMode === "new";
+  if (s.type === "calc") { __dw.copy(s.value); toast(`Đã chép ${s.title}`); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "action") { $("#bar-input").blur(); closeBar(); s.run(); return; }
   if (s.type === "search") { send({ cmd: "go", text: s.title, new_tab: barMode === "new" || !S.active }); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "tab") send({ cmd: "activate", tab: s.tab });
@@ -555,6 +596,8 @@ function doAct(a) {
     case "library": return send({ cmd: "open_library", section: "history" });
     case "clear-space": return send({ cmd: "clear_space" });
     case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
+    case "genpw-yes": return send({ cmd: "gen_password", use_it: true });
+    case "genpw-no": return send({ cmd: "gen_password", use_it: false });
     case "login-save": return send({ cmd: "login_save", save: true });
     case "login-no": return send({ cmd: "login_save", save: false });
     case "login-never": return send({ cmd: "login_save", save: false, never: true });

@@ -37,7 +37,7 @@
   root.innerHTML = `<style>
     :host { all: initial; }
     .w { min-height: 100%; background: ${dark ? "#151517" : "#f6f4ef"}; color: ${dark ? "#e8e8ea" : "#1d1d1f"}; }
-    .a { max-width: 680px; margin: 0 auto; padding: 56px 24px 96px; font: 19px/1.7 Georgia, "Times New Roman", serif; }
+    .a { max-width: 680px; margin: 0 auto; padding: 56px 24px 96px; font: 19px/1.7 Cambria, "Times New Roman", serif; }
     h1.t { font: 600 32px/1.25 "Segoe UI", system-ui, sans-serif; margin: 0 0 8px; }
     .s { font: 13px "Segoe UI", system-ui, sans-serif; opacity: .6; margin-bottom: 32px; }
     img, video { max-width: 100%; height: auto; border-radius: 6px; }

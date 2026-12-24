@@ -97,6 +97,8 @@ pub enum Command {
     Reader,
     /// Trả lời thẻ "Lưu mật khẩu?".
     LoginSave { save: bool, #[serde(default)] never: bool },
+    /// Trả lời thẻ "Dùng mật khẩu mạnh?".
+    GenPassword { use_it: bool },
     /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.
     SleepSpace { space: SpaceId, #[serde(default)] others: bool },
     /// Không gian kế tiếp / trước đó (Ctrl+Alt+→/←, vuốt ngang).
