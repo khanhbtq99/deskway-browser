@@ -715,7 +715,11 @@ impl Shell {
         self.schedule_push();
     }
 
-    pub fn set_drag_regions(&mut self, regions: Vec<DraggableRegion>) {
+    pub fn set_drag_regions(&mut self, browser: i32, regions: Vec<DraggableRegion>) {
+        let sidebar = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+        if browser != sidebar {
+            return;
+        }
         if let Some(w) = &self.window {
             w.set_draggable_regions(Some(&regions));
         }
@@ -1350,11 +1354,17 @@ impl Shell {
         self.close_peek();
         let Some(w) = self.window.clone() else { return };
         // Lớp nền mờ phủ trang đang xem; bấm vào đó thì đóng, như Glance của Zen.
-        if let Some(bg) = label_button_create(Some(&mut handlers::GlanceButton::new(0)), Some(&cs(""))) {
+        // Một khung nền màu tối trong suốt một phần, trong đó là một nút phủ kín để nhận cú bấm.
+        if let (Some(panel), Some(bg)) = (panel_create(None), label_button_create(Some(&mut handlers::GlanceButton::new(0)), Some(&cs("")))) {
+            panel.set_background_color(0x59000000);
+            if let Some(l) = panel.set_to_fill_layout() {
+                let _ = l;
+            }
             bg.set_ink_drop_enabled(0);
-            bg.set_background_color(0x66000000);
             bg.set_focusable(0);
-            let mut v = View::from(&bg);
+            let mut bv = View::from(&bg);
+            panel.add_child_view(Some(&mut bv));
+            let mut v = View::from(&panel);
             if let Some(c) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 0) {
                 self.peek_extra.push(c);
             }
@@ -1377,9 +1387,9 @@ impl Shell {
             };
             let (bgc, fg, hover) = if dark { (0xFF2A2A30u32, 0xFFE8E8EAu32, 0xFF3A3A42u32) } else { (0xFFFFFFFFu32, 0xFF1E1E22u32, 0xFFEDEDEFu32) };
             bar.set_background_color(0x00000000);
-            for (id, glyph, tip) in [(1, "\u{E8BB}", "Đóng (Esc)"), (2, "\u{E740}", "Mở thành tab (Ctrl+O)"), (3, "\u{E90D}", "Chia đôi với tab đang xem")] {
+            for (id, glyph, tip) in [(1, "\u{2715}", "Đóng (Esc)"), (2, "\u{2197}", "Mở thành tab (Ctrl+O)"), (3, "\u{25E7}", "Chia đôi với tab đang xem")] {
                 if let Some(b) = label_button_create(Some(&mut handlers::GlanceButton::new(id)), Some(&cs(glyph))) {
-                    b.set_font_list(Some(&cs("Segoe Fluent Icons, Segoe MDL2 Assets, 13px")));
+                    b.set_font_list(Some(&cs("Segoe UI Symbol, Segoe UI, 15px")));
                     b.set_enabled_text_colors(fg);
                     b.set_text_color(ButtonState::HOVERED, fg);
                     b.set_text_color(ButtonState::PRESSED, fg);

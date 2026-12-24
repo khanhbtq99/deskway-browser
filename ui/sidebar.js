@@ -138,7 +138,7 @@ function tintBg() {
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
-  const k = document.documentElement.dataset.theme === "light" ? 0.09 : 0.11;
+  const k = document.documentElement.dataset.theme === "light" ? 0.16 : 0.18;
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 

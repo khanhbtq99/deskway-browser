@@ -859,12 +859,15 @@ wrap_drag_handler! {
     impl DragHandler {
         fn on_draggable_regions_changed(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             regions: Option<&[DraggableRegion]>,
         ) {
+            // Chỉ vùng kéo của thanh bên: trang nội bộ (Thư viện, Cài đặt) dùng chung handler này và
+            // báo danh sách rỗng, nếu nhận thì cửa sổ mất chỗ kéo.
+            let id = browser.map(|b| b.identifier()).unwrap_or(0);
             let regions: Vec<DraggableRegion> = regions.map(|r| r.to_vec()).unwrap_or_default();
-            defer(move |sh| sh.set_drag_regions(regions));
+            defer(move |sh| sh.set_drag_regions(id, regions));
         }
     }
 }
