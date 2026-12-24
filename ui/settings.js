@@ -54,6 +54,7 @@ function general() {
     ${dbRow}
     ${row("Giao diện", "Theo Windows sẽ tự đổi sáng tối cùng hệ thống", seg("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]]))}
     ${row("Công cụ tìm kiếm", "Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh", sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]]))}
+    ${row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions"))}
     ${row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session"))}
     ${row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login"))}
     ${row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent"))}
@@ -174,7 +175,7 @@ function update() {
 }
 
 function keys() {
-  const K = [["Tab mới", "Ctrl T"], ["Thanh lệnh", "Ctrl L"], ["Đóng tab", "Ctrl W"], ["Mở lại tab vừa đóng", "Ctrl Shift T"], ["Chuyển tab", "Ctrl Tab"], ["Tới tab thứ n", "Ctrl 1…9"], ["Đổi không gian", "Alt 1…9"], ["Không gian kế tiếp, trước đó", "Ctrl Alt → / ←"], ["Đổi không gian bằng chuột", "Ctrl + lăn chuột"], ["Dọn tab chưa ghim", "Ctrl Shift K"], ["Xem nhanh liên kết", "Shift + bấm"], ["Mở xem nhanh thành tab", "Ctrl O"], ["Chia đôi màn hình", "Ctrl Shift D"], ["Ghim tab", "Ctrl Shift P"], ["Thu gọn thanh bên", "Ctrl Shift S"], ["Chép địa chỉ", "Ctrl Shift C"], ["Chép địa chỉ dạng Markdown", "Ctrl Alt Shift C"], ["Tìm trong trang", "Ctrl F"], ["Thêm hoặc bỏ dấu trang", "Ctrl D"], ["Lịch sử", "Ctrl H"], ["Dấu trang", "Ctrl Shift O"], ["In trang", "Ctrl P"], ["Phóng to, thu nhỏ", "Ctrl + / Ctrl −"], ["Công cụ nhà phát triển", "F12"]];
+  const K = [["Tab mới", "Ctrl T"], ["Thanh lệnh", "Ctrl L"], ["Đóng tab", "Ctrl W"], ["Mở lại tab vừa đóng", "Ctrl Shift T"], ["Chuyển tab", "Ctrl Tab"], ["Tới tab thứ n", "Ctrl 1…9"], ["Đổi không gian", "Alt 1…9"], ["Không gian kế tiếp, trước đó", "Ctrl Alt → / ←"], ["Đổi không gian bằng chuột", "Ctrl + lăn chuột"], ["Dọn tab chưa ghim", "Ctrl Shift K"], ["Không gian riêng tư", "Ctrl Shift N"], ["Xem nhanh liên kết", "Shift + bấm"], ["Mở xem nhanh thành tab", "Ctrl O"], ["Chia đôi màn hình", "Ctrl Shift D"], ["Ghim tab", "Ctrl Shift P"], ["Thu gọn thanh bên", "Ctrl Shift S"], ["Chép địa chỉ", "Ctrl Shift C"], ["Chép địa chỉ dạng Markdown", "Ctrl Alt Shift C"], ["Tìm trong trang", "Ctrl F"], ["Thêm hoặc bỏ dấu trang", "Ctrl D"], ["Lịch sử", "Ctrl H"], ["Dấu trang", "Ctrl Shift O"], ["In trang", "Ctrl P"], ["Phóng to, thu nhỏ", "Ctrl + / Ctrl −"], ["Công cụ nhà phát triển", "F12"]];
   return sec("keys", "Phím tắt", "", `<div class="card"><div class="keys">${K.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => x === "/" ? " " : `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("")}</div></div>`);
 }
 
@@ -309,7 +310,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

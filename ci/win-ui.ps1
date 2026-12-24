@@ -166,15 +166,33 @@ $shotItem = FindEl @("Chụp màn hình trang") 4
 if ($shotItem) { PressEl $shotItem; Start-Sleep 3 } else { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); "Không thấy mục Chụp màn hình trang" }
 $dl = [Environment]::GetFolderPath("UserProfile") + "\Downloads"
 "Ảnh chụp trong Tải xuống: $((Get-ChildItem $dl -Filter 'Ảnh chụp*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length) byte" }) -join ', ')"
-# Rời tab đang phát video: video phải nổi lên.
-[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 4
+# Rời tab đang phát video (sang tab đầu): video phải nổi lên.
+[System.Windows.Forms.SendKeys]::SendWait("^1"); Start-Sleep 4
 Shot "win-16-video-noi.jpg"
-# Quay lại tab video, bấm liên kết mở tab mới, rồi Alt+← phải đóng tab đó.
-[System.Windows.Forms.SendKeys]::SendWait("^w"); Start-Sleep 2
-Click ($r.L + 600) ($r.T + 330) $false; Start-Sleep 4
+# Quay lại tab video (tab cuối), bấm liên kết mở tab mới, rồi Alt+← phải đóng tab đó.
+[System.Windows.Forms.SendKeys]::SendWait("^9"); Start-Sleep 3
+$lk = FindEl @("Mở tab mới từ liên kết") 4
+if ($lk) { PressEl $lk } else { Click ($r.L + 620) ($r.T + 345) $false }
+Start-Sleep 4
+Shot "win-17a-tab-moi-tu-lien-ket.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("%{LEFT}"); Start-Sleep 2
 Shot "win-17-lui-dong-tab.jpg"
 "Nhật ký video nổi, Lùi: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-pip|deskway-back|deskway-shot|deskway-loginsave" | ForEach-Object { $_.Line }) -join ' / ')"
+# Không gian riêng tư và bảng lệnh.
+[System.Windows.Forms.SendKeys]::SendWait("^+n"); Start-Sleep 3
+Shot "win-18-rieng-tu.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("chup"); Start-Sleep 2
+Shot "win-19-bang-lenh.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("%1"); Start-Sleep 1
+# Chế độ đọc từ bảng lệnh (gõ không dấu).
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/test-pages/article.html{ENTER}"); Start-Sleep 4
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("che do doc"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+Shot "win-20-che-do-doc.jpg"
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }

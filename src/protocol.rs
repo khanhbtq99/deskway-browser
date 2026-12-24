@@ -42,6 +42,10 @@ pub enum Command {
     SpaceAdd { name: String, icon: String, color: String },
     SpaceEdit { space: SpaceId, name: String, icon: String, color: String },
     SpaceRemove { space: SpaceId },
+    /// Đổi nơi giữ đăng nhập của không gian: "" dùng chung, "own" hồ sơ riêng trên đĩa.
+    SpaceProfile { space: SpaceId, own: bool },
+    /// Không gian riêng tư mới (không lưu lịch sử, cookie mất khi đóng).
+    SpacePrivate,
     SiteAdblock { on: bool },
     Settings { patch: Value },
     Window { action: String },
@@ -87,6 +91,10 @@ pub enum Command {
     SleepIsland { island: IslandId },
     /// Đặt tên riêng cho tab; rỗng là về tiêu đề trang.
     TabLabel { tab: TabId, label: String },
+    /// Chụp phần trang đang thấy của tab đang mở.
+    Screenshot,
+    /// Bật hoặc tắt chế độ đọc ở tab đang mở.
+    Reader,
     /// Trả lời thẻ "Lưu mật khẩu?".
     LoginSave { save: bool, #[serde(default)] never: bool },
     /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.
@@ -170,8 +178,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
     let active = s.active_tab();
     let at = active.and_then(|a| s.tabs.get(&a));
     json!({
-        "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color})).collect::<Vec<_>>(),
-        "space": {"id": space.id, "name": space.name, "icon": space.icon, "color": space.color,
+        "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color, "profile": sp.profile})).collect::<Vec<_>>(),
+        "space": {"id": space.id, "name": space.name, "icon": space.icon, "color": space.color, "profile": space.profile,
                   "pinned": space.pinned.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
                   "items": items},
         "active": active,
@@ -288,6 +296,12 @@ mod tests {
     #[test]
     fn parse_commands() {
         assert_eq!(parse(r#"{"cmd":"activate","tab":3}"#), Some(Command::Activate { tab: 3 }));
+        assert_eq!(
+            parse(r#"{"cmd":"space_profile","space":2,"own":true}"#),
+            Some(Command::SpaceProfile { space: 2, own: true })
+        );
+        assert_eq!(parse(r#"{"cmd":"space_private"}"#), Some(Command::SpacePrivate));
+        assert_eq!(parse(r#"{"cmd":"tab_label","tab":4,"label":"Thư"}"#), Some(Command::TabLabel { tab: 4, label: "Thư".into() }));
         assert_eq!(
             parse(r#"{"cmd":"move","tab":3,"space":1,"target":{"to":"island","island":9,"index":0}}"#),
             Some(Command::Move { tab: 3, space: 1, target: Target::Island { island: 9, index: 0 } })

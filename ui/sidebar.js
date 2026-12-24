@@ -25,10 +25,11 @@ const SPACE_ICONS = {
   idea: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
   lab: '<path d="M10 3v6.5L4.8 18.6A1.6 1.6 0 0 0 6.2 21h11.6a1.6 1.6 0 0 0 1.4-2.4L14 9.5V3M8.5 3h7M7.2 15h9.6"/>',
   heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7.2 4.5 4.5 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  private: '<path d="M3 11h18M5.5 11l1.6-5.2A1.5 1.5 0 0 1 8.5 4.8h7a1.5 1.5 0 0 1 1.4 1L18.5 11"/><circle cx="7.5" cy="16" r="2.8"/><circle cx="16.5" cy="16" r="2.8"/><path d="M10.3 16h3.4"/>',
   folder: '<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
 };
 const EMOJI_ICON = { "🏠": "home", "💼": "work", "📚": "book", "🎮": "game", "🎵": "music", "🛒": "shop", "✈️": "travel", "💡": "idea", "🧪": "lab", "❤️": "heart" };
-const ICONS = Object.keys(SPACE_ICONS);
+const ICONS = Object.keys(SPACE_ICONS).filter((k) => k !== "private");
 function spaceIcon(sp) {
   const key = SPACE_ICONS[sp.icon] ? sp.icon : EMOJI_ICON[sp.icon];
   if (key) return `<svg viewBox="0 0 24 24">${SPACE_ICONS[key]}</svg>`;
@@ -63,8 +64,17 @@ window.__dw = {
     render();
   },
   suggestions(list) {
+    lastList = list;
     sugItems = buildSuggestions(list);
     sugSel = 0;
+    renderSuggest();
+  },
+  engineSuggest(q, list) {
+    if (!barMode || barMode === "find" || $("#bar-input").value.trim() !== q) return;
+    engine = { q, list };
+    const keep = sugItems[sugSel];
+    sugItems = buildSuggestions(lastList);
+    sugSel = Math.max(0, sugItems.indexOf(keep));
     renderSuggest();
   },
   focusBar(mode) { openBar(mode); },
@@ -227,7 +237,7 @@ function render() {
   $("#dl-btn").style.display = (S.downloads || []).length ? "" : "none";
 
   $("#space-ico").innerHTML = spaceIcon(S.space);
-  $("#space-name").textContent = S.space.name;
+  $("#space-name").textContent = S.space.name + (S.space.profile === "private" ? " · không lưu lịch sử" : S.space.profile ? " · đăng nhập riêng" : "");
 
   const scroll = $("#list").scrollTop;
   $("#list").innerHTML = S.space.items.map((it) => {
@@ -367,10 +377,41 @@ function closeBar() {
   render();
 }
 
+let lastList = [], engine = { q: "", list: [] };
+
+// Bảng lệnh như Zen: gõ tên việc muốn làm ở thanh lệnh (không dấu cũng được).
+const ACTIONS = [
+  ["Không gian mới", "tao them khong gian moi space new", () => doAct("space-add")],
+  ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
+  ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
+  ["Thôi chia đôi", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  ["Ghim hoặc bỏ ghim tab", "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) })],
+  ["Thu gọn thanh bên", "thu gon an thanh ben compact", () => doAct("compact")],
+  ["Chụp màn hình trang", "chup man hinh anh trang screenshot", () => send({ cmd: "screenshot" })],
+  ["Chế độ đọc", "che do doc bai viet reader", () => send({ cmd: "reader" })],
+  ["Dọn tab chưa ghim", "don dong tab clear", () => send({ cmd: "clear_space" })],
+  ["Mở lại tab vừa đóng", "mo lai tab vua dong reopen", () => send({ cmd: "reopen_closed" })],
+  ["Lịch sử", "lich su history", () => send({ cmd: "open_library", section: "history" })],
+  ["Dấu trang", "dau trang bookmark", () => send({ cmd: "open_library", section: "bookmarks" })],
+  ["Cài đặt", "cai dat settings tuy chon", () => doAct("settings")],
+  ["Tiện ích Chrome", "tien ich extension", () => send({ cmd: "extensions" })],
+  ["Cửa hàng Chrome", "cua hang chrome web store", () => send({ cmd: "web_store" })],
+  ["In trang", "in trang print", () => send({ cmd: "print" })],
+  ["Cho các tab khác ngủ", "ngu tab khac giai phong ram bo nho", () => send({ cmd: "sleep_space", space: S.space.id })],
+];
+const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+
 function buildSuggestions(list) {
   const q = $("#bar-input").value.trim();
   const out = [];
   if (q) out.push({ type: "go", title: q, url: "" });
+  if (q.length >= 2 && barMode !== "find") {
+    const f = fold(q).replace(/^>\s*/, "");
+    const words = f.split(/\s+/).filter(Boolean);
+    ACTIONS.filter(([name, kw]) => { const hay = fold(name) + " " + kw; return words.every((w) => hay.includes(w)); })
+      .slice(0, 3).forEach(([name, , run]) => out.push({ type: "action", title: name, run }));
+  }
+  if (q && engine.q === q) for (const t of engine.list) out.push({ type: "search", title: t, url: "" });
   for (const s of list) out.push(s);
   return out;
 }
@@ -381,6 +422,12 @@ function renderSuggest() {
   box.hidden = false;
   box.innerHTML = sugItems.map((s, i) => {
     const sel = i === sugSel ? "sel" : "";
+    if (s.type === "action") {
+      return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${esc(s.title)}</span><span class="k">Lệnh</span></div>`;
+    }
+    if (s.type === "search") {
+      return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}<span class="t">${esc(s.title)}</span></div>`;
+    }
     if (s.type === "go") {
       const looksUrl = /^[^\s]+\.[a-z]{2,}(\/|$)|^https?:|^localhost/i.test(s.title);
       return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}
@@ -395,6 +442,8 @@ function pickSuggestion(i) {
   const s = sugItems[i];
   if (!s) return;
   const newTab = barMode === "new";
+  if (s.type === "action") { $("#bar-input").blur(); closeBar(); s.run(); return; }
+  if (s.type === "search") { send({ cmd: "go", text: s.title, new_tab: barMode === "new" || !S.active }); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "tab") send({ cmd: "activate", tab: s.tab });
   else if (s.type === "archived") send({ cmd: "unarchive", url: s.url });
   else if (s.type === "go") send({ cmd: "go", text: s.title, new_tab: newTab || !S.active });
@@ -596,12 +645,15 @@ document.addEventListener("contextmenu", (e) => {
     ].join("");
   } else if (sp) {
     const id = +sp.dataset.space;
+    const spObj = S.spaces.find((x) => x.id === id);
     html = [
       item(`spswitch:${id}`, "Chuyển sang không gian này", "Alt+số"),
       item(`sprename:${id}`, "Đổi tên không gian"),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       "<hr>",
+      spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? "Dùng chung đăng nhập với không gian khác" : "Đăng nhập riêng cho không gian này") : "",
+      item("private-new", "Không gian riêng tư", "Ctrl+Shift+N"),
       item(`spsleep:${id}`, "Cho cả không gian ngủ"),
       S.spaces.length > 1 ? item(`spsleepother:${id}`, "Cho các không gian khác ngủ") : "",
       item("space-add", "Thêm không gian mới"),
@@ -717,9 +769,14 @@ menu.addEventListener("click", (e) => {
       return isl && __dw.copy(isl.tabs.map((t) => t.url).filter(Boolean).join("\n"));
     }
     case "spswitch": return send({ cmd: "space_switch", space: id });
+    case "spprofile": {
+      if (b === "1" && !confirm("Không gian này sẽ có cookie và đăng nhập riêng, như một trình duyệt khác: đăng nhập tài khoản thứ hai được. Tiện ích Chrome không chạy trong không gian này. Các tab đang mở sẽ tải lại.")) return;
+      return send({ cmd: "space_profile", space: id, own: b === "1" });
+    }
     case "spsleep": return send({ cmd: "sleep_space", space: id });
     case "spsleepother": return send({ cmd: "sleep_space", space: id, others: true });
     case "space-add": case "island-new": case "compact": case "settings": return doAct(k);
+    case "private-new": return send({ cmd: "space_private" });
   }
 });
 

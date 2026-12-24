@@ -185,7 +185,7 @@ pub fn changed_files(install: &Path, m: &Manifest) -> Vec<FileEntry> {
 
 /// Máy khách HTTP dùng TLS của hệ điều hành. ureq 3 mặc định dùng Rustls, mà bản này không bật
 /// Rustls, nên gọi ureq::get thẳng với https sẽ panic (lỗi này làm tự cập nhật không chạy được).
-fn agent() -> ureq::Agent {
+pub fn agent() -> ureq::Agent {
     use ureq::tls::{TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
         .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
@@ -490,4 +490,28 @@ mod tests {
         assert!(safe_rel("C:\\\\x").is_none());
         assert!(safe_rel("locales/vi.pak").is_some());
     }
+}
+
+
+/// Gợi ý tìm kiếm của bộ máy đang chọn (như thanh địa chỉ Chrome, Zen). Lỗi mạng thì trả rỗng.
+pub fn search_suggestions(engine: &str, q: &str) -> Vec<String> {
+    let enc: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
+    let url = match engine {
+        "duckduckgo" => format!("https://duckduckgo.com/ac/?type=list&q={enc}"),
+        "bing" => format!("https://api.bing.com/osjson.aspx?query={enc}"),
+        // Cốc Cốc không có địa chỉ gợi ý công khai: dùng của Google.
+        _ => format!("https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q={enc}"),
+    };
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
+        .timeout_global(Some(std::time::Duration::from_secs(3)))
+        .build()
+        .into();
+    let Ok(mut res) = agent.get(&url).call() else { return vec![] };
+    let Ok(text) = res.body_mut().with_config().limit(64 * 1024).read_to_string() else { return vec![] };
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    v.get(1)
+        .and_then(|a| a.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).filter(|x| x != q).take(4).collect())
+        .unwrap_or_default()
 }

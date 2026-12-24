@@ -222,6 +222,7 @@ pub mod menu_id {
     pub const SPLIT_PAGE: i32 = 26537;
     pub const BOOKMARK: i32 = 26538;
     pub const SCREENSHOT: i32 = 26539;
+    pub const READER: i32 = 26540;
 }
 
 fn short(t: &str, n: usize) -> String {
@@ -319,6 +320,9 @@ wrap_context_menu_handler! {
                 }
                 m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_PRINT), Some(&CefString::from("In…")));
                 add(SCREENSHOT, "Chụp màn hình trang");
+                if t.page.starts_with("http") {
+                    add(READER, "Chế độ đọc");
+                }
                 m.add_separator();
                 add(ZAP, "Ẩn phần tử trên trang…");
                 add(ADBLOCK, if crate::blocker::is_allowed_site(&crate::model::host_of(&t.page)) { "Bật lại chặn quảng cáo ở trang này" } else { "Tắt chặn quảng cáo ở trang này" });

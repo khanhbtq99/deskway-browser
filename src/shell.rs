@@ -117,6 +117,7 @@ mod acc {
     pub const SPACE_PREV: i32 = 1028;
     pub const CLEAR_SPACE: i32 = 1029;
     pub const COPY_MD: i32 = 1030;
+    pub const PRIVATE: i32 = 1031;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -215,6 +216,8 @@ pub struct Shell {
     pip: std::collections::HashSet<TabId>,
     /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
     mru_cycle: Option<(Vec<TabId>, usize, std::time::Instant)>,
+    /// Ngữ cảnh cookie riêng theo hồ sơ của không gian (tạo khi cần).
+    contexts: HashMap<String, RequestContext>,
     /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
     chrome_rgb: u32,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
@@ -310,6 +313,7 @@ pub fn start() {
         prev_visible: Vec::new(),
         pip: Default::default(),
         mru_cycle: None,
+        contexts: HashMap::new(),
         chrome_rgb: 0xFF1E1E22,
         panels: HashMap::new(),
         panel_open: None,
@@ -615,6 +619,7 @@ impl Shell {
             (SPACE_PREV, 0x25, 0, 1, 1),  // Ctrl+Alt+←
             (CLEAR_SPACE, 0x4B, 1, 1, 0), // Ctrl+Shift+K: đóng tab chưa ghim, như Zen
             (COPY_MD, 0x43, 1, 1, 1),     // Ctrl+Alt+Shift+C: chép địa chỉ dạng Markdown, như Zen
+            (PRIVATE, 0x4E, 1, 1, 0),     // Ctrl+Shift+N: không gian riêng tư
         ];
         for &(id, key, sh, ct, al) in keys {
             w.set_accelerator(id, key, sh, ct, al, 1);
@@ -815,13 +820,14 @@ impl Shell {
         let url = if let Some((u, _)) = internal { u } else if t.url.is_empty() { newtab_url() } else { t.url.clone() };
         let settings = self.browser_settings();
         let mut delegate = TabViewDelegate::new(tab);
+        let mut ctx = if is_settings { None } else { self.context_for(&self.session.profile_of(tab)) };
         let client = if is_settings { &mut self.ui_client } else { &mut self.tab_client };
         let Some(view) = browser_view_create(
             Some(client),
             Some(&cs(&url)),
             Some(&settings),
             None,
-            None,
+            ctx.as_mut(),
             Some(&mut delegate),
         ) else {
             return;
@@ -843,6 +849,31 @@ impl Shell {
             }
         }
         self.live.insert(tab, view);
+    }
+
+    /// Ngữ cảnh cookie cho một hồ sơ không gian. "" là hồ sơ chính (None: dùng mặc định).
+    fn context_for(&mut self, profile: &str) -> Option<RequestContext> {
+        if profile.is_empty() {
+            return None;
+        }
+        if let Some(c) = self.contexts.get(profile) {
+            return Some(c.clone());
+        }
+        let cache = if profile == "private" {
+            String::new()
+        } else {
+            let safe: String = profile.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+            crate::settings::profile_dir().join("User Data").join(format!("Space-{safe}")).to_string_lossy().to_string()
+        };
+        let settings = RequestContextSettings {
+            cache_path: cs(&cache),
+            persist_session_cookies: (profile != "private") as i32,
+            accept_language_list: cs("vi-VN,vi,en-US,en"),
+            ..Default::default()
+        };
+        let c = request_context_create_context(Some(&settings), None)?;
+        self.contexts.insert(profile.to_string(), c.clone());
+        Some(c)
     }
 
     /// Cho tab ngủ: đóng tiến trình, giữ lại địa chỉ và tiêu đề.
@@ -1158,7 +1189,9 @@ impl Shell {
             visit = Some(t.url.clone());
         }
         if let Some(url) = visit {
-            self.session.record_visit(&url, &title);
+            if self.session.profile_of(tab) != "private" {
+                self.session.record_visit(&url, &title);
+            }
         }
         if self.session.active_tab() == Some(tab) {
             if let Some(w) = &self.window {
@@ -1250,6 +1283,11 @@ impl Shell {
                 self.open_from(browser, u, false);
             }
             COPY_PAGE_URL => copy(self, &t.page),
+            READER => {
+                if let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(include_str!("../assets/reader.js"))), Some(&cs("deskway://reader")), 0);
+                }
+            }
             SCREENSHOT => {
                 if let Some(b) = self.browser_by_id(browser) {
                     let host = host_of(&t.page).replace(['.', ':'], "-");
@@ -1695,6 +1733,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&u).unwrap()));
                 }
             }
+            PRIVATE => self.handle(Command::SpacePrivate),
             COPY_MD => {
                 if let Some((title, u)) = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| (t.title.clone(), t.url.clone())) {
                     let t = title.replace(['[', ']'], "");
@@ -1905,7 +1944,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Move { tab, space, target } => {
                 let was_active = self.session.active_tab() == Some(tab);
+                let before = self.session.profile_of(tab);
                 self.session.move_tab(tab, space, target);
+                if self.session.profile_of(tab) != before && self.live.contains_key(&tab) {
+                    // Sang không gian dùng đăng nhập khác: mở lại tab trong hồ sơ mới.
+                    self.put_to_sleep(tab);
+                }
                 if was_active && space != self.session.active_space {
                     // Kéo tab đang mở sang không gian khác: đi theo nó.
                     self.session.activate(tab);
@@ -2059,7 +2103,38 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
+            Command::SpaceProfile { space, own } => {
+                let tabs = self.session.order(space);
+                if let Some(sp) = self.session.space_mut(space) {
+                    if sp.profile == "private" {
+                        return;
+                    }
+                    sp.profile = if own { format!("kg{space}") } else { String::new() };
+                }
+                // Mở lại các tab đang chạy trong hồ sơ mới.
+                for t in tabs {
+                    if self.live.contains_key(&t) {
+                        self.put_to_sleep(t);
+                    }
+                }
+                self.show_active();
+            }
+            Command::SpacePrivate => {
+                if let Some(sp) = self.session.spaces.iter().find(|s| s.profile == "private").map(|s| s.id) {
+                    self.handle(Command::SpaceSwitch { space: sp });
+                    return;
+                }
+                let id = self.session.add_space("Riêng tư", "private", "violet");
+                if let Some(sp) = self.session.space_mut(id) {
+                    sp.profile = "private".into();
+                }
+                self.handle(Command::SpaceSwitch { space: id });
+            }
             Command::SpaceRemove { space } => {
+                if self.session.space(space).map(|s| s.profile == "private").unwrap_or(false) {
+                    // Đóng không gian riêng tư thì bỏ luôn cookie của nó.
+                    self.contexts.remove("private");
+                }
                 for t in self.session.order(space) {
                     self.put_to_sleep(t);
                 }
@@ -2124,6 +2199,34 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::Suggest { q } => {
                 let v = protocol::suggest(&self.session, &q);
                 self.ui_call(&format!("__dw.suggestions({v})"));
+                // Gợi ý của bộ máy tìm kiếm: không gửi khi gõ địa chỉ, khi ở không gian riêng tư hay đã tắt.
+                let t = q.trim().to_string();
+                let looks_url = t.contains("://") || (!t.contains(' ') && t.contains('.'));
+                let private = self.session.current().profile == "private";
+                if self.settings.search_suggestions && !private && t.chars().count() >= 2 && t.len() <= 200 && !looks_url {
+                    let engine = self.settings.search.clone();
+                    std::thread::spawn(move || {
+                        let list = crate::update::search_suggestions(&engine, &t);
+                        if list.is_empty() {
+                            return;
+                        }
+                        let js = format!("__dw.engineSuggest({},{})", serde_json::to_string(&t).unwrap_or_default(), serde_json::to_string(&list).unwrap_or_default());
+                        post_ui(move || defer(move |sh| sh.ui_call(&js)));
+                    });
+                }
+            }
+            Command::Reader => {
+                if let Some(f) = self.active_browser().and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(include_str!("../assets/reader.js"))), Some(&cs("deskway://reader")), 0);
+                }
+            }
+            Command::Screenshot => {
+                let page = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()).unwrap_or_default();
+                if let Some(b) = self.active_browser() {
+                    let id = b.identifier();
+                    let t = handlers::MenuTarget { link: String::new(), link_text: String::new(), src: String::new(), is_image: false, is_media: false, selection: String::new(), page, x: 0, y: 0 };
+                    self.on_page_menu(id, handlers::menu_id::SCREENSHOT, t);
+                }
             }
             Command::DevTools => {
                 if let Some(h) = self.active_browser().and_then(|b| b.host()) {
@@ -2638,7 +2741,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     pub fn save_now(&mut self) {
         self.save_pending = false;
         self.settings.save(&profile());
-        if let Ok(t) = serde_json::to_string(&self.session) {
+        if let Ok(t) = serde_json::to_string(&self.session.without_private()) {
             let _ = write_atomic(&profile().join("session.json"), t.as_bytes());
         }
     }

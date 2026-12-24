@@ -62,6 +62,8 @@ pub struct Settings {
     pub launch_on_login: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
     pub close_on_back: bool,
+    /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
+    pub search_suggestions: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -107,6 +109,7 @@ impl Default for Settings {
             auto_pip: true,
             launch_on_login: false,
             close_on_back: true,
+            search_suggestions: true,
         }
     }
 }

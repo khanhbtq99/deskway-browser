@@ -93,6 +93,10 @@ pub struct Space {
     pub items: Vec<Item>,
     #[serde(default)]
     pub active: Option<TabId>,
+    /// Nơi giữ cookie và đăng nhập: "" dùng chung, "private" riêng tư (chỉ trong bộ nhớ, đóng là mất),
+    /// tên khác là một hồ sơ riêng trên đĩa (như container của Zen: đăng nhập tài khoản khác ở không gian khác).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub profile: String,
 }
 
 /// Nơi đặt một tab khi kéo thả.
@@ -184,8 +188,26 @@ impl Session {
             pinned: vec![],
             items: vec![],
             active: None,
+            profile: String::new(),
         });
         id
+    }
+
+    /// Hồ sơ cookie của không gian chứa tab.
+    pub fn profile_of(&self, tab: TabId) -> String {
+        self.space_of(tab).and_then(|sp| self.space(sp)).map(|s| s.profile.clone()).unwrap_or_default()
+    }
+
+    /// Bản để lưu ra đĩa: bỏ không gian riêng tư và các tab của nó.
+    pub fn without_private(&self) -> Session {
+        let mut c = self.clone();
+        let private: Vec<SpaceId> = c.spaces.iter().filter(|s| s.profile == "private").map(|s| s.id).collect();
+        if !private.is_empty() && private.len() < c.spaces.len() {
+            for id in private {
+                c.remove_space(id);
+            }
+        }
+        c
     }
 
     pub fn space(&self, id: SpaceId) -> Option<&Space> {
@@ -1048,6 +1070,19 @@ mod tests {
         assert_eq!(s.archive_idle(100, &[a], 1000), vec![b]);
         assert_eq!(s.archived[0].url, "https://b.com");
         s.check().unwrap();
+    }
+
+    #[test]
+    fn private_space_not_saved() {
+        let mut s = s();
+        let id = s.add_space("Riêng tư", "private", "violet");
+        s.space_mut(id).unwrap().profile = "private".into();
+        s.active_space = id;
+        let t = s.open_tab("https://example.com/", None, true);
+        assert_eq!(s.profile_of(t), "private");
+        let saved = s.without_private();
+        assert!(saved.spaces.iter().all(|x| x.profile != "private"));
+        assert!(!saved.tabs.contains_key(&t));
     }
 
     #[test]
