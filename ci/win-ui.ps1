@@ -11,6 +11,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   public struct RECT { public int L, T, R, B; }
 }
 "@
@@ -96,6 +97,22 @@ Shot "win-8-re-chuot-mep-trai.jpg"
 [W]::SetCursorPos($r.L + 700, $r.T + 300) | Out-Null; Start-Sleep 2
 Shot "win-9-roi-chuot.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^+s"); Start-Sleep 1
+# Xem nhanh kiểu Glance: Shift+bấm một liên kết, khung nổi có nền mờ và cột nút; Ctrl+O mở thành tab.
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("data:text/html,<a href=https://example.org/ style=display:block;height:100vh;font-size:48px>Glance</a>{ENTER}"); Start-Sleep 3
+$gx = [int](($r.L + 300 + $r.R) / 2); $gy = [int](($r.T + $r.B) / 2)
+[W]::SetCursorPos($gx, $gy) | Out-Null; Start-Sleep -Milliseconds 200
+[W]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 100; [W]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero); Start-Sleep 4
+Shot "win-11-xem-nhanh.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^o"); Start-Sleep 3
+Shot "win-12-xem-nhanh-thanh-tab.jpg"
+# Không gian: Ctrl+Alt+→ sang không gian kế (nền nhuộm màu không gian), Alt+1 về lại.
+[System.Windows.Forms.SendKeys]::SendWait("^%{RIGHT}"); Start-Sleep 2
+Shot "win-13-khong-gian-ke.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("%1"); Start-Sleep 2
+Shot "win-14-alt-1.jpg"
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }
 "--- deskway.log (cuối)"; Get-Content (Join-Path $env:DESKWAY_PROFILE "deskway.log") -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }

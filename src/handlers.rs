@@ -968,6 +968,23 @@ wrap_panel_delegate! {
     impl PanelDelegate {}
 }
 
+// Nút quanh khung xem nhanh (như Glance của Zen): 1 đóng, 2 mở thành tab, 3 chia đôi.
+// Nút 0 là lớp nền mờ phủ trang phía sau: bấm ra ngoài thì đóng.
+wrap_button_delegate! {
+    pub struct GlanceButton {
+        action: i32,
+    }
+
+    impl ViewDelegate {}
+
+    impl ButtonDelegate {
+        fn on_button_pressed(&self, _button: Option<&mut Button>) {
+            let a = self.action;
+            crate::shell::defer(move |sh| sh.glance_action(a));
+        }
+    }
+}
+
 wrap_browser_view_delegate! {
     pub struct UiViewDelegate {}
 

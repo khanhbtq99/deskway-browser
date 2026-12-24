@@ -125,6 +125,54 @@ function tabRow(t, ctx) {
   </div>`;
 }
 
+function hexRgb(v) {
+  v = (v || "").trim();
+  const m = v.match(/^#([0-9a-f]{6})$/i);
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  const r = v.match(/rgba?\(([^)]+)\)/);
+  return r ? r[1].split(",").slice(0, 3).map((x) => parseFloat(x)) : null;
+}
+
+function tintBg() {
+  const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
+  const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
+  if (!bg || !c) return "";
+  const k = document.documentElement.dataset.theme === "light" ? 0.09 : 0.11;
+  return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
+}
+
+// Đổi không gian thì danh sách tab trượt vào từ phía không gian mới, như Zen.
+function slideSpace() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ids = S.spaces.map((x) => x.id);
+  const dir = ids.indexOf(S.space.id) > ids.indexOf(render.space) ? 1 : -1;
+  for (const sel of ["#list", "#pinned", ".space-head"]) {
+    const el = $(sel);
+    if (el) el.animate([{ transform: `translateX(${dir * 28}px)`, opacity: 0.25 }, { transform: "none", opacity: 1 }],
+      { duration: 240, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  }
+}
+
+function stepSpace(dir) {
+  if (!S || S.spaces.length < 2) return;
+  send({ cmd: "space_step", dir });
+}
+
+// Ctrl+lăn chuột hoặc vuốt ngang trên thanh bên để đổi không gian, như Zen.
+let swipeAcc = 0, swipeLock = 0;
+document.addEventListener("wheel", (e) => {
+  const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5;
+  if (!e.ctrlKey && !horiz) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now < swipeLock) return;
+  swipeAcc += horiz ? e.deltaX : e.deltaY;
+  if (Math.abs(swipeAcc) >= (horiz ? 90 : 40)) {
+    stepSpace(swipeAcc > 0 ? 1 : -1);
+    swipeAcc = 0; swipeLock = now + 450;
+  }
+}, { passive: false });
+
 function render() {
   if (!S) return;
   pendingRender = false;
@@ -133,7 +181,11 @@ function render() {
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover);
   document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover));
+  if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
+  render.space = S.space.id;
   $("#app").dataset.color = S.space.color;
+  // Như Zen: mỗi không gian nhuộm nền thanh bên và khung quanh trang bằng màu của nó.
+  document.body.style.backgroundColor = st.spaceTint === false ? "" : tintBg();
   // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
   const chrome = getComputedStyle(document.body).backgroundColor;
   if (chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
@@ -196,7 +248,7 @@ function render() {
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
-    `<button class="sp ${sp.id === S.space.id ? "active" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)} (Ctrl+Alt+số)">${spaceIcon(sp)}</button>`
+    `<button class="sp ${sp.id === S.space.id ? "active" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)} (Alt+số)">${spaceIcon(sp)}</button>`
   ).join("") + `<button class="sp add" data-act="space-add" title="Thêm không gian"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
@@ -536,11 +588,13 @@ document.addEventListener("contextmenu", (e) => {
   } else if (sp) {
     const id = +sp.dataset.space;
     html = [
-      item(`spswitch:${id}`, "Chuyển sang không gian này", "Ctrl+Alt+số"),
+      item(`spswitch:${id}`, "Chuyển sang không gian này", "Alt+số"),
       item(`sprename:${id}`, "Đổi tên không gian"),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       "<hr>",
+      item(`spsleep:${id}`, "Cho cả không gian ngủ"),
+      S.spaces.length > 1 ? item(`spsleepother:${id}`, "Cho các không gian khác ngủ") : "",
       item("space-add", "Thêm không gian mới"),
       S.spaces.length > 1 ? item(`spremove:${id}`, "Xoá không gian và các tab trong đó", "", "danger") : "",
     ].join("");
@@ -640,6 +694,8 @@ menu.addEventListener("click", (e) => {
       return isl && __dw.copy(isl.tabs.map((t) => t.url).filter(Boolean).join("\n"));
     }
     case "spswitch": return send({ cmd: "space_switch", space: id });
+    case "spsleep": return send({ cmd: "sleep_space", space: id });
+    case "spsleepother": return send({ cmd: "sleep_space", space: id, others: true });
     case "space-add": case "island-new": case "compact": case "settings": return doAct(k);
   }
 });

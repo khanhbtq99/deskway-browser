@@ -85,6 +85,10 @@ pub enum Command {
     CloseBelow { tab: TabId },
     ReloadTab { tab: TabId },
     SleepIsland { island: IslandId },
+    /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.
+    SleepSpace { space: SpaceId, #[serde(default)] others: bool },
+    /// Không gian kế tiếp / trước đó (Ctrl+Alt+→/←, vuốt ngang).
+    SpaceStep { dir: i32 },
     PasswordsList,
     PasswordRemove { host: String, user: String },
     PasswordsClear,

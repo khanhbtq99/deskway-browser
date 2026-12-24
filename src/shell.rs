@@ -112,6 +112,11 @@ mod acc {
     pub const FULLSCREEN: i32 = 1018;
     pub const FIND: i32 = 1019;
     pub const PEEK_CLOSE: i32 = 1020;
+    pub const PEEK_EXPAND: i32 = 1026;
+    pub const SPACE_NEXT: i32 = 1027;
+    pub const SPACE_PREV: i32 = 1028;
+    pub const CLEAR_SPACE: i32 = 1029;
+    pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
     pub const HISTORY: i32 = 1023;
@@ -199,6 +204,10 @@ pub struct Shell {
     prompts: HashMap<u64, Prompt>,
     next_prompt: u64,
     peek_view: Option<(BrowserView, OverlayController, String)>,
+    /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
+    peek_extra: Vec<OverlayController>,
+    /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
+    chrome_rgb: u32,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
     panels: HashMap<usize, (BrowserView, OverlayController)>,
     panel_open: Option<usize>,
@@ -287,6 +296,8 @@ pub fn start() {
         prompts: HashMap::new(),
         next_prompt: 1 << 48,
         peek_view: None,
+        peek_extra: Vec::new(),
+        chrome_rgb: 0xFF1E1E22,
         panels: HashMap::new(),
         panel_open: None,
     };
@@ -587,6 +598,9 @@ impl Shell {
             (HISTORY, 0x48, 0, 1, 0),     // Ctrl+H
             (BOOKMARKS, 0x4F, 1, 1, 0),   // Ctrl+Shift+O
             (PRINT, 0x50, 0, 1, 0),       // Ctrl+P
+            (SPACE_NEXT, 0x27, 0, 1, 1),  // Ctrl+Alt+→, như Zen
+            (SPACE_PREV, 0x25, 0, 1, 1),  // Ctrl+Alt+←
+            (CLEAR_SPACE, 0x4B, 1, 1, 0), // Ctrl+Shift+K: đóng tab chưa ghim, như Zen
         ];
         for &(id, key, sh, ct, al) in keys {
             w.set_accelerator(id, key, sh, ct, al, 1);
@@ -594,6 +608,7 @@ impl Shell {
         for n in 1..=9 {
             w.set_accelerator(GOTO_BASE + n, 0x30 + n, 0, 1, 0, 1);
             w.set_accelerator(SPACE_BASE + n, 0x30 + n, 0, 1, 1, 1);
+            w.set_accelerator(SPACE_ALT_BASE + n, 0x30 + n, 0, 0, 1, 1);
         }
     }
 
@@ -1334,6 +1349,16 @@ impl Shell {
     pub fn open_peek(&mut self, url: String) {
         self.close_peek();
         let Some(w) = self.window.clone() else { return };
+        // Lớp nền mờ phủ trang đang xem; bấm vào đó thì đóng, như Glance của Zen.
+        if let Some(bg) = label_button_create(Some(&mut handlers::GlanceButton::new(0)), Some(&cs(""))) {
+            bg.set_ink_drop_enabled(0);
+            bg.set_background_color(0x66000000);
+            bg.set_focusable(0);
+            let mut v = View::from(&bg);
+            if let Some(c) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 0) {
+                self.peek_extra.push(c);
+            }
+        }
         let settings = self.browser_settings();
         let mut delegate = TabViewDelegate::new(0);
         let Some(view) = browser_view_create(Some(&mut self.tab_client), Some(&cs(&url)), Some(&settings), None, None, Some(&mut delegate)) else {
@@ -1342,10 +1367,66 @@ impl Shell {
         let mut v = View::from(&view);
         let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
         self.peek_view = Some((view, ctrl, url));
+        // Cột nút bên phải khung: đóng, mở thành tab, chia đôi.
+        if let Some(bar) = panel_create(None) {
+            bar.set_to_box_layout(Some(&BoxLayoutSettings { horizontal: 0, between_child_spacing: 6, ..Default::default() }));
+            let dark = {
+                let c = self.chrome_rgb;
+                let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
+                r * 299 + g * 587 + b * 114 < 128_000
+            };
+            let (bgc, fg, hover) = if dark { (0xFF2A2A30u32, 0xFFE8E8EAu32, 0xFF3A3A42u32) } else { (0xFFFFFFFFu32, 0xFF1E1E22u32, 0xFFEDEDEFu32) };
+            bar.set_background_color(0x00000000);
+            for (id, glyph, tip) in [(1, "\u{E8BB}", "Đóng (Esc)"), (2, "\u{E740}", "Mở thành tab (Ctrl+O)"), (3, "\u{E90D}", "Chia đôi với tab đang xem")] {
+                if let Some(b) = label_button_create(Some(&mut handlers::GlanceButton::new(id)), Some(&cs(glyph))) {
+                    b.set_font_list(Some(&cs("Segoe Fluent Icons, Segoe MDL2 Assets, 13px")));
+                    b.set_enabled_text_colors(fg);
+                    b.set_text_color(ButtonState::HOVERED, fg);
+                    b.set_text_color(ButtonState::PRESSED, fg);
+                    b.set_horizontal_alignment(HorizontalAlignment::CENTER);
+                    b.set_minimum_size(Some(&Size { width: 34, height: 34 }));
+                    b.set_background_color(bgc);
+                    b.set_ink_drop_enabled(1);
+                    let _ = hover;
+                    b.set_tooltip_text(Some(&cs(tip)));
+                    let mut bv = View::from(&b);
+                    bar.add_child_view(Some(&mut bv));
+                }
+            }
+            let mut bv = View::from(&bar);
+            if let Some(c) = w.add_overlay_view(Some(&mut bv), DockingMode::CUSTOM, 0) {
+                self.peek_extra.push(c);
+            }
+        }
         self.layout_peek();
-        // Esc đóng khung xem nhanh.
+        // Esc đóng, Ctrl+O mở thành tab, như phím của Zen.
         w.set_accelerator(acc::PEEK_CLOSE, 0x1B, 0, 0, 0, 1);
+        w.set_accelerator(acc::PEEK_EXPAND, 0x4F, 0, 1, 0, 1);
         self.schedule_push();
+    }
+
+    /// Nút quanh khung xem nhanh.
+    pub fn glance_action(&mut self, action: i32) {
+        match action {
+            0 | 1 => self.close_peek(),
+            2 => self.handle(Command::PeekToTab),
+            3 => {
+                if let Some(url) = self.peek_current_url() {
+                    self.close_peek();
+                    let id = self.session.open_tab(&url, None, false);
+                    self.wake(id);
+                    self.handle(Command::Split { tab: id });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Địa chỉ trang đang hiện trong khung xem nhanh (có thể đã bấm sang trang khác).
+    fn peek_current_url(&self) -> Option<String> {
+        let (view, _, first) = self.peek_view.as_ref()?;
+        let now = view.browser().and_then(|b| b.main_frame()).map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
+        Some(if now.is_empty() || now == "about:blank" { first.clone() } else { now })
     }
 
     fn layout_peek(&self) {
@@ -1353,12 +1434,25 @@ impl Shell {
         let b = w.bounds();
         let sb = handlers::slot_width();
         let (cw, ch) = (b.width - sb, b.height);
-        let (mw, mh) = ((cw as f32 * 0.08) as i32 + 12, (ch as f32 * 0.06) as i32 + 12);
-        ctrl.set_bounds(Some(&Rect { x: sb + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) }));
+        // Chừa bên phải đủ chỗ cho cột nút.
+        let (mw, mh) = ((cw as f32 * 0.08) as i32 + 30, (ch as f32 * 0.06) as i32 + 12);
+        let r = Rect { x: sb + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) };
+        ctrl.set_bounds(Some(&r));
         ctrl.set_visible(1);
+        if let Some(bg) = self.peek_extra.first() {
+            bg.set_bounds(Some(&Rect { x: sb, y: 0, width: cw, height: ch }));
+            bg.set_visible(1);
+        }
+        if let Some(bar) = self.peek_extra.get(1) {
+            bar.set_bounds(Some(&Rect { x: r.x + r.width + 8, y: r.y, width: 34, height: 3 * 34 + 12 }));
+            bar.set_visible(1);
+        }
     }
 
     fn close_peek(&mut self) {
+        for c in self.peek_extra.drain(..) {
+            c.destroy();
+        }
         if let Some((view, ctrl, _)) = self.peek_view.take() {
             if let Some(h) = view.browser().and_then(|b| b.host()) {
                 h.close_browser(1);
@@ -1366,6 +1460,7 @@ impl Shell {
             ctrl.destroy();
             if let Some(w) = &self.window {
                 w.remove_accelerator(acc::PEEK_CLOSE);
+                w.remove_accelerator(acc::PEEK_EXPAND);
             }
             self.schedule_push();
         }
@@ -1473,6 +1568,7 @@ impl Shell {
             }
             FIND => self.focus_bar("find"),
             PEEK_CLOSE => self.close_peek(),
+            PEEK_EXPAND => self.handle(Command::PeekToTab),
             COPY_URL => {
                 if let Some(u) = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()) {
                     self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&u).unwrap()));
@@ -1489,6 +1585,15 @@ impl Shell {
                 let pick = if k == 9 { order.last() } else { order.get(k - 1) };
                 if let Some(&t) = pick {
                     self.handle(Command::Activate { tab: t });
+                }
+            }
+            SPACE_NEXT => self.handle(Command::SpaceStep { dir: 1 }),
+            SPACE_PREV => self.handle(Command::SpaceStep { dir: -1 }),
+            CLEAR_SPACE => self.handle(Command::ClearSpace),
+            n if (SPACE_ALT_BASE + 1..=SPACE_ALT_BASE + 9).contains(&n) => {
+                if let Some(sp) = self.session.spaces.get((n - SPACE_ALT_BASE - 1) as usize) {
+                    let id = sp.id;
+                    self.handle(Command::SpaceSwitch { space: id });
                 }
             }
             n if (SPACE_BASE + 1..=SPACE_BASE + 9).contains(&n) => {
@@ -1950,6 +2055,7 @@ impl Shell {
             Command::OpenSettings => self.open_settings(),
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
+                    self.chrome_rgb = c;
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
                     }
@@ -2072,6 +2178,27 @@ impl Shell {
                     }
                 }
             }
+            Command::SleepSpace { space, others } => {
+                let active = self.session.active_tab();
+                let ids: Vec<_> = self.session.spaces.iter().map(|s| s.id).filter(|id| (*id == space) != others).collect();
+                for sp in ids {
+                    for t in self.session.order(sp) {
+                        if Some(t) != active {
+                            self.put_to_sleep(t);
+                        }
+                    }
+                }
+                self.after_change();
+            }
+            Command::SpaceStep { dir } => {
+                let ids: Vec<_> = self.session.spaces.iter().map(|s| s.id).collect();
+                if ids.len() > 1 {
+                    let i = ids.iter().position(|x| *x == self.session.active_space).unwrap_or(0) as i32;
+                    let n = ids.len() as i32;
+                    let j = ((i + dir.signum()) % n + n) % n;
+                    self.handle(Command::SpaceSwitch { space: ids[j as usize] });
+                }
+            }
             Command::SleepIsland { island } => {
                 let tabs: Vec<TabId> = self
                     .session
@@ -2154,8 +2281,7 @@ impl Shell {
                 self.show_active();
             }
             Command::PeekToTab => {
-                if let Some((_, _, url)) = &self.peek_view {
-                    let url = url.clone();
+                if let Some(url) = self.peek_current_url() {
                     self.close_peek();
                     let active = self.session.active_tab();
                     self.session.open_tab(&url, active, true);
