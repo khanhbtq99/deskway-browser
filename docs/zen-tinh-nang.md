@@ -1,0 +1,135 @@
+# Tính năng của Zen và Deskway
+
+So với Zen 1.28b (bản chạy thật trong máy thử, cùng trang cài đặt, phím tắt và chuỗi chữ của chính bản này).
+Cập nhật: 24/12/2026.
+
+Bản 0.2.8 (nếu bản phát hành qua thử nghiệm).
+
+Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = có nhưng kém Zen hoặc chưa thử trên Windows ·
+**thiếu** = chưa có · **không làm được** = nhân Chromium (CEF) không cho, ghi cách gần nhất.
+
+## 1. Không gian (Spaces) — Khánh dùng nhiều nhất
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Tạo, đổi tên, xoá không gian | có | Menu chuột phải biểu tượng không gian |
+| Biểu tượng không gian | một phần | Có bộ biểu tượng vẽ sẵn; Zen có thêm chọn emoji |
+| Đổi bằng Alt+1…9 | có | Ctrl+Alt+số vẫn dùng được |
+| Không gian kế tiếp, trước đó: Ctrl+Alt+→/← | có | |
+| Vuốt ngang hoặc Ctrl+lăn chuột trên thanh bên để đổi, có hiệu ứng trượt | một phần | Đã có, chưa thử bằng chuột thật trên Windows |
+| Màu riêng cho từng không gian, nhuộm cả khung cửa sổ | một phần | Mới thêm: một màu, nhuộm nền thanh bên và khung quanh trang. Zen có bộ trộn nhiều màu, kiểu chuyển màu, vân |
+| Tab ghim riêng từng không gian | có | |
+| Essentials: ô tab ghim dùng chung mọi không gian | một phần | Ô ghim của Deskway đang riêng từng không gian, chưa có loại dùng chung |
+| Chuyển tab sang không gian khác | có | Menu tab, hoặc kéo tab thả lên biểu tượng không gian |
+| Chuyển mọi tab trong cửa sổ sang một không gian | thiếu | |
+| Cho cả không gian ngủ, cho các không gian khác ngủ | một phần | Đã có trong menu không gian, chưa thử trên Windows |
+| Hồ sơ riêng từng không gian (cookie, đăng nhập tách nhau) | thiếu | Làm được bằng ngữ cảnh yêu cầu riêng của CEF; việc lớn, làm sau Glance |
+| Khoá không gian bằng Windows Hello | thiếu | |
+| Điều hướng liên kết từ ứng dụng khác vào không gian chọn sẵn | thiếu | |
+| Nút Dọn tab chưa ghim, Ctrl+Shift+K | một phần | Nút Dọn có từ trước; Ctrl+Shift+K mới thêm |
+| Chia sẻ không gian, thư mục bằng đường dẫn | thiếu | Zen dùng máy chủ riêng |
+| Đồng bộ không gian giữa các máy | thiếu | Cần tài khoản và máy chủ |
+
+## 2. Glance (Shift+bấm) — Khánh dùng nhiều nhất
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Shift+bấm liên kết mở khung xem nhanh trên trang | có | |
+| Nền tối phủ trang phía sau, bấm ra ngoài để đóng | có | |
+| Cột nút cạnh khung: đóng, mở thành tab, chia đôi | có | |
+| Ctrl+O mở thành tab, Esc đóng | có | Mở thành tab giữ đúng trang đang xem nhưng tải lại trang |
+| Hiệu ứng khung bung ra từ chỗ liên kết | không làm được | Khung là một cửa sổ con của CEF, di chuyển từng khung hình làm trang dàn lại liên tục. Gần nhất: hiện thẳng, không hiệu ứng |
+| Mục "Xem nhanh" trong menu chuột phải liên kết | có | |
+| Glance cho dấu trang, cho liên kết ra trang khác từ tab ghim | thiếu | |
+| Chọn phím kích hoạt (Shift, Alt, Ctrl) | thiếu | |
+| Tìm chữ bôi đen trong Glance | thiếu | Deskway tìm chữ bôi đen ở tab mới |
+
+## 3. Thanh bên và bố cục
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Tab dọc ở thanh bên, cửa sổ không viền | có | |
+| Trang nổi thành thẻ cách mép cửa sổ | một phần | Có khoảng cách 8 px; góc chưa bo tròn được (CEF không cho bo góc khung trang) |
+| Chế độ thu gọn: thanh bên ẩn, rê mép trái thì hiện | có | |
+| Kéo chỉnh độ rộng thanh bên | có | |
+| Thanh bên chỉ còn biểu tượng | thiếu | Bản cũ có, đã bỏ khi làm theo kiểu thu gọn của Zen |
+| Thanh bên bên phải | thiếu | |
+| Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | thiếu | |
+| Kéo cửa sổ từ mép trên của trang | thiếu | |
+| Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Làm được qua DWM nhưng thanh bên phải trong suốt; để sau |
+| Làm mờ cửa sổ không dùng | thiếu | |
+| Vòng quay báo trang đang tải | có | |
+| Thanh địa chỉ nổi giữa màn hình | một phần | Thanh lệnh của Deskway nằm trong thanh bên |
+
+## 4. Tab
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Thư mục tab (lồng nhau, thư mục con, gỡ thư mục) | một phần | Deskway có đảo tab có màu (Zen không có), nhưng không lồng nhau |
+| Thư mục sống (RSS, pull request GitHub) | thiếu | |
+| Đổi tên, đổi biểu tượng một tab | thiếu | |
+| Tab ghim trở về trang đã ghim, sửa địa chỉ ghim | thiếu | |
+| Đóng tab thì về tab dùng gần nhất | có | |
+| Ctrl+Tab theo thứ tự dùng gần nhất | thiếu | Deskway đi theo thứ tự danh sách |
+| Hỏi trước khi đóng nhiều tab | thiếu | |
+| Đóng tab khi bấm Lùi mà không còn trang trước | thiếu | |
+| Nhân bản tab, mở lại tab vừa đóng, tắt tiếng tab | có | |
+| Kéo thả tab | có | |
+| Xem trước nội dung khi rê chuột lên tab ghim (Gmail, Lịch, Notion, Figma) | thiếu | |
+| Tab ngủ, nén bộ nhớ tab ẩn | có | Deskway mạnh hơn: tab lạnh nén bộ nhớ mà không tải lại |
+
+## 5. Chia đôi màn hình
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Hai trang cạnh nhau | có | |
+| Lưới, xếp dọc, xếp ngang, 3-4 trang, kéo đổi chỗ | thiếu | |
+| Phím tắt Ctrl+Alt+G/V/H/U, chia đôi trống | thiếu | |
+| Mở liên kết sang ô chia đôi | có | Menu chuột phải |
+
+## 6. Thanh địa chỉ, tìm kiếm, công cụ trang
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Bảng lệnh: gõ tên hành động (tạo không gian, chia đôi…) | thiếu | Thanh lệnh của Deskway chỉ tìm tab, dấu trang, lịch sử |
+| Gợi ý từ bộ máy tìm kiếm | thiếu | Deskway gợi ý từ tab, dấu trang, lịch sử |
+| Từ khoá bộ máy tìm kiếm, phím Tab để tìm trong một trang | thiếu | |
+| Chép địa chỉ Ctrl+Shift+C | có | |
+| Chép địa chỉ dạng Markdown | một phần | Ctrl+Alt+Shift+C đã có, chưa thử trên Windows |
+| Bảng thông tin trang (quyền, tiện ích của trang) | một phần | Có thẻ hỏi quyền, chưa có bảng riêng |
+| Chế độ đọc | thiếu | |
+| Chụp màn hình trang | thiếu | |
+| Chia sẻ trang | thiếu | |
+| Dịch trang | có | |
+| Ẩn phần tử trên trang (Zap) | có | |
+| Boosts: đổi màu, phông, CSS cho từng trang | thiếu | |
+
+## 7. Cửa sổ, media, khác
+
+| Tính năng của Zen | Deskway | Ghi chú |
+|---|---|---|
+| Cửa sổ riêng tư | thiếu | |
+| Nhiều cửa sổ | thiếu | Deskway một cửa sổ |
+| Little Zen: cửa sổ nhỏ cho liên kết từ ứng dụng khác | thiếu | |
+| Video nổi | có | Menu chuột phải |
+| Tự bật video nổi khi rời tab đang phát | thiếu | |
+| Phát nội dung có DRM (Netflix, Spotify web) | không làm được | CEF không kèm Widevine; muốn có phải xin giấy phép Google. Gần nhất: mở trang đó bằng trình duyệt khác |
+| Thư viện: lịch sử, dấu trang, tải xuống | có | |
+| Hiệu ứng tải xuống | thiếu | Có tiến độ trong thanh bên |
+| Đổi phím tắt | thiếu | |
+| Mods (giao diện cộng đồng) | thiếu | |
+| Đặt làm trình duyệt mặc định | có | |
+| Mở cùng Windows | thiếu | |
+| Tự cập nhật | có | |
+| Lưu mật khẩu khi đăng nhập | một phần | Thanh bên hỏi Lưu / Không / Không bao giờ; đã thử trên Linux, chưa thử trên Windows |
+| Nhập dữ liệu trình duyệt khác | có | Kể cả từ Zen |
+| Kiểm tra chính tả | một phần | Chromium có sẵn, chưa thử từ điển tiếng Việt |
+
+## Deskway có mà Zen không có
+
+Cài tiện ích từ Cửa hàng Chrome, đảo tab, chặn quảng cáo sẵn (cả YouTube), SponsorBlock, bảng web Zalo/Messenger/Telegram, tab lạnh nén bộ nhớ.
+
+## Đếm
+
+Tính trên 82 tính năng của Zen ở trên: **có 28**, **một phần 13**, **thiếu 39**, **không làm được 2**.
+Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
