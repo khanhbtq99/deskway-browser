@@ -56,6 +56,7 @@ const importState = { sources: [], scanned: false, busy: null, result: null };
 const pwState = { loaded: false, count: 0, sites: [], msg: null, open: false, confirm: false };
 
 window.__dw = {
+  closeBar: () => { $("#bar-input").blur(); closeBar(); },
   update(state) {
     S = state;
     if (dragTab || renaming) { pendingRender = true; return; }

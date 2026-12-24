@@ -1405,6 +1405,17 @@ impl Shell {
         self.schedule_push();
     }
 
+    /// Mở Cửa hàng Chrome từ thanh lệnh: trả bàn phím về trang đang xem rồi mới tạo cửa sổ kiểu Chrome
+    /// (tạo ngay khi thanh lệnh còn giữ bàn phím làm libcef sập trên Windows).
+    fn open_store(&mut self, url: &str) {
+        self.ui_call("__dw.closeBar && __dw.closeBar()");
+        if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
+            v.request_focus();
+        }
+        let url = url.to_string();
+        post_ui_delayed(400, move || handlers::open_chrome_window(&url));
+    }
+
     /// Nút quanh khung xem nhanh.
     pub fn glance_action(&mut self, action: i32) {
         match action {
@@ -1678,7 +1689,7 @@ impl Shell {
             Command::New { url, background, island } => {
                 let u = url.map(|u| to_url(&u, &self.settings)).filter(|u| !u.is_empty()).unwrap_or_else(newtab_url);
                 if handlers::is_web_store(&u) {
-                    handlers::open_chrome_window(&u);
+                    self.open_store(&u);
                     return;
                 }
                 let id = match island.and_then(|i| self.session.open_in_island(&u, i, !background)) {
@@ -1697,7 +1708,7 @@ impl Shell {
                 }
                 // Cửa hàng Chrome: mở thẳng ở cửa sổ kiểu Chrome (cài tiện ích chỉ chạy ở đó).
                 if handlers::is_web_store(&u) {
-                    handlers::open_chrome_window(&u);
+                    self.open_store(&u);
                     return;
                 }
                 match (new_tab, self.active_browser()) {
@@ -2041,6 +2052,9 @@ impl Shell {
                 self.ui_call(&format!("__dw.passwords({sum},{msg})"));
             }
             Command::SidebarResize { px } => {
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
+                    eprintln!("[deskway-resize] {px}");
+                }
                 if !self.settings.compact {
                     let px = px.clamp(200, 420);
                     handlers::set_sidebar_width(px);

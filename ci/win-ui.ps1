@@ -122,6 +122,12 @@ Shot "win-14-alt-1.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh{ENTER}"); Start-Sleep 10
 Shot "win-10-cua-hang-tu-thanh-lenh.jpg"
+if ($p.HasExited) {
+  "Deskway thoát khi mở cửa hàng, mã $($p.ExitCode)"
+  Get-Content (Join-Path $out "stderr.txt") -Tail 15 | Where-Object { $_ -notmatch "WARNING" }
+  Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000, 1001 } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-Object -First 8) -join " | " }
+}
+"Nhật ký đổi độ rộng: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-resize" | Select-Object -Last 6 | ForEach-Object { $_.Line }) -join ', ')"
 $set = Join-Path $env:DESKWAY_PROFILE "settings.json"
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
