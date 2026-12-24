@@ -196,6 +196,7 @@ function render() {
     clearTimeout(flashT);
     flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && S.settings.compact) { send({ cmd: "peek", on: false }); render(); } }, 1400);
   }
+  document.body.classList.toggle("right", !!st.sidebar_right);
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
   document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover || !!flashT));
   if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
@@ -399,6 +400,7 @@ const ACTIONS = [
   ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
   ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
   ["Chia cột cạnh nhau", "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
   ["Chia hàng chồng nhau", "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
@@ -981,7 +983,7 @@ function renderSettings() {
     </div>` : ""}
     <div class="group"><h4>Giao diện</h4>
       <div class="field"><div>Chủ đề</div>${sel("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]])}</div>
-      <div class="field"><div>Thanh bên thu gọn<small>Ẩn thanh bên, rê chuột ra mép trái để hiện. Ctrl+Shift+S</small></div>${sw("compact", st.compact)}</div>
+      <div class="field"><div>Thanh bên thu gọn<small>Ẩn thanh bên, rê chuột ra mép cửa sổ để hiện. Ctrl+Shift+S</small></div>${sw("compact", st.compact)}</div>
       <div class="field"><div>Độ rộng thanh bên</div>${sel("sidebar_width", [[232, "Hẹp"], [264, "Vừa"], [300, "Rộng"]])}</div>
     </div>
     <div class="group"><h4>Tìm kiếm và phiên</h4>
@@ -1151,7 +1153,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   });
   r.addEventListener("pointermove", (e) => {
     if (!start) return;
-    px = Math.max(200, Math.min(420, Math.round((start.w + e.screenX - start.x) / 4) * 4));
+    const dx = (e.screenX - start.x) * (S.settings.sidebar_right ? -1 : 1);
+    px = Math.max(200, Math.min(420, Math.round((start.w + dx) / 4) * 4));
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (px) send({ cmd: "sidebar_resize", px }); });
   });
   const end = () => {

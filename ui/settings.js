@@ -59,9 +59,10 @@ function general() {
     ${row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login"))}
     ${row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent"))}
     ${row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back"))}
+    ${row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right"))}
     ${row("Phím xem nhanh liên kết", "Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được", seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]]))}
     ${row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip"))}
-    ${row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép trái để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact"))}
+    ${row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact"))}
     ${row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`)}
   </div>`);
 }

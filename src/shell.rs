@@ -91,6 +91,21 @@ const CARD_GAP: i32 = 8;
 /// để rê chuột ra mép trái vẫn chạm được khe.
 const HOVER_STRIP: i32 = 14;
 
+/// Bố cục khung nội dung: thẻ trang cách mép cửa sổ 8 px, phía giáp thanh bên không chừa.
+fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
+    BoxLayoutSettings {
+        horizontal: horizontal as i32,
+        inside_border_insets: if right {
+            Insets { top: CARD_GAP, left: CARD_GAP, bottom: CARD_GAP, right: 0 }
+        } else {
+            Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP }
+        },
+        between_child_spacing: CARD_GAP,
+        cross_axis_alignment: AxisAlignment::STRETCH,
+        ..Default::default()
+    }
+}
+
 /// Ô lưới chia màn hình: 3 ô thì ô đầu cao hết bên trái, 4 ô thì 2×2.
 fn grid_rects(n: usize, x0: i32, y0: i32, w: i32, h: i32, cw: i32, rh: i32) -> Vec<Rect> {
     if n == 3 {
@@ -199,6 +214,10 @@ pub struct Shell {
     sidebar: Option<BrowserView>,
     sidebar_ctrl: Option<OverlayController>,
     content: Option<Panel>,
+    /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
+    slot: Option<Panel>,
+    /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
+    drag_regions: Vec<DraggableRegion>,
     content_layout: Option<BoxLayout>,
     root_layout: Option<BoxLayout>,
     /// Tab đang có tiến trình Chromium.
@@ -245,6 +264,8 @@ pub struct Shell {
     pending_login: Option<(String, String, String, bool)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
     pending_gen: Option<(i32, String)>,
+    /// Trang đã lưu mật khẩu mạnh trong lần chạy này: không gợi ý lại.
+    gen_done: std::collections::HashSet<String>,
     /// Tab đang hiện ở lần vẽ trước (để biết tab nào vừa bị rời đi).
     prev_visible: Vec<TabId>,
     /// Tab có video đang nổi (picture-in-picture): không đóng băng.
@@ -317,6 +338,8 @@ pub fn start() {
         window: None,
         sidebar: None,
         content: None,
+        slot: None,
+        drag_regions: vec![],
         content_layout: None,
         root_layout: None,
         sidebar_ctrl: None,
@@ -349,6 +372,7 @@ pub fn start() {
         peek_extra: Vec::new(),
         pending_login: None,
         pending_gen: None,
+        gen_done: Default::default(),
         prev_visible: Vec::new(),
         pip: Default::default(),
         mru_cycle: None,
@@ -444,19 +468,17 @@ impl Shell {
             }
             ct.set_background_color(0xFF1E1E22);
             // Như Zen: trang web nằm trong một thẻ cách mép cửa sổ 8 px, nền xung quanh cùng màu thanh bên.
-            self.content_layout = ct.set_to_box_layout(Some(&BoxLayoutSettings {
-                horizontal: 1,
-                inside_border_insets: Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP },
-                between_child_spacing: CARD_GAP,
-                cross_axis_alignment: AxisAlignment::STRETCH,
-                ..Default::default()
-            }));
+            self.content_layout = ct.set_to_box_layout(Some(&content_box(true, self.settings.sidebar_right)));
         }
         window.set_background_color(0xFF1E1E22);
         window.set_title(Some(&cs("Deskway")));
         self.root_layout = root;
         self.sidebar = sidebar;
         self.content = content;
+        self.slot = slot;
+        if self.settings.sidebar_right {
+            self.apply_sidebar_side(&window);
+        }
         self.register_accelerators(&window);
         window.show();
         // Thanh bên nằm trên một lớp nổi đặt đúng chỗ chừa sẵn (xem handlers::SLOT_WIDTH).
@@ -736,7 +758,8 @@ impl Shell {
 
     /// Trang https vừa gửi ô đăng nhập. Địa chỉ là của khung chính do Chromium báo.
     pub fn on_new_password_field(&mut self, browser: i32, url: String) {
-        if !self.settings.offer_save_passwords || self.settings.never_save_passwords.contains(&crate::vault::norm_host(&url)) {
+        let host = crate::vault::norm_host(&url);
+        if !self.settings.offer_save_passwords || self.settings.never_save_passwords.contains(&host) || self.gen_done.contains(&host) {
             return;
         }
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
@@ -754,6 +777,7 @@ impl Shell {
         if generated && !host.is_empty() {
             // Mật khẩu do Deskway tạo: lưu luôn như Chrome, không hỏi.
             self.pending_gen = None;
+            self.gen_done.insert(host.clone());
             self.pending_login = Some((url, user, pass, false));
             self.handle(Command::LoginSave { save: true, never: false });
             return;
@@ -797,13 +821,7 @@ impl Shell {
         let horizontal = !(self.split_mode == 1 && visible.len() >= 2);
         if horizontal != self.content_horizontal {
             self.content_horizontal = horizontal;
-            self.content_layout = ct.set_to_box_layout(Some(&BoxLayoutSettings {
-                horizontal: horizontal as i32,
-                inside_border_insets: Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP },
-                between_child_spacing: CARD_GAP,
-                cross_axis_alignment: AxisAlignment::STRETCH,
-                ..Default::default()
-            }));
+            self.content_layout = ct.set_to_box_layout(Some(&content_box(horizontal, self.settings.sidebar_right)));
             if let Some(l) = &self.content_layout {
                 for view in self.live.values() {
                     let mut v = View::from(view);
@@ -814,7 +832,7 @@ impl Shell {
         ct.layout();
         if self.split_mode == 2 && visible.len() >= 3 {
             let b = ct.bounds();
-            let (x0, y0) = (0, CARD_GAP);
+            let (x0, y0) = (if self.settings.sidebar_right { CARD_GAP } else { 0 }, CARD_GAP);
             let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
             let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
             let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
@@ -842,6 +860,31 @@ impl Shell {
         }
     }
 
+    /// Đặt thanh bên bên trái hay bên phải: đổi chỗ khoảng chừa trong bố cục gốc và lề của khung trang.
+    fn apply_sidebar_side(&mut self, w: &Window) {
+        let right = self.settings.sidebar_right;
+        if let Some(sl) = &self.slot {
+            let mut v = View::from(sl);
+            w.reorder_child_view(Some(&mut v), if right { -1 } else { 0 });
+        }
+        if let Some(ct) = self.content.clone() {
+            self.content_layout = ct.set_to_box_layout(Some(&content_box(self.content_horizontal, right)));
+            if let Some(l) = &self.content_layout {
+                for view in self.live.values() {
+                    let mut v = View::from(view);
+                    l.set_flex_for_view(Some(&mut v), 1);
+                }
+            }
+        }
+        w.invalidate_layout();
+        w.layout();
+        self.layout_sidebar();
+        self.layout_peek();
+        self.layout_panel();
+        let v = self.visible_tabs();
+        self.layout_split(&v);
+    }
+
     /// Gọi sau mỗi lượt xếp của khung nội dung.
     pub fn regrid(&mut self) {
         if self.split_mode == 2 && self.split.len() >= 3 {
@@ -855,7 +898,7 @@ impl Shell {
     fn apply_grid(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         let b = ct.bounds();
-        let (x0, y0) = (0, CARD_GAP);
+        let (x0, y0) = (if self.settings.sidebar_right { CARD_GAP } else { 0 }, CARD_GAP);
         let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
         let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
         let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
@@ -871,6 +914,11 @@ impl Shell {
     }
 
     pub fn on_bounds(&mut self) {
+        if self.settings.sidebar_right && !self.drag_regions.is_empty() {
+            let id = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+            let r = self.drag_regions.clone();
+            self.set_drag_regions(id, r);
+        }
         if self.split_mode == 2 && self.split.len() >= 3 {
             // Bố cục hộp vừa xếp lại theo cột: đặt lại lưới sau khi khung nội dung xong.
             post_ui_delayed(30, || defer(|sh| { let v = sh.visible_tabs(); sh.apply_grid(&v); }));
@@ -894,7 +942,14 @@ impl Shell {
         if browser != sidebar {
             return;
         }
+        self.drag_regions = regions.clone();
         if let Some(w) = &self.window {
+            // Vùng kéo tính theo toạ độ thanh bên; thanh bên ở bên phải thì dời sang.
+            let dx = if self.settings.sidebar_right { w.size().width - handlers::sidebar_width() } else { 0 };
+            let regions: Vec<DraggableRegion> = regions
+                .into_iter()
+                .map(|mut r| { r.bounds.x += dx; r })
+                .collect();
             w.set_draggable_regions(Some(&regions));
         }
     }
@@ -1690,7 +1745,8 @@ impl Shell {
         let (cw, ch) = (b.width - sb, b.height);
         // Chừa bên phải đủ chỗ cho cột nút.
         let (mw, mh) = ((cw as f32 * 0.08) as i32 + 30, (ch as f32 * 0.06) as i32 + 12);
-        let r = Rect { x: sb + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) };
+        let left = if self.settings.sidebar_right { 0 } else { sb };
+        let r = Rect { x: left + mw, y: mh, width: (cw - 2 * mw).max(300), height: (ch - 2 * mh).max(200) };
         ctrl.set_bounds(Some(&r));
         ctrl.set_visible(1);
         if let Some(bar) = self.peek_extra.first() {
@@ -1781,7 +1837,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         let Some((v, ctrl)) = self.panels.get(&i) else { return };
         let b = w.bounds();
         let width = 420.min(b.width / 2);
-        ctrl.set_bounds(Some(&Rect { x: b.width - width - 8, y: 8, width, height: (b.height - 16).max(200) }));
+        let x = if self.settings.sidebar_right { 8 } else { b.width - width - 8 };
+        ctrl.set_bounds(Some(&Rect { x, y: 8, width, height: (b.height - 16).max(200) }));
         ctrl.set_visible(1);
         v.request_focus();
     }
@@ -2371,6 +2428,14 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if before.compact != self.settings.compact || before.sidebar_width != self.settings.sidebar_width {
                     self.apply_sidebar_width();
                 }
+                if before.sidebar_right != self.settings.sidebar_right {
+                    if let Some(w) = self.window.clone() {
+                        self.apply_sidebar_side(&w);
+                    }
+                    let id = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+                    let r = self.drag_regions.clone();
+                    self.set_drag_regions(id, r);
+                }
                 if before.keys != self.settings.keys {
                     if let Some(w) = self.window.clone() {
                         w.remove_all_accelerators();
@@ -2866,7 +2931,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     fn layout_sidebar(&self) {
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
         let size = w.size();
-        ctrl.set_bounds(Some(&Rect { x: 0, y: 0, width: handlers::sidebar_width(), height: size.height }));
+        let x = if self.settings.sidebar_right { size.width - handlers::sidebar_width() } else { 0 };
+        ctrl.set_bounds(Some(&Rect { x, y: 0, width: handlers::sidebar_width(), height: size.height }));
         ctrl.set_visible(1);
     }
 

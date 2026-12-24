@@ -62,6 +62,8 @@ pub struct Settings {
     pub auto_pip: bool,
     /// Phím giữ khi bấm liên kết để xem nhanh: "shift" (luôn có), thêm "alt" hoặc "ctrl" như Zen.
     pub glance_key: String,
+    /// Thanh bên nằm bên phải cửa sổ (Zen có tuỳ chọn này).
+    pub sidebar_right: bool,
     /// Mở Deskway khi đăng nhập Windows.
     pub launch_on_login: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
@@ -113,6 +115,7 @@ impl Default for Settings {
             ctrl_tab_recent: false,
             auto_pip: true,
             glance_key: "shift".into(),
+            sidebar_right: false,
             launch_on_login: false,
             close_on_back: true,
             search_suggestions: true,

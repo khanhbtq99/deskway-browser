@@ -484,6 +484,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 
 /* Thu gọn kiểu Zen: thanh bên ẩn, chỉ còn khe ở mép trái; rê chuột vào thì hiện đè lên trang. */
 .compact .app { visibility: hidden; }
+.right .resizer { right: auto; left: 0; }
+.right .resizer::after { right: auto; left: 0; }
 .compact .resizer { display: none; }
 .floating .app { box-shadow: inset -1px 0 0 var(--line); }
 .floating .resizer { display: none; }

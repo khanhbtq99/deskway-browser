@@ -229,6 +229,20 @@ Shot "win-25-chia-hang.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 [System.Windows.Forms.SendKeys]::SendWait("%2"); Start-Sleep 3
 Shot "win-26-ghim-moi-khong-gian.jpg"
+# Tìm nhanh bằng @: gõ @y thì hiện YouTube trong gợi ý.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("@y"); Start-Sleep 1
+Shot "win-27-tim-nhanh-a-cong.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# Thanh bên sang phải rồi về trái (bảng lệnh).
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thanh ben ben phai"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
+Shot "win-28-thanh-ben-phai.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thanh ben ben phai"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
+Shot "win-29-thanh-ben-trai.jpg"
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }
