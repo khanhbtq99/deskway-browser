@@ -22,6 +22,8 @@ pub enum Command {
     Pin { tab: TabId, on: bool },
     /// Đưa tab ghim vào Essentials dùng chung mọi không gian (on) hoặc trả về không gian đang xem.
     Share { tab: TabId, on: bool },
+    /// Tab ghim: quay về trang đã ghim (reset) hoặc lấy trang đang xem làm trang ghim.
+    PinUrl { tab: TabId, reset: bool },
     Move { tab: TabId, space: SpaceId, target: Target },
     Group { tabs: Vec<TabId>, #[serde(default)] name: String },
     Ungroup { island: IslandId },
@@ -164,6 +166,7 @@ fn tab_json(s: &Session, id: TabId) -> Value {
             "id": t.id, "url": t.url, "title": t.title, "favicon": t.favicon,
             "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
             "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
+            "pinUrl": t.pin_url,
         }),
         None => Value::Null,
     }

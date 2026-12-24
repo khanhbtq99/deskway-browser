@@ -2037,6 +2037,26 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.session.pin(tab, on);
                 self.after_change();
             }
+            Command::PinUrl { tab, reset } => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    if reset {
+                        let u = t.pin_url.clone();
+                        if !u.is_empty() && u != t.url {
+                            if self.live.contains_key(&tab) {
+                                if let Some(f) = self.browser(tab).and_then(|b| b.main_frame()) {
+                                    f.load_url(Some(&cs(&u)));
+                                }
+                            } else {
+                                t.url = u;
+                            }
+                        }
+                    } else {
+                        t.pin_url = t.url.clone();
+                        self.ui_call("__dw.toast('Đã đặt trang này làm trang ghim')");
+                    }
+                }
+                self.after_change();
+            }
             Command::Share { tab, on } => {
                 let before = self.session.profile_of(tab);
                 if on && !self.session.is_pinned(tab) {
@@ -2345,7 +2365,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.ui_call(&format!("__dw.suggestions({v})"));
                 // Gợi ý của bộ máy tìm kiếm: không gửi khi gõ địa chỉ, khi ở không gian riêng tư hay đã tắt.
                 let t = q.trim().to_string();
-                let looks_url = t.contains("://") || (!t.contains(' ') && t.contains('.'));
+                let looks_url = t.starts_with('@') || t.contains("://") || (!t.contains(' ') && t.contains('.'));
                 let private = self.session.current().profile == "private";
                 if self.settings.search_suggestions && !private && t.chars().count() >= 2 && t.len() <= 200 && !looks_url {
                     let engine = self.settings.search.clone();

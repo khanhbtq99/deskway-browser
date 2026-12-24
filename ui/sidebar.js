@@ -412,6 +412,10 @@ const ACTIONS = [
 ];
 const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
+// Từ khoá @ (khớp danh sách SITE_KEYWORDS trong settings.rs).
+const SITE_KW = [[["yt", "youtube"], "YouTube"], [["w", "wiki"], "Wikipedia"], [["gh", "github"], "GitHub"], [["maps", "bando"], "Google Maps"],
+  [["dich", "translate"], "Google Dịch"], [["g", "google"], "Google"], [["b", "bing"], "Bing"], [["ddg", "duckduckgo"], "DuckDuckGo"], [["img", "anh"], "Ảnh Google"]];
+
 // Máy tính ở thanh lệnh: + - * / ^ % ( ), dấu phẩy thập phân kiểu Việt. Tự phân tích, không dùng eval.
 function calc(q) {
   const src = q.replace(/^=\s*/, "").replace(/\s+/g, "").replace(/×/g, "*").replace(/÷/g, "/").replace(/:/g, "/");
@@ -445,6 +449,18 @@ function buildSuggestions(list) {
   const out = [];
   const c = q ? calc(q) : null;
   if (c !== null) out.push({ type: "calc", title: c.toLocaleString("vi-VN", { maximumFractionDigits: 10 }), value: String(c) });
+  // Từ khoá tìm trên một trang: gõ @ để thấy danh sách, như Zen.
+  const kwm = q.match(/^@(\S*)(\s+(.*))?$/);
+  if (kwm) {
+    const k = kwm[1].toLowerCase();
+    const hit = SITE_KW.filter(([names]) => names.some((n) => n.startsWith(k)));
+    if (kwm[3] && kwm[3].trim()) {
+      const exact = SITE_KW.find(([names]) => names.includes(k));
+      if (exact) { out.push({ type: "go", title: `Tìm “${kwm[3].trim()}” trên ${exact[1]}`, url: "", query: q }); return out; }
+    } else {
+      for (const [names, label] of hit) out.push({ type: "kw", title: label, kw: names[0] });
+    }
+  }
   if (q) out.push({ type: "go", title: q, url: "" });
   if (q.length >= 2 && barMode !== "find") {
     const f = fold(q).replace(/^>\s*/, "");
@@ -463,6 +479,9 @@ function renderSuggest() {
   box.hidden = false;
   box.innerHTML = sugItems.map((s, i) => {
     const sel = i === sugSel ? "sel" : "";
+    if (s.type === "kw") {
+      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="t">@${esc(s.kw)} · tìm trên ${esc(s.title)}</span><span class="k">Tab</span></div>`;
+    }
     if (s.type === "calc") {
       return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg><span class="t">= ${esc(s.title)}</span><span class="k">Enter để chép</span></div>`;
     }
@@ -471,6 +490,9 @@ function renderSuggest() {
     }
     if (s.type === "search") {
       return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}<span class="t">${esc(s.title)}</span></div>`;
+    }
+    if (s.type === "go" && s.query) {
+      return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}<span class="t">${esc(s.title)}</span><span class="k">Enter</span></div>`;
     }
     if (s.type === "go") {
       const looksUrl = /^[^\s]+\.[a-z]{2,}(\/|$)|^https?:|^localhost/i.test(s.title);
@@ -486,12 +508,13 @@ function pickSuggestion(i) {
   const s = sugItems[i];
   if (!s) return;
   const newTab = barMode === "new";
+  if (s.type === "kw") { const inp = $("#bar-input"); inp.value = `@${s.kw} `; inp.focus(); inp.dispatchEvent(new Event("input")); return; }
   if (s.type === "calc") { __dw.copy(s.value); toast(`Đã chép ${s.title}`); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "action") { $("#bar-input").blur(); closeBar(); s.run(); return; }
   if (s.type === "search") { send({ cmd: "go", text: s.title, new_tab: barMode === "new" || !S.active }); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "tab") send({ cmd: "activate", tab: s.tab });
   else if (s.type === "archived") send({ cmd: "unarchive", url: s.url });
-  else if (s.type === "go") send({ cmd: "go", text: s.title, new_tab: newTab || !S.active });
+  else if (s.type === "go") send({ cmd: "go", text: s.query || s.title, new_tab: newTab || !S.active });
   else send({ cmd: "go", text: s.url, new_tab: newTab || !S.active });
   $("#bar-input").blur();
   closeBar();
@@ -518,6 +541,10 @@ $("#bar-input").addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") { sugSel = Math.min(sugSel + 1, sugItems.length - 1); renderSuggest(); e.preventDefault(); }
   else if (e.key === "ArrowUp") { sugSel = Math.max(sugSel - 1, 0); renderSuggest(); e.preventDefault(); }
   else if (e.key === "Enter") { pickSuggestion(sugSel); e.preventDefault(); }
+  else if (e.key === "Tab" && !e.shiftKey) {
+    const i = sugItems[sugSel]?.type === "kw" ? sugSel : sugItems.findIndex((x) => x.type === "kw");
+    if (i >= 0) { pickSuggestion(i); e.preventDefault(); }
+  }
   else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
 });
 $("#bar-input").addEventListener("blur", () => setTimeout(closeBar, 120));
@@ -661,6 +688,8 @@ document.addEventListener("contextmenu", (e) => {
       t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
       "<hr>",
       item(`pin:${id}:${!pinned}`, pinned ? "Bỏ ghim" : "Ghim lên đầu", "Ctrl+Shift+P"),
+      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinreset:${id}`, "Về trang đã ghim") : "",
+      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinset:${id}`, "Lấy trang này làm trang ghim") : "",
       item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? "Chỉ ghim ở không gian này" : "Ghim ở mọi không gian"),
       S.split && S.split.includes(id)
         ? (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
@@ -761,6 +790,8 @@ menu.addEventListener("click", (e) => {
   switch (k) {
     case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
     case "share": return send({ cmd: "share", tab: id, on: b === "true" });
+    case "pinreset": return send({ cmd: "pin_url", tab: id, reset: true });
+    case "pinset": return send({ cmd: "pin_url", tab: id, reset: false });
     case "split": return S.split && S.split.includes(id) ? send({ cmd: "unsplit" }) : send({ cmd: "split", tab: id });
     case "splitrm": return send({ cmd: "split_remove", tab: id });
     case "group": return send({ cmd: "group", tabs: [id], name: "" });

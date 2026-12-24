@@ -40,6 +40,9 @@ pub struct Tab {
     /// Tên người dùng tự đặt cho tab (Change Label của Zen); rỗng thì dùng tiêu đề trang.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Trang lúc ghim (Zen): tab ghim đi sang trang khác vẫn quay về được.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pin_url: String,
     /// Tab mở ra tab này (Ctrl+bấm, liên kết mở tab mới): bấm Lùi khi hết trang thì đóng và quay về đó.
     #[serde(skip)]
     pub opener: Option<TabId>,
@@ -343,6 +346,7 @@ impl Session {
                 muted: false,
                 audible: false,
                 label: String::new(),
+                pin_url: String::new(),
                 opener,
             },
         );
@@ -519,6 +523,9 @@ impl Session {
             s.pinned.push(tab);
         } else {
             s.items.insert(0, Item::Tab { id: tab });
+        }
+        if let Some(t) = self.tabs.get_mut(&tab) {
+            t.pin_url = if pinned { t.url.clone() } else { String::new() };
         }
     }
 
@@ -822,7 +829,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), opener: None,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }
@@ -925,6 +932,15 @@ impl Session {
         for t in self.tabs.values_mut() {
             t.sleeping = true;
             t.loading = false;
+        }
+        // Tab ghim từ bản cũ chưa có trang ghim: lấy trang đang mở.
+        let pinned: Vec<TabId> = self.shared.iter().chain(self.spaces.iter().flat_map(|s| s.pinned.iter())).copied().collect();
+        for id in pinned {
+            if let Some(t) = self.tabs.get_mut(&id) {
+                if t.pin_url.is_empty() {
+                    t.pin_url = t.url.clone();
+                }
+            }
         }
         // Dọn tab mồ côi nếu file phiên bị sửa tay.
         let ids: std::collections::HashSet<TabId> =

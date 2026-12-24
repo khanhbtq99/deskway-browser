@@ -186,11 +186,45 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// Từ khoá tìm trên một trang như @youtube của Zen, Firefox: (các tên gọi, địa chỉ tìm, tên hiển thị).
+pub const SITE_KEYWORDS: &[(&[&str], &str, &str)] = &[
+    (&["yt", "youtube"], "https://www.youtube.com/results?search_query=", "YouTube"),
+    (&["w", "wiki"], "https://vi.wikipedia.org/w/index.php?search=", "Wikipedia"),
+    (&["gh", "github"], "https://github.com/search?q=", "GitHub"),
+    (&["maps", "bando"], "https://www.google.com/maps/search/", "Google Maps"),
+    (&["dich", "translate"], "https://translate.google.com/?sl=auto&tl=vi&op=translate&text=", "Google Dịch"),
+    (&["g", "google"], "https://www.google.com/search?q=", "Google"),
+    (&["b", "bing"], "https://www.bing.com/search?q=", "Bing"),
+    (&["ddg", "duckduckgo"], "https://duckduckgo.com/?q=", "DuckDuckGo"),
+    (&["img", "anh"], "https://www.google.com/search?tbm=isch&q=", "Ảnh Google"),
+];
+
+/// "@yt mèo" → tìm "mèo" trên YouTube.
+pub fn keyword_url(t: &str) -> Option<String> {
+    let rest = t.strip_prefix('@')?;
+    let (kw, q) = rest.split_once(char::is_whitespace)?;
+    let q = q.trim();
+    if q.is_empty() {
+        return None;
+    }
+    let kw = kw.to_ascii_lowercase();
+    let (_, base, _) = SITE_KEYWORDS.iter().find(|(names, _, _)| names.contains(&kw.as_str()))?;
+    let enc: String = if base.ends_with("/search/") {
+        url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>().replace('+', "%20")
+    } else {
+        url::form_urlencoded::byte_serialize(q.as_bytes()).collect()
+    };
+    Some(format!("{base}{enc}"))
+}
+
 /// Biến chữ người dùng gõ thành địa chỉ: có dạng tên miền thì mở, không thì tìm kiếm.
 pub fn to_url(input: &str, settings: &Settings) -> String {
     let t = input.trim();
     if t.is_empty() {
         return String::new();
+    }
+    if let Some(u) = keyword_url(t) {
+        return u;
     }
     let lower = t.to_ascii_lowercase();
     for scheme in ["http://", "https://", "file://", "chrome://", "about:", "data:", "view-source:", "chrome-extension://"] {
@@ -231,6 +265,10 @@ mod tests {
         assert_eq!(to_url("chrome://extensions", &s), "chrome://extensions");
         assert_eq!(to_url("thời tiết hà nội", &s), "https://www.google.com/search?q=th%E1%BB%9Di+ti%E1%BA%BFt+h%C3%A0+n%E1%BB%99i");
         assert_eq!(to_url("rust", &s), "https://www.google.com/search?q=rust");
+        assert_eq!(to_url("@yt nhạc lofi", &s), "https://www.youtube.com/results?search_query=nh%E1%BA%A1c+lofi");
+        assert_eq!(to_url("@gh deskway", &s), "https://github.com/search?q=deskway");
+        assert_eq!(to_url("@maps hồ gươm", &s), "https://www.google.com/maps/search/h%E1%BB%93%20g%C6%B0%C6%A1m");
+        assert_eq!(to_url("@khong co", &s), "https://www.google.com/search?q=%40khong+co");
         assert_eq!(to_url("v1.2", &s), "https://www.google.com/search?q=v1.2");
     }
 
