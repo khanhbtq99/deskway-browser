@@ -8,7 +8,7 @@ on:
 
 env:
   # Mỗi lần build là một phiên bản mới: 0.1.<số lần chạy>. Dùng chung cho mọi job.
-  DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+  DESKWAY_BUILD_VERSION: 0.2.${{ github.run_number }}
 
 jobs:
   test:
@@ -67,7 +67,7 @@ jobs:
       HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
       HAS_RELEASE_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
       # Mỗi lần build là một phiên bản mới: 0.1.<số lần chạy>.
-      DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+      DESKWAY_BUILD_VERSION: 0.2.${{ github.run_number }}
     steps:
       - name: Kiểm tra khoá ký và token
         shell: bash
@@ -251,7 +251,7 @@ jobs:
     env:
       HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
       HAS_RELEASE_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
-      DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+      DESKWAY_BUILD_VERSION: 0.2.${{ github.run_number }}
       NOTES: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/download-artifact@v4
