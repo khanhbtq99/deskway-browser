@@ -60,6 +60,8 @@ pub struct Settings {
     pub ctrl_tab_recent: bool,
     /// Rời tab đang phát video thì video tự nổi (picture-in-picture), quay lại thì thu về.
     pub auto_pip: bool,
+    /// Phím giữ khi bấm liên kết để xem nhanh: "shift" (luôn có), thêm "alt" hoặc "ctrl" như Zen.
+    pub glance_key: String,
     /// Mở Deskway khi đăng nhập Windows.
     pub launch_on_login: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
@@ -110,6 +112,7 @@ impl Default for Settings {
             never_save_passwords: vec![],
             ctrl_tab_recent: false,
             auto_pip: true,
+            glance_key: "shift".into(),
             launch_on_login: false,
             close_on_back: true,
             search_suggestions: true,

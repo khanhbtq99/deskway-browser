@@ -36,6 +36,11 @@ pub fn window_destroyed() {
 
 /// Tìm ô đăng nhập trên trang (cả khi trang vẽ ô muộn bằng JavaScript) rồi báo cho Deskway một lần.
 /// Deskway tự lấy địa chỉ khung chính để tìm mật khẩu, rồi gọi __dwFill(tên, mật khẩu).
+/// Xem nhanh bằng Alt+bấm hoặc Ctrl+bấm (Shift+bấm đi đường mở cửa sổ mới của Chromium).
+const GLANCE_JS: &str = "(()=>{if(window.__dwGk)return;window.__dwGk='KEY';document.addEventListener('click',e=>{if(e.button!==0||e.shiftKey)return;\
+const m=window.__dwGk==='alt'?(e.altKey&&!e.ctrlKey):(e.ctrlKey&&!e.altKey);if(!m)return;const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;\
+const h=a.href;if(!/^https?:/i.test(h))return;e.preventDefault();e.stopImmediatePropagation();console.log('[deskway-glance]'+h);},true);})();";
+
 const LOGIN_JS: &str = "(()=>{if(window.__dwLogin)return;window.__dwLogin=1;let sent=false;\
 const vis=e=>e&&!e.disabled&&e.offsetParent!==null&&e.getClientRects().length>0;\
 const pw=()=>[...document.querySelectorAll('input[type=password]')].filter(vis);\
@@ -538,6 +543,13 @@ wrap_display_handler! {
                         }
                         return 1;
                     }
+                    if let Some(url) = m.strip_prefix("[deskway-glance]") {
+                        if url.starts_with("http://") || url.starts_with("https://") {
+                            let url = url.to_string();
+                            defer(move |sh| sh.open_peek(url));
+                        }
+                        return 1;
+                    }
                     if m == "[deskway-glance-out]" {
                         defer(|sh| sh.on_glance_out());
                         return 1;
@@ -703,6 +715,10 @@ wrap_load_handler! {
             f.execute_java_script(Some(&CefString::from(MEDIA_JS)), Some(&CefString::from("deskway://media")), 0);
             if f.is_main() == 0 { return; }
             f.execute_java_script(Some(&CefString::from(LOGIN_JS)), Some(&CefString::from("deskway://passwords")), 0);
+            let gk = crate::settings_global().glance_key;
+            if gk == "alt" || gk == "ctrl" {
+                f.execute_java_script(Some(&CefString::from(GLANCE_JS.replace("KEY", &gk).as_str())), Some(&CefString::from("deskway://glance")), 0);
+            }
             let bid = b.identifier();
             defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); });
             reset_blocked(b.identifier());

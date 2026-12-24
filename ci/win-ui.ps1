@@ -208,8 +208,10 @@ Shot "win-22-goi-y-mat-khau.jpg"
 $use = FindEl @("Dùng") 5
 if ($use) { PressEl $use; Start-Sleep 2; "Bấm Dùng mật khẩu mạnh: xong" } else { "Không thấy nút Dùng mật khẩu mạnh" }
 $vaultBefore = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorAction SilentlyContinue).LastWriteTime
-$reg = FindEl @("Đăng ký") 4
-if ($reg) { PressEl $reg; Start-Sleep 3 } else { "Không thấy nút Đăng ký" }
+# Bấm vào trang, Tab tới ô tên, Enter để gửi biểu mẫu đăng ký.
+Click ($r.L + 700) ($r.T + 500) $false; Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 3
 Shot "win-23-da-luu-mat-khau-manh.jpg"
 $vaultAfter = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorAction SilentlyContinue).LastWriteTime
 "Kho mật khẩu ghi lại sau đăng ký: $($vaultAfter -gt $vaultBefore)"

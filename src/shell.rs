@@ -91,6 +91,28 @@ const CARD_GAP: i32 = 8;
 /// để rê chuột ra mép trái vẫn chạm được khe.
 const HOVER_STRIP: i32 = 14;
 
+/// Ô lưới chia màn hình: 3 ô thì ô đầu cao hết bên trái, 4 ô thì 2×2.
+fn grid_rects(n: usize, x0: i32, y0: i32, w: i32, h: i32, cw: i32, rh: i32) -> Vec<Rect> {
+    if n == 3 {
+        return vec![
+            Rect { x: x0, y: y0, width: cw, height: h },
+            Rect { x: x0 + cw + CARD_GAP, y: y0, width: w - cw - CARD_GAP, height: rh },
+            Rect { x: x0 + cw + CARD_GAP, y: y0 + rh + CARD_GAP, width: w - cw - CARD_GAP, height: h - rh - CARD_GAP },
+        ];
+    }
+    (0..4)
+        .map(|i| {
+            let (c, r) = (i % 2, i / 2);
+            Rect {
+                x: x0 + c * (cw + CARD_GAP),
+                y: y0 + r * (rh + CARD_GAP),
+                width: if c == 0 { cw } else { w - cw - CARD_GAP },
+                height: if r == 0 { rh } else { h - rh - CARD_GAP },
+            }
+        })
+        .collect()
+}
+
 pub mod acc {
     pub const NEW_TAB: i32 = 1001;
     pub const FOCUS_BAR: i32 = 1002;
@@ -795,28 +817,34 @@ impl Shell {
             let (x0, y0) = (0, CARD_GAP);
             let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
             let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
-            let rects: Vec<Rect> = if visible.len() == 3 {
-                // Ô đầu cao hết bên trái, hai ô còn lại chồng bên phải.
-                vec![
-                    Rect { x: x0, y: y0, width: cw, height: h },
-                    Rect { x: x0 + cw + CARD_GAP, y: y0, width: w - cw - CARD_GAP, height: rh },
-                    Rect { x: x0 + cw + CARD_GAP, y: y0 + rh + CARD_GAP, width: w - cw - CARD_GAP, height: h - rh - CARD_GAP },
-                ]
-            } else {
-                (0..4).map(|i| {
-                    let (c, r) = (i % 2, i / 2);
-                    Rect {
-                        x: x0 + c * (cw + CARD_GAP),
-                        y: y0 + r * (rh + CARD_GAP),
-                        width: if c == 0 { cw } else { w - cw - CARD_GAP },
-                        height: if r == 0 { rh } else { h - rh - CARD_GAP },
-                    }
-                }).collect()
-            };
-            for (t, r) in visible.iter().zip(rects) {
+            let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
+            for (t, r) in visible.iter().zip(rects.iter()) {
                 if let Some(view) = self.live.get(t) {
-                    View::from(view).set_bounds(Some(&r));
+                    View::from(view).set_bounds(Some(r));
                 }
+            }
+            // Bố cục hộp còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện): đặt lại lưới sau lượt đó.
+            for ms in [20i64, 150] {
+                post_ui_delayed(ms, || defer(|sh| {
+                    let v = sh.visible_tabs();
+                    if sh.split_mode == 2 && v.len() >= 3 {
+                        sh.apply_grid(&v);
+                    }
+                }));
+            }
+        }
+    }
+
+    fn apply_grid(&mut self, visible: &[TabId]) {
+        let Some(ct) = self.content.clone() else { return };
+        let b = ct.bounds();
+        let (x0, y0) = (0, CARD_GAP);
+        let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
+        let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
+        let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
+        for (t, r) in visible.iter().zip(rects.iter()) {
+            if let Some(view) = self.live.get(t) {
+                View::from(view).set_bounds(Some(r));
             }
         }
     }
@@ -824,7 +852,7 @@ impl Shell {
     pub fn on_bounds(&mut self) {
         if self.split_mode == 2 && self.split.len() >= 3 {
             // Bố cục hộp vừa xếp lại theo cột: đặt lại lưới sau khi khung nội dung xong.
-            post_ui_delayed(30, || defer(|sh| { let v = sh.visible_tabs(); sh.layout_split(&v); }));
+            post_ui_delayed(30, || defer(|sh| { let v = sh.visible_tabs(); sh.apply_grid(&v); }));
         }
         self.layout_sidebar();
         self.layout_peek();
