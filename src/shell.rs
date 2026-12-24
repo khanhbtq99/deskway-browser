@@ -209,6 +209,12 @@ pub struct Shell {
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
     pending_login: Option<(String, String, String, bool)>,
+    /// Tab đang hiện ở lần vẽ trước (để biết tab nào vừa bị rời đi).
+    prev_visible: Vec<TabId>,
+    /// Tab có video đang nổi (picture-in-picture): không đóng băng.
+    pip: std::collections::HashSet<TabId>,
+    /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
+    mru_cycle: Option<(Vec<TabId>, usize, std::time::Instant)>,
     /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
     chrome_rgb: u32,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
@@ -301,6 +307,9 @@ pub fn start() {
         peek_view: None,
         peek_extra: Vec::new(),
         pending_login: None,
+        prev_visible: Vec::new(),
+        pip: Default::default(),
+        mru_cycle: None,
         chrome_rgb: 0xFF1E1E22,
         panels: HashMap::new(),
         panel_open: None,
@@ -645,6 +654,28 @@ impl Shell {
         }
     }
 
+    /// Ảnh chụp trang đã ghi (hoặc lỗi): báo và đưa vào danh sách tải xuống để mở được.
+    pub fn on_screenshot(&mut self, path: PathBuf, saved: bool) {
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-shot] {} {}", saved, path.display());
+        }
+        let msg = if saved {
+            format!("Đã lưu ảnh vào Tải xuống: {}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+        } else {
+            "Không chụp được trang này".to_string()
+        };
+        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+    }
+
+    /// Video trong tab bắt đầu hoặc thôi nổi (picture-in-picture).
+    pub fn on_pip(&mut self, browser: i32, on: bool) {
+        let Some(tab) = self.tab_of(browser) else { return };
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-pip] {} tab {tab}", if on { "nổi" } else { "thu về" });
+        }
+        if on { self.pip.insert(tab); } else { self.pip.remove(&tab); }
+    }
+
     /// Trang mở hoặc đóng hết kết nối trực tiếp (WebSocket, WebRTC, WebTransport).
     pub fn on_live(&mut self, browser: i32, on: bool) {
         if on { self.live_conn.insert(browser); } else { self.live_conn.remove(&browser); }
@@ -865,6 +896,25 @@ impl Shell {
     /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
     fn show_active(&mut self) {
         let visible = self.visible_tabs();
+        // Video nổi tự động: rời tab đang phát video thì video nổi lên; quay lại thì thu về.
+        if self.settings.auto_pip {
+            const ENTER: &str = "(()=>{if(document.pictureInPictureElement)return;const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.ended&&v.readyState>2&&v.videoWidth>0&&!v.disablePictureInPicture);if(v)v.requestPictureInPicture().catch(()=>{});})()";
+            const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
+            let left: Vec<TabId> = self.prev_visible.iter().copied().filter(|t| !visible.contains(t)).collect();
+            for t in left {
+                if let Some(b) = self.live.contains_key(&t).then(|| self.browser(t)).flatten() {
+                    crate::cold::eval_gesture(&b, ENTER);
+                }
+            }
+            for t in &visible {
+                if self.pip.contains(t) {
+                    if let Some(b) = self.browser(*t) {
+                        crate::cold::eval_gesture(&b, LEAVE);
+                    }
+                }
+            }
+        }
+        self.prev_visible = visible.clone();
         for t in &visible {
             self.wake(*t);
             self.hidden_since.remove(t);
@@ -918,7 +968,7 @@ impl Shell {
             .map(|(t, _)| *t)
             .collect();
         for t in due {
-            let audible = self.session.tabs.get(&t).map(|x| x.audible || x.keep_awake).unwrap_or(true);
+            let audible = self.session.tabs.get(&t).map(|x| x.audible || x.keep_awake).unwrap_or(true) || self.pip.contains(&t);
             if !audible && self.live.contains_key(&t) {
                 self.make_cold(t);
             }
@@ -1200,6 +1250,19 @@ impl Shell {
                 self.open_from(browser, u, false);
             }
             COPY_PAGE_URL => copy(self, &t.page),
+            SCREENSHOT => {
+                if let Some(b) = self.browser_by_id(browser) {
+                    let host = host_of(&t.page).replace(['.', ':'], "-");
+                    let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
+                    let _ = std::fs::create_dir_all(&dir);
+                    let name = if host.is_empty() { "trang".to_string() } else { host };
+                    let path = (1..1000)
+                        .map(|n| dir.join(format!("Ảnh chụp {name} {n}.png")))
+                        .find(|p| !p.exists())
+                        .unwrap_or_else(|| dir.join(format!("Ảnh chụp {name}.png")));
+                    crate::cold::screenshot(&b, path);
+                }
+            }
             TRANSLATE_PAGE => {
                 let q: String = url::form_urlencoded::byte_serialize(t.page.as_bytes()).collect();
                 self.open_from(browser, format!("https://translate.google.com/translate?sl=auto&tl=vi&u={q}"), false);
@@ -1672,6 +1735,29 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     }
 
     fn cycle(&mut self, dir: i32) {
+        if self.settings.ctrl_tab_recent {
+            // Như Firefox, Zen: giữ Ctrl bấm Tab nhiều lần thì đi lùi dần theo lần dùng gần nhất.
+            let fresh = self.mru_cycle.as_ref().map(|(_, _, t)| t.elapsed().as_millis() > 1500).unwrap_or(true);
+            if fresh {
+                let mut order = self.session.order(self.session.active_space);
+                order.sort_by_key(|t| std::cmp::Reverse(self.session.tabs.get(t).map(|x| x.last_active).unwrap_or(0)));
+                if let Some(a) = self.session.active_tab() {
+                    order.retain(|t| *t != a);
+                    order.insert(0, a);
+                }
+                self.mru_cycle = Some((order, 0, std::time::Instant::now()));
+            }
+            let Some((order, i, t)) = self.mru_cycle.as_mut() else { return };
+            if order.len() < 2 {
+                return;
+            }
+            let n = order.len() as i32;
+            *i = ((*i as i32 + dir).rem_euclid(n)) as usize;
+            *t = std::time::Instant::now();
+            let next = order[*i];
+            self.handle(Command::Activate { tab: next });
+            return;
+        }
         let order = self.session.order(self.session.active_space);
         if order.is_empty() {
             return;
@@ -1781,6 +1867,19 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::Back => {
+                let active = self.session.active_tab();
+                let t = active.and_then(|a| self.session.tabs.get(&a)).map(|t| (t.can_back, t.opener));
+                if let (Some(a), Some((false, Some(op)))) = (active, t) {
+                    // Như Zen: tab mở từ một liên kết, Lùi hết trang thì đóng và quay về tab đã mở nó.
+                    if self.settings.close_on_back && self.session.tabs.contains_key(&op) {
+                        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                            eprintln!("[deskway-back] hết trang, đóng tab {a}, về tab {op}");
+                        }
+                        self.handle(Command::Close { tab: a });
+                        self.handle(Command::Activate { tab: op });
+                        return;
+                    }
+                }
                 if let Some(b) = self.active_browser() {
                     b.go_back()
                 }
@@ -1987,6 +2086,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let before = self.settings.clone();
                 self.settings.patch(&patch);
                 crate::blocker::set_enabled(self.settings.adblock);
+                if before.launch_on_login != self.settings.launch_on_login {
+                    if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
+                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
+                    }
+                }
                 if before.compact != self.settings.compact || before.sidebar_width != self.settings.sidebar_width {
                     self.apply_sidebar_width();
                 }
@@ -2245,6 +2349,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         self.show_active();
                     }
                 }
+            }
+            Command::TabLabel { tab, label } => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    t.label = label.trim().chars().take(80).collect();
+                }
+                self.after_change();
             }
             Command::LoginSave { save, never } => {
                 if let Some((url, user, pass, _)) = self.pending_login.take() {

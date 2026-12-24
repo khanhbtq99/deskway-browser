@@ -85,6 +85,8 @@ pub enum Command {
     CloseBelow { tab: TabId },
     ReloadTab { tab: TabId },
     SleepIsland { island: IslandId },
+    /// Đặt tên riêng cho tab; rỗng là về tiêu đề trang.
+    TabLabel { tab: TabId, label: String },
     /// Trả lời thẻ "Lưu mật khẩu?".
     LoginSave { save: bool, #[serde(default)] never: bool },
     /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.

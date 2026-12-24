@@ -56,7 +56,9 @@ const MEDIA_JS: &str = "(()=>{if(window.__dwMedia)return;window.__dwMedia=1;cons
 const check=()=>{const on=[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted&&m.volume>0);\
 if(on!==last){last=on;console.log('[deskway-media]'+id+':'+(on?1:0));}};\
 for(const e of ['playing','pause','ended','volumechange','emptied'])document.addEventListener(e,check,true);\
-addEventListener('pagehide',()=>{if(last)console.log('[deskway-media]'+id+':0');});})();";
+addEventListener('pagehide',()=>{if(last)console.log('[deskway-media]'+id+':0');});\
+document.addEventListener('enterpictureinpicture',()=>console.log('[deskway-pip]1'),true);\
+document.addEventListener('leavepictureinpicture',()=>console.log('[deskway-pip]0'),true);})();";
 
 pub fn browser_count() -> i32 {
     BROWSERS.load(Ordering::SeqCst)
@@ -219,6 +221,7 @@ pub mod menu_id {
     pub const PIN: i32 = 26536;
     pub const SPLIT_PAGE: i32 = 26537;
     pub const BOOKMARK: i32 = 26538;
+    pub const SCREENSHOT: i32 = 26539;
 }
 
 fn short(t: &str, n: usize) -> String {
@@ -315,6 +318,7 @@ wrap_context_menu_handler! {
                     add(BOOKMARK, "Thêm hoặc bỏ dấu trang");
                 }
                 m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_PRINT), Some(&CefString::from("In…")));
+                add(SCREENSHOT, "Chụp màn hình trang");
                 m.add_separator();
                 add(ZAP, "Ẩn phần tử trên trang…");
                 add(ADBLOCK, if crate::blocker::is_allowed_site(&crate::model::host_of(&t.page)) { "Bật lại chặn quảng cáo ở trang này" } else { "Tắt chặn quảng cáo ở trang này" });
@@ -515,6 +519,11 @@ wrap_display_handler! {
                     }
                     if m.starts_with("[deskway-resume]") && std::env::var("DESKWAY_SELFTEST").is_ok() {
                         defer(move |sh| sh.on_resume_probe(id, m));
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-pip]") {
+                        let on = rest == "1";
+                        defer(move |sh| sh.on_pip(id, on));
                         return 1;
                     }
                     if m == "[deskway-glance-out]" {

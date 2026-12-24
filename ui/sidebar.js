@@ -119,7 +119,7 @@ function tabRow(t, ctx) {
   const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split"].filter(Boolean).join(" ");
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(t.title)}\n${esc(t.url)}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
-    <span class="title">${esc(t.title || "Tab mới")}</span>
+    <span class="title">${esc(t.label || t.title || "Tab mới")}</span>
     ${t.muted ? `<span class="snd" data-mute="${t.id}" title="Đã tắt tiếng, bấm để bật">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="Đang phát âm thanh, bấm để tắt tiếng">${ICON.sound}</span>` : ""}
     ${t.sleeping ? '<span class="zz" title="Đang ngủ, không tốn RAM">ngủ</span>' : ""}
     <button class="x" data-close="${t.id}" title="Đóng (Ctrl+W)">${ICON.close}</button>
@@ -560,6 +560,7 @@ document.addEventListener("contextmenu", (e) => {
       item(`new-after:${id}`, inIsland ? "Tab mới trong đảo này" : "Tab mới", inIsland ? "" : "Ctrl+T"),
       item(`reload:${id}`, "Tải lại"),
       item(`dup:${id}`, "Nhân bản tab"),
+      item(`label:${id}`, t && t.label ? "Đổi tên tab (đang đặt riêng)" : "Đổi tên tab"),
       t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? "Bỏ dấu trang" : "Thêm dấu trang") : "Thêm hoặc bỏ dấu trang", id === S.active ? "Ctrl+D" : "") : "",
       t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
       "<hr>",
@@ -692,8 +693,22 @@ menu.addEventListener("click", (e) => {
       const isl = S.space.items.find((i) => i.id === +b);
       return send({ cmd: "move", tab: id, space: S.space.id, target: { to: "island", island: +b, index: isl ? isl.tabs.length : 0 } });
     }
-    case "closeothers": return send({ cmd: "close_others", tab: id });
-    case "closebelow": return send({ cmd: "close_below", tab: id });
+    case "label": {
+      const t = findTab(id);
+      const name = prompt("Tên tab (để trống để dùng tiêu đề trang)", t ? (t.label || t.title || "") : "");
+      if (name !== null) send({ cmd: "tab_label", tab: id, label: name });
+      return;
+    }
+    case "closeothers": {
+      const n = allTabs().length - 1;
+      if (n >= 4 && !confirm(`Đóng ${n} tab khác?`)) return;
+      return send({ cmd: "close_others", tab: id });
+    }
+    case "closebelow": {
+      const order = allTabs(); const n = order.slice(order.indexOf(id) + 1).length;
+      if (n >= 4 && !confirm(`Đóng ${n} tab bên dưới?`)) return;
+      return send({ cmd: "close_below", tab: id });
+    }
     case "isladd": return send({ cmd: "new", island: id });
     case "collapse": return send({ cmd: "collapse", island: id, collapsed: b === "true" });
     case "islsleep": return send({ cmd: "sleep_island", island: id });

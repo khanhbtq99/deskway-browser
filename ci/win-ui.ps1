@@ -127,6 +127,55 @@ Shot "win-12-xem-nhanh-thanh-tab.jpg"
 Shot "win-13-khong-gian-ke.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("%1"); Start-Sleep 2
 Shot "win-14-alt-1.jpg"
+# Trang thử trên máy: hỏi lưu mật khẩu, video nổi, chụp màn hình, Lùi để đóng tab.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function FindEl($names, $secs) {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  for ($i = 0; $i -lt $secs; $i++) {
+    foreach ($n in $names) {
+      $c = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), $n
+      $e = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $c)
+      if ($e) { return $e }
+    }
+    Start-Sleep 1
+  }
+  return $null
+}
+function PressEl($e) {
+  try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+  catch { $b = $e.Current.BoundingRectangle; Click ([int]($b.X + $b.Width / 2)) ([int]($b.Y + $b.Height / 2)) $false }
+}
+$ciroot = (Resolve-Path (Join-Path $PSScriptRoot ".")).Path
+$web = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @("-m", "http.server", "8770", "--bind", "127.0.0.1", "--directory", $ciroot)
+Start-Sleep 2
+[W]::SetForegroundWindow($h) | Out-Null
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/login-site/save.html{ENTER}"); Start-Sleep 7
+Shot "win-15-hoi-luu-mat-khau.jpg"
+$save = FindEl @("Lưu") 5
+if ($save) { PressEl $save; Start-Sleep 2; "Bấm Lưu mật khẩu: xong" } else { "Không thấy nút Lưu mật khẩu" }
+"Kho mật khẩu đã có file: $(Test-Path (Join-Path $env:DESKWAY_PROFILE 'passwords.bin'))"
+Set-Clipboard -Value "trong"
+[System.Windows.Forms.SendKeys]::SendWait("^%+c"); Start-Sleep 1
+"Chép Markdown: $(Get-Clipboard)"
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/test-pages/pip.html{ENTER}"); Start-Sleep 5
+# Chuột phải giữa trang, chọn Chụp màn hình trang.
+Click ($r.L + 700) ($r.T + 500) $true; Start-Sleep 2
+$shotItem = FindEl @("Chụp màn hình trang") 4
+if ($shotItem) { PressEl $shotItem; Start-Sleep 3 } else { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); "Không thấy mục Chụp màn hình trang" }
+$dl = [Environment]::GetFolderPath("UserProfile") + "\Downloads"
+"Ảnh chụp trong Tải xuống: $((Get-ChildItem $dl -Filter 'Ảnh chụp*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Length) byte" }) -join ', ')"
+# Rời tab đang phát video: video phải nổi lên.
+[System.Windows.Forms.SendKeys]::SendWait("^t"); Start-Sleep 4
+Shot "win-16-video-noi.jpg"
+# Quay lại tab video, bấm liên kết mở tab mới, rồi Alt+← phải đóng tab đó.
+[System.Windows.Forms.SendKeys]::SendWait("^w"); Start-Sleep 2
+Click ($r.L + 600) ($r.T + 330) $false; Start-Sleep 4
+[System.Windows.Forms.SendKeys]::SendWait("%{LEFT}"); Start-Sleep 2
+Shot "win-17-lui-dong-tab.jpg"
+"Nhật ký video nổi, Lùi: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-pip|deskway-back|deskway-shot|deskway-loginsave" | ForEach-Object { $_.Line }) -join ' / ')"
+Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }
 "--- deskway.log (cuối)"; Get-Content (Join-Path $env:DESKWAY_PROFILE "deskway.log") -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }

@@ -68,6 +68,17 @@ fn devtools(host: &BrowserHost, id: i32, method: &str, params: &[(&str, &str)]) 
     host.execute_dev_tools_method(id, Some(&CefString::from(method)), dict.as_mut());
 }
 
+/// Chạy một đoạn JavaScript trong trang như thể người dùng vừa bấm (cần cho video nổi).
+pub fn eval_gesture(browser: &Browser, expr: &str) {
+    let Some(host) = browser.host() else { return };
+    let mut dict = dictionary_value_create();
+    if let Some(d) = dict.as_mut() {
+        d.set_string(Some(&CefString::from("expression")), Some(&CefString::from(expr)));
+        d.set_bool(Some(&CefString::from("userGesture")), 1);
+    }
+    host.execute_dev_tools_method(31, Some(&CefString::from("Runtime.evaluate")), dict.as_mut());
+}
+
 /// Bước 1 và 2: xả bộ nhớ đệm, dọn rác, đóng băng.
 /// Trang đang giữ kết nối trực tiếp (WebSocket, WebRTC) thì không đóng băng, vì đóng băng làm
 /// rớt kết nối: tin nhắn Zalo, Messenger không về nữa. Trang đó vẫn được dọn và đẩy bộ nhớ ra.
@@ -149,4 +160,62 @@ pub fn trim_self() -> usize {
     }
     #[allow(unreachable_code)]
     0
+}
+
+
+// ---------------- Chụp màn hình trang (như nút chụp của Zen) ----------------
+
+wrap_dev_tools_message_observer! {
+    struct ShotObserver {
+        path: std::path::PathBuf,
+    }
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != 41 {
+                return;
+            }
+            let path = self.path.clone();
+            let saved = (|| -> Option<()> {
+                if success == 0 {
+                    return None;
+                }
+                let v: serde_json::Value = serde_json::from_slice(result?).ok()?;
+                use base64::Engine;
+                let png = base64::engine::general_purpose::STANDARD.decode(v.get("data")?.as_str()?).ok()?;
+                std::fs::write(&path, png).ok()
+            })()
+            .is_some();
+            crate::shell::defer(move |sh| sh.on_screenshot(path, saved));
+        }
+    }
+}
+
+thread_local! {
+    static SHOTS: std::cell::RefCell<Vec<Registration>> = Default::default();
+}
+
+/// Chụp phần trang đang thấy thành ảnh PNG vào `path`; xong thì báo về vỏ.
+pub fn screenshot(browser: &Browser, path: std::path::PathBuf) {
+    let Some(host) = browser.host() else { return };
+    let mut obs = ShotObserver::new(path);
+    if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
+        // Chỉ giữ một đăng ký: lần chụp trước đã xong, bỏ đi để kết quả mới không ghi đè ảnh cũ.
+        SHOTS.with(|s| {
+            let mut s = s.borrow_mut();
+            s.clear();
+            s.push(reg);
+        });
+    }
+    let mut dict = dictionary_value_create();
+    if let Some(d) = dict.as_mut() {
+        d.set_string(Some(&CefString::from("format")), Some(&CefString::from("png")));
+    }
+    host.execute_dev_tools_method(41, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut());
 }

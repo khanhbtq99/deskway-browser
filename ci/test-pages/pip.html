@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Video nổi thử</title>
+<video id="v" autoplay muted loop playsinline width="480" height="270"></video>
+<p><a id="lk" href="https://example.com/" target="_blank" style="display:block;font:32px sans-serif;padding:20px">Mở tab mới từ liên kết</a></p>
+<script>
+// Video dựng từ canvas để không cần file video: đang phát thì rời tab là phải nổi lên.
+const c = document.createElement("canvas"); c.width = 480; c.height = 270;
+const x = c.getContext("2d"); let i = 0;
+setInterval(() => { x.fillStyle = "hsl(" + (i++ % 360) + ",70%,50%)"; x.fillRect(0, 0, 480, 270); x.fillStyle = "#fff"; x.font = "40px sans-serif"; x.fillText("Deskway " + i, 40, 140); }, 50);
+const v = document.getElementById("v"); v.srcObject = c.captureStream(20); v.play();
+</script>

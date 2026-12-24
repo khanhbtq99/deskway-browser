@@ -64,6 +64,7 @@ Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Deskway"; Flags: uninsde
 Root: HKCU; Subkey: "Software\Classes\DeskwayURL"; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\Classes\DeskwayHTML"; Flags: uninsdeletekey dontcreatekey
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: none; ValueName: "Deskway"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Deskway"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
 Filename: "{app}\Deskway.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

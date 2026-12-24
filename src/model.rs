@@ -37,6 +37,12 @@ pub struct Tab {
     /// Không cho tab này ngủ (ví dụ trang nghe nhạc).
     #[serde(default)]
     pub keep_awake: bool,
+    /// Tên người dùng tự đặt cho tab (Change Label của Zen); rỗng thì dùng tiêu đề trang.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// Tab mở ra tab này (Ctrl+bấm, liên kết mở tab mới): bấm Lùi khi hết trang thì đóng và quay về đó.
+    #[serde(skip)]
+    pub opener: Option<TabId>,
     #[serde(default)]
     pub muted: bool,
     /// Đang phát âm thanh (không lưu).
@@ -290,6 +296,8 @@ impl Session {
                 keep_awake: false,
                 muted: false,
                 audible: false,
+                label: String::new(),
+                opener,
             },
         );
 
@@ -743,7 +751,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), opener: None,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }

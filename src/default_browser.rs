@@ -111,6 +111,23 @@ mod imp {
             let _ = k.set_value("DisplayName", &"Deskway".to_string());
         }
     }
+
+    /// Mở Deskway khi đăng nhập Windows (khoá Run của tài khoản, không cần quyền quản trị).
+    pub fn set_launch_on_login(on: bool) -> Result<(), String> {
+        let (k, _) = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+            .map_err(|e| e.to_string())?;
+        if on {
+            let exe = exe()?;
+            set(&k, "Deskway", &format!("\"{}\"", exe.display()))
+        } else {
+            match k.delete_value("Deskway") {
+                Ok(()) => Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(e.to_string()),
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -126,6 +143,9 @@ mod imp {
     }
     pub fn open_settings() {}
     pub fn sync_installed_version() {}
+    pub fn set_launch_on_login(_on: bool) -> Result<(), String> {
+        Err("chỉ có trên Windows".into())
+    }
 }
 
 pub use imp::*;

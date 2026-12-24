@@ -54,6 +54,14 @@ pub struct Settings {
     pub offer_save_passwords: bool,
     /// Trang đã chọn "Không bao giờ lưu".
     pub never_save_passwords: Vec<String>,
+    /// Ctrl+Tab đi theo thứ tự dùng gần nhất thay vì thứ tự danh sách.
+    pub ctrl_tab_recent: bool,
+    /// Rời tab đang phát video thì video tự nổi (picture-in-picture), quay lại thì thu về.
+    pub auto_pip: bool,
+    /// Mở Deskway khi đăng nhập Windows.
+    pub launch_on_login: bool,
+    /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
+    pub close_on_back: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -95,6 +103,10 @@ impl Default for Settings {
             autofill_passwords: true,
             offer_save_passwords: true,
             never_save_passwords: vec![],
+            ctrl_tab_recent: false,
+            auto_pip: true,
+            launch_on_login: false,
+            close_on_back: true,
         }
     }
 }

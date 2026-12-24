@@ -278,7 +278,7 @@ jobs:
 
       - name: Thử giao diện trên Windows (phím tắt, chuột phải, kéo thanh bên)
         continue-on-error: true
-        timeout-minutes: 6
+        timeout-minutes: 10
         shell: pwsh
         run: ./ci/win-ui.ps1 -Dir dist/Deskway
 
