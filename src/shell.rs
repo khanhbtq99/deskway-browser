@@ -91,7 +91,7 @@ const CARD_GAP: i32 = 8;
 /// để rê chuột ra mép trái vẫn chạm được khe.
 const HOVER_STRIP: i32 = 14;
 
-mod acc {
+pub mod acc {
     pub const NEW_TAB: i32 = 1001;
     pub const FOCUS_BAR: i32 = 1002;
     pub const CLOSE_TAB: i32 = 1003;
@@ -205,6 +205,8 @@ pub struct Shell {
     split_mode: u8,
     /// Chiều của khung nội dung đang đặt (true: ngang).
     content_horizontal: bool,
+    /// Đang gỡ phím tắt để trang cài đặt bắt tổ hợp mới.
+    keys_capture: bool,
     tab_client: Client,
     ui_client: Client,
     push_pending: bool,
@@ -311,6 +313,7 @@ pub fn start() {
         split: vec![],
         split_mode: 0,
         content_horizontal: true,
+        keys_capture: false,
         tab_client: handlers::tab_client(),
         ui_client: handlers::ui_client(),
         push_pending: false,
@@ -605,43 +608,11 @@ impl Shell {
     fn register_accelerators(&self, w: &Window) {
         use acc::*;
         // (lệnh, phím, shift, ctrl, alt)
-        let keys: &[(i32, i32, i32, i32, i32)] = &[
-            (NEW_TAB, 0x54, 0, 1, 0),     // Ctrl+T
-            (FOCUS_BAR, 0x4C, 0, 1, 0),   // Ctrl+L
-            (CLOSE_TAB, 0x57, 0, 1, 0),   // Ctrl+W
-            (REOPEN, 0x54, 1, 1, 0),      // Ctrl+Shift+T
-            (NEXT, 0x09, 0, 1, 0),        // Ctrl+Tab
-            (PREV, 0x09, 1, 1, 0),        // Ctrl+Shift+Tab
-            (RELOAD, 0x52, 0, 1, 0),      // Ctrl+R
-            (RELOAD_F5, 0x74, 0, 0, 0),   // F5
-            (BACK, 0x25, 0, 0, 1),        // Alt+←
-            (FORWARD, 0x27, 0, 0, 1),     // Alt+→
-            (COMPACT, 0x53, 1, 1, 0),     // Ctrl+Shift+S
-            (SPLIT, 0x44, 1, 1, 0),       // Ctrl+Shift+D
-            (DEVTOOLS, 0x7B, 0, 0, 0),    // F12
-            (PIN, 0x50, 1, 1, 0),         // Ctrl+Shift+P
-            (ZOOM_IN, 0xBB, 0, 1, 0),     // Ctrl+=
-            (ZOOM_OUT, 0xBD, 0, 1, 0),    // Ctrl+-
-            (ZOOM_RESET, 0x30, 0, 1, 0),  // Ctrl+0
-            (FULLSCREEN, 0x7A, 0, 0, 0),  // F11
-            (FIND, 0x46, 0, 1, 0),        // Ctrl+F
-            (COPY_URL, 0x43, 1, 1, 0),    // Ctrl+Shift+C, chép địa chỉ như Arc
-            (BOOKMARK, 0x44, 0, 1, 0),    // Ctrl+D
-            (HISTORY, 0x48, 0, 1, 0),     // Ctrl+H
-            (BOOKMARKS, 0x4F, 1, 1, 0),   // Ctrl+Shift+O
-            (PRINT, 0x50, 0, 1, 0),       // Ctrl+P
-            (SPACE_NEXT, 0x27, 0, 1, 1),  // Ctrl+Alt+→, như Zen
-            (SPACE_PREV, 0x25, 0, 1, 1),  // Ctrl+Alt+←
-            (CLEAR_SPACE, 0x4B, 1, 1, 0), // Ctrl+Shift+K: đóng tab chưa ghim, như Zen
-            (COPY_MD, 0x43, 1, 1, 1),     // Ctrl+Alt+Shift+C: chép địa chỉ dạng Markdown, như Zen
-            (PRIVATE, 0x4E, 1, 1, 0),     // Ctrl+Shift+N: không gian riêng tư
-            (SPLIT_GRID, 0x47, 0, 1, 1),  // Ctrl+Alt+G: chia lưới, như Zen
-            (SPLIT_COLS, 0x56, 0, 1, 1),  // Ctrl+Alt+V: chia cột
-            (SPLIT_ROWS, 0x48, 0, 1, 1),  // Ctrl+Alt+H: chia hàng
-            (UNSPLIT, 0x55, 0, 1, 1),     // Ctrl+Alt+U: thôi chia
-        ];
-        for &(id, key, sh, ct, al) in keys {
-            w.set_accelerator(id, key, sh, ct, al, 1);
+        // Phím đổi được ở Cài đặt > Phím tắt (keys.rs); tổ hợp sai hoặc để trống là tắt lệnh đó.
+        for (_, _, id, combo) in crate::keys::effective(&self.settings.keys) {
+            if let Some((key, sh, ct, al)) = crate::keys::parse(&combo) {
+                w.set_accelerator(id, key, sh, ct, al, 1);
+            }
         }
         for n in 1..=9 {
             w.set_accelerator(GOTO_BASE + n, 0x30 + n, 0, 1, 0, 1);
@@ -1022,6 +993,13 @@ impl Shell {
     /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
     fn show_active(&mut self) {
         let visible = self.visible_tabs();
+        if self.keys_capture {
+            // Rời trang cài đặt khi đang bắt phím: trả phím tắt lại.
+            let on_settings = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.starts_with("deskway://settings")).unwrap_or(false);
+            if !on_settings {
+                self.handle(Command::KeysCapture { on: false });
+            }
+        }
         // Video nổi tự động: rời tab đang phát video thì video nổi lên; quay lại thì thu về.
         if self.settings.auto_pip {
             const ENTER: &str = "(()=>{if(document.pictureInPictureElement)return;const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.ended&&v.readyState>2&&v.videoWidth>0&&!v.disablePictureInPicture);if(v)v.requestPictureInPicture().catch(()=>{});})()";
@@ -2175,6 +2153,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.show_active();
             }
+            Command::KeysCapture { on } => {
+                if on != self.keys_capture {
+                    self.keys_capture = on;
+                    if let Some(w) = self.window.clone() {
+                        w.remove_all_accelerators();
+                        if !on {
+                            self.register_accelerators(&w);
+                        }
+                    }
+                }
+            }
             Command::Unsplit => {
                 self.split.clear();
                 self.show_active();
@@ -2332,6 +2321,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 if before.compact != self.settings.compact || before.sidebar_width != self.settings.sidebar_width {
                     self.apply_sidebar_width();
+                }
+                if before.keys != self.settings.keys {
+                    if let Some(w) = self.window.clone() {
+                        w.remove_all_accelerators();
+                        self.register_accelerators(&w);
+                        if self.peek_view.is_some() {
+                            w.set_accelerator(acc::PEEK_CLOSE, 0x1B, 0, 0, 0, 1);
+                            w.set_accelerator(acc::PEEK_EXPAND, 0x4F, 0, 1, 0, 1);
+                        }
+                    }
                 }
                 if before.allow_sites != self.settings.allow_sites {
                     crate::blocker::set_allowlist(self.settings.allow_sites.clone());

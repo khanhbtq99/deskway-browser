@@ -174,10 +174,56 @@ function update() {
   </div>`);
 }
 
+let capKey = null;
+const kbds = (combo) => combo ? combo.split("+").map((x) => `<kbd>${esc(x === "Left" ? "←" : x === "Right" ? "→" : x === "Up" ? "↑" : x === "Down" ? "↓" : x)}</kbd>`).join("") : `<span class="muted">Tắt</span>`;
 function keys() {
-  const K = [["Tab mới", "Ctrl T"], ["Thanh lệnh", "Ctrl L"], ["Đóng tab", "Ctrl W"], ["Mở lại tab vừa đóng", "Ctrl Shift T"], ["Chuyển tab", "Ctrl Tab"], ["Tới tab thứ n", "Ctrl 1…9"], ["Đổi không gian", "Alt 1…9"], ["Không gian kế tiếp, trước đó", "Ctrl Alt → / ←"], ["Đổi không gian bằng chuột", "Ctrl + lăn chuột"], ["Dọn tab chưa ghim", "Ctrl Shift K"], ["Không gian riêng tư", "Ctrl Shift N"], ["Xem nhanh liên kết", "Shift + bấm"], ["Mở xem nhanh thành tab", "Ctrl O"], ["Chia đôi màn hình", "Ctrl Shift D"], ["Chia lưới, cột, hàng", "Ctrl Alt G / V / H"], ["Thôi chia màn hình", "Ctrl Alt U"], ["Ghim tab", "Ctrl Shift P"], ["Thu gọn thanh bên", "Ctrl Shift S"], ["Chép địa chỉ", "Ctrl Shift C"], ["Chép địa chỉ dạng Markdown", "Ctrl Alt Shift C"], ["Tìm trong trang", "Ctrl F"], ["Thêm hoặc bỏ dấu trang", "Ctrl D"], ["Lịch sử", "Ctrl H"], ["Dấu trang", "Ctrl Shift O"], ["In trang", "Ctrl P"], ["Phóng to, thu nhỏ", "Ctrl + / Ctrl −"], ["Công cụ nhà phát triển", "F12"]];
-  return sec("keys", "Phím tắt", "", `<div class="card"><div class="keys">${K.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => x === "/" ? " " : `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("")}</div></div>`);
+  const fixed = [["Tới tab thứ n", "Ctrl 1…9"], ["Đổi không gian", "Alt 1…9"], ["Đổi không gian bằng chuột", "Ctrl + lăn chuột"], ["Xem nhanh liên kết", "Shift + bấm"], ["Mở xem nhanh thành tab", "Ctrl O"]];
+  const list = (S.shortcuts || []).map((k) => `<div class="row-k ${capKey === k.name ? "cap" : ""}"><span>${esc(k.label)}</span><span class="kc">
+      ${capKey === k.name ? `<span class="muted">Bấm tổ hợp mới… Esc để thôi, Backspace để tắt</span>` : kbds(k.combo)}
+      <button class="btn sm" data-key="${k.name}">${capKey === k.name ? "Thôi" : "Đổi"}</button>
+      ${k.combo !== k.default && capKey !== k.name ? `<button class="btn sm" data-key-reset="${k.name}" title="Về ${esc(k.default)}">Mặc định</button>` : ""}
+    </span></div>`).join("");
+  const fx = fixed.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("");
+  return sec("keys", "Phím tắt", "Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12.", `<div class="card"><div class="keys">${list}${fx}</div></div>`);
 }
+// Tên phím theo e.code, cùng cách viết với keys.rs.
+function keyName(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^F([1-9]|1[0-2])$/.test(c)) return c;
+  const m = { ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down", Tab: "Tab", Enter: "Enter", Space: "Space", Delete: "Delete", Insert: "Insert", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+    Equal: "=", Minus: "-", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Quote: "'", Backquote: "`" };
+  return m[c] || null;
+}
+function setKey(name, combo) {
+  const keysNow = Object.assign({}, S.settings.keys || {});
+  const def = (S.shortcuts.find((k) => k.name === name) || {}).default;
+  if (combo === def) delete keysNow[name]; else keysNow[name] = combo;
+  send({ cmd: "settings", patch: { keys: keysNow } });
+}
+function stopCapture() { capKey = null; send({ cmd: "keys_capture", on: false }); render(); }
+document.addEventListener("keydown", (e) => {
+  if (!capKey) return;
+  e.preventDefault(); e.stopPropagation();
+  if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+  if (e.key === "Escape") return stopCapture();
+  const name = capKey;
+  if (e.key === "Backspace" && !e.ctrlKey && !e.altKey) { stopCapture(); return setKey(name, ""); }
+  const k = keyName(e);
+  if (!k) return toast("Phím này không dùng được");
+  const isF = /^F\d+$/.test(k);
+  if (!isF && !e.ctrlKey && !e.altKey) return toast("Cần thêm Ctrl hoặc Alt");
+  const combo = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
+  const other = S.shortcuts.find((x) => x.name !== name && x.combo === combo);
+  if (other && !confirm(`${combo} đang dùng cho “${other.label}”. Chuyển sang lệnh này? Lệnh kia sẽ không còn phím tắt.`)) return;
+  stopCapture();
+  const keysNow = Object.assign({}, S.settings.keys || {});
+  if (other) keysNow[other.name] = "";
+  const def = (S.shortcuts.find((x) => x.name === name) || {}).default;
+  if (combo === def) delete keysNow[name]; else keysNow[name] = combo;
+  send({ cmd: "settings", patch: { keys: keysNow } });
+}, true);
 
 // ---------------- Vẽ ----------------
 
@@ -276,6 +322,11 @@ document.addEventListener("click", (e) => {
     if (a === "clear") { if (pw.confirm) send({ cmd: "passwords_clear" }); else { pw.confirm = true; render(); } }
     return;
   }
+  if ((el = at("[data-key]"))) {
+    if (capKey === el.dataset.key) return stopCapture();
+    capKey = el.dataset.key; send({ cmd: "keys_capture", on: true }); return render();
+  }
+  if ((el = at("[data-key-reset]"))) return setKey(el.dataset.keyReset, (S.shortcuts.find((k) => k.name === el.dataset.keyReset) || {}).default);
   if ((el = at("[data-pw-rm]"))) return send({ cmd: "password_remove", host: el.dataset.pwRm, user: el.dataset.pwUser });
 });
 document.addEventListener("change", (e) => {

@@ -40,6 +40,8 @@ pub struct Settings {
     pub window_maximized: bool,
     /// Phần tử người dùng đã ẩn theo từng trang (bộ chọn CSS), như Zap của Arc.
     pub zapped: BTreeMap<String, Vec<String>>,
+    /// Phím tắt người dùng đổi: tên lệnh → tổ hợp (chuỗi rỗng là tắt). Xem keys.rs.
+    pub keys: BTreeMap<String, String>,
     /// Số tab được thức cùng lúc (0 = không giới hạn); tab lâu không dùng nhất ngủ trước.
     pub max_awake: u32,
     /// Tab ẩn quá số giây này thì thành tab lạnh (xả bộ nhớ đệm, đóng băng, đẩy bộ nhớ vào vùng nén). 0 = tắt.
@@ -98,6 +100,7 @@ impl Default for Settings {
             window: None,
             window_maximized: false,
             zapped: BTreeMap::new(),
+            keys: BTreeMap::new(),
             max_awake: 8,
             cold_seconds: 30,
             auto_update: true,

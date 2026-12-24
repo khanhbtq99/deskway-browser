@@ -33,6 +33,8 @@ pub enum Command {
     CloseIsland { island: IslandId },
     Split { tab: TabId },
     Unsplit,
+    /// Trang cài đặt đang chờ bấm tổ hợp phím mới: tạm gỡ phím tắt của cửa sổ.
+    KeysCapture { on: bool },
     /// Kiểu chia: 0 cột, 1 hàng, 2 lưới (chưa chia thì chia luôn).
     SplitMode { mode: u8 },
     /// Bỏ một tab khỏi nhóm chia màn hình.
@@ -204,6 +206,10 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "split": x.split,
         "splitMode": x.split_mode,
         "settings": x.settings,
+        "shortcuts": crate::keys::SHORTCUTS.iter().map(|(name, label, _, def)| json!({
+            "name": name, "label": label, "default": def,
+            "combo": x.settings.keys.get(*name).cloned().unwrap_or_else(|| def.to_string()),
+        })).collect::<Vec<_>>(),
         "maximized": x.maximized,
         "adblock": {"total": x.adblock_total, "site": x.site_host, "siteAllowed": x.site_allowed,
                      "page": at.map(|t| t.blocked).unwrap_or(0)},

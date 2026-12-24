@@ -9,6 +9,7 @@ pub mod default_browser;
 pub mod update;
 pub mod handlers;
 pub mod import;
+pub mod keys;
 pub mod model;
 pub mod snss;
 pub mod vault;
