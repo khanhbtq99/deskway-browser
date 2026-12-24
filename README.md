@@ -15,11 +15,11 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 |---|---|---|
 | Tab dọc ở thanh bên, cửa sổ không viền | Arc, Zen | Nút đóng/thu nhỏ/phóng to nằm trong thanh bên, kéo cửa sổ ở hàng trên cùng. Mở lại đúng vị trí và cỡ cửa sổ lần trước |
 | Đảo tab (tab islands) tự động | Opera One | Ctrl+bấm hay `target=_blank` từ một tab: tab mới vào cùng đảo. Đảo có màu, tên (bấm đúp để đổi), thu gọn, bỏ nhóm, đóng cả đảo |
-| Tab ghim dạng ô vuông (Essentials) | Arc, Zen | Kéo tab lên khu ghim, hoặc Ctrl+Shift+P |
+| Tab ghim dạng ô vuông (Essentials) | Arc, Zen | Kéo tab lên khu ghim, hoặc Ctrl+Shift+P. Chuột phải ô ghim: Ghim ở mọi không gian (Essentials dùng chung, có chấm nhỏ ở góc), Về trang đã ghim |
 | Không gian (Spaces / Workspaces) | Arc, Zen, Opera | Mỗi không gian có danh sách tab, biểu tượng và màu riêng; màu nhuộm cả thanh bên và khung quanh trang. Alt+1…9 hoặc Ctrl+Alt+→/← để đổi, Ctrl+lăn chuột hay vuốt ngang trên thanh bên cũng đổi (có hiệu ứng trượt). Cho cả không gian ngủ, hoặc các không gian khác ngủ |
-| Thanh lệnh | Arc (Command Bar) | Ctrl+L / Ctrl+T: gõ địa chỉ hoặc tìm, gợi ý từ tab đang mở, dấu trang, lịch sử và tab đã lưu trữ |
-| Chia đôi màn hình | Arc, Zen | Ctrl+Shift+D: tab đang xem và tab bấm chuột phải hiện cạnh nhau |
-| Xem nhanh liên kết | Arc (Peek), Zen (Glance) | Shift+bấm liên kết: trang mở trong khung nổi, trang phía sau tối đi. Cột nút bên phải: đóng, mở thành tab (Ctrl+O), chia đôi. Bấm ra ngoài hoặc Esc để đóng |
+| Thanh lệnh | Arc (Command Bar), Zen | Ctrl+L / Ctrl+T: gõ địa chỉ hoặc tìm, gợi ý từ tab đang mở, dấu trang, lịch sử, tab đã lưu trữ và công cụ tìm kiếm. Gõ tên việc để chạy lệnh (không dấu cũng được, vd "chia luoi"). Gõ phép tính (2+3*4) để ra kết quả, Enter chép. Gõ @yt, @wiki, @gh, @maps, @dich rồi chữ cần tìm để tìm thẳng trên trang đó |
+| Chia màn hình | Arc, Zen | Ctrl+Shift+D chia đôi; Ctrl+Alt+G lưới đến 4 trang, Ctrl+Alt+V theo cột, Ctrl+Alt+H theo hàng, Ctrl+Alt+U thôi chia. Chuột phải tab: thêm vào hoặc bỏ khỏi màn hình chia |
+| Xem nhanh liên kết | Arc (Peek), Zen (Glance) | Shift+bấm liên kết (đổi sang Alt hay Ctrl ở Cài đặt): trang mở trong khung nổi, trang phía sau tối đi. Cột nút bên phải: đóng, mở thành tab (Ctrl+O), chia đôi. Bấm ra ngoài hoặc Esc để đóng |
 | Bảng web bên cạnh | Opera (Messengers) | Zalo, Messenger, Telegram (thêm trang tuỳ ý) mở ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập |
 | Chặn quảng cáo sẵn | Opera, Brave | adblock-rust (bộ máy của Brave) với EasyList, EasyPrivacy, uBlock, ABPVN (cho trang Việt). Chặn mạng + ẩn khung quảng cáo. Bấm số trên thanh lệnh để tắt cho trang đó |
 | Chặn quảng cáo YouTube | uBlock Origin | Xoá danh sách quảng cáo khỏi dữ liệu trình phát trước khi YouTube đọc, chặn yêu cầu quảng cáo, ẩn khung quảng cáo; nếu quảng cáo video vẫn lọt thì tự bấm bỏ qua hoặc tắt tiếng và tua hết |
@@ -52,9 +52,14 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Trình duyệt mặc định | | Cài đặt > Chung > Đặt làm mặc định: đăng ký Deskway với Windows (không cần quyền quản trị), thêm lối tắt vào menu Start và mở đúng trang chọn ứng dụng mặc định của Windows |
 | Kéo thả | Arc | Kéo tab vào đảo, ra danh sách, lên khu ghim, sang biểu tượng không gian khác |
 | Chặn popup không do người bấm | | Popup đăng nhập (Google, Facebook) do người bấm vẫn mở thành cửa sổ nhỏ |
+| Không gian riêng tư | Zen, Chrome | Ctrl+Shift+N: không lưu lịch sử, đăng nhập mất khi đóng. Không gian nào cũng có thể đăng nhập riêng (menu không gian) |
+| Video tự nổi | Zen | Đang xem video mà đổi tab thì video nổi ở góc; quay lại thì thu về |
+| Chế độ đọc, chụp màn hình trang | Zen, Edge | Menu chuột phải trang hoặc bảng lệnh; ảnh chụp lưu vào Tải xuống |
+| Gợi ý mật khẩu mạnh | Chrome | Ở trang đăng ký, thanh bên hỏi dùng mật khẩu ngẫu nhiên 17 ký tự, điền sẵn và tự lưu khi đăng ký |
+| Đổi phím tắt | Zen | Cài đặt > Phím tắt: bấm Đổi rồi bấm tổ hợp mới |
 | Chủ đề sáng / tối theo Windows, tiếng Việt toàn bộ | Deskmark | Cùng bảng màu than chì, phông Inter, Space Grotesk, JetBrains Mono với Deskmark |
 
-Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.
+Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Alt+G/V/H/U chia lưới, cột, hàng, thôi chia · Ctrl+Shift+N không gian riêng tư · Ctrl+Alt+Shift+C chép địa chỉ dạng Markdown · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.
 
 ## Kiến trúc
 

@@ -427,7 +427,7 @@ impl Shell {
         );
 
         // Khung nội dung: các tab nằm cạnh nhau, chỉ tab đang xem (và tab chia đôi) hiện.
-        let content = panel_create(None);
+        let content = panel_create(Some(&mut handlers::ContentDelegate::new()));
         let root = window.set_to_box_layout(Some(&BoxLayoutSettings {
             horizontal: 1,
             cross_axis_alignment: AxisAlignment::STRETCH,
@@ -824,6 +824,13 @@ impl Shell {
                 }
             }
             // Bố cục hộp còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện): đặt lại lưới sau lượt đó.
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                post_ui_delayed(1500, || defer(|sh| {
+                    let v = sh.visible_tabs();
+                    let got: Vec<String> = v.iter().filter_map(|t| sh.live.get(t)).map(|x| { let b = View::from(x).bounds(); format!("{},{} {}x{}", b.x, b.y, b.width, b.height) }).collect();
+                    eprintln!("[deskway-grid] sau 1,5 giây: {}", got.join(" | "));
+                }));
+            }
             for ms in [20i64, 150] {
                 post_ui_delayed(ms, || defer(|sh| {
                     let v = sh.visible_tabs();
@@ -831,6 +838,16 @@ impl Shell {
                         sh.apply_grid(&v);
                     }
                 }));
+            }
+        }
+    }
+
+    /// Gọi sau mỗi lượt xếp của khung nội dung.
+    pub fn regrid(&mut self) {
+        if self.split_mode == 2 && self.split.len() >= 3 {
+            let v = self.visible_tabs();
+            if v.len() >= 3 {
+                self.apply_grid(&v);
             }
         }
     }
@@ -846,6 +863,10 @@ impl Shell {
             if let Some(view) = self.live.get(t) {
                 View::from(view).set_bounds(Some(r));
             }
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            let got: Vec<String> = visible.iter().filter_map(|t| self.live.get(t)).map(|v| { let b = View::from(v).bounds(); format!("{},{} {}x{}", b.x, b.y, b.width, b.height) }).collect();
+            eprintln!("[deskway-grid] khung {}x{}, ô: {}", b.width, b.height, got.join(" | "));
         }
     }
 

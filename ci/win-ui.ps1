@@ -219,6 +219,7 @@ $vaultAfter = (Get-Item (Join-Path $env:DESKWAY_PROFILE 'passwords.bin') -ErrorA
 # Chia màn hình như Zen: lưới 4 ô, chồng theo hàng, rồi thôi chia.
 [System.Windows.Forms.SendKeys]::SendWait("^%g"); Start-Sleep 4
 Shot "win-24-chia-luoi.jpg"
+"Nhật ký lưới: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-grid" | ForEach-Object { $_.Line }) -join ' / ')"
 [System.Windows.Forms.SendKeys]::SendWait("^%h"); Start-Sleep 3
 Shot "win-25-chia-hang.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^%u"); Start-Sleep 2

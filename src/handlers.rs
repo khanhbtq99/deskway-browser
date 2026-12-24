@@ -48,11 +48,11 @@ const users=()=>[...document.querySelectorAll('input[autocomplete~=username],inp
 const check=()=>{if(!askedNew)for(const t of pw())askNew(t,false);if(sent)return;if(pw().length||users().length){sent=true;console.log('[deskway-login]');}};\
 const set=(e,v)=>{if(!e||e.value)return;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);\
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};\
-window.__dwFill=(u,p)=>{const ps=pw();const box=ps[0];let user=null;\
+window.__dwFill=(u,p)=>{const ps=pw().filter(e=>!(e.getAttribute('autocomplete')||'').includes('new-password'));const box=ps[0];let user=null;\
 if(box){const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type));\
 user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||users()[0];set(box,p);}\
 else user=users()[0];if(u)set(user,u);};\
-let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value,g:window.__dwGen===box.value?1:0}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;console.log('[deskway-newpw]');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);window.__dwGenFill=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';const s='!@#$%&*-_?';const r=new Uint32Array(18);crypto.getRandomValues(r);let p='';for(let i=0;i<16;i++)p+=a[r[i]%a.length];p=p.slice(0,8)+s[r[16]%s.length]+p.slice(8,15)+String(r[17]%10);window.__dwGen=p;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');for(const e of pw()){if(e.value)continue;d.set.call(e,p);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}};document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
+let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>window.__dwGen&&e.value===window.__dwGen)||pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value,g:window.__dwGen===box.value?1:0}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;console.log('[deskway-newpw]');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);window.__dwGenFill=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';const s='!@#$%&*-_?';const r=new Uint32Array(18);crypto.getRandomValues(r);let p='';for(let i=0;i<16;i++)p+=a[r[i]%a.length];p=p.slice(0,8)+s[r[16]%s.length]+p.slice(8,15)+String(r[17]%10);window.__dwGen=p;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');for(const e of pw()){if((e.getAttribute('autocomplete')||'').includes('current-password'))continue;d.set.call(e,p);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}};document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
 mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});\
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
@@ -1007,6 +1007,19 @@ pub fn slot_width() -> i32 {
 
 pub fn set_slot_width(w: i32) {
     SLOT_WIDTH.store(w, Ordering::Relaxed);
+}
+
+// Khung nội dung: sau mỗi lượt xếp của bố cục hộp, đặt lại lưới chia màn hình nếu đang chia lưới.
+wrap_panel_delegate! {
+    pub struct ContentDelegate {}
+
+    impl ViewDelegate {
+        fn on_layout_changed(&self, _view: Option<&mut View>, _new_bounds: Option<&Rect>) {
+            defer(|sh| sh.regrid());
+        }
+    }
+
+    impl PanelDelegate {}
 }
 
 wrap_panel_delegate! {
