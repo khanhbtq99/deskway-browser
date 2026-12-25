@@ -72,7 +72,13 @@ wrap_app! {
             // trang dùng FedCM gặp lỗi tài khoản thì Chromium gọi hộp báo lỗi rỗng và cả trình duyệt tắt ngang
             // (ngăn xếp: IdentityDialogController::ShowFailureDialog, bắt được trên máy Windows thử). Trang tự dùng
             // cách đăng nhập cũ (cửa sổ popup), vẫn đăng nhập Google được.
-            let mut disabled = vec!["FedCm".to_string()];
+            // Tắt phần "trợ lý AI điều khiển tab" (Glic, actor) của Chromium: Deskway không dùng, và trong cửa sổ
+            // kiểu Chrome của CEF nó đọc tab chưa có (ngăn xếp: ActorUiContentsContainerController::OnWebContentsAttached
+            // → TabInterface::GetFromContents) làm Deskway tắt ngang mỗi lần mở Cửa hàng Chrome hay trang tiện ích.
+            let mut disabled: Vec<String> = ["FedCm", "Glic", "GlicActor", "GlicActorUi", "GlicActorUiTabIndicator", "GlicActorUiOverlay", "GlicActorUiToast", "GlicActorUiHandoffButton"]
+                .iter()
+                .map(|x| x.to_string())
+                .collect();
             if let Ok(extra) = std::env::var("DESKWAY_CHROMIUM_FLAGS") {
                 for f in extra.split_whitespace() {
                     let f = f.trim_start_matches("--");

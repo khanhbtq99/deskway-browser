@@ -172,10 +172,14 @@ if ($isl.Count -ge 1) {
 } else { "KIỂM-13 đảo con: không có đảo nào để thử" }
 
 # 14. Kiểm tra chính tả: gõ chữ sai vào ô nhập, chuột phải xem gợi ý (từ điển Chromium tự tải lần đầu).
+# Đóng menu còn mở (bài trước có thể để lại), rồi bấm vào ô nhập trong trang (bên phải thanh bên).
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.3
 Cmd ('{"cmd":"new","url":"' + $base + '/spell.html"}'); Start-Sleep 6
-[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+$st = Probe; $sw = [int]$st.settings.sidebar_width; if ($st.settings.compact -or $st.settings.sidebar_icons) { $sw = 60 }
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
-[W]::SetCursorPos(($r.L + 312), ($r.T + 48)) | Out-Null
+"KIỂM-14 vị trí: cửa sổ ($($r.L),$($r.T)), thanh bên $sw"
+[W]::SetCursorPos(($r.L + $sw + 60), ($r.T + 50)) | Out-Null
 [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 0.5
 [System.Windows.Forms.SendKeys]::SendWait("helo wrold tieng viet ngừoi "); Start-Sleep 4
 [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.5
@@ -184,7 +188,9 @@ Shot "kiem-14-chinh-ta.jpg"
 "KIỂM-14 chính tả: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-spell" | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / ') (xem ảnh kiem-14)"
 
 # 15. Thanh bên thu gọn hiện thoáng khi đổi tab bằng Ctrl+Tab.
-Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 2
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.3
+[W]::GetWindowRect($h, [ref]$r) | Out-Null; [W]::SetCursorPos(($r.R - 80), ($r.B - 80)) | Out-Null
+Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 3
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
 [System.Windows.Forms.SendKeys]::SendWait("^{TAB}"); Start-Sleep 0.4
 Shot "kiem-15-hien-thoang.jpg"
@@ -197,7 +203,7 @@ Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 2
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
-[W]::SetCursorPos(($r.L + 700), ($r.T + 500)) | Out-Null; Start-Sleep 0.5
+[W]::SetCursorPos(($r.R - 80), ($r.B - 80)) | Out-Null; Start-Sleep 0.5
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet"); Start-Sleep 2
 Shot "kiem-16-thanh-lenh-noi.jpg"

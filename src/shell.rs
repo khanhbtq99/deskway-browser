@@ -352,8 +352,10 @@ pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
 fn spell_prefs(ctx: &RequestContext, on: bool) {
     let set = |name: &str, mut v: Value| {
         let mut err = CefString::default();
-        if ctx.set_preference(Some(&CefString::from(name)), Some(&mut v), Some(&mut err)) == 0 && std::env::var_os("DESKWAY_SELFTEST").is_some() {
-            eprintln!("[deskway-spell] {name}: {err}");
+        let n = CefString::from(name);
+        let ok = ctx.set_preference(Some(&n), Some(&mut v), Some(&mut err));
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-spell] {name}: đặt={ok} có={} đặt-được={} lỗi='{err}'", ctx.has_preference(Some(&n)), ctx.can_set_preference(Some(&n)));
         }
     };
     if let Some(v) = value_create() {
