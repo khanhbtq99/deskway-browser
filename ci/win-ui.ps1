@@ -1,6 +1,8 @@
 # Thử giao diện trên Windows thật (máy của GitHub Actions): mở trang Thư viện, bấm phím tắt,
 # bấm chuột phải trong trang, kéo mép thanh bên. Mỗi bước chụp màn hình, in ra nhật ký dạng base64.
 param([string]$Dir)
+. (Join-Path $PSScriptRoot "win-dumps.ps1")
+Enable-DwDumps
 $ErrorActionPreference = "Continue"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -255,6 +257,7 @@ Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 Shot "win-10-cua-hang-tu-thanh-lenh.jpg"
 if ($p.HasExited) {
   "Deskway thoát khi mở cửa hàng, mã $($p.ExitCode)"
+  Show-DwCrash "cửa hàng"
   Get-Content (Join-Path $out "stderr.txt") -Tail 15 | Where-Object { $_ -notmatch "WARNING" }
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000, 1001 } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-Object -First 8) -join " | " }
 }
@@ -322,6 +325,7 @@ if ($add) {
 Shot "show-6-cua-hang-tu-thanh-lenh.jpg"
 if ($p.HasExited) {
   "Deskway (không nạp tiện ích dòng lệnh) thoát khi mở cửa hàng từ thanh lệnh, mã $($p.ExitCode)"
+  Show-DwCrash "cửa hàng 2"
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { ($_.Message -split "`n" | Select-Object -First 9) -join " | " }
 } else { "Mở cửa hàng từ thanh lệnh: Deskway vẫn chạy" }
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2

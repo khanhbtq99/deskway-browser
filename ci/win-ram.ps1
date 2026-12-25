@@ -42,26 +42,14 @@ function Run($name, $mode, $flags, $extra) {
   if (-not (Test-Path "$out/phase1.json")) {
     "  (không chạy tới phase1, mã thoát: $($p.ExitCode))"; Get-Content (Join-Path $out "stderr.txt") -Tail 40
     Get-ChildItem $env:DESKWAY_PROFILE -Recurse -Filter "*.dmp" -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { "  dump: $($_.FullName)" }
-    "  --- Lỗi trong Event Log (module, vị trí):"
-    Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 2 -ErrorAction SilentlyContinue | ForEach-Object { "  " + (($_.Message -split "`n" | Select-Object -First 12) -join " | ") }
-    $dmp = Get-ChildItem (Join-Path $env:RUNNER_TEMP "dumps") -Filter "Deskway*.dmp" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-    $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
-    if ($dmp -and (Test-Path $cdb)) {
-      "  --- Ngăn xếp lúc lỗi ($($dmp.Name)):"
-      & $cdb -z $dmp.FullName -c ".ecxr; kn 30; q" 2>&1 | Select-String -Pattern "^\s*[0-9a-f]{2} |ExceptionAddress|ExceptionCode|Attempt to" | Select-Object -First 40 | ForEach-Object { "  $($_.Line)" }
-    } elseif ($dmp) { "  Có file dump nhưng không có cdb" } else { "  Không có file dump" }
+    Show-DwCrash $name
   }
   Get-ChildItem $out -Filter "trim-*.txt" | ForEach-Object { "  trim $($_.BaseName): $(Get-Content $_.FullName)" }
   Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-cold" | Where-Object { $_.Line -notmatch "lệnh 1[12] được" } | Select-Object -First 8 | ForEach-Object { "  $($_.Line)" }
 }
 
-# Ghi file dump khi Deskway lỗi (Windows Error Reporting, LocalDumps) để xem lỗi nằm ở đâu.
-$dumps = Join-Path $env:RUNNER_TEMP "dumps"; New-Item -ItemType Directory -Force $dumps | Out-Null
-$k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Deskway.exe"
-New-Item -Force $k | Out-Null
-New-ItemProperty -Force -Path $k -Name DumpFolder -PropertyType ExpandString -Value $dumps | Out-Null
-New-ItemProperty -Force -Path $k -Name DumpType -PropertyType DWord -Value 1 | Out-Null
-New-ItemProperty -Force -Path $k -Name DumpCount -PropertyType DWord -Value 5 | Out-Null
+. (Join-Path $PSScriptRoot "win-dumps.ps1")
+Enable-DwDumps
 
 Run "ngu" "sleep" "" ""
 Run "lanh" "cold" "" ""
