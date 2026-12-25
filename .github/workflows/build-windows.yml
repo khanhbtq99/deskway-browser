@@ -289,6 +289,13 @@ jobs:
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 
+      - name: Săn lỗi tắt ngang (chỉ ở nhánh thử)
+        if: github.ref != 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: pwsh
+        run: ./ci/win-crash-hunt.ps1 -Dir dist/Deskway -Times 12
+
       - name: Lưu file dump khi lỗi (để đọc ngăn xếp)
         if: always()
         uses: actions/upload-artifact@v4

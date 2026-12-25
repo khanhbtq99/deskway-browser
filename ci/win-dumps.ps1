@@ -17,9 +17,11 @@ function Show-DwCrash($label) {
   $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
   $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"
   "  --- ($label) Ngăn xếp lúc lỗi, $($dmp.Name):"
-  $out = & $cdb -z $dmp.FullName -y $sym -c ".lastevent; .ecxr; kn 40; q" 2>&1 | ForEach-Object { "$_" }
-  $out | Where-Object { $_ -match '^\s*[0-9a-f]{2}\s' -or $_ -match 'Last event|Access violation|Attempt to|^rip=|^\S+!\S+:' } |
-    Select-Object -First 60 | ForEach-Object { "  $_" }
+  $exe = (Resolve-Path "dist/Deskway/Deskway.exe" -ErrorAction SilentlyContinue).Path
+  $cmds = ".symopt+0x40; .reload /f; lmv m Deskway; .lastevent; .ecxr; kn 40; q"
+  $out = & $cdb -z $dmp.FullName -y $sym -i (Split-Path $exe) -c $cmds 2>&1 | ForEach-Object { "$_" }
+  $out | Where-Object { $_ -match '^\s*[0-9a-f]{2}\s' -or $_ -match 'Last event|Access violation|Attempt to|^rip=|^\S+!\S+:|Symbol file|pdb symbols|no symbols|deferred' } |
+    Select-Object -First 70 | ForEach-Object { "  $_" }
   "  --- Event Log:"
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 1 -ErrorAction SilentlyContinue |
     ForEach-Object { "  " + (($_.Message -split "`n" | Select-String -Pattern "module name|Fault offset" | ForEach-Object { $_.Line.Trim() }) -join " | ") }

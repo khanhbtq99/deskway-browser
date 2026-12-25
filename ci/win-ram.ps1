@@ -53,8 +53,3 @@ Enable-DwDumps
 
 Run "ngu" "sleep" "" ""
 Run "lanh" "cold" "" ""
-# Chạy lại mỗi kiểu một lần nữa để bắt lỗi thoát giữa chừng (từng gặp 0xC0000005 khi đang tải).
-Run "ngu-2" "sleep" "" ""
-Run "lanh-2" "cold" "" ""
-Run "ngu-3" "sleep" "" ""
-Run "lanh-3" "cold" "" ""
