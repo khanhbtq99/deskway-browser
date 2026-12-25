@@ -33,6 +33,8 @@ const ICONS = Object.keys(SPACE_ICONS).filter((k) => k !== "private");
 function spaceIcon(sp) {
   const key = SPACE_ICONS[sp.icon] ? sp.icon : EMOJI_ICON[sp.icon];
   if (key) return `<svg viewBox="0 0 24 24">${SPACE_ICONS[key]}</svg>`;
+  // Emoji tự chọn, như Zen.
+  if (sp.icon && /[^\x00-\x7F]/.test(sp.icon) && [...sp.icon].length <= 4) return `<span class="emo">${esc(sp.icon)}</span>`;
   return `<span>${esc((sp.name || "?").charAt(0).toUpperCase())}</span>`;
 }
 
@@ -192,14 +194,15 @@ function render() {
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
   // Như Zen: thanh bên thu gọn hiện thoáng khi đổi không gian, để thấy mình đang ở đâu.
-  if (st.compact && render.space != null && render.space !== S.space.id && !hover && !barMode) {
+  if (folded() && render.space != null && render.space !== S.space.id && !hover && !barMode) {
     if (!flashT) send({ cmd: "peek", on: true });
     clearTimeout(flashT);
-    flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && S.settings.compact) { send({ cmd: "peek", on: false }); render(); } }, 1400);
+    flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && folded()) { send({ cmd: "peek", on: false }); render(); } }, 1400);
   }
   document.body.classList.toggle("right", !!st.sidebar_right);
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
-  document.body.classList.toggle("floating", !!st.compact && (!!barMode || hover || !!flashT));
+  document.body.classList.toggle("icons", !st.compact && !!st.sidebar_icons && !barMode && !hover && !flashT);
+  document.body.classList.toggle("floating", folded() && (!!barMode || hover || !!flashT));
   if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
   render.space = S.space.id;
   $("#app").dataset.color = S.space.color;
@@ -346,16 +349,18 @@ document.addEventListener("click", (e) => {
 // ---------------- Thu gọn kiểu Zen: rê chuột ra mép trái để hiện thanh bên ----------------
 
 let hover = false, leaveT = 0, flashT = 0;
+// Thu gọn (khe 8 px) hoặc chỉ còn biểu tượng: cả hai đều hiện đầy đủ đè lên trang khi rê chuột vào.
+const folded = () => !!(S && S.settings && (S.settings.compact || S.settings.sidebar_icons));
 document.documentElement.addEventListener("mouseenter", () => {
   clearTimeout(leaveT);
-  if (!S || !S.settings.compact || hover) return;
+  if (!folded() || hover) return;
   hover = true;
   clearTimeout(flashT); flashT = 0;
   send({ cmd: "peek", on: true });
   render();
 });
 document.documentElement.addEventListener("mouseleave", () => {
-  if (!S || !S.settings.compact || !hover) return;
+  if (!folded() || !hover) return;
   clearTimeout(leaveT);
   leaveT = setTimeout(() => {
     if (barMode || !$("#menu").hidden) return;
@@ -370,7 +375,7 @@ document.documentElement.addEventListener("mouseleave", () => {
 function openBar(mode) {
   barMode = mode;
   document.body.classList.remove("compact");
-  if (S && S.settings.compact) send({ cmd: "peek", on: true });
+  if (folded()) send({ cmd: "peek", on: true });
   const bar = $("#bar"), input = $("#bar-input");
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
@@ -385,7 +390,7 @@ function openBar(mode) {
 function closeBar() {
   if (!barMode) return;
   if (barMode === "find") { send({ cmd: "find_stop" }); }
-  const wasCompact = S && S.settings.compact;
+  const wasCompact = folded();
   barMode = null;
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
@@ -401,6 +406,7 @@ const ACTIONS = [
   ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
   ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  ["Thanh bên chỉ còn biểu tượng hoặc đầy đủ", "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
@@ -634,6 +640,7 @@ function doAct(a) {
     case "back": case "forward": case "reload": case "stop": return send({ cmd: a });
     case "new": return openBar("new");
     case "compact": return send({ cmd: "settings", patch: { compact: !S.settings.compact } });
+    case "icons": return send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } });
     case "settings": return send({ cmd: "open_settings" });
     case "library": return send({ cmd: "open_library", section: "history" });
     case "clear-space": return send({ cmd: "clear_space" });
@@ -743,6 +750,8 @@ document.addEventListener("contextmenu", (e) => {
       item(`sprename:${id}`, "Đổi tên không gian"),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
+      item(`spemoji:${id}`, "Dùng emoji làm biểu tượng…"),
+      id !== S.space.id ? item(`spmoveall:${id}`, "Chuyển mọi tab đang xem sang đây") : "",
       "<hr>",
       spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? "Dùng chung đăng nhập với không gian khác" : "Đăng nhập riêng cho không gian này") : "",
       item("private-new", "Không gian riêng tư", "Ctrl+Shift+N"),
@@ -760,6 +769,7 @@ document.addEventListener("contextmenu", (e) => {
       S.split ? item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U") : "",
       "<hr>",
       item("compact", S.settings.compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên", "Ctrl+Shift+S"),
+      item("icons", S.settings.sidebar_icons ? "Thanh bên đầy đủ" : "Thanh bên chỉ còn biểu tượng"),
       item("settings", "Cài đặt"),
     ].join("");
   }
@@ -829,6 +839,12 @@ menu.addEventListener("click", (e) => {
     }
     case "spcolor": return send({ cmd: "space_edit", space: id, name: sp.name, icon: sp.icon, color: b });
     case "spicon": return send({ cmd: "space_edit", space: id, name: sp.name, icon: b, color: sp.color });
+    case "spemoji": {
+      const e = (prompt("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm)", /[^\x00-\x7F]/.test(sp.icon) ? sp.icon : "") || "").trim();
+      if (e && /[^\x00-\x7F]/.test(e) && [...e].length <= 4) send({ cmd: "space_edit", space: id, name: sp.name, icon: e, color: sp.color });
+      return;
+    }
+    case "spmoveall": return send({ cmd: "move_all", from: S.space.id, to: id });
     case "spremove": return send({ cmd: "space_remove", space: id });
     case "new": return openBar("new");
     case "reopen": return send({ cmd: "reopen_closed" });
@@ -1151,7 +1167,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   const r = $("#resizer");
   let start = null, raf = 0, px = 0;
   r.addEventListener("pointerdown", (e) => {
-    if (!S || S.settings.compact || e.button !== 0) return;
+    if (!S || folded() || e.button !== 0) return;
     start = { x: e.screenX, w: S.settings.sidebar_width };
     r.setPointerCapture(e.pointerId);
     document.body.classList.add("resizing");

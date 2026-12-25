@@ -33,6 +33,8 @@ pub enum Command {
     CloseIsland { island: IslandId },
     Split { tab: TabId },
     Unsplit,
+    /// Chuyển mọi tab của không gian `from` sang không gian `to`.
+    MoveAll { from: SpaceId, to: SpaceId },
     /// Tách tab ra cửa sổ riêng, hoặc đưa về cửa sổ chính.
     Detach { tab: TabId },
     Reattach { tab: TabId },

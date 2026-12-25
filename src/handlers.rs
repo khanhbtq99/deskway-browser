@@ -1266,6 +1266,8 @@ wrap_window_delegate! {
             w.set_title(Some(&CefString::from(format!("{} – Deskway", self.title).as_str())));
             w.center_window(Some(&Size { width: 1100, height: 720 }));
             w.show();
+            w.activate();
+            w.bring_to_top();
             *self.view.borrow_mut() = None;
             let tab = self.tab;
             let w2 = w.clone();

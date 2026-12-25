@@ -498,6 +498,29 @@ impl Session {
 
     // ---------- Ghim, đảo, kéo thả ----------
 
+    /// Chuyển mọi tab (ghim, đảo, tab lẻ) của một không gian sang không gian khác, giữ nguyên đảo.
+    pub fn move_all(&mut self, from: SpaceId, to: SpaceId) -> Vec<TabId> {
+        if from == to || self.space(to).is_none() {
+            return vec![];
+        }
+        let Some(src) = self.space_mut(from) else { return vec![] };
+        let pinned = std::mem::take(&mut src.pinned);
+        let items = std::mem::take(&mut src.items);
+        src.active = None;
+        let moved: Vec<TabId> = pinned
+            .iter()
+            .copied()
+            .chain(items.iter().flat_map(|i| match i {
+                Item::Tab { id } => vec![*id],
+                Item::Island(isl) => isl.tabs.clone(),
+            }))
+            .collect();
+        let dst = self.space_mut(to).unwrap();
+        dst.pinned.extend(pinned);
+        dst.items.extend(items);
+        moved
+    }
+
     /// Đưa tab vào Essentials dùng chung mọi không gian, hoặc trả về ô ghim của không gian đang xem.
     pub fn share(&mut self, tab: TabId, on: bool) {
         if !self.tabs.contains_key(&tab) || self.is_shared(tab) == on {
@@ -987,6 +1010,23 @@ fn island_name(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_all_keeps_islands() {
+        let mut s = Session::new();
+        let a = s.open_tab("https://a.vn/", None, true);
+        let b = s.open_tab("https://b.vn/", Some(a), true);
+        let c = s.open_tab("https://c.vn/", None, true);
+        s.group(&[a, b], "Đảo");
+        s.pin(c, true);
+        let (from, to) = (s.spaces[0].id, s.spaces[1].id);
+        let moved = s.move_all(from, to);
+        assert_eq!(moved.len(), 3);
+        assert!(s.space(from).unwrap().items.is_empty());
+        assert_eq!(s.space_of(a), Some(to));
+        assert!(s.island_of(a).is_some());
+        s.check().unwrap();
+    }
 
     #[test]
     fn shared_essentials_show_in_every_space() {

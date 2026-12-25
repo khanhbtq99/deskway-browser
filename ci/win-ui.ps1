@@ -252,7 +252,8 @@ Shot "win-29-thanh-ben-trai.jpg"
 Shot "win-30-cua-so-rieng.jpg"
 $pc = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty), $p.Id
 $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pc)
-$other = $wins | Where-Object { $_.Current.NativeWindowHandle -ne [int64]$h } | Select-Object -First 1
+$other = $wins | Where-Object { $_.Current.NativeWindowHandle -ne [int64]$h -and $_.Current.Name -like "*Deskway" } | Select-Object -First 1
+"Tên các cửa sổ: $(($wins | ForEach-Object { $_.Current.Name }) -join ' | ')"
 "Số cửa sổ của Deskway: $($wins.Count)"
 if ($other) {
   [W]::SetForegroundWindow([IntPtr]$other.Current.NativeWindowHandle) | Out-Null; Start-Sleep 1
@@ -262,6 +263,15 @@ Shot "win-31-ve-cua-so-chinh.jpg"
 "Deskway còn chạy sau khi đóng cửa sổ riêng: $(-not $p.HasExited)"
 "Nhật ký cửa sổ riêng: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-detach" | ForEach-Object { $_.Line }) -join ' / ')"
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+# Thanh bên chỉ còn biểu tượng, rồi về đầy đủ.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thanh ben bieu tuong"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
+Click ($r.L + 700) ($r.T + 400) $false; Start-Sleep 2
+Shot "win-32-chi-bieu-tuong.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thanh ben bieu tuong"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }

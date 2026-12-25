@@ -90,6 +90,8 @@ const CARD_GAP: i32 = 8;
 /// Khe thanh bên khi thu gọn: rộng hơn viền kéo đổi cỡ cửa sổ của Windows (khoảng 6-8 px ở mép trong),
 /// để rê chuột ra mép trái vẫn chạm được khe.
 const HOVER_STRIP: i32 = 14;
+/// Bề rộng thanh bên khi chỉ còn biểu tượng.
+const ICON_STRIP: i32 = 60;
 
 /// Bố cục khung nội dung: thẻ trang cách mép cửa sổ 8 px, phía giáp thanh bên không chừa.
 fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
@@ -339,8 +341,9 @@ pub fn start() {
     crate::blocker::set_enabled(settings.adblock);
     crate::blocker::set_allowlist(settings.allow_sites.clone());
     crate::blocker::load_in_background(profile.clone(), settings.lists.clone());
-    handlers::set_sidebar_width(if settings.compact { HOVER_STRIP } else { settings.sidebar_width });
-    handlers::set_slot_width(if settings.compact { HOVER_STRIP } else { settings.sidebar_width });
+    let start_w = if settings.compact { HOVER_STRIP } else if settings.sidebar_icons { ICON_STRIP } else { settings.sidebar_width };
+    handlers::set_sidebar_width(start_w);
+    handlers::set_slot_width(start_w);
     // Đã đăng ký với Windows thì cập nhật đường dẫn (thư mục Deskway có thể đã chuyển chỗ).
     std::thread::spawn(crate::default_browser::refresh);
 
@@ -2439,10 +2442,27 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let id = self.session.add_space(&name, &icon, &color);
                 self.handle(Command::SpaceSwitch { space: id });
             }
+            Command::MoveAll { from, to } => {
+                let before: Vec<(TabId, String)> = self.session.own_order(from).into_iter().map(|t| (t, self.session.profile_of(t))).collect();
+                self.session.move_all(from, to);
+                for (t, p) in before {
+                    if self.session.profile_of(t) != p && self.live.contains_key(&t) {
+                        // Sang không gian dùng đăng nhập khác: mở lại tab trong hồ sơ mới.
+                        self.put_to_sleep(t);
+                    }
+                }
+                self.session.active_space = to;
+                if self.session.active_tab().is_none() {
+                    if let Some(t) = self.session.own_order(to).last().copied() {
+                        self.session.activate(t);
+                    }
+                }
+                self.show_active();
+            }
             Command::SpaceEdit { space, name, icon, color } => {
                 if let Some(sp) = self.session.space_mut(space) {
                     sp.name = name;
-                    sp.icon = icon;
+                    sp.icon = icon.chars().take(16).collect();
                     sp.color = color;
                 }
                 self.after_change();
@@ -2510,7 +2530,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
                     }
                 }
-                if before.compact != self.settings.compact || before.sidebar_width != self.settings.sidebar_width {
+                if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width {
                     self.apply_sidebar_width();
                 }
                 if before.sidebar_right != self.settings.sidebar_right {
@@ -2678,7 +2698,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
                     eprintln!("[deskway-resize] {px}");
                 }
-                if !self.settings.compact && px > 0 {
+                if !self.settings.compact && !self.settings.sidebar_icons && px > 0 {
                     let px = px.clamp(200, 420);
                     handlers::set_sidebar_width(px);
                     handlers::set_slot_width(px);
@@ -3002,7 +3022,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         // Thu gọn kiểu Zen: thanh bên ẩn, chỉ còn khe 8 px ở mép trái; rê chuột vào khe thì thanh bên
         // hiện đè lên trang (không đẩy trang), rời chuột thì ẩn lại.
         let full = self.settings.sidebar_width.clamp(200, 420);
-        let (slot, over) = if self.settings.compact { (HOVER_STRIP, if self.peek { full } else { HOVER_STRIP }) } else { (full, full) };
+        let (slot, over) = if self.settings.compact {
+            (HOVER_STRIP, if self.peek { full } else { HOVER_STRIP })
+        } else if self.settings.sidebar_icons {
+            (ICON_STRIP, if self.peek { full } else { ICON_STRIP })
+        } else {
+            (full, full)
+        };
         handlers::set_sidebar_width(over);
         handlers::set_slot_width(slot);
         if let Some(w) = &self.window {

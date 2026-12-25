@@ -64,6 +64,8 @@ pub struct Settings {
     pub glance_key: String,
     /// Thanh bên nằm bên phải cửa sổ (Zen có tuỳ chọn này).
     pub sidebar_right: bool,
+    /// Thanh bên chỉ còn cột biểu tượng 64 px; rê chuột vào thì hiện đầy đủ đè lên trang.
+    pub sidebar_icons: bool,
     /// Mở Deskway khi đăng nhập Windows.
     pub launch_on_login: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
@@ -116,6 +118,7 @@ impl Default for Settings {
             auto_pip: true,
             glance_key: "shift".into(),
             sidebar_right: false,
+            sidebar_icons: false,
             launch_on_login: false,
             close_on_back: true,
             search_suggestions: true,

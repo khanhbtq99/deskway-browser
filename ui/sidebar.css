@@ -502,3 +502,22 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* Tab đang ở cửa sổ riêng: chữ nhạt, có dấu mũi tên ra ngoài sau tên. */
 .tab.detached .title { opacity: .72; }
 .tab.detached .title::after { content: " ↗"; color: var(--fg-faint); }
+
+/* Biểu tượng không gian là emoji. */
+.emo { font-size: 15px; line-height: 1; font-family: "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+
+/* Thanh bên chỉ còn biểu tượng (64 px). Rê chuột vào thì hiện đầy đủ đè lên trang, như thu gọn. */
+.icons .app { padding-left: 8px; padding-right: 8px; }
+.icons .top { justify-content: center; }
+.icons .top .nav button, .icons .wc,
+.icons .bar-host, .icons #bar-input, .icons .shield, .icons .exts, .icons .cards,
+.icons .space-head, .icons .new-tab span, .icons .tab .title, .icons .tab .zz, .icons .tab .x, .icons .tab .snd,
+.icons .island-head .name, .icons .island-head .count, .icons .foot > .ico { display: none !important; }
+.icons .bar { justify-content: center; padding: 0; }
+.icons .pinned { grid-template-columns: 1fr; }
+.icons .pin { height: 40px; }
+.icons .new-tab { justify-content: center; padding: 0; }
+.icons .tab { justify-content: center; padding-left: 0; padding-right: 0; }
+.icons .foot { flex-direction: column; }
+.icons .spaces { flex-direction: column; align-items: center; }
+.icons .resizer { display: none; }
