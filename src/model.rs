@@ -150,6 +150,9 @@ pub struct Session {
     /// Essentials dùng chung (Zen): tab ghim hiện ở mọi không gian, luôn dùng đăng nhập chung.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shared: Vec<TabId>,
+    /// Thứ tự dùng gần nhất trong lần mở này (số tăng dần), cho Ctrl+Tab: giây UNIX trùng nhau khi đổi tab nhanh.
+    #[serde(skip)]
+    pub used_seq: HashMap<TabId, u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -185,6 +188,7 @@ impl Session {
             bookmarks: vec![],
             archived: vec![],
             shared: vec![],
+            used_seq: HashMap::new(),
         };
         let id = s.add_space("Cá nhân", "home", "orange");
         s.add_space("Công việc", "work", "blue");
@@ -427,6 +431,8 @@ impl Session {
         if let Some(t) = self.tabs.get_mut(&tab) {
             t.last_active = now();
         }
+        let seq = self.used_seq.values().max().copied().unwrap_or(0) + 1;
+        self.used_seq.insert(tab, seq);
         // Mở đảo nếu đang thu gọn, để thấy tab đang xem.
         if let Some(isl) = self.island_of(tab) {
             if let Some(i) = self.island_mut(isl) {

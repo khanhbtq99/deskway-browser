@@ -164,7 +164,7 @@ pub enum Command {
     /// Mở lại tab đã lưu trữ.
     Unarchive { url: String },
     /// Thanh bên xin mở rộng tạm khi đang ở chế độ thu gọn (gõ ở thanh lệnh).
-    Peek { on: bool },
+    Peek { on: bool, #[serde(default)] center: bool },
 }
 
 fn yes() -> bool {

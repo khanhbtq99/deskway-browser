@@ -80,6 +80,8 @@ pub struct Settings {
     pub launch_on_login: bool,
     /// Gạch chân chữ gõ sai trong ô nhập (từ điển tiếng Việt và tiếng Anh của Chromium).
     pub spellcheck: bool,
+    /// Thanh bên thu gọn: Ctrl+L, Ctrl+T mở thanh lệnh nổi giữa màn hình (như Zen).
+    pub floating_bar: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
     pub close_on_back: bool,
     /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
@@ -138,6 +140,7 @@ impl Default for Settings {
             external_space: 0,
             launch_on_login: false,
             spellcheck: true,
+            floating_bar: true,
             close_on_back: true,
             search_suggestions: true,
         }

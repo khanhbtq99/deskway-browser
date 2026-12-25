@@ -276,6 +276,8 @@ pub struct Shell {
     push_pending: bool,
     save_pending: bool,
     peek: bool,
+    /// Thanh lệnh nổi giữa cửa sổ (thanh bên thu gọn).
+    center_bar: bool,
     downloads: Vec<Download>,
     download_cbs: HashMap<u32, DownloadItemCallback>,
     prompts: HashMap<u64, Prompt>,
@@ -438,6 +440,7 @@ pub fn start() {
         push_pending: false,
         save_pending: false,
         peek: false,
+        center_bar: false,
         downloads: vec![],
         download_cbs: HashMap::new(),
         prompts: HashMap::new(),
@@ -2358,7 +2361,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             let fresh = self.mru_cycle.as_ref().map(|(_, _, t)| t.elapsed().as_millis() > 1500).unwrap_or(true);
             if fresh {
                 let mut order = self.session.order(self.session.active_space);
-                order.sort_by_key(|t| std::cmp::Reverse(self.session.tabs.get(t).map(|x| x.last_active).unwrap_or(0)));
+                order.sort_by_key(|t| std::cmp::Reverse((self.session.tabs.get(t).map(|x| x.last_active).unwrap_or(0), self.session.used_seq.get(t).copied().unwrap_or(0))));
                 if let Some(a) = self.session.active_tab() {
                     order.retain(|t| *t != a);
                     order.insert(0, a);
@@ -3477,11 +3480,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     h.stop_finding(1);
                 }
             }
-            Command::Peek { on } => {
+            Command::Peek { on, center } => {
                 if std::env::var("DESKWAY_SELFTEST").is_ok() {
-                    eprintln!("[deskway-peek] {on}");
+                    eprintln!("[deskway-peek] {on} {center}");
                 }
                 self.peek = on;
+                self.center_bar = on && center && (self.settings.compact || self.settings.sidebar_icons);
                 self.apply_sidebar_width();
             }
         }
@@ -3516,6 +3520,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     fn layout_sidebar(&self) {
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
         let size = w.size();
+        if self.center_bar {
+            // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
+            let width = (size.width - 80).clamp(320, 680);
+            let height = (size.height - 120).clamp(240, 480);
+            let x = (size.width - width) / 2;
+            let y = (size.height / 7).clamp(40, 140);
+            ctrl.set_bounds(Some(&Rect { x, y, width, height }));
+            ctrl.set_visible(1);
+            return;
+        }
         let x = if self.settings.sidebar_right { size.width - handlers::sidebar_width() } else { 0 };
         ctrl.set_bounds(Some(&Rect { x, y: 0, width: handlers::sidebar_width(), height: size.height }));
         ctrl.set_visible(1);

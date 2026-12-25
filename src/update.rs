@@ -185,17 +185,27 @@ pub fn changed_files(install: &Path, m: &Manifest) -> Vec<FileEntry> {
 
 /// Máy khách HTTP dùng TLS của hệ điều hành. ureq 3 mặc định dùng Rustls, mà bản này không bật
 /// Rustls, nên gọi ureq::get thẳng với https sẽ panic (lỗi này làm tự cập nhật không chạy được).
+/// Dùng kho chứng chỉ của Windows (như Chromium); `webpki` là kho cũ đi kèm ureq, giữ làm đường lùi
+/// để máy nào kho Windows lỗi vẫn tự cập nhật được.
 pub fn agent() -> ureq::Agent {
-    use ureq::tls::{TlsConfig, TlsProvider};
+    agent_with(false)
+}
+
+fn agent_with(webpki: bool) -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+    let roots = if webpki { RootCerts::WebPki } else { RootCerts::PlatformVerifier };
     ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(roots).build())
         .timeout_global(Some(std::time::Duration::from_secs(300)))
         .build()
         .into()
 }
 
 fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    let mut res = agent().get(url).call().map_err(|e| format!("{url}: {e}"))?;
+    let mut res = match agent_with(false).get(url).call() {
+        Ok(r) => r,
+        Err(first) => agent_with(true).get(url).call().map_err(|e| format!("{url}: {first}; {e}"))?,
+    };
     let mut body = Vec::new();
     res.body_mut()
         .as_reader()

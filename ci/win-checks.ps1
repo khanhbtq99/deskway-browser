@@ -192,3 +192,16 @@ Start-Sleep 2
 Shot "kiem-15b-sau-khi-an.jpg"
 Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
 "KIỂM-15 hiện thoáng: xem ảnh kiem-15 (đang hiện) và kiem-15b (đã ẩn)"
+
+# 16. Thanh lệnh nổi giữa màn hình khi thanh bên thu gọn.
+Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 2
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+[W]::SetCursorPos(($r.L + 700), ($r.T + 500)) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thoi tiet"); Start-Sleep 2
+Shot "kiem-16-thanh-lenh-noi.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Shot "kiem-16b-dong-thanh-lenh.jpg"
+Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
+"KIỂM-16 thanh lệnh nổi: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-peek\] true true" | Measure-Object).Count) lần mở giữa (xem ảnh kiem-16)"

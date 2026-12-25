@@ -215,7 +215,7 @@ function render() {
   document.body.classList.toggle("right", !!st.sidebar_right);
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
   document.body.classList.toggle("icons", !st.compact && !!st.sidebar_icons && !barMode && !hover && !flashT);
-  document.body.classList.toggle("floating", folded() && (!!barMode || hover || !!flashT));
+  document.body.classList.toggle("floating", folded() && (!!barMode || hover || !!flashT) && !document.body.classList.contains("centerbar"));
   if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
   render.space = S.space.id;
   $("#app").dataset.color = S.space.color;
@@ -383,7 +383,7 @@ let hover = false, leaveT = 0, flashT = 0;
 const folded = () => !!(S && S.settings && (S.settings.compact || S.settings.sidebar_icons));
 document.documentElement.addEventListener("mouseenter", () => {
   clearTimeout(leaveT);
-  if (!folded() || hover) return;
+  if (!folded() || hover || document.body.classList.contains("centerbar")) return;
   hover = true;
   clearTimeout(flashT); flashT = 0;
   send({ cmd: "peek", on: true });
@@ -405,7 +405,13 @@ document.documentElement.addEventListener("mouseleave", () => {
 function openBar(mode) {
   barMode = mode;
   document.body.classList.remove("compact", "icons");
-  if (folded()) { document.body.classList.add("floating"); send({ cmd: "peek", on: true }); }
+  if (folded()) {
+    // Như Zen: thanh bên đang thu gọn thì thanh lệnh nổi giữa màn hình, không bung cả thanh bên.
+    const center = !hover && mode !== "find" && S.settings.floating_bar !== false;
+    document.body.classList.toggle("centerbar", center);
+    document.body.classList.toggle("floating", !center);
+    send({ cmd: "peek", on: true, center });
+  }
   const bar = $("#bar"), input = $("#bar-input");
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
@@ -424,7 +430,9 @@ function closeBar() {
   barMode = null;
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
-  if (wasCompact && !hover) send({ cmd: "peek", on: false });
+  const wasCenter = document.body.classList.contains("centerbar");
+  document.body.classList.remove("centerbar");
+  if (wasCompact && (!hover || wasCenter)) { if (wasCenter) hover = false; send({ cmd: "peek", on: false }); }
   render();
 }
 
