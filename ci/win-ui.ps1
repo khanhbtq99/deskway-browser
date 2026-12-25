@@ -281,6 +281,11 @@ Shot "win-32-chi-bieu-tuong.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("boost trang"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 Shot "win-33-boost.jpg"
+# Khoá không gian bằng Windows Hello: máy thử không có Hello thì phải báo rõ.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("khoa khong gian windows hello"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
+Shot "win-37-khoa-hello.jpg"
 # Chia sẻ trang bằng bảng Chia sẻ của Windows.
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("chia se trang"); Start-Sleep 1

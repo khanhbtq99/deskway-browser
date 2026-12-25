@@ -50,6 +50,8 @@ pub enum Command {
     SplitMode { mode: u8 },
     /// Bỏ một tab khỏi nhóm chia màn hình.
     SplitRemove { tab: TabId },
+    /// Dời một trang trong màn hình chia sang trước (-1) hoặc sau (1).
+    SplitMove { tab: TabId, by: i32 },
     Sleep { tab: TabId },
     KeepAwake { tab: TabId, on: bool },
     Duplicate { tab: TabId },
@@ -62,6 +64,8 @@ pub enum Command {
     Boost { host: String, #[serde(default)] boost: Option<crate::settings::Boost> },
     ReopenClosed,
     SpaceSwitch { space: SpaceId },
+    /// Khoá (on) hoặc bỏ khoá không gian bằng Windows Hello.
+    SpaceLock { space: SpaceId, on: bool },
     SpaceAdd { name: String, icon: String, color: String },
     SpaceEdit { space: SpaceId, name: String, icon: String, color: String },
     SpaceRemove { space: SpaceId },
@@ -211,7 +215,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
     let active = s.active_tab();
     let at = active.and_then(|a| s.tabs.get(&a));
     json!({
-        "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color, "profile": sp.profile})).collect::<Vec<_>>(),
+        "spaces": s.spaces.iter().map(|sp| json!({"id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color, "profile": sp.profile, "locked": sp.locked})).collect::<Vec<_>>(),
         "space": {"id": space.id, "name": space.name, "icon": space.icon, "color": space.color, "profile": space.profile,
                   "pinned": s.shared.iter().map(|t| { let mut v = tab_json(s, *t); v["shared"] = json!(true); v })
                       .chain(space.pinned.iter().map(|t| tab_json(s, *t))).collect::<Vec<_>>(),

@@ -2,7 +2,7 @@
 //! Mọi thứ ở đây chạy trên luồng UI của CEF.
 
 use crate::handlers::{self, MainWindowDelegate, TabViewDelegate, UiViewDelegate};
-use crate::model::{host_of, now, Session, TabId};
+use crate::model::{host_of, now, Session, SpaceId, TabId};
 use crate::protocol::{self, Command, Extra};
 use crate::settings::{to_url, write_atomic, Settings};
 use crate::tasks::{post_ui, post_ui_delayed};
@@ -297,6 +297,9 @@ pub struct Shell {
     detached: HashMap<TabId, (Option<Window>, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     /// Tab ở cửa sổ nhỏ (liên kết từ ứng dụng khác): đóng cửa sổ là đóng tab.
     little: HashSet<TabId>,
+    /// Không gian khoá đã mở trong lần chạy này, và đang chờ Windows Hello.
+    unlocked: HashSet<SpaceId>,
+    hello_busy: bool,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
     /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
@@ -363,6 +366,12 @@ pub fn start() {
         Session::new()
     };
     session.prepare_restore();
+    // Không gian đang mở lần trước mà đã khoá: mở không gian chưa khoá, vào lại thì hỏi Windows Hello.
+    if session.space(session.active_space).map(|s| s.locked).unwrap_or(false) {
+        if let Some(free) = session.spaces.iter().find(|s| !s.locked).map(|s| s.id) {
+            session.active_space = free;
+        }
+    }
 
     let shell = Shell {
         session,
@@ -408,6 +417,8 @@ pub fn start() {
         pip: Default::default(),
         detached: HashMap::new(),
         little: HashSet::new(),
+        unlocked: HashSet::new(),
+        hello_busy: false,
         video: Default::default(),
         mru_cycle: None,
         contexts: HashMap::new(),
@@ -943,6 +954,41 @@ impl Shell {
             e.0 = Some(w);
         }
         self.schedule_push();
+    }
+
+    // ---------------- Khoá không gian (Windows Hello) ----------------
+
+    /// Hỏi Windows Hello; được thì mở khoá (và bỏ khoá hẳn nếu `set` là Some(false)) rồi chuyển sang không gian đó.
+    fn hello_then(&mut self, space: SpaceId, set: Option<bool>) {
+        if self.hello_busy {
+            return;
+        }
+        self.hello_busy = true;
+        let name = self.session.space(space).map(|s| s.name.clone()).unwrap_or_default();
+        let hwnd = self.window.as_ref().map(|w| raw_hwnd(w)).unwrap_or(0);
+        std::thread::spawn(move || {
+            let r = crate::hello::verify(hwnd, &format!("Mở không gian {name} trong Deskway"));
+            defer(move |sh| {
+                sh.hello_busy = false;
+                match r {
+                    Ok(true) => {
+                        sh.unlocked.insert(space);
+                        if let Some(false) = set {
+                            if let Some(s) = sh.session.spaces.iter_mut().find(|s| s.id == space) {
+                                s.locked = false;
+                            }
+                            sh.after_change();
+                        }
+                        sh.handle(Command::SpaceSwitch { space });
+                    }
+                    Ok(false) => sh.ui_call("__dw.toast('Chưa xác nhận Windows Hello, không gian vẫn khoá')"),
+                    Err(e) => {
+                        let msg = format!("Không hỏi được Windows Hello: {e}");
+                        sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+                    }
+                }
+            });
+        });
     }
 
     // ---------------- Thư mục sống (RSS) ----------------
@@ -2358,7 +2404,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     return;
                 }
                 let (title, url) = (t.title.clone(), t.url.clone());
-                let hwnd = self.window.as_ref().map(|w| w.window_handle() as isize).unwrap_or(0);
+                let hwnd = self.window.as_ref().map(|w| raw_hwnd(w)).unwrap_or(0);
                 if let Err(e) = crate::share::share(hwnd, &title, &url) {
                     // Không mở được bảng Chia sẻ: chép địa chỉ để dán.
                     self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&url).unwrap_or_default()));
@@ -2477,6 +2523,14 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.split_mode = mode;
                 self.show_active();
             }
+            Command::SplitMove { tab, by } => {
+                if let Some(i) = self.split.iter().position(|t| *t == tab) {
+                    let n = self.split.len() as i32;
+                    let j = ((i as i32 + by) % n + n) % n;
+                    self.split.swap(i, j as usize);
+                    self.show_active();
+                }
+            }
             Command::SplitRemove { tab } => {
                 self.split.retain(|t| *t != tab);
                 if self.split.len() < 2 {
@@ -2594,6 +2648,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::SpaceSwitch { space } => {
+                let locked = self.session.space(space).map(|s| s.locked).unwrap_or(false);
+                if locked && !self.unlocked.contains(&space) {
+                    self.hello_then(space, None);
+                    return;
+                }
                 if self.session.space(space).is_some() {
                     self.session.active_space = space;
                     if self.session.active_tab().is_none() {
@@ -2606,6 +2665,28 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         }
                     }
                     self.show_active();
+                }
+            }
+            Command::SpaceLock { space, on } => {
+                if on {
+                    std::thread::spawn(move || {
+                        let ok = crate::hello::available();
+                        defer(move |sh| {
+                            if !ok {
+                                sh.ui_call("__dw.toast('Máy chưa cài Windows Hello (mã PIN, vân tay hoặc khuôn mặt). Cài trong Cài đặt Windows > Tài khoản > Tuỳ chọn đăng nhập')");
+                                return;
+                            }
+                            if let Some(s) = sh.session.spaces.iter_mut().find(|s| s.id == space) {
+                                s.locked = true;
+                            }
+                            sh.unlocked.insert(space);
+                            sh.after_change();
+                            sh.ui_call("__dw.toast('Đã khoá không gian bằng Windows Hello')");
+                        });
+                    });
+                } else {
+                    // Bỏ khoá cũng phải xác nhận.
+                    self.hello_then(space, Some(false));
                 }
             }
             Command::SpaceAdd { name, icon, color } => {
@@ -3392,4 +3473,15 @@ mod site_tests {
         assert_eq!(super::site_of("dichvucong.gov.vn"), "dichvucong.gov.vn");
         assert_eq!(super::site_of("a.b.com.vn"), "b.com.vn");
     }
+}
+
+/// Số định danh cửa sổ Windows (HWND) của cửa sổ CEF, cho các API của Windows.
+#[cfg(windows)]
+fn raw_hwnd(w: &Window) -> isize {
+    w.window_handle().0 as isize
+}
+
+#[cfg(not(windows))]
+fn raw_hwnd(w: &Window) -> isize {
+    w.window_handle() as isize
 }

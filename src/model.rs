@@ -109,6 +109,9 @@ pub struct Space {
     /// tên khác là một hồ sơ riêng trên đĩa (như container của Zen: đăng nhập tài khoản khác ở không gian khác).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub profile: String,
+    /// Khoá bằng Windows Hello: vào không gian phải xác nhận (một lần mỗi lần mở Deskway).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Nơi đặt một tab khi kéo thả.
@@ -205,6 +208,7 @@ impl Session {
             items: vec![],
             active: None,
             profile: String::new(),
+            locked: false,
         });
         id
     }

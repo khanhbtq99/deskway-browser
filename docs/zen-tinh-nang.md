@@ -24,7 +24,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Chuyển mọi tab trong cửa sổ sang một không gian | có | Menu biểu tượng không gian: chuyển mọi tab đang xem sang đây, đảo tab giữ nguyên |
 | Cho cả không gian ngủ, cho các không gian khác ngủ | một phần | Đã có trong menu không gian, chưa thử trên Windows |
 | Hồ sơ riêng từng không gian (cookie, đăng nhập tách nhau) | một phần | Menu không gian > Đăng nhập riêng; không gian riêng tư đã chạy trên Windows, hồ sơ riêng trên đĩa chưa thử trên Windows |
-| Khoá không gian bằng Windows Hello | thiếu | |
+| Khoá không gian bằng Windows Hello | có | Menu biểu tượng không gian hoặc thanh lệnh; mỗi lần mở Deskway, vào không gian khoá phải xác nhận mã PIN, vân tay hoặc khuôn mặt |
 | Điều hướng liên kết từ ứng dụng khác vào không gian chọn sẵn | có | Menu biểu tượng không gian: Nhận liên kết từ ứng dụng khác ở đây |
 | Nút Dọn tab chưa ghim, Ctrl+Shift+K | có | |
 | Chia sẻ không gian, thư mục bằng đường dẫn | thiếu | Zen dùng máy chủ riêng |
@@ -83,7 +83,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Hai trang cạnh nhau | có | |
-| Lưới, xếp dọc, xếp ngang, 3-4 trang, kéo đổi chỗ | một phần | 2 đến 4 trang theo cột, hàng hoặc lưới (chạy trên Windows); chưa kéo đổi chỗ |
+| Lưới, xếp dọc, xếp ngang, 3-4 trang, kéo đổi chỗ | một phần | 2 đến 4 trang theo cột, hàng hoặc lưới (chạy trên Windows); đổi chỗ bằng menu tab (dời trước, sau), chưa kéo |
 | Phím tắt Ctrl+Alt+G/V/H/U, chia đôi trống | có | Chưa có ô trống |
 | Mở liên kết sang ô chia đôi | có | Menu chuột phải |
 
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 52**, **một phần 22**, **thiếu 6**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 53**, **một phần 22**, **thiếu 5**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 

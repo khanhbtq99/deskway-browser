@@ -280,7 +280,7 @@ function render() {
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
-    `<button class="sp ${sp.id === S.space.id ? "active" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)} (Alt+số)">${spaceIcon(sp)}</button>`
+    `<button class="sp ${sp.id === S.space.id ? "active" : ""} ${sp.locked ? "locked" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)}${sp.locked ? " (khoá bằng Windows Hello)" : ""} (Alt+số)">${spaceIcon(sp)}</button>`
   ).join("") + `<button class="sp add" data-act="space-add" title="Thêm không gian"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
@@ -420,6 +420,7 @@ const ACTIONS = [
   ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
   ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
   ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
+  ["Khoá không gian này bằng Windows Hello (bật/tắt)", "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
   ["Chia sẻ trang này (bảng Chia sẻ của Windows)", "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
@@ -726,7 +727,7 @@ document.addEventListener("contextmenu", (e) => {
       (S.detached || []).includes(id) ? item(`reattach:${id}`, "Đưa về cửa sổ chính") : item(`detach:${id}`, "Tách ra cửa sổ riêng"),
       item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? "Chỉ ghim ở không gian này" : "Ghim ở mọi không gian"),
       S.split && S.split.includes(id)
-        ? (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
+        ? item(`splitmv:${id}:-1`, "Dời trang sang trước") + item(`splitmv:${id}:1`, "Dời trang sang sau") + (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
         : (S.split && S.split.includes(S.active) && S.split.length < 4 ? item(`split:${id}`, "Thêm vào màn hình chia")
           : item(`split:${id}`, "Chia đôi với tab đang mở", "Ctrl+Shift+D")),
       inIsland ? item(`out:${id}`, "Đưa ra khỏi đảo") : (pinned ? "" : item(`group:${id}`, "Tạo đảo mới từ tab này")),
@@ -770,6 +771,7 @@ document.addEventListener("contextmenu", (e) => {
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       item(`spemoji:${id}`, "Dùng emoji làm biểu tượng…"),
       id !== S.space.id ? item(`spmoveall:${id}`, "Chuyển mọi tab đang xem sang đây") : "",
+      spObj && spObj.profile !== "private" ? item(`splock:${id}:${!spObj.locked}`, spObj.locked ? "Bỏ khoá Windows Hello" : "Khoá bằng Windows Hello") : "",
       item(`spexternal:${id}`, S.settings.external_space === id ? "Thôi nhận liên kết từ ứng dụng khác" : "Nhận liên kết từ ứng dụng khác ở đây"),
       "<hr>",
       spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? "Dùng chung đăng nhập với không gian khác" : "Đăng nhập riêng cho không gian này") : "",
@@ -835,6 +837,7 @@ menu.addEventListener("click", (e) => {
     case "pinset": return send({ cmd: "pin_url", tab: id, reset: false });
     case "split": return S.split && S.split.includes(id) ? send({ cmd: "unsplit" }) : send({ cmd: "split", tab: id });
     case "splitrm": return send({ cmd: "split_remove", tab: id });
+    case "splitmv": return send({ cmd: "split_move", tab: id, by: +b });
     case "detach": return send({ cmd: "detach", tab: id });
     case "reattach": return send({ cmd: "reattach", tab: id });
     case "group": return send({ cmd: "group", tabs: [id], name: "" });
@@ -866,6 +869,7 @@ menu.addEventListener("click", (e) => {
       return;
     }
     case "spmoveall": return send({ cmd: "move_all", from: S.space.id, to: id });
+    case "splock": return send({ cmd: "space_lock", space: id, on: b === "true" });
     case "spexternal": return send({ cmd: "settings", patch: { external_space: S.settings.external_space === id ? 0 : id } });
     case "spremove": return send({ cmd: "space_remove", space: id });
     case "new": return openBar("new");

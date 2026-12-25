@@ -7,6 +7,7 @@ pub mod blocker;
 mod cold;
 pub mod default_browser;
 pub mod feed;
+pub mod hello;
 pub mod update;
 pub mod handlers;
 pub mod import;

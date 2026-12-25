@@ -548,3 +548,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 
 .island-head .feed { display: grid; place-items: center; color: var(--fg-faint); }
 .island-head .feed svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+
+/* Không gian khoá bằng Windows Hello: chấm khoá nhỏ ở góc. */
+.sp.locked { position: relative; }
+.sp.locked::after { content: ""; position: absolute; right: 3px; bottom: 3px; width: 6px; height: 6px; border-radius: 2px; background: var(--fg-dim); box-shadow: 0 0 0 1.5px var(--bg); }
