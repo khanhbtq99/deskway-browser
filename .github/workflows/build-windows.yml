@@ -289,6 +289,17 @@ jobs:
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 
+      - name: Lưu file dump khi lỗi (để đọc ngăn xếp)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Deskway-crash-dumps
+          path: |
+            ${{ runner.temp }}/dumps/*
+            target/release/deskway.pdb
+          if-no-files-found: ignore
+          retention-days: 7
+
       - uses: actions/upload-artifact@v4
         if: ${{ env.HAS_KEY == 'true' }}
         with:

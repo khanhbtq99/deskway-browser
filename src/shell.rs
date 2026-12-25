@@ -106,6 +106,27 @@ fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
     }
 }
 
+/// Ô của từng trang trong khung nội dung rộng `w`, cao `h`: thẻ cách mép 8 px, phía giáp thanh bên không chừa.
+fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
+    let (x0, y0) = (if right { CARD_GAP } else { 0 }, CARD_GAP);
+    let (w, h) = ((w - CARD_GAP).max(1), (h - 2 * CARD_GAP).max(1));
+    if n <= 1 {
+        return vec![Rect { x: x0, y: y0, width: w, height: h }];
+    }
+    let n32 = n as i32;
+    let split = |len: i32, i: i32| -> (i32, i32) {
+        let each = (len - CARD_GAP * (n32 - 1)) / n32;
+        let start = i * (each + CARD_GAP);
+        let size = if i == n32 - 1 { len - start } else { each };
+        (start, size)
+    };
+    match mode {
+        1 => (0..n32).map(|i| { let (s, sz) = split(h, i); Rect { x: x0, y: y0 + s, width: w, height: sz } }).collect(),
+        2 if n >= 3 => grid_rects(n, x0, y0, w, h, (w - CARD_GAP) / 2, (h - CARD_GAP) / 2),
+        _ => (0..n32).map(|i| { let (s, sz) = split(w, i); Rect { x: x0 + s, y: y0, width: sz, height: h } }).collect(),
+    }
+}
+
 /// Ô lưới chia màn hình: 3 ô thì ô đầu cao hết bên trái, 4 ô thì 2×2.
 fn grid_rects(n: usize, x0: i32, y0: i32, w: i32, h: i32, cw: i32, rh: i32) -> Vec<Rect> {
     if n == 3 {
@@ -244,8 +265,6 @@ pub struct Shell {
     split: Vec<TabId>,
     /// 0: cạnh nhau theo cột, 1: chồng theo hàng, 2: lưới.
     split_mode: u8,
-    /// Chiều của khung nội dung đang đặt (true: ngang).
-    content_horizontal: bool,
     /// Đang gỡ phím tắt để trang cài đặt bắt tổ hợp mới.
     keys_capture: bool,
     tab_client: Client,
@@ -359,7 +378,6 @@ pub fn start() {
         vault: None,
         split: vec![],
         split_mode: 0,
-        content_horizontal: true,
         keys_capture: false,
         tab_client: handlers::tab_client(),
         ui_client: handlers::ui_client(),
@@ -826,45 +844,12 @@ impl Shell {
     /// Xếp các ô chia màn hình: cột hay hàng dùng bố cục hộp của khung nội dung, lưới thì đặt vị trí tay.
     fn layout_split(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
-        let horizontal = !(self.split_mode == 1 && visible.len() >= 2);
-        if horizontal != self.content_horizontal {
-            self.content_horizontal = horizontal;
-            self.content_layout = ct.set_to_box_layout(Some(&content_box(horizontal, self.settings.sidebar_right)));
-            if let Some(l) = &self.content_layout {
-                for view in self.live.values() {
-                    let mut v = View::from(view);
-                    l.set_flex_for_view(Some(&mut v), 1);
-                }
-            }
-        }
         ct.layout();
-        if self.split_mode == 2 && visible.len() >= 3 {
-            let b = ct.bounds();
-            let (x0, y0) = (if self.settings.sidebar_right { CARD_GAP } else { 0 }, CARD_GAP);
-            let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
-            let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
-            let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
-            for (t, r) in visible.iter().zip(rects.iter()) {
-                if let Some(view) = self.live.get(t) {
-                    View::from(view).set_bounds(Some(r));
-                }
-            }
-            // Bố cục hộp còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện): đặt lại lưới sau lượt đó.
-            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-                post_ui_delayed(1500, || defer(|sh| {
-                    let v = sh.visible_tabs();
-                    let got: Vec<String> = v.iter().filter_map(|t| sh.live.get(t)).map(|x| { let b = View::from(x).bounds(); format!("{},{} {}x{}", b.x, b.y, b.width, b.height) }).collect();
-                    eprintln!("[deskway-grid] sau 1,5 giây: {}", got.join(" | "));
-                }));
-            }
-            for ms in [20i64, 150] {
-                post_ui_delayed(ms, || defer(|sh| {
-                    let v = sh.visible_tabs();
-                    if sh.split_mode == 2 && v.len() >= 3 {
-                        sh.apply_grid(&v);
-                    }
-                }));
-            }
+        // Bố cục hộp có thể còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện); lượt đó cũng gọi regrid
+        // qua ContentDelegate::on_layout_changed, hẹn thêm cho chắc.
+        self.place_panes(visible);
+        for ms in [20i64, 150] {
+            post_ui_delayed(ms, || defer(|sh| sh.regrid()));
         }
     }
 
@@ -874,15 +859,6 @@ impl Shell {
         if let Some(sl) = &self.slot {
             let mut v = View::from(sl);
             w.reorder_child_view(Some(&mut v), if right { -1 } else { 0 });
-        }
-        if let Some(ct) = self.content.clone() {
-            self.content_layout = ct.set_to_box_layout(Some(&content_box(self.content_horizontal, right)));
-            if let Some(l) = &self.content_layout {
-                for view in self.live.values() {
-                    let mut v = View::from(view);
-                    l.set_flex_for_view(Some(&mut v), 1);
-                }
-            }
         }
         w.invalidate_layout();
         w.layout();
@@ -895,29 +871,27 @@ impl Shell {
 
     /// Gọi sau mỗi lượt xếp của khung nội dung.
     pub fn regrid(&mut self) {
-        if self.split_mode == 2 && self.split.len() >= 3 {
-            let v = self.visible_tabs();
-            if v.len() >= 3 {
-                self.apply_grid(&v);
-            }
-        }
+        let v = self.visible_tabs();
+        self.place_panes(&v);
     }
 
-    fn apply_grid(&mut self, visible: &[TabId]) {
+    /// Đặt vị trí các trang đang hiện trong khung nội dung: một trang, cột, hàng hay lưới.
+    /// Tự đặt thay vì đổi bố cục hộp (dựng lại bố cục hộp làm Chromium báo lỗi thêm observer hai lần).
+    fn place_panes(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         let b = ct.bounds();
-        let (x0, y0) = (if self.settings.sidebar_right { CARD_GAP } else { 0 }, CARD_GAP);
-        let (w, h) = (b.width - CARD_GAP, b.height - 2 * CARD_GAP);
-        let (cw, rh) = ((w - CARD_GAP) / 2, (h - CARD_GAP) / 2);
-        let rects = grid_rects(visible.len(), x0, y0, w, h, cw, rh);
+        if b.width <= 0 || b.height <= 0 || visible.is_empty() {
+            return;
+        }
+        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right);
         for (t, r) in visible.iter().zip(rects.iter()) {
             if let Some(view) = self.live.get(t) {
-                View::from(view).set_bounds(Some(r));
+                let v = View::from(view);
+                let cur = v.bounds();
+                if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
+                    v.set_bounds(Some(r));
+                }
             }
-        }
-        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-            let got: Vec<String> = visible.iter().filter_map(|t| self.live.get(t)).map(|v| { let b = View::from(v).bounds(); format!("{},{} {}x{}", b.x, b.y, b.width, b.height) }).collect();
-            eprintln!("[deskway-grid] khung {}x{}, ô: {}", b.width, b.height, got.join(" | "));
         }
     }
 
@@ -927,10 +901,8 @@ impl Shell {
             let r = self.drag_regions.clone();
             self.set_drag_regions(id, r);
         }
-        if self.split_mode == 2 && self.split.len() >= 3 {
-            // Bố cục hộp vừa xếp lại theo cột: đặt lại lưới sau khi khung nội dung xong.
-            post_ui_delayed(30, || defer(|sh| { let v = sh.visible_tabs(); sh.apply_grid(&v); }));
-        }
+        // Khung nội dung vừa đổi cỡ: đặt lại các trang sau khi bố cục hộp xếp xong.
+        post_ui_delayed(30, || defer(|sh| sh.regrid()));
         self.layout_sidebar();
         self.layout_peek();
         self.layout_panel();
@@ -3064,5 +3036,24 @@ mod tests {
         assert!(!super::is_ui_page("https://example.com/sidebar.html", sb));
         assert!(!super::is_ui_page(sb, ""));
         assert!(super::is_ui_page("file:///C:/Users/k/AppData/Local/Deskway/ui/library.html", sb));
+    }
+}
+
+#[cfg(test)]
+mod pane_tests {
+    use super::*;
+
+    #[test]
+    fn panes_fill_card_area() {
+        let one = pane_rects(1, 0, 1000, 700, false);
+        assert_eq!((one[0].x, one[0].y, one[0].width, one[0].height), (0, 8, 992, 684));
+        let cols = pane_rects(3, 0, 1000, 700, false);
+        assert_eq!(cols.len(), 3);
+        assert_eq!(cols[2].x + cols[2].width, 992);
+        let rows = pane_rects(2, 1, 1000, 700, true);
+        assert_eq!((rows[0].x, rows[1].y + rows[1].height), (8, 692));
+        let grid = pane_rects(4, 2, 1000, 700, false);
+        assert_eq!((grid[3].x + grid[3].width, grid[3].y + grid[3].height), (992, 692));
+        assert_eq!(pane_rects(2, 2, 1000, 700, false)[1].y, 8);
     }
 }

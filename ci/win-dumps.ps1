@@ -17,8 +17,11 @@ function Show-DwCrash($label) {
   $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
   $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"
   "  --- ($label) Ngăn xếp lúc lỗi, $($dmp.Name):"
-  & $cdb -z $dmp.FullName -y $sym -c ".lastevent; .ecxr; kn 40; q" 2>&1 |
-    Where-Object { $_ -match "^\s*[0-9a-f]{2} [0-9a-f`]+ |Last event|ExceptionAddress|ExceptionCode|Access violation|Attempt to" } |
-    Select-Object -First 50 | ForEach-Object { "  $_" }
+  $out = & $cdb -z $dmp.FullName -y $sym -c ".lastevent; .ecxr; kn 40; q" 2>&1 | ForEach-Object { "$_" }
+  $out | Where-Object { $_ -match '^\s*[0-9a-f]{2}\s' -or $_ -match 'Last event|Access violation|Attempt to|^rip=|^\S+!\S+:' } |
+    Select-Object -First 60 | ForEach-Object { "  $_" }
+  "  --- Event Log:"
+  Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 1 -ErrorAction SilentlyContinue |
+    ForEach-Object { "  " + (($_.Message -split "`n" | Select-String -Pattern "module name|Fault offset" | ForEach-Object { $_.Line.Trim() }) -join " | ") }
   Move-Item $dmp.FullName "$($dmp.FullName).done" -Force -ErrorAction SilentlyContinue
 }
