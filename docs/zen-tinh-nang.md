@@ -71,7 +71,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tab ghim trở về trang đã ghim, sửa địa chỉ ghim | có | Chuột phải ô ghim: Về trang đã ghim, Lấy trang này làm trang ghim (máy Windows thử về lại đúng trang ghim) |
 | Đóng tab thì về tab dùng gần nhất | có | |
 | Ctrl+Tab theo thứ tự dùng gần nhất | có | Bật ở Cài đặt > Chung (máy Windows thử đúng thứ tự) |
-| Hỏi trước khi đóng nhiều tab | một phần | Hỏi khi đóng từ 4 tab trở lên; chưa thử trên Windows |
+| Hỏi trước khi đóng nhiều tab | một phần | Hỏi khi đóng từ 4 tab trở lên (Đóng các tab khác, Đóng tab bên dưới); máy Windows thử chưa bấm được vào menu này |
 | Đóng tab khi bấm Lùi mà không còn trang trước | có | Với tab mở từ liên kết; tắt được ở Cài đặt |
 | Nhân bản tab, mở lại tab vừa đóng, tắt tiếng tab | có | |
 | Kéo thả tab | có | |
@@ -92,7 +92,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Bảng lệnh: gõ tên hành động (tạo không gian, chia đôi…) | có | Gõ không dấu cũng được; có thêm máy tính (gõ 2+3*4) |
-| Gợi ý từ bộ máy tìm kiếm | một phần | Có, tắt được; không gửi ở không gian riêng tư; chưa thấy trên máy Windows thử |
+| Gợi ý từ bộ máy tìm kiếm | có | Có, tắt được; không gửi ở không gian riêng tư (máy Windows thử: gợi ý hiện khi gõ) |
 | Từ khoá bộ máy tìm kiếm, phím Tab để tìm trong một trang | có | @yt, @wiki, @gh, @maps, @dich, @g, @b, @ddg, @img; phím Tab chọn (gợi ý @yt hiện đúng trên Windows) |
 | Chép địa chỉ Ctrl+Shift+C | có | |
 | Chép địa chỉ dạng Markdown | có | Ctrl+Alt+Shift+C |
@@ -109,14 +109,14 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Cửa sổ riêng tư | có | Là không gian riêng tư (Ctrl+Shift+N): không lưu lịch sử, đăng nhập mất khi đóng |
-| Nhiều cửa sổ | một phần | Tách một tab ra cửa sổ riêng (chạy trên Windows), đóng thì tab về cửa sổ chính; chưa có cửa sổ thứ hai đầy đủ thanh bên |
+| Nhiều cửa sổ | một phần | Tách một tab ra cửa sổ riêng (chạy trên Windows), đóng thì tab về cửa sổ chính. Cửa sổ thứ hai có thanh bên riêng cần viết lại phần lõi cửa sổ (hiện mọi tab, thanh bên, chia màn hình gắn vào một cửa sổ), chưa làm |
 | Little Zen: cửa sổ nhỏ cho liên kết từ ứng dụng khác | có | Bật ở Cài đặt; đóng cửa sổ nhỏ là đóng tab (chạy trên Windows) |
 | Video nổi | có | Menu chuột phải |
 | Tự bật video nổi khi rời tab đang phát | có | |
 | Phát nội dung có DRM (Netflix, Spotify web) | không làm được | CEF không kèm Widevine; muốn có phải xin giấy phép Google. Gần nhất: mở trang đó bằng trình duyệt khác |
 | Thư viện: lịch sử, dấu trang, tải xuống | có | |
 | Hiệu ứng tải xuống | có | Mũi tên rơi vào nút tải xuống, kèm tiến độ trong thanh bên |
-| Đổi phím tắt | một phần | Cài đặt > Phím tắt; chưa thử trên Windows |
+| Đổi phím tắt | có | Cài đặt > Phím tắt (máy Windows thử: phím mới ăn ngay, không cần mở lại) |
 | Mods (giao diện cộng đồng) | một phần | Cài đặt > Tự chỉnh giao diện (CSS) áp lên thanh bên; chưa có kho mod chung |
 | Đặt làm trình duyệt mặc định | có | |
 | Mở cùng Windows | có | Cài đặt > Chung (máy Windows thử: bật thì ghi vào danh sách khởi động, tắt thì gỡ) |
