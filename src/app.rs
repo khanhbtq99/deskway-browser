@@ -68,15 +68,22 @@ wrap_app! {
                 // Chế độ máy yếu của Chromium: bộ nhớ đệm nhỏ hơn. Đo trên máy ảo: 6 tab từ 1.286 còn 1.092 MB.
                 add("enable-low-end-device-mode");
             }
+            // Tắt FedCM (hộp "Đăng nhập bằng Google" kiểu mới của Chromium): nhân Alloy của CEF không có hộp này,
+            // trang dùng FedCM gặp lỗi tài khoản thì Chromium gọi hộp báo lỗi rỗng và cả trình duyệt tắt ngang
+            // (ngăn xếp: IdentityDialogController::ShowFailureDialog, bắt được trên máy Windows thử). Trang tự dùng
+            // cách đăng nhập cũ (cửa sổ popup), vẫn đăng nhập Google được.
+            let mut disabled = vec!["FedCm".to_string()];
             if let Ok(extra) = std::env::var("DESKWAY_CHROMIUM_FLAGS") {
                 for f in extra.split_whitespace() {
                     let f = f.trim_start_matches("--");
                     match f.split_once('=') {
+                        Some(("disable-features", v)) => disabled.extend(v.split(',').map(|x| x.to_string())),
                         Some((k, v)) => addv(k, v),
                         None => add(f),
                     }
                 }
             }
+            addv("disable-features", &disabled.join(","));
         }
 
         fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {

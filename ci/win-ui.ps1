@@ -274,7 +274,9 @@ Shot "win-32-chi-bieu-tuong.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thanh ben bieu tuong"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
-# Boost: mở bảng chỉnh cho trang đang xem.
+# Boost: mở bảng chỉnh cho trang đang xem (trang bài viết thử).
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/test-pages/article.html{ENTER}"); Start-Sleep 4
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("boost trang"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
@@ -284,7 +286,7 @@ Shot "win-33-boost.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("cua so nho little"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
-Start-Process -FilePath $exe -ArgumentList "http://127.0.0.1:8770/test-pages/article.html"; Start-Sleep 5
+Start-Process -FilePath $exe -ArgumentList "http://127.0.0.1:8770/test-pages/pip.html"; Start-Sleep 5
 $wins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $pc)
 "Cửa sổ sau khi mở liên kết từ ngoài: $(($wins | ForEach-Object { $_.Current.Name }) -join ' | ')"
 Shot "win-34-cua-so-nho.jpg"

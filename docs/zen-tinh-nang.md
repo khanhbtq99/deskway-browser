@@ -42,7 +42,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Mục "Xem nhanh" trong menu chuột phải liên kết | có | |
 | Glance cho dấu trang, cho liên kết ra trang khác từ tab ghim | có | Shift+bấm ở trang Dấu trang; liên kết ra trang khác từ tab ghim (tắt được trong Cài đặt) |
 | Chọn phím kích hoạt (Shift, Alt, Ctrl) | một phần | Cài đặt > Chung > Phím xem nhanh liên kết; chưa thử trên Windows |
-| Tìm chữ bôi đen trong Glance | thiếu | Deskway tìm chữ bôi đen ở tab mới |
+| Tìm chữ bôi đen trong Glance | có | Chuột phải chữ bôi đen: Tìm xem nhanh (Glance), hoặc tìm ở tab mới |
 
 ## 3. Thanh bên và bố cục
 
@@ -115,7 +115,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tự bật video nổi khi rời tab đang phát | có | |
 | Phát nội dung có DRM (Netflix, Spotify web) | không làm được | CEF không kèm Widevine; muốn có phải xin giấy phép Google. Gần nhất: mở trang đó bằng trình duyệt khác |
 | Thư viện: lịch sử, dấu trang, tải xuống | có | |
-| Hiệu ứng tải xuống | thiếu | Có tiến độ trong thanh bên |
+| Hiệu ứng tải xuống | có | Mũi tên rơi vào nút tải xuống, kèm tiến độ trong thanh bên |
 | Đổi phím tắt | một phần | Cài đặt > Phím tắt; chưa thử trên Windows |
 | Mods (giao diện cộng đồng) | thiếu | |
 | Đặt làm trình duyệt mặc định | có | |
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 46**, **một phần 21**, **thiếu 13**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 48**, **một phần 21**, **thiếu 11**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 

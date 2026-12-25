@@ -246,6 +246,14 @@ function render() {
     return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)}">${fav({ title: p.name, favicon: icon }, 18)}</button>`;
   }).join("");
   const running = (S.downloads || []).filter((d) => d.state === "running");
+  // Tải xuống mới: mũi tên rơi vào nút tải xuống (như hiệu ứng của Zen).
+  const ids = (S.downloads || []).map((d) => d.id);
+  if (render.dlSeen && ids.some((i) => !render.dlSeen.includes(i))) {
+    const b = $("#dl-btn");
+    b.classList.remove("dl-new"); void b.offsetWidth; b.classList.add("dl-new");
+    setTimeout(() => b.classList.remove("dl-new"), 1300);
+  }
+  render.dlSeen = ids;
   $("#dl-badge").textContent = running.length ? String(running.length) : "";
   $("#dl-btn").style.display = (S.downloads || []).length ? "" : "none";
 
@@ -376,8 +384,8 @@ document.documentElement.addEventListener("mouseleave", () => {
 
 function openBar(mode) {
   barMode = mode;
-  document.body.classList.remove("compact");
-  if (folded()) send({ cmd: "peek", on: true });
+  document.body.classList.remove("compact", "icons");
+  if (folded()) { document.body.classList.add("floating"); send({ cmd: "peek", on: true }); }
   const bar = $("#bar"), input = $("#bar-input");
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";

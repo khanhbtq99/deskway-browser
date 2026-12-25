@@ -220,6 +220,7 @@ pub mod menu_id {
     pub const SEARCH: i32 = 26520;
     pub const TRANSLATE_TEXT: i32 = 26521;
     pub const OPEN_TEXT_URL: i32 = 26522;
+    pub const SEARCH_GLANCE: i32 = 26523;
     pub const COPY_PAGE_URL: i32 = 26530;
     pub const TRANSLATE_PAGE: i32 = 26531;
     pub const ZAP: i32 = 26532;
@@ -309,6 +310,7 @@ wrap_context_menu_handler! {
                     add(OPEN_TEXT_URL, &format!("Mở {}", short(sel, 28)));
                 }
                 add(SEARCH, &format!("Tìm “{}”", short(&t.selection, 24)));
+                add(SEARCH_GLANCE, "Tìm xem nhanh (Glance)");
                 add(TRANSLATE_TEXT, "Dịch đoạn này");
                 m.add_separator();
             }

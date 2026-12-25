@@ -1564,6 +1564,10 @@ impl Shell {
                 let u = self.settings.search_url(t.selection.trim());
                 self.open_from(browser, u, false);
             }
+            SEARCH_GLANCE => {
+                let u = self.settings.search_url(t.selection.trim());
+                self.open_peek(u);
+            }
             TRANSLATE_TEXT => {
                 let q: String = url::form_urlencoded::byte_serialize(t.selection.trim().as_bytes()).collect();
                 self.open_from(browser, format!("https://translate.google.com/?sl=auto&tl=vi&op=translate&text={q}"), false);
