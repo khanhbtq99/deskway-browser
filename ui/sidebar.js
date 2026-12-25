@@ -243,7 +243,7 @@ function render() {
     : `Đã chặn ${ab.page || 0} quảng cáo/theo dõi trên trang này (tổng ${ab.total || 0}). Bấm để tắt trên ${ab.site || "trang này"}.`;
 
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
-    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" title="${esc(t.title)}${t.shared ? " · mọi không gian" : ""}">${fav(t, 20)}</div>`
+    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" aria-label="${esc(t.title)}${t.shared ? " · mọi không gian" : ""}">${fav(t, 20)}</div>`
   ).join("");
 
   renderCards();
@@ -1000,7 +1000,7 @@ document.addEventListener("mouseover", (e) => {
   pinHoverId = id;
   clearTimeout(pinHoverT);
   hidePinPreview();
-  pinHoverT = setTimeout(() => { if (pinHoverId === id && S.active !== id) send({ cmd: "thumb", tab: id }); }, 550);
+  pinHoverT = setTimeout(() => { if (pinHoverId === id && S.active !== id) send({ cmd: "thumb", tab: id }); }, 400);
 });
 document.addEventListener("mouseout", (e) => {
   const p = e.target.closest && e.target.closest(".pin[data-tab]");
@@ -1016,7 +1016,7 @@ function showPinPreview(tab, img) {
   const el = document.createElement("div");
   el.id = "pin-preview";
   el.className = "pin-preview";
-  el.innerHTML = `${img ? `<img src="data:image/jpeg;base64,${img}" alt="">` : ""}<div class="pp-t">${esc(t.title || "Tab")}</div><div class="pp-u">${esc((t.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</div>`;
+  el.innerHTML = `${img ? `<img src="data:image/jpeg;base64,${img}" alt="">` : ""}<div class="pp-t">${esc(t.title || "Tab")}${t.shared ? " · mọi không gian" : ""}</div><div class="pp-u">${esc((t.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</div>`;
   document.body.appendChild(el);
   const r = tile.getBoundingClientRect();
   el.style.top = Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8) + "px";
