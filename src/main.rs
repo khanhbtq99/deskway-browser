@@ -16,6 +16,7 @@ pub mod snss;
 pub mod vault;
 pub mod protocol;
 pub mod settings;
+pub mod share;
 pub mod shell;
 pub mod tasks;
 pub mod ui;

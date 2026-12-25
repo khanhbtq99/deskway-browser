@@ -420,6 +420,7 @@ const ACTIONS = [
   ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
   ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
   ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
+  ["Chia sẻ trang này (bảng Chia sẻ của Windows)", "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
@@ -737,6 +738,7 @@ document.addEventListener("contextmenu", (e) => {
       t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? "Cho phép tự ngủ" : "Không bao giờ cho ngủ") : "",
       t && !t.sleeping ? item(`zap:${id}`, "Ẩn phần tử trên trang…") : "",
       t && /^https?:/.test(t.url || "") ? item(`boost:${id}`, "Boost: chỉnh màu, phông cho trang này…") : "",
+      t && /^https?:/.test(t.url || "") ? item(`sharepage:${id}`, "Chia sẻ trang…") : "",
       "<hr>",
       item(`close:${id}`, "Đóng tab", "Ctrl+W", "danger"),
       order.length > 1 ? item(`closeothers:${id}`, "Đóng các tab khác", "", "danger") : "",
@@ -842,6 +844,7 @@ menu.addEventListener("click", (e) => {
     case "sleep": return send({ cmd: "sleep", tab: id });
     case "zap": return send({ cmd: "zap", tab: id });
     case "boost": { const t = findTab(id); if (t) openBoost(t.url); return; }
+    case "sharepage": return send({ cmd: "share_page", tab: id });
     case "mute": return send({ cmd: "mute", tab: id, on: b === "true" });
     case "awake": return send({ cmd: "keep_awake", tab: id, on: b === "true" });
     case "tospace": return send({ cmd: "move", tab: id, space: +b, target: { to: "list", index: 0 } });

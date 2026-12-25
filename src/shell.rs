@@ -2352,6 +2352,20 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
+            Command::SharePage { tab } => {
+                let Some(t) = self.session.tabs.get(&tab) else { return };
+                if !t.url.starts_with("http") {
+                    return;
+                }
+                let (title, url) = (t.title.clone(), t.url.clone());
+                let hwnd = self.window.as_ref().map(|w| w.window_handle() as isize).unwrap_or(0);
+                if let Err(e) = crate::share::share(hwnd, &title, &url) {
+                    // Không mở được bảng Chia sẻ: chép địa chỉ để dán.
+                    self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&url).unwrap_or_default()));
+                    let msg = format!("Không mở được bảng Chia sẻ ({e}). Đã chép địa chỉ trang");
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+                }
+            }
             Command::Share { tab, on } => {
                 let before = self.session.profile_of(tab);
                 if on && !self.session.is_pinned(tab) {

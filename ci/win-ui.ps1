@@ -281,6 +281,13 @@ Shot "win-32-chi-bieu-tuong.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("boost trang"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 Shot "win-33-boost.jpg"
+# Chia sẻ trang bằng bảng Chia sẻ của Windows.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("chia se trang"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 4
+Shot "win-36-chia-se.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 # Thư mục sống: tạo từ nguồn tin RSS thử.
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thu muc song rss"); Start-Sleep 1

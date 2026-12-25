@@ -22,6 +22,8 @@ pub enum Command {
     Pin { tab: TabId, on: bool },
     /// Đưa tab ghim vào Essentials dùng chung mọi không gian (on) hoặc trả về không gian đang xem.
     Share { tab: TabId, on: bool },
+    /// Mở bảng Chia sẻ của Windows cho trang của tab.
+    SharePage { tab: TabId },
     /// Tab ghim: quay về trang đã ghim (reset) hoặc lấy trang đang xem làm trang ghim.
     PinUrl { tab: TabId, reset: bool },
     Move { tab: TabId, space: SpaceId, target: Target },

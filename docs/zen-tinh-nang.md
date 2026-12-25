@@ -25,7 +25,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Cho cả không gian ngủ, cho các không gian khác ngủ | một phần | Đã có trong menu không gian, chưa thử trên Windows |
 | Hồ sơ riêng từng không gian (cookie, đăng nhập tách nhau) | một phần | Menu không gian > Đăng nhập riêng; không gian riêng tư đã chạy trên Windows, hồ sơ riêng trên đĩa chưa thử trên Windows |
 | Khoá không gian bằng Windows Hello | thiếu | |
-| Điều hướng liên kết từ ứng dụng khác vào không gian chọn sẵn | thiếu | |
+| Điều hướng liên kết từ ứng dụng khác vào không gian chọn sẵn | có | Menu biểu tượng không gian: Nhận liên kết từ ứng dụng khác ở đây |
 | Nút Dọn tab chưa ghim, Ctrl+Shift+K | có | |
 | Chia sẻ không gian, thư mục bằng đường dẫn | thiếu | Zen dùng máy chủ riêng |
 | Đồng bộ không gian giữa các máy | thiếu | Cần tài khoản và máy chủ |
@@ -66,8 +66,8 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Thư mục tab (lồng nhau, thư mục con, gỡ thư mục) | một phần | Deskway có đảo tab có màu (Zen không có), nhưng không lồng nhau |
-| Thư mục sống (RSS, pull request GitHub) | thiếu | |
-| Đổi tên, đổi biểu tượng một tab | một phần | Đổi tên có (menu tab > Đổi tên tab), chưa đổi biểu tượng |
+| Thư mục sống (RSS, pull request GitHub) | một phần | RSS và Atom có (chạy trên Windows); pull request GitHub cần mã truy cập GitHub của Khánh |
+| Đổi tên, đổi biểu tượng một tab | có | Menu tab: Đổi tên tab, Dùng emoji làm biểu tượng tab |
 | Tab ghim trở về trang đã ghim, sửa địa chỉ ghim | một phần | Chuột phải ô ghim: Về trang đã ghim, Lấy trang này làm trang ghim; chưa thử trên Windows |
 | Đóng tab thì về tab dùng gần nhất | có | |
 | Ctrl+Tab theo thứ tự dùng gần nhất | một phần | Bật ở Cài đặt > Chung; chưa thử trên Windows |
@@ -99,7 +99,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Bảng thông tin trang (quyền, tiện ích của trang) | một phần | Có thẻ hỏi quyền, chưa có bảng riêng |
 | Chế độ đọc | có | Menu chuột phải hoặc bảng lệnh |
 | Chụp màn hình trang | có | Lưu vào Tải xuống |
-| Chia sẻ trang | thiếu | |
+| Chia sẻ trang | có | Menu tab hoặc thanh lệnh: mở bảng Chia sẻ của Windows (gửi qua Zalo, mail, Lân cận...) |
 | Dịch trang | có | |
 | Ẩn phần tử trên trang (Zap) | có | |
 | Boosts: đổi màu, phông, CSS cho từng trang | có | Phủ màu, nền tối, tương phản, độ sáng, độ đậm màu, phông, CSS riêng; áp ngay |
@@ -110,7 +110,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 |---|---|---|
 | Cửa sổ riêng tư | có | Là không gian riêng tư (Ctrl+Shift+N): không lưu lịch sử, đăng nhập mất khi đóng |
 | Nhiều cửa sổ | một phần | Tách một tab ra cửa sổ riêng (chạy trên Windows), đóng thì tab về cửa sổ chính; chưa có cửa sổ thứ hai đầy đủ thanh bên |
-| Little Zen: cửa sổ nhỏ cho liên kết từ ứng dụng khác | thiếu | |
+| Little Zen: cửa sổ nhỏ cho liên kết từ ứng dụng khác | có | Bật ở Cài đặt; đóng cửa sổ nhỏ là đóng tab (chạy trên Windows) |
 | Video nổi | có | Menu chuột phải |
 | Tự bật video nổi khi rời tab đang phát | có | |
 | Phát nội dung có DRM (Netflix, Spotify web) | không làm được | CEF không kèm Widevine; muốn có phải xin giấy phép Google. Gần nhất: mở trang đó bằng trình duyệt khác |
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 48**, **một phần 22**, **thiếu 10**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 52**, **một phần 22**, **thiếu 6**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 
