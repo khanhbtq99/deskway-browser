@@ -162,13 +162,13 @@ DragFrom ($r.L + 700) ($r.T + 3)
 $st = Probe
 $isl = @($st.space.items | Where-Object { $_.kind -ne "tab" })
 if ($isl.Count -ge 1) {
-  $p = $isl[0].id
-  Cmd ('{"cmd":"island_child","island":' + $p + '}'); Start-Sleep 2
+  $pid13 = $isl[0].id
+  Cmd ('{"cmd":"island_child","island":' + $pid13 + '}'); Start-Sleep 2
   $st = Probe
-  $kids = @($st.space.items | Where-Object { $_.kind -ne "tab" -and $_.parent -eq $p })
-  "KIỂM-13 đảo con: đảo cha $p có $($kids.Count) đảo con"
+  $kids = @($st.space.items | Where-Object { $_.kind -ne "tab" -and $_.parent -eq $pid13 })
+  "KIỂM-13 đảo con: đảo cha $pid13 có $($kids.Count) đảo con"
   Shot "kiem-13-dao-con.jpg"
-  if ($kids.Count -ge 1) { Cmd ('{"cmd":"island_parent","island":' + $kids[0].id + '}'); Start-Sleep 1; $st = Probe; "KIỂM-13b tách ra: còn $(@($st.space.items | Where-Object { $_.kind -ne 'tab' -and $_.parent -eq $p }).Count) đảo con" }
+  if ($kids.Count -ge 1) { Cmd ('{"cmd":"island_parent","island":' + $kids[0].id + '}'); Start-Sleep 1; $st = Probe; "KIỂM-13b tách ra: còn $(@($st.space.items | Where-Object { $_.kind -ne 'tab' -and $_.parent -eq $pid13 }).Count) đảo con" }
 } else { "KIỂM-13 đảo con: không có đảo nào để thử" }
 
 # 14. Kiểm tra chính tả: gõ chữ sai vào ô nhập, chuột phải xem gợi ý (từ điển Chromium tự tải lần đầu).

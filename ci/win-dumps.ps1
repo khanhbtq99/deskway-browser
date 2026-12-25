@@ -16,15 +16,15 @@ function Get-DwCefSymbols {
     $idx = Invoke-RestMethod "https://cef-builds.spotifycdn.com/index.json" -TimeoutSec 120
     $want = ($idx.windows64.versions | Where-Object { $_.cef_version -like "158.0.7+*" } | Select-Object -First 1)
     $f = $want.files | Where-Object { $_.type -eq "release_symbols" } | Select-Object -First 1
-    if (-not $f) { "  Không thấy ký hiệu libcef cho 158.0.7"; return $null }
+    if (-not $f) { Write-Host "  Không thấy ký hiệu libcef cho 158.0.7"; return $null }
     New-Item -ItemType Directory -Force $dir | Out-Null
     $arc = Join-Path $env:RUNNER_TEMP $f.name
-    "  Tải ký hiệu libcef: $($f.name) ($([math]::Round($f.size / 1MB)) MB)"
+    Write-Host "  Tải ký hiệu libcef: $($f.name) ($([math]::Round($f.size / 1MB)) MB)"
     Invoke-WebRequest "https://cef-builds.spotifycdn.com/$($f.name)" -OutFile $arc -TimeoutSec 900
     tar -xjf $arc -C $dir 2>&1 | Out-Null
     $pdb = Get-ChildItem $dir -Recurse -Filter "libcef.dll.pdb" | Select-Object -First 1
     if ($pdb) { Move-Item $pdb.FullName (Join-Path $dir "libcef.dll.pdb") -Force; Remove-Item $arc -Force; return $dir }
-  } catch { "  Không tải được ký hiệu libcef: $_" }
+  } catch { Write-Host "  Không tải được ký hiệu libcef: $_" }
   return $null
 }
 
@@ -35,7 +35,7 @@ function Show-DwCrash($label) {
   $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
   if (-not (Test-Path $cdb)) { "  ($label) Có dump $($dmp.Name) nhưng không có cdb"; return }
   $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
-  $cefsym = Get-DwCefSymbols
+  $cefsym = @(Get-DwCefSymbols) | Where-Object { $_ -and (Test-Path (Join-Path $_ "libcef.dll.pdb")) } | Select-Object -First 1
   $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"
   if ($cefsym) { $sym = "$sym;$cefsym" }
   "  --- ($label) Ngăn xếp lúc lỗi, $($dmp.Name):"
