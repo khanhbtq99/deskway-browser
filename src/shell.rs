@@ -1646,6 +1646,9 @@ impl Shell {
     }
 
     pub fn on_thumb(&mut self, tab: TabId, data: String) {
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-thumb] chụp tab {tab}: {} byte", data.len());
+        }
         if self.session.tabs.contains_key(&tab) && data.len() < 400_000 {
             self.thumbs.insert(tab, data);
         }
@@ -2653,6 +2656,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Thumb { tab } => {
                 let img = self.thumbs.get(&tab).cloned().unwrap_or_default();
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-thumb] xin ảnh tab {tab}: {} byte", img.len());
+                }
                 self.ui_call(&format!("__dw.thumb({tab},{})", serde_json::to_string(&img).unwrap_or_default()));
             }
             Command::FeedNew { url } => self.feed_fetch(None, url.trim().to_string()),

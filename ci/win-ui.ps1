@@ -303,6 +303,7 @@ Click ($r.L + 36) ($r.T + 115) $false; Start-Sleep 5
 [W]::SetCursorPos(($r.L + 30), ($r.T + 210)) | Out-Null; Start-Sleep 0.5
 [W]::SetCursorPos(($r.L + 36), ($r.T + 115)) | Out-Null; Start-Sleep 2
 Shot "win-38-xem-truoc-ghim.jpg"
+"Nhật ký xem trước ghim: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-thumb" | ForEach-Object { $_.Line }) -join ' / ')"
 [W]::SetCursorPos(($r.L + 700), ($r.T + 400)) | Out-Null; Start-Sleep 1
 # Kéo cửa sổ từ dải hở phía trên trang: bấm đúp ở đó thì phóng to / thu lại.
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
