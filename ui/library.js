@@ -132,7 +132,12 @@ document.addEventListener("click", (e) => {
     else send({ cmd: "bookmark_remove", url });
     return;
   }
-  if ((el = at("[data-go]"))) { e.preventDefault(); return send({ cmd: "new", url: el.dataset.go, background: e.ctrlKey || e.button === 1 }); }
+  if ((el = at("[data-go]"))) {
+    e.preventDefault();
+    // Shift+bấm: xem nhanh bằng Glance, như Zen.
+    if (e.shiftKey) return send({ cmd: "glance", url: el.dataset.go });
+    return send({ cmd: "new", url: el.dataset.go, background: e.ctrlKey || e.button === 1 });
+  }
   if ((el = at("[data-hours]"))) { clearOpt.hours = +el.dataset.hours; confirmClear = false; return render(); }
   if ((el = at("[data-clear]"))) {
     const a = el.dataset.clear;

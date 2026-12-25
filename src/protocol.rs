@@ -52,6 +52,8 @@ pub enum Command {
     UpdateCheck,
     UpdateRestart,
     Unzap { host: String },
+    /// Boost cho một trang; `boost` trống là bỏ.
+    Boost { host: String, #[serde(default)] boost: Option<crate::settings::Boost> },
     ReopenClosed,
     SpaceSwitch { space: SpaceId },
     SpaceAdd { name: String, icon: String, color: String },
@@ -130,6 +132,8 @@ pub enum Command {
     DownloadCancel { id: u32 },
     DownloadsClear,
     PeekClose,
+    /// Mở địa chỉ bằng Glance (xem nhanh).
+    Glance { url: String },
     PeekToTab,
     Find { text: String, #[serde(default = "yes")] forward: bool, #[serde(default)] next: bool },
     FindStop,

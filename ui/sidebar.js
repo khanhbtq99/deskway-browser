@@ -409,6 +409,8 @@ const ACTIONS = [
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
   ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
   ["Thanh bên chỉ còn biểu tượng hoặc đầy đủ", "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
+  ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
+  ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
@@ -725,6 +727,7 @@ document.addEventListener("contextmenu", (e) => {
       t ? item(`mute:${id}:${!t.muted}`, t.muted ? "Bật tiếng tab" : "Tắt tiếng tab") : "",
       t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? "Cho phép tự ngủ" : "Không bao giờ cho ngủ") : "",
       t && !t.sleeping ? item(`zap:${id}`, "Ẩn phần tử trên trang…") : "",
+      t && /^https?:/.test(t.url || "") ? item(`boost:${id}`, "Boost: chỉnh màu, phông cho trang này…") : "",
       "<hr>",
       item(`close:${id}`, "Đóng tab", "Ctrl+W", "danger"),
       order.length > 1 ? item(`closeothers:${id}`, "Đóng các tab khác", "", "danger") : "",
@@ -755,6 +758,7 @@ document.addEventListener("contextmenu", (e) => {
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       item(`spemoji:${id}`, "Dùng emoji làm biểu tượng…"),
       id !== S.space.id ? item(`spmoveall:${id}`, "Chuyển mọi tab đang xem sang đây") : "",
+      item(`spexternal:${id}`, S.settings.external_space === id ? "Thôi nhận liên kết từ ứng dụng khác" : "Nhận liên kết từ ứng dụng khác ở đây"),
       "<hr>",
       spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? "Dùng chung đăng nhập với không gian khác" : "Đăng nhập riêng cho không gian này") : "",
       item("private-new", "Không gian riêng tư", "Ctrl+Shift+N"),
@@ -827,6 +831,7 @@ menu.addEventListener("click", (e) => {
     case "bm": return send({ cmd: "bookmark_toggle", tab: id });
     case "sleep": return send({ cmd: "sleep", tab: id });
     case "zap": return send({ cmd: "zap", tab: id });
+    case "boost": { const t = findTab(id); if (t) openBoost(t.url); return; }
     case "mute": return send({ cmd: "mute", tab: id, on: b === "true" });
     case "awake": return send({ cmd: "keep_awake", tab: id, on: b === "true" });
     case "tospace": return send({ cmd: "move", tab: id, space: +b, target: { to: "list", index: 0 } });
@@ -848,6 +853,7 @@ menu.addEventListener("click", (e) => {
       return;
     }
     case "spmoveall": return send({ cmd: "move_all", from: S.space.id, to: id });
+    case "spexternal": return send({ cmd: "settings", patch: { external_space: S.settings.external_space === id ? 0 : id } });
     case "spremove": return send({ cmd: "space_remove", space: id });
     case "new": return openBar("new");
     case "reopen": return send({ cmd: "reopen_closed" });
@@ -901,6 +907,56 @@ menu.addEventListener("click", (e) => {
     case "space-add": case "island-new": case "compact": case "settings": return doAct(k);
     case "private-new": return send({ cmd: "space_private" });
   }
+});
+
+// Boosts (như Zen): bảng chỉnh cho trang đang xem. Không vẽ lại theo mỗi lần cập nhật để kéo thanh trượt không bị ngắt.
+const BOOST0 = { hue: -1, dark: false, contrast: 100, brightness: 100, saturate: 100, font: "", css: "" };
+let boostHost = "", boostVal = null, boostT = 0;
+function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+function openBoost(url) {
+  const h = hostOf(url);
+  if (!h) return;
+  boostHost = h;
+  boostVal = Object.assign({}, BOOST0, (S.settings.boosts || {})[h] || {});
+  renderBoost();
+}
+function closeBoost() { boostHost = ""; boostVal = null; const el = $("#boost"); if (el) el.remove(); }
+function sendBoost(now) {
+  clearTimeout(boostT);
+  const go = () => send({ cmd: "boost", host: boostHost, boost: boostVal });
+  if (now) go(); else boostT = setTimeout(go, 60);
+}
+function renderBoost() {
+  let el = $("#boost");
+  if (!el) { el = document.createElement("div"); el.id = "boost"; el.className = "card boost"; $("#cards").before(el); }
+  const b = boostVal;
+  const slider = (k, label) => `<div class="bst-row"><span>${label}</span><input type="range" min="50" max="160" step="5" value="${b[k]}" data-boost="${k}"><span class="num" data-boost-num="${k}">${b[k]}%</span></div>`;
+  const hues = [-1, 0, 30, 55, 140, 190, 220, 270, 320];
+  el.innerHTML = `<div class="t">Boost cho ${esc(boostHost)}</div>
+    <div class="d">Chỉ đổi cách trang hiện trên máy bạn, áp ngay cho mọi tab của trang này.</div>
+    <div class="bst-hues">${hues.map((h) => `<button class="hue ${b.hue === h ? "on" : ""}" data-boost-hue="${h}" title="${h < 0 ? "Không phủ màu" : "Phủ màu"}" style="${h < 0 ? "" : `background:hsl(${h} 70% 55%)`}">${h < 0 ? "∅" : ""}</button>`).join("")}</div>
+    <label class="bst-dark"><input type="checkbox" data-boost-dark ${b.dark ? "checked" : ""}> Nền tối cho trang chưa có chế độ tối</label>
+    ${slider("contrast", "Tương phản")}${slider("brightness", "Độ sáng")}${slider("saturate", "Độ đậm màu")}
+    <div class="bst-fonts">${[["", "Của trang"], ["sans", "Không chân"], ["serif", "Có chân"], ["mono", "Đơn cách"]].map(([v, l]) => `<button class="btn ${b.font === v ? "primary" : ""}" data-boost-font="${v}">${l}</button>`).join("")}</div>
+    <textarea data-boost-css placeholder="CSS riêng, ví dụ: .sidebar { display: none }" spellcheck="false">${esc(b.css)}</textarea>
+    <div class="row"><button class="btn primary" data-act="boost-done">Xong</button><button class="btn" data-act="boost-reset">Bỏ Boost</button></div>`;
+}
+document.addEventListener("input", (e) => {
+  if (!boostVal) return;
+  const k = e.target.dataset && e.target.dataset.boost;
+  if (k) { boostVal[k] = +e.target.value; const n = $(`[data-boost-num="${k}"]`); if (n) n.textContent = e.target.value + "%"; sendBoost(); return; }
+  if (e.target.matches("[data-boost-dark]")) { boostVal.dark = e.target.checked; sendBoost(true); return; }
+  if (e.target.matches("[data-boost-css]")) { boostVal.css = e.target.value; clearTimeout(boostT); boostT = setTimeout(() => sendBoost(true), 400); }
+});
+document.addEventListener("click", (e) => {
+  if (!boostVal) return;
+  const hb = e.target.closest("[data-boost-hue]");
+  if (hb) { boostVal.hue = +hb.dataset.boostHue; sendBoost(true); renderBoost(); return; }
+  const fb = e.target.closest("[data-boost-font]");
+  if (fb) { boostVal.font = fb.dataset.boostFont; sendBoost(true); renderBoost(); return; }
+  const a = e.target.closest("[data-act]");
+  if (a && a.dataset.act === "boost-done") { sendBoost(true); closeBoost(); }
+  if (a && a.dataset.act === "boost-reset") { boostVal = Object.assign({}, BOOST0); sendBoost(true); closeBoost(); }
 });
 
 function findTab(id) {

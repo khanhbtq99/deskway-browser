@@ -700,6 +700,14 @@ wrap_life_span_handler! {
     }
 }
 
+/// Gắn (hoặc thay) bảng CSS của Boost trên trang; chuỗi rỗng là gỡ.
+pub fn boost_js(css: &str) -> String {
+    format!(
+        "(()=>{{try{{let s=window.__dwBoost;if(!s){{s=new CSSStyleSheet();window.__dwBoost=s;document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}s.replaceSync({});}}catch(e){{}}}})();",
+        serde_json::to_string(css).unwrap_or_default()
+    )
+}
+
 wrap_load_handler! {
     struct TabLoad;
 
@@ -738,6 +746,9 @@ wrap_load_handler! {
                     css = serde_json::to_string(&css).unwrap_or_default()
                 );
                 f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://adblock")), 0);
+            }
+            if let Some(css) = crate::settings_global().boost_css(&crate::model::host_of(&url)) {
+                f.execute_java_script(Some(&CefString::from(boost_js(&css).as_str())), Some(&CefString::from("deskway://boost")), 0);
             }
             if let Some(css) = crate::settings_global().zap_css(&crate::model::host_of(&url)) {
                 let js = format!(
@@ -1251,11 +1262,13 @@ wrap_window_delegate! {
         title: String,
         // released: đặt khi vỏ đã gỡ trang ra (đưa về cửa sổ chính), lúc đó mới cho cửa sổ đóng thật.
         released: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        // Cửa sổ nhỏ kiểu Little Zen cho liên kết mở từ ứng dụng khác.
+        small: bool,
     }
 
     impl ViewDelegate {
         fn preferred_size(&self, _view: Option<&mut View>) -> Size {
-            Size { width: 1100, height: 720 }
+            if self.small { Size { width: 880, height: 620 } } else { Size { width: 1100, height: 720 } }
         }
     }
 
@@ -1270,7 +1283,8 @@ wrap_window_delegate! {
                 v.set_visible(1);
             }
             w.set_title(Some(&CefString::from(format!("{} – Deskway", self.title).as_str())));
-            w.center_window(Some(&Size { width: 1100, height: 720 }));
+            let size = if self.small { Size { width: 880, height: 620 } } else { Size { width: 1100, height: 720 } };
+            w.center_window(Some(&size));
             w.show();
             w.activate();
             w.bring_to_top();
@@ -1286,7 +1300,7 @@ wrap_window_delegate! {
             }
             // Bấm đóng cửa sổ riêng: trang về lại cửa sổ chính, không mất.
             let tab = self.tab;
-            defer(move |sh| sh.reattach(tab));
+            defer(move |sh| sh.detached_closed(tab));
             0
         }
 
@@ -1296,8 +1310,8 @@ wrap_window_delegate! {
     }
 }
 
-pub fn open_detached(tab: TabId, view: BrowserView, title: String, released: std::sync::Arc<std::sync::atomic::AtomicBool>) {
-    let mut d = DetachWindowDelegate::new(tab, std::cell::RefCell::new(Some(view)), title, released);
+pub fn open_detached(tab: TabId, view: BrowserView, title: String, released: std::sync::Arc<std::sync::atomic::AtomicBool>, small: bool) {
+    let mut d = DetachWindowDelegate::new(tab, std::cell::RefCell::new(Some(view)), title, released, small);
     window_create_top_level(Some(&mut d));
 }
 

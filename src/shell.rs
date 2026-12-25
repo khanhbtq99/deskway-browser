@@ -8,7 +8,7 @@ use crate::settings::{to_url, write_atomic, Settings};
 use crate::tasks::{post_ui, post_ui_delayed};
 use cef::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -293,6 +293,8 @@ pub struct Shell {
     pip: std::collections::HashSet<TabId>,
     /// Tab đang ở cửa sổ riêng: cửa sổ (khi đã tạo xong) và cờ cho phép đóng thật.
     detached: HashMap<TabId, (Option<Window>, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
+    /// Tab ở cửa sổ nhỏ (liên kết từ ứng dụng khác): đóng cửa sổ là đóng tab.
+    little: HashSet<TabId>,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
     /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
@@ -401,6 +403,7 @@ pub fn start() {
         prev_visible: Vec::new(),
         pip: Default::default(),
         detached: HashMap::new(),
+        little: HashSet::new(),
         video: Default::default(),
         mru_cycle: None,
         contexts: HashMap::new(),
@@ -877,6 +880,10 @@ impl Shell {
 
     /// Tách một tab ra cửa sổ riêng (như kéo tab ra khỏi cửa sổ ở Zen, Chrome).
     fn detach(&mut self, tab: TabId) {
+        self.detach_as(tab, false);
+    }
+
+    fn detach_as(&mut self, tab: TabId, small: bool) {
         if self.detached.contains_key(&tab) || !self.session.tabs.contains_key(&tab) {
             return;
         }
@@ -917,7 +924,10 @@ impl Shell {
                 }
             }
         }
-        handlers::open_detached(tab, view, title, released);
+        if small {
+            self.little.insert(tab);
+        }
+        handlers::open_detached(tab, view, title, released, small);
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-detach] tách tab {tab} ra cửa sổ riêng");
         }
@@ -931,8 +941,18 @@ impl Shell {
         self.schedule_push();
     }
 
+    /// Người dùng đóng cửa sổ riêng: tab về cửa sổ chính; cửa sổ nhỏ thì đóng luôn tab.
+    pub fn detached_closed(&mut self, tab: TabId) {
+        let little = self.little.contains(&tab);
+        self.reattach(tab);
+        if little {
+            self.close(tab);
+        }
+    }
+
     /// Đưa tab ở cửa sổ riêng về lại cửa sổ chính (khi đóng cửa sổ riêng, hoặc chọn trong menu).
     pub fn reattach(&mut self, tab: TabId) {
+        self.little.remove(&tab);
         let Some((w, released)) = self.detached.remove(&tab) else { return };
         released.store(true, std::sync::atomic::Ordering::SeqCst);
         if let (Some(w), Some(view)) = (w, self.live.get(&tab).cloned()) {
@@ -1024,6 +1044,21 @@ impl Shell {
     pub fn relaunch(&mut self, url: String) {
         if !url.is_empty() {
             let u = to_url(&url, &self.settings);
+            // Không gian chọn sẵn cho liên kết từ ứng dụng khác (như Zen).
+            let sp = self.settings.external_space;
+            if sp != 0 && sp != self.session.active_space && self.session.space(sp).is_some() && !self.settings.little_window {
+                self.handle(Command::SpaceSwitch { space: sp });
+            }
+            if self.settings.little_window {
+                // Little Zen: mở trong cửa sổ nhỏ, cửa sổ chính để yên.
+                let id = self.session.open_tab(&u, None, false);
+                if sp != 0 && self.session.space(sp).is_some() {
+                    self.session.move_tab(id, sp, crate::model::Target::List { index: 0 });
+                }
+                self.detach_as(id, true);
+                self.schedule_push();
+                return;
+            }
             self.session.open_tab(&u, None, true);
             self.show_active();
         }
@@ -1611,6 +1646,16 @@ impl Shell {
             return;
         }
         let opener = self.tab_of(opener_browser);
+        // Như Zen: liên kết từ tab ghim ra trang khác mở bằng Glance, tab ghim giữ nguyên chỗ.
+        if !background && self.settings.pinned_glance && url.starts_with("http") {
+            if let Some(o) = opener.filter(|o| self.session.is_pinned(*o)) {
+                let from = self.session.tabs.get(&o).map(|t| crate::model::host_of(&t.url)).unwrap_or_default();
+                if site_of(&from) != site_of(&crate::model::host_of(&url)) {
+                    self.open_peek(url);
+                    return;
+                }
+            }
+        }
         let id = self.session.open_tab(&url, opener, !background);
         if background {
             // Tab nền vẫn tải ngay để khi bấm vào là xem được, như Chrome.
@@ -2403,6 +2448,28 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if let Some(h) = b.host() { h.set_focus(1); }
                 }
             }
+            Command::Boost { host, boost } => {
+                let h = host.trim_start_matches("www.").to_string();
+                if h.is_empty() { return; }
+                match boost {
+                    Some(b) if !b.is_empty() => { self.settings.boosts.insert(h.clone(), b); }
+                    _ => { self.settings.boosts.remove(&h); }
+                }
+                crate::set_settings_global(self.settings.clone());
+                self.settings.save(&profile());
+                // Áp ngay lên mọi tab đang mở của trang này, không cần tải lại.
+                let css = self.settings.boost_css(&h).unwrap_or_default();
+                let js = crate::handlers::boost_js(&css);
+                let ids: Vec<TabId> = self.session.tabs.iter()
+                    .filter(|(_, t)| crate::model::host_of(&t.url).trim_start_matches("www.") == h)
+                    .map(|(id, _)| *id).collect();
+                for id in ids {
+                    if let Some(f) = self.browser(id).and_then(|b| b.main_frame()) {
+                        f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://boost")), 0);
+                    }
+                }
+                self.after_change();
+            }
             Command::Unzap { host } => {
                 self.settings.zapped.remove(&host);
                 crate::set_settings_global(self.settings.clone());
@@ -2965,6 +3032,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.schedule_push();
             }
             Command::PeekClose => self.close_peek(),
+            Command::Glance { url } => {
+                if url.starts_with("http://") || url.starts_with("https://") {
+                    self.open_peek(url);
+                }
+            }
             Command::Panel { index } => self.toggle_panel(index),
             Command::PanelAdd { name, url } => {
                 let url = to_url(&url, &self.settings);
@@ -3193,5 +3265,28 @@ mod pane_tests {
         let grid = pane_rects(4, 2, 1000, 700, false);
         assert_eq!((grid[3].x + grid[3].width, grid[3].y + grid[3].height), (992, 692));
         assert_eq!(pane_rects(2, 2, 1000, 700, false)[1].y, 8);
+    }
+}
+
+/// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
+fn site_of(host: &str) -> String {
+    let h = host.trim_start_matches("www.");
+    let parts: Vec<&str> = h.split('.').collect();
+    if parts.len() <= 2 { return h.to_string(); }
+    let n = parts.len();
+    // Đuôi hai tầng kiểu .com.vn, .co.uk.
+    let two = matches!(parts[n - 2], "com" | "co" | "net" | "org" | "gov" | "edu" | "ac");
+    let keep = if two && parts[n - 1].len() == 2 { 3 } else { 2 };
+    parts[n.saturating_sub(keep)..].join(".")
+}
+
+#[cfg(test)]
+mod site_tests {
+    #[test]
+    fn same_site() {
+        assert_eq!(super::site_of("mail.google.com"), "google.com");
+        assert_eq!(super::site_of("www.vnexpress.net"), "vnexpress.net");
+        assert_eq!(super::site_of("dichvucong.gov.vn"), "dichvucong.gov.vn");
+        assert_eq!(super::site_of("a.b.com.vn"), "b.com.vn");
     }
 }

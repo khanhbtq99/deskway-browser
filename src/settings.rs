@@ -40,6 +40,8 @@ pub struct Settings {
     pub window_maximized: bool,
     /// Phần tử người dùng đã ẩn theo từng trang (bộ chọn CSS), như Zap của Arc.
     pub zapped: BTreeMap<String, Vec<String>>,
+    /// Boosts kiểu Zen: chỉnh màu, phông, CSS riêng cho từng trang.
+    pub boosts: BTreeMap<String, Boost>,
     /// Phím tắt người dùng đổi: tên lệnh → tổ hợp (chuỗi rỗng là tắt). Xem keys.rs.
     pub keys: BTreeMap<String, String>,
     /// Số tab được thức cùng lúc (0 = không giới hạn); tab lâu không dùng nhất ngủ trước.
@@ -66,6 +68,12 @@ pub struct Settings {
     pub sidebar_right: bool,
     /// Thanh bên chỉ còn cột biểu tượng 64 px; rê chuột vào thì hiện đầy đủ đè lên trang.
     pub sidebar_icons: bool,
+    /// Liên kết từ tab ghim ra trang khác mở bằng Glance (như Zen).
+    pub pinned_glance: bool,
+    /// Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ riêng (Little Zen).
+    pub little_window: bool,
+    /// Không gian nhận liên kết từ ứng dụng khác; 0 là không gian đang xem.
+    pub external_space: u64,
     /// Mở Deskway khi đăng nhập Windows.
     pub launch_on_login: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
@@ -106,6 +114,7 @@ impl Default for Settings {
             window: None,
             window_maximized: false,
             zapped: BTreeMap::new(),
+            boosts: BTreeMap::new(),
             keys: BTreeMap::new(),
             max_awake: 8,
             cold_seconds: 30,
@@ -119,6 +128,9 @@ impl Default for Settings {
             glance_key: "shift".into(),
             sidebar_right: false,
             sidebar_icons: false,
+            pinned_glance: true,
+            little_window: false,
+            external_space: 0,
             launch_on_login: false,
             close_on_back: true,
             search_suggestions: true,
@@ -158,6 +170,11 @@ impl Settings {
             *self = next;
         }
         self.sidebar_width = self.sidebar_width.clamp(200, 420);
+    }
+
+    /// CSS của Boost cho trang này (nếu có).
+    pub fn boost_css(&self, host: &str) -> Option<String> {
+        self.boosts.get(host.trim_start_matches("www.")).and_then(Boost::css)
     }
 
     /// CSS ẩn các phần tử đã zap trên trang này.
@@ -292,5 +309,95 @@ mod tests {
         assert_eq!(s.sidebar_width, 420);
         s.patch(&serde_json::json!({"sleep_minutes": "abc"}));
         assert_eq!(s.sleep_minutes, 5);
+    }
+}
+
+/// Một Boost: chỉnh giao diện của một trang (như Boosts của Zen và Arc).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Boost {
+    /// Phủ màu lên trang (độ màu 0–360), -1 là không phủ.
+    pub hue: i32,
+    /// Đảo sang nền tối cho trang chưa có chế độ tối.
+    pub dark: bool,
+    /// Phần trăm, 100 là giữ nguyên.
+    pub contrast: u32,
+    pub brightness: u32,
+    pub saturate: u32,
+    /// "", "serif", "sans", "mono".
+    pub font: String,
+    pub css: String,
+}
+
+impl Default for Boost {
+    fn default() -> Self {
+        Boost { hue: -1, dark: false, contrast: 100, brightness: 100, saturate: 100, font: String::new(), css: String::new() }
+    }
+}
+
+impl Boost {
+    pub fn is_empty(&self) -> bool { *self == Boost::default() }
+
+    pub fn css(&self) -> Option<String> {
+        if self.is_empty() { return None; }
+        let mut out = String::new();
+        let mut filter = String::new();
+        if self.dark { filter.push_str("invert(1) hue-rotate(180deg) "); }
+        let pct = |n: u32| n.clamp(30, 200);
+        if self.contrast != 100 { filter.push_str(&format!("contrast({}%) ", pct(self.contrast))); }
+        if self.brightness != 100 { filter.push_str(&format!("brightness({}%) ", pct(self.brightness))); }
+        if self.saturate != 100 { filter.push_str(&format!("saturate({}%) ", pct(self.saturate).min(200).max(0))); }
+        if !filter.is_empty() {
+            out.push_str(&format!("html{{filter:{}!important}}", filter.trim()));
+            if self.dark {
+                // Ảnh và video đảo lại để giữ màu thật.
+                out.push_str("img,video,picture,canvas,iframe,embed,object,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg)!important}html{background:#fff!important}");
+            }
+        }
+        if (0..=360).contains(&self.hue) {
+            out.push_str(&format!(
+                "html::after{{content:\"\";position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:hsl({} 85% 50%);mix-blend-mode:color;opacity:.32}}",
+                self.hue
+            ));
+        }
+        let family = match self.font.as_str() {
+            "serif" => "Cambria,Georgia,\"Times New Roman\",serif",
+            "sans" => "\"Segoe UI\",Inter,Arial,sans-serif",
+            "mono" => "\"Cascadia Mono\",Consolas,monospace",
+            _ => "",
+        };
+        if !family.is_empty() {
+            out.push_str(&format!(
+                "body,body *:not(i):not(code):not(pre):not(kbd):not(samp):not([class*=\"icon\"]):not([class*=\"material\"]):not([class*=\"fa-\"]):not([class*=\"glyph\"]){{font-family:{family}!important}}"
+            ));
+        }
+        let css = self.css.trim();
+        if !css.is_empty() && !css.to_ascii_lowercase().contains("</") {
+            out.push_str(css);
+        }
+        if out.is_empty() { None } else { Some(out) }
+    }
+}
+
+#[cfg(test)]
+mod boost_tests {
+    use super::*;
+
+    #[test]
+    fn empty_boost_adds_nothing() {
+        assert_eq!(Boost::default().css(), None);
+    }
+
+    #[test]
+    fn boost_builds_css() {
+        let b = Boost { dark: true, hue: 200, font: "serif".into(), ..Boost::default() };
+        let css = b.css().unwrap();
+        assert!(css.contains("invert(1)"));
+        assert!(css.contains("hsl(200"));
+        assert!(css.contains("Cambria"));
+        let mut s = Settings::default();
+        s.boosts.insert("vnexpress.net".into(), b);
+        assert!(s.boost_css("www.vnexpress.net").is_some());
+        assert!(s.boost_css("example.com").is_none());
     }
 }
