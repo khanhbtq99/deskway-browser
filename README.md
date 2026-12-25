@@ -13,7 +13,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 
 | Tính năng | Lấy ý từ | Ghi chú |
 |---|---|---|
-| Tab dọc ở thanh bên, cửa sổ không viền | Arc, Zen | Nút đóng/thu nhỏ/phóng to nằm trong thanh bên, kéo cửa sổ ở hàng trên cùng. Mở lại đúng vị trí và cỡ cửa sổ lần trước |
+| Tab dọc ở thanh bên, cửa sổ không viền | Arc, Zen | Nút đóng/thu nhỏ/phóng to nằm trong thanh bên, kéo cửa sổ ở hàng trên cùng của thanh bên. Thanh bên nhạt đi khi cửa sổ không dùng. Mở lại đúng vị trí và cỡ cửa sổ lần trước |
 | Đảo tab (tab islands) tự động | Opera One | Ctrl+bấm hay `target=_blank` từ một tab: tab mới vào cùng đảo. Đảo có màu, tên (bấm đúp để đổi), thu gọn, bỏ nhóm, đóng cả đảo |
 | Tab ghim dạng ô vuông (Essentials) | Arc, Zen | Kéo tab lên khu ghim, hoặc Ctrl+Shift+P. Chuột phải ô ghim: Ghim ở mọi không gian (Essentials dùng chung, có chấm nhỏ ở góc), Về trang đã ghim |
 | Không gian (Spaces / Workspaces) | Arc, Zen, Opera | Mỗi không gian có danh sách tab, biểu tượng và màu riêng; màu nhuộm cả thanh bên và khung quanh trang. Alt+1…9 hoặc Ctrl+Alt+→/← để đổi, Ctrl+lăn chuột hay vuốt ngang trên thanh bên cũng đổi (có hiệu ứng trượt). Cho cả không gian ngủ, hoặc các không gian khác ngủ |
@@ -57,6 +57,13 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Chế độ đọc, chụp màn hình trang | Zen, Edge | Menu chuột phải trang hoặc bảng lệnh; ảnh chụp lưu vào Tải xuống |
 | Gợi ý mật khẩu mạnh | Chrome | Ở trang đăng ký, thanh bên hỏi dùng mật khẩu ngẫu nhiên 17 ký tự, điền sẵn và tự lưu khi đăng ký |
 | Đổi phím tắt | Zen | Cài đặt > Phím tắt: bấm Đổi rồi bấm tổ hợp mới |
+| Boosts | Zen, Arc | Chuột phải tab hoặc thanh lệnh "boost": phủ màu, nền tối cho trang chưa có chế độ tối, tương phản, độ sáng, độ đậm màu, phông chữ, CSS riêng. Áp ngay cho mọi tab của trang đó, nhớ cho lần sau |
+| Thư mục sống | Zen (Live Folders) | Đảo tab theo dõi một nguồn tin RSS hoặc Atom: bài mới tự vào đầu đảo thành tab đang ngủ (không tốn RAM), 30 phút xem lại một lần, giữ 12 bài mới nhất |
+| Tách tab ra cửa sổ riêng | Zen, Chrome | Chuột phải tab: tách ra cửa sổ riêng (để xem ở màn hình khác); đóng cửa sổ đó thì tab về lại cửa sổ chính |
+| Liên kết từ ứng dụng khác | Zen (Little Zen) | Tuỳ chọn mở ở cửa sổ nhỏ riêng, đóng là xong; hoặc chọn không gian nhận liên kết (menu biểu tượng không gian) |
+| Thanh bên chỉ còn biểu tượng | Zen | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang. Thanh bên đặt được ở bên phải |
+| Emoji làm biểu tượng | Zen | Cho không gian và cho từng tab |
+| Glance thêm chỗ | Zen | Shift+bấm ở trang Dấu trang; liên kết ra trang khác từ tab ghim (như Gmail) tự mở bằng Glance; chuột phải chữ bôi đen: Tìm xem nhanh |
 | Chủ đề sáng / tối theo Windows, tiếng Việt toàn bộ | Deskmark | Cùng bảng màu than chì, phông Inter, Space Grotesk, JetBrains Mono với Deskmark |
 
 Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Alt+G/V/H/U chia lưới, cột, hàng, thôi chia · Ctrl+Shift+N không gian riêng tư · Ctrl+Alt+Shift+C chép địa chỉ dạng Markdown · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.

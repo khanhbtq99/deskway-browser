@@ -55,7 +55,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Thanh bên chỉ còn biểu tượng | có | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang (chạy trên Windows) |
 | Thanh bên bên phải | có | Cài đặt hoặc thanh lệnh (chạy trên Windows) |
 | Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | một phần | Hiện thoáng khi đổi không gian; chưa thử trên Windows |
-| Kéo cửa sổ từ mép trên của trang | có | Dải hở 8 px phía trên trang kéo được cửa sổ, bấm đúp để phóng to |
+| Kéo cửa sổ từ mép trên của trang | một phần | Đã viết cho dải hở 8 px phía trên trang, chưa thấy chạy trên máy Windows thử |
 | Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Làm được qua DWM nhưng thanh bên phải trong suốt; để sau |
 | Làm mờ cửa sổ không dùng | có | Thanh bên nhạt đi khi cửa sổ không dùng |
 | Vòng quay báo trang đang tải | có | |
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 49**, **một phần 21**, **thiếu 10**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 48**, **một phần 22**, **thiếu 10**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 
