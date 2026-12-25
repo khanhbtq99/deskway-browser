@@ -289,6 +289,8 @@ pub struct Shell {
     prev_visible: Vec<TabId>,
     /// Tab có video đang nổi (picture-in-picture): không đóng băng.
     pip: std::collections::HashSet<TabId>,
+    /// Tab đang ở cửa sổ riêng: cửa sổ (khi đã tạo xong) và cờ cho phép đóng thật.
+    detached: HashMap<TabId, (Option<Window>, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
     /// Ctrl+Tab theo lần dùng: thứ tự chụp lúc bấm lần đầu, vị trí hiện tại, lúc bấm gần nhất.
@@ -395,6 +397,7 @@ pub fn start() {
         gen_done: Default::default(),
         prev_visible: Vec::new(),
         pip: Default::default(),
+        detached: HashMap::new(),
         video: Default::default(),
         mru_cycle: None,
         contexts: HashMap::new(),
@@ -869,6 +872,87 @@ impl Shell {
         self.layout_split(&v);
     }
 
+    /// Tách một tab ra cửa sổ riêng (như kéo tab ra khỏi cửa sổ ở Zen, Chrome).
+    fn detach(&mut self, tab: TabId) {
+        if self.detached.contains_key(&tab) || !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        if self.split.contains(&tab) {
+            self.split.retain(|t| *t != tab);
+            if self.split.len() < 2 {
+                self.split.clear();
+            }
+        }
+        self.wake(tab);
+        let Some(view) = self.live.get(&tab).cloned() else { return };
+        if let Some(ct) = &self.content {
+            let mut v = View::from(&view);
+            ct.remove_child_view(Some(&mut v));
+        }
+        self.hidden_since.remove(&tab);
+        if self.cold.remove(&tab) {
+            if let Some(b) = self.browser(tab) {
+                crate::cold::thaw(&b);
+            }
+        }
+        let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.detached.insert(tab, (None, released.clone()));
+        let title = self.session.tabs.get(&tab).map(|t| t.title.clone()).unwrap_or_default();
+        // Cửa sổ chính chuyển sang tab khác.
+        if self.session.active_tab() == Some(tab) {
+            let space = self.session.active_space;
+            let next = self
+                .session
+                .order(space)
+                .into_iter()
+                .filter(|t| *t != tab && !self.detached.contains_key(t))
+                .max_by_key(|t| self.session.tabs.get(t).map(|x| x.last_active).unwrap_or(0));
+            match next {
+                Some(n) => self.session.activate(n),
+                None => {
+                    self.session.open_tab(&newtab_url(), None, true);
+                }
+            }
+        }
+        handlers::open_detached(tab, view, title, released);
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-detach] tách tab {tab} ra cửa sổ riêng");
+        }
+        self.show_active();
+    }
+
+    pub fn on_detached_created(&mut self, tab: TabId, w: Window) {
+        if let Some(e) = self.detached.get_mut(&tab) {
+            e.0 = Some(w);
+        }
+        self.schedule_push();
+    }
+
+    /// Đưa tab ở cửa sổ riêng về lại cửa sổ chính (khi đóng cửa sổ riêng, hoặc chọn trong menu).
+    pub fn reattach(&mut self, tab: TabId) {
+        let Some((w, released)) = self.detached.remove(&tab) else { return };
+        released.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let (Some(w), Some(view)) = (w, self.live.get(&tab).cloned()) {
+            let mut v = View::from(&view);
+            w.remove_child_view(Some(&mut v));
+            if let Some(ct) = &self.content {
+                v.set_visible(0);
+                ct.add_child_view(Some(&mut v));
+                if let Some(l) = &self.content_layout {
+                    l.set_flex_for_view(Some(&mut v), 1);
+                }
+            }
+            w.close();
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-detach] đưa tab {tab} về cửa sổ chính");
+        }
+        if self.session.tabs.contains_key(&tab) {
+            self.session.activate(tab);
+        }
+        self.show_active();
+    }
+
     /// Gọi sau mỗi lượt xếp của khung nội dung.
     pub fn regrid(&mut self) {
         let v = self.visible_tabs();
@@ -1027,6 +1111,9 @@ impl Shell {
     /// Cho tab ngủ: đóng tiến trình, giữ lại địa chỉ và tiêu đề.
     /// Thứ tự an toàn của CEF: ẩn view, đóng trình duyệt, đợi on_before_close rồi mới gỡ view.
     fn put_to_sleep(&mut self, tab: TabId) {
+        if self.detached.contains_key(&tab) {
+            self.reattach(tab);
+        }
         self.video.remove(&tab);
         let Some(view) = self.live.remove(&tab) else { return };
         view.set_visible(0);
@@ -1068,6 +1155,9 @@ impl Shell {
 
     fn visible_tabs(&self) -> Vec<TabId> {
         let Some(active) = self.session.active_tab() else { return vec![] };
+        if self.detached.contains_key(&active) {
+            return vec![];
+        }
         if self.split.contains(&active) {
             self.split.clone()
         } else {
@@ -1115,11 +1205,14 @@ impl Shell {
         }
         let now = std::time::Instant::now();
         for id in self.live.keys() {
-            if !visible.contains(id) {
+            if !visible.contains(id) && !self.detached.contains_key(id) {
                 self.hidden_since.entry(*id).or_insert(now);
             }
         }
         for (id, view) in &self.live {
+            if self.detached.contains_key(id) {
+                continue;
+            }
             let on = visible.contains(id) as i32;
             if view.is_visible() != on {
                 view.set_visible(on);
@@ -1249,7 +1342,8 @@ impl Shell {
 
     /// Giữ số tab thức trong giới hạn: cho tab lâu không dùng nhất ngủ ngay.
     fn enforce_cap(&mut self) {
-        let visible = self.visible_tabs();
+        let mut visible = self.visible_tabs();
+        visible.extend(self.detached.keys().copied());
         let over = self.session.over_cap(self.settings.max_awake as usize, &visible);
         let mut changed = false;
         for t in over {
@@ -1265,7 +1359,8 @@ impl Shell {
 
     pub fn sleep_idle(&mut self) {
         if self.settings.archive_hours > 0 {
-            let visible = self.visible_tabs();
+            let mut visible = self.visible_tabs();
+            visible.extend(self.detached.keys().copied());
             let gone = self.session.archive_idle(self.settings.archive_hours as u64 * 3600, &visible, now());
             for t in &gone {
                 if self.live.contains_key(t) {
@@ -1280,7 +1375,8 @@ impl Shell {
         if self.settings.sleep_minutes == 0 {
             return;
         }
-        let visible = self.visible_tabs();
+        let mut visible = self.visible_tabs();
+        visible.extend(self.detached.keys().copied());
         let idle = self.settings.sleep_minutes as u64 * 60;
         let cands = self.session.sleep_candidates(idle, &visible, now());
         let mut changed = false;
@@ -2002,9 +2098,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.push_now()
             }
             Command::Activate { tab } => {
+                if let Some((Some(w), _)) = self.detached.get(&tab) {
+                    // Tab ở cửa sổ riêng: đưa cửa sổ đó lên trước.
+                    w.activate();
+                    w.bring_to_top();
+                    return;
+                }
                 self.session.activate(tab);
                 self.show_active();
             }
+            Command::Detach { tab } => self.detach(tab),
+            Command::Reattach { tab } => self.reattach(tab),
             Command::Close { tab } => self.close(tab),
             Command::ClearSpace => {
                 let loose: Vec<TabId> = self
@@ -2993,6 +3097,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             panel: self.panel_open,
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
+            detached: self.detached.keys().copied().collect(),
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
             adblock_total: crate::blocker::total_blocked(),

@@ -33,6 +33,9 @@ pub enum Command {
     CloseIsland { island: IslandId },
     Split { tab: TabId },
     Unsplit,
+    /// Tách tab ra cửa sổ riêng, hoặc đưa về cửa sổ chính.
+    Detach { tab: TabId },
+    Reattach { tab: TabId },
     /// Trang cài đặt đang chờ bấm tổ hợp phím mới: tạm gỡ phím tắt của cửa sổ.
     KeysCapture { on: bool },
     /// Kiểu chia: 0 cột, 1 hàng, 2 lưới (chưa chia thì chia luôn).
@@ -150,6 +153,7 @@ pub struct Extra<'a> {
     pub peek: Option<String>,
     pub panel: Option<usize>,
     pub split: Option<Vec<TabId>>,
+    pub detached: Vec<TabId>,
     pub split_mode: u8,
     pub settings: &'a Settings,
     pub maximized: bool,
@@ -205,6 +209,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "loading": at.map(|t| t.loading).unwrap_or(false),
         "split": x.split,
         "splitMode": x.split_mode,
+        "detached": x.detached,
         "settings": x.settings,
         "shortcuts": crate::keys::SHORTCUTS.iter().map(|(name, label, _, def)| json!({
             "name": name, "label": label, "default": def,
@@ -337,7 +342,7 @@ mod tests {
         s.tabs.get_mut(&a).unwrap().title = "GitHub - rust-lang".into();
         s.record_visit("https://docs.rs/cef", "cef - Rust");
         let set = Settings::default();
-        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
+        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
         let v = snapshot(&s, &x);
         assert_eq!(v["active"], a);
         assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");

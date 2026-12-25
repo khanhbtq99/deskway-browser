@@ -498,3 +498,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .ext img { width: 16px; height: 16px; }
 .ext .fallback { width: 16px; height: 16px; font-size: 10px; }
 .ext.more svg { width: 14px; height: 14px; }
+
+/* Tab đang ở cửa sổ riêng: chữ nhạt, có dấu mũi tên ra ngoài sau tên. */
+.tab.detached .title { opacity: .72; }
+.tab.detached .title::after { content: " ↗"; color: var(--fg-faint); }

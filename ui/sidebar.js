@@ -126,7 +126,8 @@ function tabRow(t, ctx) {
   if (!t) return "";
   const active = S.active === t.id;
   const split = S.split && S.split.includes(t.id);
-  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split"].filter(Boolean).join(" ");
+  const detached = (S.detached || []).includes(t.id);
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached"].filter(Boolean).join(" ");
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(t.title)}\n${esc(t.url)}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
     <span class="title">${esc(t.label || t.title || "Tab mới")}</span>
@@ -401,6 +402,7 @@ const ACTIONS = [
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
   ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
+  ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
   ["Chia cột cạnh nhau", "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
   ["Chia hàng chồng nhau", "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
@@ -699,6 +701,7 @@ document.addEventListener("contextmenu", (e) => {
       item(`pin:${id}:${!pinned}`, pinned ? "Bỏ ghim" : "Ghim lên đầu", "Ctrl+Shift+P"),
       pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinreset:${id}`, "Về trang đã ghim") : "",
       pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinset:${id}`, "Lấy trang này làm trang ghim") : "",
+      (S.detached || []).includes(id) ? item(`reattach:${id}`, "Đưa về cửa sổ chính") : item(`detach:${id}`, "Tách ra cửa sổ riêng"),
       item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? "Chỉ ghim ở không gian này" : "Ghim ở mọi không gian"),
       S.split && S.split.includes(id)
         ? (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
@@ -803,6 +806,8 @@ menu.addEventListener("click", (e) => {
     case "pinset": return send({ cmd: "pin_url", tab: id, reset: false });
     case "split": return S.split && S.split.includes(id) ? send({ cmd: "unsplit" }) : send({ cmd: "split", tab: id });
     case "splitrm": return send({ cmd: "split_remove", tab: id });
+    case "detach": return send({ cmd: "detach", tab: id });
+    case "reattach": return send({ cmd: "reattach", tab: id });
     case "group": return send({ cmd: "group", tabs: [id], name: "" });
     case "out": return send({ cmd: "move", tab: id, space: S.space.id, target: { to: "list", index: S.space.items.length } });
     case "dup": return send({ cmd: "duplicate", tab: id });

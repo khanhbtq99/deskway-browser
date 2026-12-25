@@ -1236,6 +1236,63 @@ wrap_window_delegate! {
     }
 }
 
+// ---------------- Tab tách ra cửa sổ riêng (để xem ở màn hình khác) ----------------
+
+wrap_window_delegate! {
+    pub struct DetachWindowDelegate {
+        tab: TabId,
+        view: std::cell::RefCell<Option<BrowserView>>,
+        title: String,
+        // released: đặt khi vỏ đã gỡ trang ra (đưa về cửa sổ chính), lúc đó mới cho cửa sổ đóng thật.
+        released: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 1100, height: 720 }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let Some(w) = window else { return };
+            if let Some(v) = self.view.borrow().clone() {
+                let mut view = View::from(&v);
+                w.add_child_view(Some(&mut view));
+                v.set_visible(1);
+            }
+            w.set_title(Some(&CefString::from(format!("{} – Deskway", self.title).as_str())));
+            w.center_window(Some(&Size { width: 1100, height: 720 }));
+            w.show();
+            *self.view.borrow_mut() = None;
+            let tab = self.tab;
+            let w2 = w.clone();
+            defer(move |sh| sh.on_detached_created(tab, w2));
+        }
+
+        fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            if self.released.load(std::sync::atomic::Ordering::SeqCst) {
+                return 1;
+            }
+            // Bấm đóng cửa sổ riêng: trang về lại cửa sổ chính, không mất.
+            let tab = self.tab;
+            defer(move |sh| sh.reattach(tab));
+            0
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            RuntimeStyle::ALLOY
+        }
+    }
+}
+
+pub fn open_detached(tab: TabId, view: BrowserView, title: String, released: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    let mut d = DetachWindowDelegate::new(tab, std::cell::RefCell::new(Some(view)), title, released);
+    window_create_top_level(Some(&mut d));
+}
+
 /// Huỷ hẳn trình duyệt trong view (đã gỡ khỏi cửa sổ chính).
 pub fn bury(view: BrowserView) {
     let mut d = GraveWindowDelegate::new(std::cell::RefCell::new(Some(view)));
