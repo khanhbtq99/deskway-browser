@@ -992,19 +992,23 @@ document.addEventListener("click", (e) => {
 
 // Xem trước tab ghim khi rê chuột (như Arc): ảnh nhỏ chụp lần cuối tab hiện, kèm tiêu đề.
 let pinHoverT = 0, pinHoverId = 0;
+// Thanh bên vẽ lại ô ghim thường xuyên: ô cũ bị thay thì không có mouseout, nên dựa vào mouseover của phần tử khác để biết đã rời ô.
 document.addEventListener("mouseover", (e) => {
   const p = e.target.closest && e.target.closest(".pin[data-tab]");
-  if (!p) return;
+  if (!p) {
+    if (pinHoverId) { pinHoverId = 0; clearTimeout(pinHoverT); pinHoverT = 0; hidePinPreview(); }
+    return;
+  }
   const id = +p.dataset.tab;
-  if (id === pinHoverId) return;
+  if (id === pinHoverId && (pinHoverT || $("#pin-preview"))) return;
   pinHoverId = id;
   clearTimeout(pinHoverT);
   hidePinPreview();
-  pinHoverT = setTimeout(() => { if (pinHoverId === id && S.active !== id) send({ cmd: "thumb", tab: id }); }, 400);
+  pinHoverT = setTimeout(() => { pinHoverT = 0; if (pinHoverId === id && S.active !== id) send({ cmd: "thumb", tab: id }); }, 400);
 });
 document.addEventListener("mouseout", (e) => {
   const p = e.target.closest && e.target.closest(".pin[data-tab]");
-  if (p && !(e.relatedTarget && p.contains(e.relatedTarget))) { pinHoverId = 0; clearTimeout(pinHoverT); hidePinPreview(); }
+  if (p && !(e.relatedTarget && p.contains(e.relatedTarget))) { pinHoverId = 0; clearTimeout(pinHoverT); pinHoverT = 0; hidePinPreview(); }
 });
 function hidePinPreview() { const el = $("#pin-preview"); if (el) el.remove(); }
 function showPinPreview(tab, img) {
