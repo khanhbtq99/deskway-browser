@@ -17,7 +17,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Đổi bằng Alt+1…9 | có | Ctrl+Alt+số vẫn dùng được |
 | Không gian kế tiếp, trước đó: Ctrl+Alt+→/← | có | |
 | Vuốt ngang hoặc Ctrl+lăn chuột trên thanh bên để đổi, có hiệu ứng trượt | một phần | Đã có, chưa thử bằng chuột thật trên Windows |
-| Màu riêng cho từng không gian, nhuộm cả khung cửa sổ | một phần | Mới thêm: một màu, nhuộm nền thanh bên và khung quanh trang. Zen có bộ trộn nhiều màu, kiểu chuyển màu, vân |
+| Màu riêng cho từng không gian, nhuộm cả khung cửa sổ | một phần | Một màu, nhuộm nền thanh bên và khung quanh trang. Zen trộn nhiều màu thành dải chuyển; khung quanh trang của Deskway do CEF vẽ chỉ nhận một màu đặc, nên dải chuyển sẽ lệch màu ở chỗ giáp thanh bên |
 | Tab ghim riêng từng không gian | có | |
 | Essentials: ô tab ghim dùng chung mọi không gian | có | Chuột phải ô ghim > Ghim ở mọi không gian; ô dùng chung có chấm nhỏ ở góc, luôn dùng đăng nhập chung |
 | Chuyển tab sang không gian khác | có | Menu tab, hoặc kéo tab thả lên biểu tượng không gian |
@@ -56,7 +56,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Thanh bên bên phải | có | Cài đặt hoặc thanh lệnh (chạy trên Windows) |
 | Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | một phần | Hiện thoáng khi đổi không gian; chưa thử trên Windows |
 | Kéo cửa sổ từ mép trên của trang | một phần | Đã viết cho dải hở 8 px phía trên trang, chưa thấy chạy trên máy Windows thử |
-| Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Làm được qua DWM nhưng thanh bên phải trong suốt; để sau |
+| Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Đã xem lại: RAM gần như không đổi, nhưng CEF vẽ khung cửa sổ và thanh bên bằng màu đặc, muốn thấy Mica phải làm cả cửa sổ trong suốt và tự vẽ lại khung; công sức lớn so với lợi ích, để sau |
 | Làm mờ cửa sổ không dùng | có | Thanh bên nhạt đi khi cửa sổ không dùng |
 | Vòng quay báo trang đang tải | có | |
 | Thanh địa chỉ nổi giữa màn hình | một phần | Thanh lệnh của Deskway nằm trong thanh bên, có bảng lệnh, máy tính, gợi ý |

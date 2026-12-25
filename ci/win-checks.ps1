@@ -15,7 +15,8 @@ Cmd '{"cmd":"space_add","name":"Thử riêng","icon":"","color":"teal"}'; Start-
 $st = Probe
 $sp1 = $st.test.active_space
 Cmd ('{"cmd":"space_profile","space":' + $sp1 + ',"own":true}'); Start-Sleep 1
-Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html"}'); Start-Sleep 4
+# Không gian mới chưa có tab nên đang mở tab ghim dùng chung (luôn ở hồ sơ chung): mở tab mới của chính không gian này.
+Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html"}'); Start-Sleep 4
 $st = Probe
 $t1 = (TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title
 "KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
@@ -82,14 +83,21 @@ if ($ids.Count -ge 3) {
 } else { "KIỂM-6 không đủ tab" }
 Cmd '{"cmd":"settings","patch":{"ctrl_tab_recent":false}}'
 
-# 7. Đổi phím tắt: Tab mới thành Ctrl+Alt+N.
+# 7. Đổi phím tắt: Tab mới thành Ctrl+Shift+Y.
 $st = Probe; $n0 = (TabsOf $st).Count
-Cmd '{"cmd":"settings","patch":{"keys":{"new_tab":"Ctrl+Alt+N"}}}'; Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"keys":{"new_tab":"Ctrl+Shift+Y"}}}'; Start-Sleep 1
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
-[System.Windows.Forms.SendKeys]::SendWait("^%n"); Start-Sleep 2
+[System.Windows.Forms.SendKeys]::SendWait("^+y"); Start-Sleep 2
 $st = Probe; $n1 = (TabsOf $st).Count
 "KIỂM-7 phím tắt đổi: số tab $n0 -> $n1"
 Cmd '{"cmd":"settings","patch":{"keys":{}}}'
+Start-Sleep 1
+# 7b. Phím mặc định có Ctrl+Alt (chia lưới Ctrl+Alt+G) có ăn không.
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^%g"); Start-Sleep 2
+$st = Probe
+"KIỂM-7b Ctrl+Alt+G: chia màn hình = '$($st.split -join ',')', kiểu $($st.splitMode)"
+Cmd '{"cmd":"unsplit"}'
 
 # 8. Mở cùng Windows.
 Cmd '{"cmd":"settings","patch":{"launch_on_login":true}}'; Start-Sleep 1
