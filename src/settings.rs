@@ -78,6 +78,8 @@ pub struct Settings {
     pub external_space: u64,
     /// Mở Deskway khi đăng nhập Windows.
     pub launch_on_login: bool,
+    /// Gạch chân chữ gõ sai trong ô nhập (từ điển tiếng Việt và tiếng Anh của Chromium).
+    pub spellcheck: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
     pub close_on_back: bool,
     /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
@@ -135,6 +137,7 @@ impl Default for Settings {
             ui_css: String::new(),
             external_space: 0,
             launch_on_login: false,
+            spellcheck: true,
             close_on_back: true,
             search_suggestions: true,
         }

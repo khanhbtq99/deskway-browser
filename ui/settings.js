@@ -57,6 +57,7 @@ function general() {
     ${row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions"))}
     ${row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session"))}
     ${row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login"))}
+    ${row("Kiểm tra chính tả", "Gạch chân chữ gõ sai, tiếng Việt và tiếng Anh; chuột phải để xem gợi ý sửa", sw("spellcheck"))}
     ${row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent"))}
     ${row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back"))}
     ${row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right"))}
@@ -369,7 +370,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, spellcheck: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

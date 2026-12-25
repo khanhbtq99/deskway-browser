@@ -54,7 +54,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Kéo chỉnh độ rộng thanh bên | có | |
 | Thanh bên chỉ còn biểu tượng | có | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang (chạy trên Windows) |
 | Thanh bên bên phải | có | Cài đặt hoặc thanh lệnh (chạy trên Windows) |
-| Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | một phần | Hiện thoáng khi đổi không gian; chưa thử trên Windows |
+| Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | một phần | Hiện thoáng khi đổi không gian hoặc đổi tab bằng phím; chưa thử trên Windows |
 | Kéo cửa sổ từ mép trên của trang | có | Kéo ở dải hở 8 px phía trên trang (máy Windows thử kéo được cửa sổ) |
 | Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Đã xem lại: RAM gần như không đổi, nhưng CEF vẽ khung cửa sổ và thanh bên bằng màu đặc, muốn thấy Mica phải làm cả cửa sổ trong suốt và tự vẽ lại khung; công sức lớn so với lợi ích, để sau |
 | Làm mờ cửa sổ không dùng | có | Thanh bên nhạt đi khi cửa sổ không dùng |

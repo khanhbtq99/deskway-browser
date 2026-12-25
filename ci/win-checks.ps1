@@ -170,3 +170,25 @@ if ($isl.Count -ge 1) {
   Shot "kiem-13-dao-con.jpg"
   if ($kids.Count -ge 1) { Cmd ('{"cmd":"island_parent","island":' + $kids[0].id + '}'); Start-Sleep 1; $st = Probe; "KIỂM-13b tách ra: còn $(@($st.space.items | Where-Object { $_.kind -ne 'tab' -and $_.parent -eq $p }).Count) đảo con" }
 } else { "KIỂM-13 đảo con: không có đảo nào để thử" }
+
+# 14. Kiểm tra chính tả: gõ chữ sai vào ô nhập, chuột phải xem gợi ý (từ điển Chromium tự tải lần đầu).
+Cmd ('{"cmd":"new","url":"' + $base + '/spell.html"}'); Start-Sleep 6
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+[W]::SetCursorPos(($r.L + 312), ($r.T + 48)) | Out-Null
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("helo wrold tieng viet ngừoi "); Start-Sleep 4
+[W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.5
+Shot "kiem-14-chinh-ta.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+"KIỂM-14 chính tả: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-spell" | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / ') (xem ảnh kiem-14)"
+
+# 15. Thanh bên thu gọn hiện thoáng khi đổi tab bằng Ctrl+Tab.
+Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 2
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^{TAB}"); Start-Sleep 0.4
+Shot "kiem-15-hien-thoang.jpg"
+Start-Sleep 2
+Shot "kiem-15b-sau-khi-an.jpg"
+Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
+"KIỂM-15 hiện thoáng: xem ảnh kiem-15 (đang hiện) và kiem-15b (đã ẩn)"

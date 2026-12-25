@@ -204,7 +204,10 @@ function render() {
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
   // Như Zen: thanh bên thu gọn hiện thoáng khi đổi không gian, để thấy mình đang ở đâu.
-  if (folded() && render.space != null && render.space !== S.space.id && !hover && !barMode) {
+  // Đổi tab bằng phím (Ctrl+Tab, Ctrl+số) cũng hiện thoáng, như Zen ở chế độ thu gọn.
+  const tabMoved = render.activeSeen != null && S.active != null && render.activeSeen !== S.active;
+  render.activeSeen = S.active;
+  if (folded() && ((render.space != null && render.space !== S.space.id) || tabMoved) && !hover && !barMode) {
     if (!flashT) send({ cmd: "peek", on: true });
     clearTimeout(flashT);
     flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && folded()) { send({ cmd: "peek", on: false }); render(); } }, 1400);
