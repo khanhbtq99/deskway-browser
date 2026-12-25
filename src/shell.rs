@@ -299,6 +299,8 @@ pub struct Shell {
     little: HashSet<TabId>,
     /// Không gian khoá đã mở trong lần chạy này, và đang chờ Windows Hello.
     unlocked: HashSet<SpaceId>,
+    /// Ảnh nhỏ (JPEG base64) của tab ghim, để xem trước khi rê chuột.
+    thumbs: HashMap<TabId, String>,
     hello_busy: bool,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
@@ -355,6 +357,7 @@ pub fn start() {
     std::thread::spawn(crate::default_browser::refresh);
     // Thư mục sống: xem nguồn tin sau khi mở được một lúc, rồi 30 phút một lần.
     post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
+    post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
 
     let mut session = if settings.restore_session {
         std::fs::read_to_string(profile.join("session.json"))
@@ -418,6 +421,7 @@ pub fn start() {
         detached: HashMap::new(),
         little: HashSet::new(),
         unlocked: HashSet::new(),
+        thumbs: HashMap::new(),
         hello_busy: false,
         video: Default::default(),
         mru_cycle: None,
@@ -1046,6 +1050,12 @@ impl Shell {
         self.after_change();
     }
 
+    fn snap_tick(&mut self) {
+        self.snap_pinned();
+        self.thumbs.retain(|t, _| self.session.tabs.contains_key(t));
+        post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
+    }
+
     /// Xem lại mọi thư mục sống (30 phút một lần).
     pub fn refresh_feeds(&mut self) {
         for (island, url) in self.session.feeds() {
@@ -1619,8 +1629,33 @@ impl Shell {
         self.schedule_push();
     }
 
+    /// Chụp ảnh nhỏ cho tab ghim đang hiện (sau khi tải xong, rồi mỗi phút một lần).
+    pub fn snap_pinned(&mut self) {
+        let Some(tab) = self.session.active_tab() else { return };
+        if !self.session.is_pinned(tab) || self.cold.contains(&tab) || self.detached.contains_key(&tab) {
+            return;
+        }
+        let Some(view) = self.live.get(&tab).cloned() else { return };
+        let b = view.bounds();
+        if b.width < 50 || b.height < 50 {
+            return;
+        }
+        if let Some(br) = self.browser(tab) {
+            crate::cold::thumb(&br, tab, b.width as f64, b.height as f64);
+        }
+    }
+
+    pub fn on_thumb(&mut self, tab: TabId, data: String) {
+        if self.session.tabs.contains_key(&tab) && data.len() < 400_000 {
+            self.thumbs.insert(tab, data);
+        }
+    }
+
     pub fn on_loading(&mut self, browser_id: i32, loading: bool, back: bool, fwd: bool) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        if !loading && self.session.active_tab() == Some(tab) && self.session.is_pinned(tab) {
+            post_ui_delayed(1500, || defer(|sh| sh.snap_pinned()));
+        }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.loading = loading;
             t.can_back = back;
@@ -2615,6 +2650,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
                 self.after_change();
+            }
+            Command::Thumb { tab } => {
+                let img = self.thumbs.get(&tab).cloned().unwrap_or_default();
+                self.ui_call(&format!("__dw.thumb({tab},{})", serde_json::to_string(&img).unwrap_or_default()));
             }
             Command::FeedNew { url } => self.feed_fetch(None, url.trim().to_string()),
             Command::FeedSet { island, url } => {

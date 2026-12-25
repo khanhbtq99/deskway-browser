@@ -219,3 +219,65 @@ pub fn screenshot(browser: &Browser, path: std::path::PathBuf) {
     }
     host.execute_dev_tools_method(41, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut());
 }
+
+
+// ---------------- Ảnh nhỏ của tab ghim (xem trước khi rê chuột, như Arc) ----------------
+
+wrap_dev_tools_message_observer! {
+    struct ThumbObserver {
+        tab: crate::model::TabId,
+    }
+
+    impl DevToolsMessageObserver {
+        fn on_dev_tools_method_result(
+            &self,
+            _browser: Option<&mut Browser>,
+            message_id: ::std::os::raw::c_int,
+            success: ::std::os::raw::c_int,
+            result: Option<&[u8]>,
+        ) {
+            if message_id != 42 || success == 0 {
+                return;
+            }
+            let Some(data) = result
+                .and_then(|r| serde_json::from_slice::<serde_json::Value>(r).ok())
+                .and_then(|v| v.get("data").and_then(|d| d.as_str()).map(|d| d.to_string()))
+            else {
+                return;
+            };
+            let tab = self.tab;
+            crate::shell::defer(move |sh| sh.on_thumb(tab, data));
+        }
+    }
+}
+
+thread_local! {
+    static THUMBS: std::cell::RefCell<std::collections::HashMap<i32, Registration>> = Default::default();
+}
+
+/// Chụp ảnh nhỏ JPEG (một phần tư cỡ thật) của trang đang hiện; chỉ gọi khi trang đang thấy trên màn hình.
+pub fn thumb(browser: &Browser, tab: crate::model::TabId, width: f64, height: f64) {
+    let Some(host) = browser.host() else { return };
+    let id = browser.identifier();
+    let mut obs = ThumbObserver::new(tab);
+    if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
+        THUMBS.with(|t| {
+            t.borrow_mut().insert(id, reg);
+        });
+    }
+    let mut dict = dictionary_value_create();
+    if let Some(d) = dict.as_mut() {
+        d.set_string(Some(&CefString::from("format")), Some(&CefString::from("jpeg")));
+        d.set_int(Some(&CefString::from("quality")), 45);
+        let mut clip = dictionary_value_create();
+        if let Some(c) = clip.as_mut() {
+            c.set_double(Some(&CefString::from("x")), 0.0);
+            c.set_double(Some(&CefString::from("y")), 0.0);
+            c.set_double(Some(&CefString::from("width")), width);
+            c.set_double(Some(&CefString::from("height")), height);
+            c.set_double(Some(&CefString::from("scale")), 0.25);
+        }
+        d.set_dictionary(Some(&CefString::from("clip")), clip.as_mut());
+    }
+    host.execute_dev_tools_method(42, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut());
+}

@@ -39,6 +39,8 @@ pub enum Command {
     MoveAll { from: SpaceId, to: SpaceId },
     /// Thư mục sống: tạo đảo mới theo nguồn tin RSS/Atom.
     FeedNew { url: String },
+    /// Xin ảnh nhỏ của tab ghim để xem trước.
+    Thumb { tab: TabId },
     /// Cho đảo theo dõi nguồn tin (`url` rỗng là thôi theo dõi).
     FeedSet { island: IslandId, url: String },
     /// Tách tab ra cửa sổ riêng, hoặc đưa về cửa sổ chính.

@@ -60,6 +60,8 @@ function general() {
     ${row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent"))}
     ${row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back"))}
     ${row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right"))}
+    ${row("Tự chỉnh giao diện (CSS)", "Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ", "")}
+    <textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>
     ${row("Phím xem nhanh liên kết", "Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được", seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]]))}
     ${row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance"))}
     ${row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window"))}
@@ -337,6 +339,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const s = e.target.closest("[data-sel]");
   if (s) return send({ cmd: "settings", patch: { [s.dataset.sel]: /^\d+$/.test(s.value) ? +s.value : s.value } });
+  if (e.target.matches && e.target.matches("[data-uicss]")) return send({ cmd: "settings", patch: { ui_css: e.target.value } });
   if (e.target.id === "pw-file" && e.target.files[0]) {
     const f = e.target.files[0];
     if (f.size > 5e6) return toast("File quá lớn, không giống file mật khẩu");

@@ -81,6 +81,7 @@ window.__dw = {
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
+  thumb(tab, img) { showPinPreview(tab, img); },
   windowActive(on) { document.body.classList.toggle("inactive", !on); },
   copy(text) {
     const ta = document.createElement("textarea");
@@ -193,6 +194,10 @@ function render() {
   if (!S) return;
   pendingRender = false;
   const st = S.settings || {};
+  // Mod giao diện: CSS riêng của người dùng cho thanh bên.
+  let us = document.getElementById("user-css");
+  if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
+  if (us.textContent !== (st.ui_css || "")) us.textContent = st.ui_css || "";
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
   // Như Zen: thanh bên thu gọn hiện thoáng khi đổi không gian, để thấy mình đang ở đâu.
@@ -982,6 +987,39 @@ document.addEventListener("click", (e) => {
   if (a && a.dataset.act === "boost-done") { sendBoost(true); closeBoost(); }
   if (a && a.dataset.act === "boost-reset") { boostVal = Object.assign({}, BOOST0); sendBoost(true); closeBoost(); }
 });
+
+// Xem trước tab ghim khi rê chuột (như Arc): ảnh nhỏ chụp lần cuối tab hiện, kèm tiêu đề.
+let pinHoverT = 0, pinHoverId = 0;
+document.addEventListener("mouseover", (e) => {
+  const p = e.target.closest && e.target.closest(".pin[data-tab]");
+  if (!p) return;
+  const id = +p.dataset.tab;
+  if (id === pinHoverId) return;
+  pinHoverId = id;
+  clearTimeout(pinHoverT);
+  hidePinPreview();
+  pinHoverT = setTimeout(() => { if (pinHoverId === id && S.active !== id) send({ cmd: "thumb", tab: id }); }, 550);
+});
+document.addEventListener("mouseout", (e) => {
+  const p = e.target.closest && e.target.closest(".pin[data-tab]");
+  if (p && !(e.relatedTarget && p.contains(e.relatedTarget))) { pinHoverId = 0; clearTimeout(pinHoverT); hidePinPreview(); }
+});
+function hidePinPreview() { const el = $("#pin-preview"); if (el) el.remove(); }
+function showPinPreview(tab, img) {
+  if (pinHoverId !== tab) return;
+  const t = findTab(tab);
+  const tile = document.querySelector(`.pin[data-tab="${tab}"]`);
+  if (!t || !tile) return;
+  hidePinPreview();
+  const el = document.createElement("div");
+  el.id = "pin-preview";
+  el.className = "pin-preview";
+  el.innerHTML = `${img ? `<img src="data:image/jpeg;base64,${img}" alt="">` : ""}<div class="pp-t">${esc(t.title || "Tab")}</div><div class="pp-u">${esc((t.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</div>`;
+  document.body.appendChild(el);
+  const r = tile.getBoundingClientRect();
+  el.style.top = Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8) + "px";
+  el.style.left = "8px";
+}
 
 function findTab(id) {
   for (const t of S.space.pinned) if (t.id === id) return t;

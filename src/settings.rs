@@ -72,6 +72,8 @@ pub struct Settings {
     pub pinned_glance: bool,
     /// Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ riêng (Little Zen).
     pub little_window: bool,
+    /// CSS riêng cho giao diện Deskway (thanh bên), như mod giao diện của Zen.
+    pub ui_css: String,
     /// Không gian nhận liên kết từ ứng dụng khác; 0 là không gian đang xem.
     pub external_space: u64,
     /// Mở Deskway khi đăng nhập Windows.
@@ -130,6 +132,7 @@ impl Default for Settings {
             sidebar_icons: false,
             pinned_glance: true,
             little_window: false,
+            ui_css: String::new(),
             external_space: 0,
             launch_on_login: false,
             close_on_back: true,

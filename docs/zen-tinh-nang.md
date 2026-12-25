@@ -75,7 +75,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Đóng tab khi bấm Lùi mà không còn trang trước | có | Với tab mở từ liên kết; tắt được ở Cài đặt |
 | Nhân bản tab, mở lại tab vừa đóng, tắt tiếng tab | có | |
 | Kéo thả tab | có | |
-| Xem trước nội dung khi rê chuột lên tab ghim (Gmail, Lịch, Notion, Figma) | thiếu | |
+| Xem trước nội dung khi rê chuột lên tab ghim (Gmail, Lịch, Notion, Figma) | một phần | Rê chuột lên ô ghim: ảnh trang chụp lần cuối tab hiện, kèm tiêu đề; chưa phải nội dung sống |
 | Tab ngủ, nén bộ nhớ tab ẩn | có | Deskway mạnh hơn: tab lạnh nén bộ nhớ mà không tải lại |
 
 ## 5. Chia đôi màn hình
@@ -117,7 +117,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Thư viện: lịch sử, dấu trang, tải xuống | có | |
 | Hiệu ứng tải xuống | có | Mũi tên rơi vào nút tải xuống, kèm tiến độ trong thanh bên |
 | Đổi phím tắt | một phần | Cài đặt > Phím tắt; chưa thử trên Windows |
-| Mods (giao diện cộng đồng) | thiếu | |
+| Mods (giao diện cộng đồng) | một phần | Cài đặt > Tự chỉnh giao diện (CSS) áp lên thanh bên; chưa có kho mod chung |
 | Đặt làm trình duyệt mặc định | có | |
 | Mở cùng Windows | một phần | Cài đặt > Chung; chưa thử trên Windows |
 | Tự cập nhật | có | |
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 53**, **một phần 22**, **thiếu 5**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 53**, **một phần 24**, **thiếu 3**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 
