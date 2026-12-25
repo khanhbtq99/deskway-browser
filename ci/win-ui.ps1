@@ -281,18 +281,12 @@ Shot "win-32-chi-bieu-tuong.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("boost trang"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 Shot "win-33-boost.jpg"
+Click ($r.L + 46) ($r.T + 440) $false; Start-Sleep 1
 # Khoá không gian bằng Windows Hello: máy thử không có Hello thì phải báo rõ.
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("khoa khong gian windows hello"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 3
 Shot "win-37-khoa-hello.jpg"
-# Chia sẻ trang bằng bảng Chia sẻ của Windows.
-[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
-[System.Windows.Forms.SendKeys]::SendWait("chia se trang"); Start-Sleep 1
-[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 4
-Shot "win-36-chia-se.jpg"
-[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
-[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 # Thư mục sống: tạo từ nguồn tin RSS thử.
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thu muc song rss"); Start-Sleep 1
@@ -334,6 +328,16 @@ if ($small) { try { $small.GetCurrentPattern([System.Windows.Automation.WindowPa
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("cua so nho little"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+# Chia sẻ trang bằng bảng Chia sẻ của Windows.
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/test-pages/article.html{ENTER}"); Start-Sleep 3
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("chia se trang"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 4
+Shot "win-36-chia-se.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 
 "--- Nhật ký Deskway (cuối)"; Get-Content (Join-Path $out "stderr.txt") -Tail 25 | Where-Object { $_ -notmatch "WARNING" }

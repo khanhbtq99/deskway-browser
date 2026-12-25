@@ -93,7 +93,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 |---|---|---|
 | Bảng lệnh: gõ tên hành động (tạo không gian, chia đôi…) | có | Gõ không dấu cũng được; có thêm máy tính (gõ 2+3*4) |
 | Gợi ý từ bộ máy tìm kiếm | một phần | Có, tắt được; không gửi ở không gian riêng tư; chưa thấy trên máy Windows thử |
-| Từ khoá bộ máy tìm kiếm, phím Tab để tìm trong một trang | một phần | @yt, @wiki, @gh, @maps, @dich, @g, @b, @ddg, @img; phím Tab chọn; chưa thử trên Windows |
+| Từ khoá bộ máy tìm kiếm, phím Tab để tìm trong một trang | có | @yt, @wiki, @gh, @maps, @dich, @g, @b, @ddg, @img; phím Tab chọn (gợi ý @yt hiện đúng trên Windows) |
 | Chép địa chỉ Ctrl+Shift+C | có | |
 | Chép địa chỉ dạng Markdown | có | Ctrl+Alt+Shift+C |
 | Bảng thông tin trang (quyền, tiện ích của trang) | một phần | Có thẻ hỏi quyền, chưa có bảng riêng |
@@ -131,7 +131,7 @@ Cài tiện ích từ Cửa hàng Chrome, đảo tab, máy tính và tìm nhanh 
 
 ## Đếm
 
-Tính trên 82 tính năng của Zen ở trên: **có 53**, **một phần 24**, **thiếu 3**, **không làm được 2**.
+Tính trên 82 tính năng của Zen ở trên: **có 54**, **một phần 23**, **thiếu 3**, **không làm được 2**.
 Các dòng "chờ thử trên Windows" chuyển sang "có" khi máy Windows chạy qua.
 
 

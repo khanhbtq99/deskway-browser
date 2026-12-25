@@ -194,6 +194,8 @@ function render() {
   if (!S) return;
   pendingRender = false;
   const st = S.settings || {};
+  // Bảng Boost đóng khi sang trang khác.
+  if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
   // Mod giao diện: CSS riêng của người dùng cho thanh bên.
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
