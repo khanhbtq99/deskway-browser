@@ -521,3 +521,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .icons .foot { flex-direction: column; }
 .icons .spaces { flex-direction: column; align-items: center; }
 .icons .resizer { display: none; }
+
+/* Cửa sổ không dùng: thanh bên nhạt đi, như Zen. */
+.inactive .app { opacity: .62; transition: opacity .2s var(--ease); }
+.icons .panels { flex-direction: column; align-items: center; }

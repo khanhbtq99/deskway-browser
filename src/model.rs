@@ -40,6 +40,9 @@ pub struct Tab {
     /// Tên người dùng tự đặt cho tab (Change Label của Zen); rỗng thì dùng tiêu đề trang.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// Emoji người dùng chọn thay cho biểu tượng trang (như Zen).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     /// Trang lúc ghim (Zen): tab ghim đi sang trang khác vẫn quay về được.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pin_url: String,
@@ -347,6 +350,7 @@ impl Session {
                 audible: false,
                 label: String::new(),
                 pin_url: String::new(),
+                icon: String::new(),
                 opener,
             },
         );
@@ -852,7 +856,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }

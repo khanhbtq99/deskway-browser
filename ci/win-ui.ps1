@@ -256,8 +256,10 @@ $other = $wins | Where-Object { $_.Current.NativeWindowHandle -ne [int64]$h -and
 "Tên các cửa sổ: $(($wins | ForEach-Object { $_.Current.Name }) -join ' | ')"
 "Số cửa sổ của Deskway: $($wins.Count)"
 if ($other) {
-  [W]::SetForegroundWindow([IntPtr]$other.Current.NativeWindowHandle) | Out-Null; Start-Sleep 1
-  [System.Windows.Forms.SendKeys]::SendWait("%{F4}"); Start-Sleep 3
+  "Đóng cửa sổ: $($other.Current.Name)"
+  try { $other.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+  catch { [W]::SetForegroundWindow([IntPtr]$other.Current.NativeWindowHandle) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("%{F4}") }
+  Start-Sleep 3
 } else { "Không thấy cửa sổ riêng" }
 Shot "win-31-ve-cua-so-chinh.jpg"
 "Deskway còn chạy sau khi đóng cửa sổ riêng: $(-not $p.HasExited)"

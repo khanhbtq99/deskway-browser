@@ -2835,6 +2835,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
             }
+            Command::TabIcon { tab, icon } => {
+                if let Some(t) = self.session.tabs.get_mut(&tab) {
+                    let i = icon.trim();
+                    t.icon = if i.chars().count() <= 4 && !i.is_ascii() { i.to_string() } else { String::new() };
+                }
+                self.after_change();
+            }
             Command::TabLabel { tab, label } => {
                 if let Some(t) = self.session.tabs.get_mut(&tab) {
                     t.label = label.trim().chars().take(80).collect();

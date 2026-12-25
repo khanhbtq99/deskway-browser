@@ -1129,6 +1129,12 @@ wrap_window_delegate! {
             1
         }
 
+        fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
+            // Như Zen: cửa sổ không dùng thì thanh bên nhạt đi.
+            let on = active != 0;
+            defer(move |sh| sh.ui_call(&format!("__dw.windowActive({on})")));
+        }
+
         fn on_window_bounds_changed(&self, _window: Option<&mut Window>, _new_bounds: Option<&Rect>) {
             defer(|sh| sh.on_bounds());
         }

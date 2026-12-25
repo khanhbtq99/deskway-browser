@@ -81,6 +81,7 @@ window.__dw = {
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
+  windowActive(on) { document.body.classList.toggle("inactive", !on); },
   copy(text) {
     const ta = document.createElement("textarea");
     ta.value = text; document.body.append(ta); ta.select();
@@ -117,6 +118,7 @@ window.__dw = {
 // ---------------- Vẽ ----------------
 
 function fav(t, size = 16) {
+  if (t.icon) return `<span class="emo" style="font-size:${size - 2}px">${esc(t.icon)}</span>`;
   const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
   if (t.favicon) {
     return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'fallback',textContent:'${letter}'}))">`;
@@ -702,6 +704,7 @@ document.addEventListener("contextmenu", (e) => {
       item(`reload:${id}`, "Tải lại"),
       item(`dup:${id}`, "Nhân bản tab"),
       item(`label:${id}`, t && t.label ? "Đổi tên tab (đang đặt riêng)" : "Đổi tên tab"),
+      item(`tabicon:${id}`, t && t.icon ? "Đổi biểu tượng tab (emoji)" : "Dùng emoji làm biểu tượng tab"),
       t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? "Bỏ dấu trang" : "Thêm dấu trang") : "Thêm hoặc bỏ dấu trang", id === S.active ? "Ctrl+D" : "") : "",
       t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
       "<hr>",
@@ -863,6 +866,12 @@ menu.addEventListener("click", (e) => {
       const t = findTab(id);
       const name = prompt("Tên tab (để trống để dùng tiêu đề trang)", t ? (t.label || t.title || "") : "");
       if (name !== null) send({ cmd: "tab_label", tab: id, label: name });
+      return;
+    }
+    case "tabicon": {
+      const t = findTab(id);
+      const e = prompt("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm). Để trống để dùng lại biểu tượng trang", t && t.icon ? t.icon : "");
+      if (e !== null) send({ cmd: "tab_icon", tab: id, icon: e.trim() });
       return;
     }
     case "closeothers": {

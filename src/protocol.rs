@@ -106,6 +106,8 @@ pub enum Command {
     SleepIsland { island: IslandId },
     /// Đặt tên riêng cho tab; rỗng là về tiêu đề trang.
     TabLabel { tab: TabId, label: String },
+    /// Emoji thay biểu tượng tab (chuỗi rỗng là bỏ).
+    TabIcon { tab: TabId, icon: String },
     /// Chụp phần trang đang thấy của tab đang mở.
     Screenshot,
     /// Bật hoặc tắt chế độ đọc ở tab đang mở.
@@ -175,6 +177,7 @@ fn tab_json(s: &Session, id: TabId) -> Value {
             "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
             "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
             "pinUrl": t.pin_url,
+            "icon": t.icon,
         }),
         None => Value::Null,
     }
