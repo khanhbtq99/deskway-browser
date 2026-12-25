@@ -281,6 +281,23 @@ Shot "win-32-chi-bieu-tuong.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("boost trang"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
 Shot "win-33-boost.jpg"
+# Thư mục sống: tạo từ nguồn tin RSS thử.
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thu muc song rss"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+[System.Windows.Forms.SendKeys]::SendWait("^a"); Start-Sleep 0.3
+[System.Windows.Forms.SendKeys]::SendWait("http://127.0.0.1:8770/test-pages/feed.xml{ENTER}"); Start-Sleep 5
+Shot "win-35-thu-muc-song.jpg"
+"Nhật ký thư mục sống: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-feed" | ForEach-Object { $_.Line }) -join ' / ')"
+# Kéo cửa sổ từ dải hở phía trên trang: bấm đúp ở đó thì phóng to / thu lại.
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+$z0 = [W]::IsZoomed($h)
+$ty = [Math]::Max($r.T, 0) + 3
+Click ([Math]::Max($r.L, 0) + 600) $ty $false; Start-Sleep -Milliseconds 80; Click ([Math]::Max($r.L, 0) + 600) $ty $false; Start-Sleep 2
+"Bấm đúp dải trên trang: phóng to trước $z0, sau $([W]::IsZoomed($h))"
+if ([W]::IsZoomed($h) -ne $z0) { [W]::ShowWindow($h, $(if ($z0) { 3 } else { 9 })) | Out-Null; Start-Sleep 1 }
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
 # Cửa sổ nhỏ cho liên kết từ ứng dụng khác (Little Zen): bật, mở Deskway lần nữa với một địa chỉ.
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1

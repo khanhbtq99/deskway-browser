@@ -269,7 +269,7 @@ function render() {
       : `<span class="name">${esc(it.name)}</span>`;
     return `<section class="island ${it.collapsed ? "collapsed" : ""}" data-color="${esc(it.color)}" data-island="${it.id}">
       <div class="island-head" data-island-head="${it.id}">
-        <span class="dot"></span>${head}<span class="count">${n}</span>
+        <span class="dot"></span>${head}${it.feed ? `<span class="feed" title="Thư mục sống: ${esc(it.feed)}"><svg viewBox="0 0 24 24"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.5"/></svg></span>` : ""}<span class="count">${n}</span>
         <button class="isl-add" data-island-add="${it.id}" title="Thêm tab vào đảo này"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
         ${ICON.chev}
       </div>
@@ -419,6 +419,7 @@ const ACTIONS = [
   ["Thanh bên chỉ còn biểu tượng hoặc đầy đủ", "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
   ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
   ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
+  ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
   ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
@@ -750,6 +751,7 @@ document.addEventListener("contextmenu", (e) => {
       item(`rename:${id}`, "Đổi tên đảo"),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="color:${id}:${c}" title="${c}"></span>`).join("")}</div>`,
       "<hr>",
+      item(`islfeed:${id}`, isl.feed ? "Thôi theo dõi nguồn tin" : "Thư mục sống: theo dõi nguồn tin RSS…"),
       item(`islsleep:${id}`, "Cho cả đảo ngủ"),
       item(`islcopy:${id}`, "Chép mọi địa chỉ trong đảo"),
       item(`ungroup:${id}`, "Bỏ nhóm, giữ các tab"),
@@ -901,6 +903,13 @@ menu.addEventListener("click", (e) => {
     case "isladd": return send({ cmd: "new", island: id });
     case "collapse": return send({ cmd: "collapse", island: id, collapsed: b === "true" });
     case "islsleep": return send({ cmd: "sleep_island", island: id });
+    case "islfeed": {
+      const isl = S.space.items.find((i) => i.id === id);
+      if (isl && isl.feed) return send({ cmd: "feed_set", island: id, url: "" });
+      const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom (ví dụ https://vnexpress.net/rss/tin-moi-nhat.rss). Bài mới sẽ tự vào đảo này thành tab đang ngủ", "");
+      if (u && u.trim()) send({ cmd: "feed_set", island: id, url: u.trim() });
+      return;
+    }
     case "islcopy": {
       const isl = S.space.items.find((i) => i.id === id);
       return isl && __dw.copy(isl.tabs.map((t) => t.url).filter(Boolean).join("\n"));

@@ -92,6 +92,8 @@ const CARD_GAP: i32 = 8;
 const HOVER_STRIP: i32 = 14;
 /// Bề rộng thanh bên khi chỉ còn biểu tượng.
 const ICON_STRIP: i32 = 60;
+/// Số tab tối đa trong một thư mục sống.
+const FEED_CAP: usize = 12;
 
 /// Bố cục khung nội dung: thẻ trang cách mép cửa sổ 8 px, phía giáp thanh bên không chừa.
 fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
@@ -348,6 +350,8 @@ pub fn start() {
     handlers::set_slot_width(start_w);
     // Đã đăng ký với Windows thì cập nhật đường dẫn (thư mục Deskway có thể đã chuyển chỗ).
     std::thread::spawn(crate::default_browser::refresh);
+    // Thư mục sống: xem nguồn tin sau khi mở được một lúc, rồi 30 phút một lần.
+    post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
 
     let mut session = if settings.restore_session {
         std::fs::read_to_string(profile.join("session.json"))
@@ -941,6 +945,69 @@ impl Shell {
         self.schedule_push();
     }
 
+    // ---------------- Thư mục sống (RSS) ----------------
+
+    /// Tải nguồn tin ở luồng phụ; xong thì thêm bài vào đảo (hoặc tạo đảo mới khi `island` trống).
+    fn feed_fetch(&mut self, island: Option<crate::model::IslandId>, url: String) {
+        if url.is_empty() {
+            return;
+        }
+        std::thread::spawn(move || {
+            let r = crate::feed::fetch(&url);
+            defer(move |sh| sh.on_feed(island, url, r));
+        });
+    }
+
+    fn on_feed(&mut self, island: Option<crate::model::IslandId>, url: String, r: Result<(String, Vec<crate::feed::Entry>), String>) {
+        let (title, entries) = match r {
+            Ok(x) => x,
+            Err(e) => {
+                if island.is_none() {
+                    let msg = format!("Không đọc được nguồn tin: {e}");
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+                }
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-feed] lỗi {url}: {e}");
+                }
+                return;
+            }
+        };
+        let pairs: Vec<(String, String)> = entries.into_iter().map(|e| (e.title, e.link)).collect();
+        let live = self.live.keys().copied().collect::<HashSet<_>>();
+        let island = match island {
+            Some(i) => i,
+            None => {
+                // Đảo mới: lấy bài đầu làm tab gốc rồi gom lại.
+                let Some((t0, l0)) = pairs.first().cloned() else { return };
+                let id = self.session.open_tab(&l0, None, false);
+                if let Some(t) = self.session.tabs.get_mut(&id) {
+                    t.title = t0;
+                    t.last_active = 0;
+                }
+                let name = if title.is_empty() { "Thư mục sống".to_string() } else { title.chars().take(40).collect() };
+                let Some(isl) = self.session.group(&[id], &name) else { return };
+                if let Some(i) = self.session.island_mut(isl) {
+                    i.feed = url.clone();
+                    i.feed_seen.push(l0);
+                }
+                isl
+            }
+        };
+        let n = self.session.feed_add(island, &pairs, FEED_CAP, &|t| live.contains(&t));
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-feed] {url}: {n} bài mới");
+        }
+        self.after_change();
+    }
+
+    /// Xem lại mọi thư mục sống (30 phút một lần).
+    pub fn refresh_feeds(&mut self) {
+        for (island, url) in self.session.feeds() {
+            self.feed_fetch(Some(island), url);
+        }
+        post_ui_delayed(30 * 60 * 1000, || defer(|sh| sh.refresh_feeds()));
+    }
+
     /// Người dùng đóng cửa sổ riêng: tab về cửa sổ chính; cửa sổ nhỏ thì đóng luôn tab.
     pub fn detached_closed(&mut self, tab: TabId) {
         let little = self.little.contains(&tab);
@@ -1003,7 +1070,7 @@ impl Shell {
     }
 
     pub fn on_bounds(&mut self) {
-        if self.settings.sidebar_right && !self.drag_regions.is_empty() {
+        if !self.drag_regions.is_empty() {
             let id = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
             let r = self.drag_regions.clone();
             self.set_drag_regions(id, r);
@@ -1033,10 +1100,17 @@ impl Shell {
         if let Some(w) = &self.window {
             // Vùng kéo tính theo toạ độ thanh bên; thanh bên ở bên phải thì dời sang.
             let dx = if self.settings.sidebar_right { w.size().width - handlers::sidebar_width() } else { 0 };
-            let regions: Vec<DraggableRegion> = regions
+            let mut regions: Vec<DraggableRegion> = regions
                 .into_iter()
                 .map(|mut r| { r.bounds.x += dx; r })
                 .collect();
+            // Như Zen: kéo cửa sổ được từ dải hở phía trên trang.
+            let slot = handlers::slot_width();
+            let ww = w.size().width;
+            if ww > slot {
+                let x = if self.settings.sidebar_right { 0 } else { slot };
+                regions.push(DraggableRegion { bounds: Rect { x, y: 0, width: ww - slot, height: CARD_GAP }, draggable: 1 });
+            }
             w.set_draggable_regions(Some(&regions));
         }
     }
@@ -2473,6 +2547,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
                 self.after_change();
+            }
+            Command::FeedNew { url } => self.feed_fetch(None, url.trim().to_string()),
+            Command::FeedSet { island, url } => {
+                let url = url.trim().to_string();
+                if let Some(i) = self.session.island_mut(island) {
+                    i.feed = url.clone();
+                }
+                self.after_change();
+                if !url.is_empty() {
+                    self.feed_fetch(Some(island), url);
+                }
             }
             Command::Unzap { host } => {
                 self.settings.zapped.remove(&host);

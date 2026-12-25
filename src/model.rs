@@ -68,6 +68,12 @@ pub struct Island {
     #[serde(default)]
     pub collapsed: bool,
     pub tabs: Vec<TabId>,
+    /// Thư mục sống: địa chỉ nguồn tin RSS/Atom (rỗng là đảo thường).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub feed: String,
+    /// Bài đã thêm (để bài đã đóng không quay lại).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub feed_seen: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -393,6 +399,8 @@ impl Session {
                         color,
                         collapsed: false,
                         tabs: vec![opener, tab],
+                        feed: String::new(),
+                        feed_seen: vec![],
                     });
                     return;
                 }
@@ -603,6 +611,8 @@ impl Session {
                 color,
                 collapsed: false,
                 tabs,
+                feed: String::new(),
+                feed_seen: vec![],
             }),
         );
         Some(id)
@@ -624,6 +634,63 @@ impl Session {
                 return;
             }
         }
+    }
+
+    /// Các thư mục sống: (đảo, địa chỉ nguồn tin).
+    pub fn feeds(&self) -> Vec<(IslandId, String)> {
+        let mut v = vec![];
+        for s in &self.spaces {
+            for item in &s.items {
+                if let Item::Island(i) = item {
+                    if !i.feed.is_empty() {
+                        v.push((i.id, i.feed.clone()));
+                    }
+                }
+            }
+        }
+        v
+    }
+
+    /// Thêm bài mới của nguồn tin vào đầu đảo, thành tab đang ngủ; giữ đảo không quá `cap` tab
+    /// (bỏ bớt tab cũ nhất chưa từng mở). Trả về số bài mới.
+    pub fn feed_add(&mut self, island: IslandId, entries: &[(String, String)], cap: usize, keep: &dyn Fn(TabId) -> bool) -> usize {
+        let Some((space, _)) = self.island_info(island) else { return 0 };
+        let seen: Vec<String> = self.island_mut(island).map(|i| i.feed_seen.clone()).unwrap_or_default();
+        let open_urls: Vec<String> = self.island_tabs(island).iter().filter_map(|t| self.tabs.get(t).map(|x| x.url.clone())).collect();
+        let mut added = 0;
+        // Bài mới nhất đứng đầu nguồn tin: thêm từ cuối lên để thứ tự giữ đúng.
+        for (title, link) in entries.iter().take(cap).rev() {
+            if seen.contains(link) || open_urls.contains(link) {
+                continue;
+            }
+            let id = self.open_tab(link, None, false);
+            if let Some(t) = self.tabs.get_mut(&id) {
+                t.title = title.clone();
+                t.last_active = 0;
+            }
+            self.move_tab(id, space, Target::Island { island, index: 0 });
+            if let Some(i) = self.island_mut(island) {
+                i.feed_seen.push(link.clone());
+            }
+            added += 1;
+        }
+        if let Some(i) = self.island_mut(island) {
+            let n = i.feed_seen.len();
+            if n > 300 {
+                i.feed_seen.drain(..n - 300);
+            }
+        }
+        let tabs = self.island_tabs(island);
+        if tabs.len() > cap {
+            let extra: Vec<TabId> = tabs.iter().rev().copied()
+                .filter(|t| self.tabs.get(t).map(|x| x.last_active == 0).unwrap_or(false) && !keep(*t))
+                .take(tabs.len() - cap)
+                .collect();
+            for t in extra {
+                self.close_tab(t);
+            }
+        }
+        added
     }
 
     pub fn island_tabs(&self, island: IslandId) -> Vec<TabId> {
@@ -1014,6 +1081,20 @@ fn island_name(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_folder_adds_new_entries_once() {
+        let mut s = Session::new();
+        let a = s.open_tab("https://x.vn/a", None, true);
+        let isl = s.group(&[a], "Tin").unwrap();
+        let e = vec![("Hai".to_string(), "https://x.vn/b".to_string()), ("Một".to_string(), "https://x.vn/a".to_string())];
+        assert_eq!(s.feed_add(isl, &e, 12, &|_| false), 1);
+        assert_eq!(s.feed_add(isl, &e, 12, &|_| false), 0);
+        let tabs = s.island_tabs(isl);
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(s.tabs[&tabs[0]].url, "https://x.vn/b");
+        assert_eq!(s.tabs[&tabs[0]].title, "Hai");
+    }
 
     #[test]
     fn move_all_keeps_islands() {

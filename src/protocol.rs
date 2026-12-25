@@ -35,6 +35,10 @@ pub enum Command {
     Unsplit,
     /// Chuyển mọi tab của không gian `from` sang không gian `to`.
     MoveAll { from: SpaceId, to: SpaceId },
+    /// Thư mục sống: tạo đảo mới theo nguồn tin RSS/Atom.
+    FeedNew { url: String },
+    /// Cho đảo theo dõi nguồn tin (`url` rỗng là thôi theo dõi).
+    FeedSet { island: IslandId, url: String },
     /// Tách tab ra cửa sổ riêng, hoặc đưa về cửa sổ chính.
     Detach { tab: TabId },
     Reattach { tab: TabId },
@@ -197,7 +201,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
             Item::Tab { id } => json!({"kind": "tab", "tab": tab_json(s, *id)}),
             Item::Island(i) => json!({
                 "kind": "island", "id": i.id, "name": i.name, "color": i.color,
-                "collapsed": i.collapsed,
+                "collapsed": i.collapsed, "feed": i.feed,
                 "tabs": i.tabs.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
             }),
         })

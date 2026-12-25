@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Tin thử Deskway</title>
+<item><title>Bài một: trời rét</title><link>http://127.0.0.1:8770/test-pages/article.html?a=1</link></item>
+<item><title>Bài hai: giá vàng</title><link>http://127.0.0.1:8770/test-pages/article.html?a=2</link></item>
+<item><title>Bài ba &amp; bốn</title><link>http://127.0.0.1:8770/test-pages/article.html?a=3</link></item>
+</channel></rss>
