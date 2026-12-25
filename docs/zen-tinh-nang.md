@@ -16,14 +16,14 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Biểu tượng không gian | có | Bộ biểu tượng vẽ sẵn hoặc emoji; tab cũng đặt được emoji |
 | Đổi bằng Alt+1…9 | có | Ctrl+Alt+số vẫn dùng được |
 | Không gian kế tiếp, trước đó: Ctrl+Alt+→/← | có | |
-| Vuốt ngang hoặc Ctrl+lăn chuột trên thanh bên để đổi, có hiệu ứng trượt | một phần | Đã có, chưa thử bằng chuột thật trên Windows |
+| Vuốt ngang hoặc Ctrl+lăn chuột trên thanh bên để đổi, có hiệu ứng trượt | có | Ctrl+lăn chuột trên thanh bên đổi không gian (máy Windows thử đổi được); vuốt bàn di chuột chưa thử được trên máy ảo |
 | Màu riêng cho từng không gian, nhuộm cả khung cửa sổ | một phần | Một màu, nhuộm nền thanh bên và khung quanh trang. Zen trộn nhiều màu thành dải chuyển; khung quanh trang của Deskway do CEF vẽ chỉ nhận một màu đặc, nên dải chuyển sẽ lệch màu ở chỗ giáp thanh bên |
 | Tab ghim riêng từng không gian | có | |
 | Essentials: ô tab ghim dùng chung mọi không gian | có | Chuột phải ô ghim > Ghim ở mọi không gian; ô dùng chung có chấm nhỏ ở góc, luôn dùng đăng nhập chung |
 | Chuyển tab sang không gian khác | có | Menu tab, hoặc kéo tab thả lên biểu tượng không gian |
 | Chuyển mọi tab trong cửa sổ sang một không gian | có | Menu biểu tượng không gian: chuyển mọi tab đang xem sang đây, đảo tab giữ nguyên |
-| Cho cả không gian ngủ, cho các không gian khác ngủ | một phần | Đã có trong menu không gian, chưa thử trên Windows |
-| Hồ sơ riêng từng không gian (cookie, đăng nhập tách nhau) | một phần | Menu không gian > Đăng nhập riêng; không gian riêng tư đã chạy trên Windows, hồ sơ riêng trên đĩa chưa thử trên Windows |
+| Cho cả không gian ngủ, cho các không gian khác ngủ | có | Menu không gian (máy Windows thử: tab đang chạy giảm từ 7 còn 5) |
+| Hồ sơ riêng từng không gian (cookie, đăng nhập tách nhau) | có | Menu không gian > Đăng nhập riêng (máy Windows thử: cookie của không gian riêng và không gian thường tách hẳn, hồ sơ nằm riêng trên đĩa) |
 | Khoá không gian bằng Windows Hello | có | Menu biểu tượng không gian hoặc thanh lệnh; mỗi lần mở Deskway, vào không gian khoá phải xác nhận mã PIN, vân tay hoặc khuôn mặt |
 | Điều hướng liên kết từ ứng dụng khác vào không gian chọn sẵn | có | Menu biểu tượng không gian: Nhận liên kết từ ứng dụng khác ở đây |
 | Nút Dọn tab chưa ghim, Ctrl+Shift+K | có | |
@@ -41,7 +41,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Hiệu ứng khung bung ra từ chỗ liên kết | không làm được | Khung là một cửa sổ con của CEF, di chuyển từng khung hình làm trang dàn lại liên tục. Gần nhất: hiện thẳng, không hiệu ứng |
 | Mục "Xem nhanh" trong menu chuột phải liên kết | có | |
 | Glance cho dấu trang, cho liên kết ra trang khác từ tab ghim | có | Shift+bấm ở trang Dấu trang; liên kết ra trang khác từ tab ghim (tắt được trong Cài đặt) |
-| Chọn phím kích hoạt (Shift, Alt, Ctrl) | một phần | Cài đặt > Chung > Phím xem nhanh liên kết; chưa thử trên Windows |
+| Chọn phím kích hoạt (Shift, Alt, Ctrl) | có | Cài đặt > Chung > Phím xem nhanh liên kết (máy Windows thử: Alt+bấm mở xem nhanh) |
 | Tìm chữ bôi đen trong Glance | có | Chuột phải chữ bôi đen: Tìm xem nhanh (Glance), hoặc tìm ở tab mới |
 
 ## 3. Thanh bên và bố cục
@@ -65,12 +65,12 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
-| Thư mục tab (lồng nhau, thư mục con, gỡ thư mục) | một phần | Deskway có đảo tab có màu (Zen không có), nhưng không lồng nhau |
+| Thư mục tab (lồng nhau, thư mục con, gỡ thư mục) | có | Đảo tab có màu (Zen không có) và đảo con lồng một tầng: chuột phải đầu đảo > Thêm đảo con, Lồng vào đảo…, Đưa ra khỏi đảo cha |
 | Thư mục sống (RSS, pull request GitHub) | một phần | RSS và Atom có (chạy trên Windows); pull request GitHub cần mã truy cập GitHub của Khánh |
 | Đổi tên, đổi biểu tượng một tab | có | Menu tab: Đổi tên tab, Dùng emoji làm biểu tượng tab |
-| Tab ghim trở về trang đã ghim, sửa địa chỉ ghim | một phần | Chuột phải ô ghim: Về trang đã ghim, Lấy trang này làm trang ghim; chưa thử trên Windows |
+| Tab ghim trở về trang đã ghim, sửa địa chỉ ghim | có | Chuột phải ô ghim: Về trang đã ghim, Lấy trang này làm trang ghim (máy Windows thử về lại đúng trang ghim) |
 | Đóng tab thì về tab dùng gần nhất | có | |
-| Ctrl+Tab theo thứ tự dùng gần nhất | một phần | Bật ở Cài đặt > Chung; chưa thử trên Windows |
+| Ctrl+Tab theo thứ tự dùng gần nhất | có | Bật ở Cài đặt > Chung (máy Windows thử đúng thứ tự) |
 | Hỏi trước khi đóng nhiều tab | một phần | Hỏi khi đóng từ 4 tab trở lên; chưa thử trên Windows |
 | Đóng tab khi bấm Lùi mà không còn trang trước | có | Với tab mở từ liên kết; tắt được ở Cài đặt |
 | Nhân bản tab, mở lại tab vừa đóng, tắt tiếng tab | có | |
@@ -83,7 +83,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Hai trang cạnh nhau | có | |
-| Lưới, xếp dọc, xếp ngang, 3-4 trang, kéo đổi chỗ | một phần | 2 đến 4 trang theo cột, hàng hoặc lưới (chạy trên Windows); đổi chỗ bằng menu tab (dời trước, sau), chưa kéo |
+| Lưới, xếp dọc, xếp ngang, 3-4 trang, kéo đổi chỗ | có | 2 đến 4 trang theo cột, hàng hoặc lưới; kéo một tab thả lên tab đang chia để đổi chỗ, hoặc menu tab (máy Windows thử đổi chỗ được) |
 | Phím tắt Ctrl+Alt+G/V/H/U, chia đôi trống | có | Chưa có ô trống |
 | Mở liên kết sang ô chia đôi | có | Menu chuột phải |
 
@@ -119,7 +119,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Đổi phím tắt | một phần | Cài đặt > Phím tắt; chưa thử trên Windows |
 | Mods (giao diện cộng đồng) | một phần | Cài đặt > Tự chỉnh giao diện (CSS) áp lên thanh bên; chưa có kho mod chung |
 | Đặt làm trình duyệt mặc định | có | |
-| Mở cùng Windows | một phần | Cài đặt > Chung; chưa thử trên Windows |
+| Mở cùng Windows | có | Cài đặt > Chung (máy Windows thử: bật thì ghi vào danh sách khởi động, tắt thì gỡ) |
 | Tự cập nhật | có | |
 | Lưu mật khẩu khi đăng nhập | có | Thêm gợi ý mật khẩu mạnh ở trang đăng ký, tự lưu (như Chrome) |
 | Nhập dữ liệu trình duyệt khác | có | Kể cả từ Zen |

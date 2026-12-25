@@ -15,7 +15,7 @@ pub fn fetch(url: &str) -> Result<(String, Vec<Entry>), String> {
     // ureq gọi thẳng với https sẽ panic (mặc định là Rustls mà không bật): dùng NativeTls như phần tự cập nhật.
     use ureq::tls::{TlsConfig, TlsProvider};
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .timeout_global(Some(std::time::Duration::from_secs(30)))
         .build()
         .into();

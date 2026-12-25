@@ -87,7 +87,10 @@ Cmd '{"cmd":"settings","patch":{"ctrl_tab_recent":false}}'
 $st = Probe; $n0 = (TabsOf $st).Count
 Cmd '{"cmd":"settings","patch":{"keys":{"new_tab":"Ctrl+Shift+Y"}}}'; Start-Sleep 1
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
-[System.Windows.Forms.SendKeys]::SendWait("^+y"); Start-Sleep 2
+# Tab mới mở thanh lệnh (như Zen): gõ địa chỉ rồi Enter mới thành tab.
+[System.Windows.Forms.SendKeys]::SendWait("^+y"); Start-Sleep 1.5
+[System.Windows.Forms.SendKeys]::SendWait("127.0.0.1:8770/test-pages/links.html?phim=1"); Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2.5
 $st = Probe; $n1 = (TabsOf $st).Count
 "KIỂM-7 phím tắt đổi: số tab $n0 -> $n1"
 Cmd '{"cmd":"settings","patch":{"keys":{}}}'
@@ -154,3 +157,16 @@ $l0 = $r.L; $t0 = $r.T
 DragFrom ($r.L + 700) ($r.T + 3)
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "KIỂM-12b kéo ở dải trên trang: cửa sổ dời ($($r.L - $l0), $($r.T - $t0))"
+
+# 13. Đảo lồng nhau: tạo đảo con trong một đảo có sẵn, xem đảo con có ghi đảo cha và nằm trong đảo cha.
+$st = Probe
+$isl = @($st.space.items | Where-Object { $_.kind -ne "tab" })
+if ($isl.Count -ge 1) {
+  $p = $isl[0].id
+  Cmd ('{"cmd":"island_child","island":' + $p + '}'); Start-Sleep 2
+  $st = Probe
+  $kids = @($st.space.items | Where-Object { $_.kind -ne "tab" -and $_.parent -eq $p })
+  "KIỂM-13 đảo con: đảo cha $p có $($kids.Count) đảo con"
+  Shot "kiem-13-dao-con.jpg"
+  if ($kids.Count -ge 1) { Cmd ('{"cmd":"island_parent","island":' + $kids[0].id + '}'); Start-Sleep 1; $st = Probe; "KIỂM-13b tách ra: còn $(@($st.space.items | Where-Object { $_.kind -ne 'tab' -and $_.parent -eq $p }).Count) đảo con" }
+} else { "KIỂM-13 đảo con: không có đảo nào để thử" }

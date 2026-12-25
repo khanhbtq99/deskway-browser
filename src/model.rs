@@ -2,7 +2,7 @@
 //! Phần này không phụ thuộc CEF nên kiểm thử được độc lập.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub type TabId = u64;
 pub type IslandId = u64;
@@ -74,6 +74,9 @@ pub struct Island {
     /// Bài đã thêm (để bài đã đóng không quay lại).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub feed_seen: Vec<String>,
+    /// Đảo cha (đảo con lồng một tầng, như thư mục con của Zen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<IslandId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -405,6 +408,7 @@ impl Session {
                         tabs: vec![opener, tab],
                         feed: String::new(),
                         feed_seen: vec![],
+                        parent: None,
                     });
                     return;
                 }
@@ -617,6 +621,7 @@ impl Session {
                 tabs,
                 feed: String::new(),
                 feed_seen: vec![],
+                parent: None,
             }),
         );
         Some(id)
@@ -635,9 +640,49 @@ impl Session {
                         s.items.insert(idx + k, Item::Tab { id: t });
                     }
                 }
+                self.fix_island_parents();
                 return;
             }
         }
+    }
+
+    /// Lồng đảo `island` vào đảo `parent` (một tầng), hoặc tách ra khi `parent` là None.
+    /// Đảo con có đảo cha đã mất (bỏ nhóm, đóng, chuyển không gian) thì thành đảo thường.
+    pub fn fix_island_parents(&mut self) {
+        for sp in &mut self.spaces {
+            let ids: HashSet<IslandId> = sp.items.iter().filter_map(|i| match i { Item::Island(x) => Some(x.id), _ => None }).collect();
+            for it in &mut sp.items {
+                if let Item::Island(x) = it {
+                    if x.parent.map(|p| !ids.contains(&p) || p == x.id).unwrap_or(false) {
+                        x.parent = None;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn set_island_parent(&mut self, island: IslandId, parent: Option<IslandId>) -> bool {
+        self.fix_island_parents();
+        let Some((space, _)) = self.island_info(island) else { return false };
+        if let Some(p) = parent {
+            if p == island || self.island_info(p).map(|x| x.0) != Some(space) {
+                return false;
+            }
+            let Some(sp) = self.space(space) else { return false };
+            let isl = |id: IslandId| sp.items.iter().find_map(|i| match i { Item::Island(x) if x.id == id => Some(x), _ => None });
+            // Chỉ một tầng: đảo cha không được là đảo con, đảo được lồng không được có đảo con.
+            if isl(p).and_then(|x| x.parent).is_some() {
+                return false;
+            }
+            if sp.items.iter().any(|i| matches!(i, Item::Island(x) if x.parent == Some(island))) {
+                return false;
+            }
+        }
+        if let Some(i) = self.island_mut(island) {
+            i.parent = parent;
+            return true;
+        }
+        false
     }
 
     /// Các thư mục sống: (đảo, địa chỉ nguồn tin).
@@ -1098,6 +1143,23 @@ mod tests {
         assert_eq!(tabs.len(), 2);
         assert_eq!(s.tabs[&tabs[0]].url, "https://x.vn/b");
         assert_eq!(s.tabs[&tabs[0]].title, "Hai");
+    }
+
+    #[test]
+    fn islands_nest_one_level() {
+        let mut s = Session::new();
+        let a = s.open_tab("https://a.vn/", None, true);
+        let b = s.open_tab("https://b.vn/", None, true);
+        let c = s.open_tab("https://c.vn/", None, true);
+        let ia = s.group(&[a], "A").unwrap();
+        let ib = s.group(&[b], "B").unwrap();
+        let ic = s.group(&[c], "C").unwrap();
+        assert!(s.set_island_parent(ib, Some(ia)));
+        assert!(!s.set_island_parent(ic, Some(ib)), "không lồng hai tầng");
+        assert!(!s.set_island_parent(ia, Some(ic)), "đảo có con không lồng vào đảo khác");
+        assert!(!s.set_island_parent(ia, Some(ia)));
+        assert!(s.set_island_parent(ib, None));
+        assert!(s.set_island_parent(ia, Some(ic)));
     }
 
     #[test]

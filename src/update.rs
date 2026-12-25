@@ -188,7 +188,7 @@ pub fn changed_files(install: &Path, m: &Manifest) -> Vec<FileEntry> {
 pub fn agent() -> ureq::Agent {
     use ureq::tls::{TlsConfig, TlsProvider};
     ureq::Agent::config_builder()
-        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
+        .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .timeout_global(Some(std::time::Duration::from_secs(300)))
         .build()
         .into()
@@ -504,7 +504,7 @@ pub fn search_suggestions(engine: &str, q: &str) -> Vec<String> {
         _ => format!("https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&ie=utf-8&oe=utf-8&q={enc}"),
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
+        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .timeout_global(Some(std::time::Duration::from_secs(3)))
         .build()
         .into();

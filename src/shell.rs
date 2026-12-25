@@ -2760,6 +2760,19 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.ui_call(&format!("__dw.thumb({tab},{})", serde_json::to_string(&img).unwrap_or_default()));
             }
+            Command::IslandParent { island, parent } => {
+                if !self.session.set_island_parent(island, parent) {
+                    self.ui_call("__dw.toast('Chỉ lồng được một tầng: đảo con không chứa đảo khác')");
+                }
+                self.after_change();
+            }
+            Command::IslandChild { island } => {
+                let id = self.session.open_tab(&newtab_url(), None, true);
+                if let Some(child) = self.session.group(&[id], "Đảo con") {
+                    self.session.set_island_parent(child, Some(island));
+                }
+                self.show_active();
+            }
             Command::FeedNew { url } => self.feed_fetch(None, url.trim().to_string()),
             Command::FeedSet { island, url } => {
                 let url = url.trim().to_string();

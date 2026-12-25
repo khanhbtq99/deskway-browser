@@ -39,6 +39,9 @@ pub enum Command {
     MoveAll { from: SpaceId, to: SpaceId },
     /// Thư mục sống: tạo đảo mới theo nguồn tin RSS/Atom.
     FeedNew { url: String },
+    /// Lồng đảo vào đảo khác (một tầng) hoặc tách ra (`parent` trống); tạo đảo con mới có một tab.
+    IslandParent { island: IslandId, #[serde(default)] parent: Option<IslandId> },
+    IslandChild { island: IslandId },
     /// Xin ảnh nhỏ của tab ghim để xem trước.
     Thumb { tab: TabId },
     /// Cho đảo theo dõi nguồn tin (`url` rỗng là thôi theo dõi).
@@ -214,7 +217,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
             Item::Tab { id } => json!({"kind": "tab", "tab": tab_json(s, *id)}),
             Item::Island(i) => json!({
                 "kind": "island", "id": i.id, "name": i.name, "color": i.color,
-                "collapsed": i.collapsed, "feed": i.feed,
+                "collapsed": i.collapsed, "feed": i.feed, "parent": i.parent,
                 "tabs": i.tabs.iter().map(|t| tab_json(s, *t)).collect::<Vec<_>>(),
             }),
         })

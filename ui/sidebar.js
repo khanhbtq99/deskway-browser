@@ -269,9 +269,12 @@ function render() {
   $("#space-name").textContent = S.space.name + (S.space.profile === "private" ? " · không lưu lịch sử" : S.space.profile ? " · đăng nhập riêng" : "");
 
   const scroll = $("#list").scrollTop;
-  $("#list").innerHTML = S.space.items.map((it) => {
-    if (it.kind === "tab") return tabRow(it.tab, "list");
-    const n = it.tabs.length;
+  // Đảo con (lồng một tầng, như thư mục con của Zen): vẽ bên trong đảo cha, sau các tab của đảo cha.
+  const islIds = new Set(S.space.items.filter((i) => i.kind !== "tab").map((i) => i.id));
+  const isChild = (it) => it.kind !== "tab" && it.parent != null && it.parent !== it.id && islIds.has(it.parent);
+  const islandHtml = (it) => {
+    const kids = S.space.items.filter((c) => isChild(c) && c.parent === it.id);
+    const n = it.tabs.length + kids.reduce((a, c) => a + c.tabs.length, 0);
     const head = renaming === it.id
       ? `<input id="rename" value="${esc(it.name)}" maxlength="40">`
       : `<span class="name">${esc(it.name)}</span>`;
@@ -282,7 +285,13 @@ function render() {
         ${ICON.chev}
       </div>
       <div class="tabs">${it.tabs.map((t) => tabRow(t, "island:" + it.id)).join("")}</div>
+      ${kids.length ? `<div class="sub-islands">${kids.map(islandHtml).join("")}</div>` : ""}
     </section>`;
+  };
+  $("#list").innerHTML = S.space.items.map((it) => {
+    if (it.kind === "tab") return tabRow(it.tab, "list");
+    if (isChild(it)) return "";
+    return islandHtml(it);
   }).join("");
   $("#list").scrollTop = scroll;
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
@@ -427,6 +436,7 @@ const ACTIONS = [
   ["Thanh bên chỉ còn biểu tượng hoặc đầy đủ", "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
   ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
   ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
+  ["Thêm đảo con vào đảo đang mở", "dao con thu muc con long nhau nested folder subfolder", () => { const isl = S.space.items.find((i) => i.kind !== "tab" && i.tabs.some((t) => t.id === S.active)); if (isl) send({ cmd: "island_child", island: isl.parent != null ? isl.parent : isl.id }); else toast("Tab đang mở không nằm trong đảo nào"); }],
   ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
   ["Khoá không gian này bằng Windows Hello (bật/tắt)", "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
   ["Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie", "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo()],
@@ -801,6 +811,15 @@ document.addEventListener("contextmenu", (e) => {
       item(`islsleep:${id}`, "Cho cả đảo ngủ"),
       item(`islcopy:${id}`, "Chép mọi địa chỉ trong đảo"),
       item(`ungroup:${id}`, "Bỏ nhóm, giữ các tab"),
+      ...(() => {
+        const isls = S.space.items.filter((i) => i.kind !== "tab");
+        const has = (pid) => isls.some((i) => i.id === pid);
+        if (isl.parent != null && has(isl.parent)) return ["<hr>", item(`islparent:${id}:`, "Đưa ra khỏi đảo cha")];
+        const hasKids = isls.some((i) => i.parent === id);
+        const homes = hasKids ? [] : isls.filter((i) => i.id !== id && !(i.parent != null && has(i.parent)));
+        return ["<hr>", item(`islchild:${id}`, "Thêm đảo con"),
+          ...homes.slice(0, 8).map((h) => item(`islparent:${id}:${h.id}`, `Lồng vào đảo “${esc(h.name || "Không tên")}”`))];
+      })(),
       "<hr>",
       item(`closeisland:${id}`, "Đóng cả đảo", "", "danger"),
     ].join("");
@@ -898,6 +917,8 @@ menu.addEventListener("click", (e) => {
     case "rename": renaming = id; return render();
     case "color": return send({ cmd: "color_island", island: id, color: b });
     case "ungroup": return send({ cmd: "ungroup", island: id });
+    case "islchild": return send({ cmd: "island_child", island: id });
+    case "islparent": return send({ cmd: "island_parent", island: id, parent: b ? +b : null });
     case "closeisland": return send({ cmd: "close_island", island: id });
     case "sprename": {
       const name = prompt("Tên không gian", sp.name);

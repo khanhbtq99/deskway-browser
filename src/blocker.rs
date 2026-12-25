@@ -208,7 +208,7 @@ pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
 
             use ureq::tls::{TlsConfig, TlsProvider};
             let agent: ureq::Agent = ureq::Agent::config_builder()
-                .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).build())
+                .tls_config(TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
                 .timeout_global(Some(Duration::from_secs(30)))
                 .build()
                 .into();
