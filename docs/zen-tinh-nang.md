@@ -75,7 +75,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Đóng tab khi bấm Lùi mà không còn trang trước | có | Với tab mở từ liên kết; tắt được ở Cài đặt |
 | Nhân bản tab, mở lại tab vừa đóng, tắt tiếng tab | có | |
 | Kéo thả tab | có | |
-| Xem trước nội dung khi rê chuột lên tab ghim (Gmail, Lịch, Notion, Figma) | một phần | Rê chuột lên ô ghim: ảnh trang chụp lần cuối tab hiện, kèm tiêu đề; chưa phải nội dung sống |
+| Xem trước nội dung khi rê chuột lên tab ghim (Gmail, Lịch, Notion, Figma) | một phần | Rê chuột lên ô ghim: ảnh phần đầu trang chụp lần cuối tab hiện, kèm tiêu đề (chạy trên Windows); chưa phải nội dung sống |
 | Tab ngủ, nén bộ nhớ tab ẩn | có | Deskway mạnh hơn: tab lạnh nén bộ nhớ mà không tải lại |
 
 ## 5. Chia đôi màn hình

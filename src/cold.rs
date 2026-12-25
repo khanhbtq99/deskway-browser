@@ -275,7 +275,7 @@ pub fn thumb(browser: &Browser, tab: crate::model::TabId, width: f64, height: f6
             c.set_double(Some(&CefString::from("y")), 0.0);
             c.set_double(Some(&CefString::from("width")), width);
             c.set_double(Some(&CefString::from("height")), height);
-            c.set_double(Some(&CefString::from("scale")), 0.25);
+            c.set_double(Some(&CefString::from("scale")), 0.5);
         }
         d.set_dictionary(Some(&CefString::from("clip")), clip.as_mut());
     }

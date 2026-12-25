@@ -1641,7 +1641,9 @@ impl Shell {
             return;
         }
         if let Some(br) = self.browser(tab) {
-            crate::cold::thumb(&br, tab, b.width as f64, b.height as f64);
+            // Chỉ lấy phần đầu trang, tỉ lệ khoảng 16:10, cho khung xem trước gọn.
+            let h = (b.width as f64 * 0.62).min(b.height as f64);
+            crate::cold::thumb(&br, tab, b.width as f64, h);
         }
     }
 
