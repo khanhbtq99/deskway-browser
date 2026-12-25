@@ -54,12 +54,12 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Kéo chỉnh độ rộng thanh bên | có | |
 | Thanh bên chỉ còn biểu tượng | có | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang (chạy trên Windows) |
 | Thanh bên bên phải | có | Cài đặt hoặc thanh lệnh (chạy trên Windows) |
-| Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | một phần | Hiện thoáng khi đổi không gian hoặc đổi tab bằng phím; chưa thử trên Windows |
+| Hiện thoáng thanh công cụ khi đổi tab ở chế độ thu gọn | có | Thanh bên thu gọn hiện thoáng khi đổi không gian hoặc đổi tab bằng phím rồi tự ẩn (máy Windows thử) |
 | Kéo cửa sổ từ mép trên của trang | có | Kéo ở dải hở 8 px phía trên trang (máy Windows thử kéo được cửa sổ) |
 | Nền cửa sổ Mica, Acrylic của Windows 11 | thiếu | Đã xem lại: RAM gần như không đổi, nhưng CEF vẽ khung cửa sổ và thanh bên bằng màu đặc, muốn thấy Mica phải làm cả cửa sổ trong suốt và tự vẽ lại khung; công sức lớn so với lợi ích, để sau |
 | Làm mờ cửa sổ không dùng | có | Thanh bên nhạt đi khi cửa sổ không dùng |
 | Vòng quay báo trang đang tải | có | |
-| Thanh địa chỉ nổi giữa màn hình | một phần | Thanh bên thu gọn: Ctrl+L, Ctrl+T mở thanh lệnh nổi giữa màn hình (tắt được ở Cài đặt); thanh bên mở đầy đủ thì thanh lệnh vẫn nằm trong thanh bên |
+| Thanh địa chỉ nổi giữa màn hình | một phần | Thanh bên thu gọn: Ctrl+L, Ctrl+T mở thanh lệnh nổi giữa màn hình, có gợi ý (máy Windows thử; tắt được ở Cài đặt); thanh bên mở đầy đủ thì thanh lệnh vẫn nằm trong thanh bên |
 
 ## 4. Tab
 
@@ -123,7 +123,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tự cập nhật | có | |
 | Lưu mật khẩu khi đăng nhập | có | Thêm gợi ý mật khẩu mạnh ở trang đăng ký, tự lưu (như Chrome) |
 | Nhập dữ liệu trình duyệt khác | có | Kể cả từ Zen |
-| Kiểm tra chính tả | một phần | Bật sẵn từ điển tiếng Việt và tiếng Anh (Cài đặt > Chung), chuột phải chữ sai để xem gợi ý; chưa thử trên Windows |
+| Kiểm tra chính tả | một phần | Chromium gạch chân chữ sai, chuột phải để xem gợi ý sửa (tiếng Anh chạy trên Windows); chưa bật được từ điển tiếng Việt |
 
 ## Deskway có mà Zen không có
 

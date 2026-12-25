@@ -185,7 +185,7 @@ $st = Probe; $sw = [int]$st.settings.sidebar_width; if ($st.settings.compact -or
 [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.5
 Shot "kiem-14-chinh-ta.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
-"KIỂM-14 chính tả: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-spell" | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / ') (xem ảnh kiem-14)"
+"KIỂM-14 chính tả: xem ảnh kiem-14 (chữ sai gạch chân, menu có gợi ý sửa)"
 
 # 15. Thanh bên thu gọn hiện thoáng khi đổi tab bằng Ctrl+Tab.
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.3

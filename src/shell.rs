@@ -348,36 +348,9 @@ pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
 }
 
 /// Gọi khi CEF sẵn sàng (on_context_initialized).
-/// Bật kiểm tra chính tả (Chromium tự tải từ điển tiếng Việt và tiếng Anh lần đầu) hoặc tắt.
-fn spell_prefs(ctx: &RequestContext, on: bool) {
-    let set = |name: &str, mut v: Value| {
-        let mut err = CefString::default();
-        let n = CefString::from(name);
-        let ok = ctx.set_preference(Some(&n), Some(&mut v), Some(&mut err));
-        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-            eprintln!("[deskway-spell] {name}: đặt={ok} có={} đặt-được={} lỗi='{err}'", ctx.has_preference(Some(&n)), ctx.can_set_preference(Some(&n)));
-        }
-    };
-    if let Some(v) = value_create() {
-        v.set_bool(on as i32);
-        set("browser.enable_spellchecking", v);
-    }
-    if let (Some(v), Some(l)) = (value_create(), list_value_create()) {
-        l.set_size(2);
-        l.set_string(0, Some(&CefString::from("vi")));
-        l.set_string(1, Some(&CefString::from("en-US")));
-        let mut l = l;
-        v.set_list(Some(&mut l));
-        set("spellcheck.dictionaries", v);
-    }
-}
-
 pub fn start() {
     let profile = profile();
     let settings = crate::settings_global().clone();
-    if let Some(g) = request_context_get_global_context() {
-        spell_prefs(&g, settings.spellcheck);
-    }
     crate::blocker::set_enabled(settings.adblock);
     crate::blocker::set_allowlist(settings.allow_sites.clone());
     crate::blocker::load_in_background(profile.clone(), settings.lists.clone());
@@ -1387,7 +1360,6 @@ impl Shell {
             ..Default::default()
         };
         let c = request_context_create_context(Some(&settings), None)?;
-        spell_prefs(&c, self.settings.spellcheck);
         self.contexts.insert(profile.to_string(), c.clone());
         Some(c)
     }
@@ -2984,14 +2956,6 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let before = self.settings.clone();
                 self.settings.patch(&patch);
                 crate::blocker::set_enabled(self.settings.adblock);
-                if before.spellcheck != self.settings.spellcheck {
-                    if let Some(g) = request_context_get_global_context() {
-                        spell_prefs(&g, self.settings.spellcheck);
-                    }
-                    for c in self.contexts.values() {
-                        spell_prefs(c, self.settings.spellcheck);
-                    }
-                }
                 if before.launch_on_login != self.settings.launch_on_login {
                     if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
