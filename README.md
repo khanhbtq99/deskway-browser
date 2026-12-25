@@ -64,6 +64,10 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Thanh bên chỉ còn biểu tượng | Zen | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang. Thanh bên đặt được ở bên phải |
 | Emoji làm biểu tượng | Zen | Cho không gian và cho từng tab |
 | Glance thêm chỗ | Zen | Shift+bấm ở trang Dấu trang; liên kết ra trang khác từ tab ghim (như Gmail) tự mở bằng Glance; chuột phải chữ bôi đen: Tìm xem nhanh |
+| Chia sẻ trang | Zen, Edge | Menu tab hoặc thanh lệnh: mở bảng Chia sẻ của Windows để gửi qua ứng dụng khác, mail, Lân cận |
+| Khoá không gian bằng Windows Hello | Zen | Menu biểu tượng không gian: mỗi lần mở Deskway, vào không gian khoá phải xác nhận mã PIN, vân tay hoặc khuôn mặt |
+| Xem trước tab ghim | Arc | Rê chuột lên ô ghim: ảnh phần đầu trang chụp lần cuối tab hiện, kèm tiêu đề |
+| Tự chỉnh giao diện | Zen (Mods) | Cài đặt > Chung: CSS riêng áp lên thanh bên |
 | Chủ đề sáng / tối theo Windows, tiếng Việt toàn bộ | Deskmark | Cùng bảng màu than chì, phông Inter, Space Grotesk, JetBrains Mono với Deskmark |
 
 Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Alt+G/V/H/U chia lưới, cột, hàng, thôi chia · Ctrl+Shift+N không gian riêng tư · Ctrl+Alt+Shift+C chép địa chỉ dạng Markdown · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.
