@@ -559,3 +559,11 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .pin-preview .pp-t { font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pin-preview .pp-u { font-size: 12px; color: var(--fg-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes pp-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.tab.drop-swap { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Bảng thông tin trang */
+.siteinfo .si-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--fg-dim); padding: 4px 0; }
+.siteinfo .si-row b { color: var(--fg); font-weight: 500; }
+.siteinfo .si-row .btn { padding: 3px 10px; font-size: 12px; }
+.siteinfo .row { margin-top: 10px; }

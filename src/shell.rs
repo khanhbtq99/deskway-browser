@@ -2648,6 +2648,18 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.split_mode = mode;
                 self.show_active();
             }
+            Command::SplitSwap { a, b } => {
+                let (ia, ib) = (self.split.iter().position(|t| *t == a), self.split.iter().position(|t| *t == b));
+                match (ia, ib) {
+                    (Some(i), Some(j)) => self.split.swap(i, j),
+                    (None, Some(j)) if self.session.tabs.contains_key(&a) && !self.detached.contains_key(&a) => {
+                        self.split[j] = a;
+                        self.session.activate(a);
+                    }
+                    _ => return,
+                }
+                self.show_active();
+            }
             Command::SplitMove { tab, by } => {
                 if let Some(i) = self.split.iter().position(|t| *t == tab) {
                     let n = self.split.len() as i32;
@@ -2758,6 +2770,26 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if !url.is_empty() {
                     self.feed_fetch(Some(island), url);
                 }
+            }
+            Command::SitePermForget { origin } => {
+                self.settings.site_permissions.remove(&origin);
+                crate::set_settings_global(self.settings.clone());
+                self.settings.save(&profile());
+                self.after_change();
+            }
+            Command::SiteClearCookies { url } => {
+                if !url.starts_with("http") {
+                    return;
+                }
+                // Cookie của trang trong hồ sơ chung, và trong hồ sơ riêng của không gian đang xem nếu có.
+                if let Some(m) = cookie_manager_get_global_manager(None) {
+                    m.delete_cookies(Some(&cs(&url)), None, None);
+                }
+                let prof = self.session.current().profile.clone();
+                if let Some(m) = self.context_for(&prof).and_then(|c| c.cookie_manager(None)) {
+                    m.delete_cookies(Some(&cs(&url)), None, None);
+                }
+                self.ui_call("__dw.toast('Đã xoá cookie của trang này. Tải lại trang để đăng nhập lại')");
             }
             Command::Unzap { host } => {
                 self.settings.zapped.remove(&host);

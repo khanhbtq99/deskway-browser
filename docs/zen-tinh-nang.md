@@ -96,7 +96,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Từ khoá bộ máy tìm kiếm, phím Tab để tìm trong một trang | có | @yt, @wiki, @gh, @maps, @dich, @g, @b, @ddg, @img; phím Tab chọn (gợi ý @yt hiện đúng trên Windows) |
 | Chép địa chỉ Ctrl+Shift+C | có | |
 | Chép địa chỉ dạng Markdown | có | Ctrl+Alt+Shift+C |
-| Bảng thông tin trang (quyền, tiện ích của trang) | một phần | Có thẻ hỏi quyền, chưa có bảng riêng |
+| Bảng thông tin trang (quyền, tiện ích của trang) | có | Bấm số quảng cáo đã chặn ở thanh lệnh: kết nối, quyền đã nhớ (quên được), chặn quảng cáo, phần tử đã ẩn, Boost, xoá cookie |
 | Chế độ đọc | có | Menu chuột phải hoặc bảng lệnh |
 | Chụp màn hình trang | có | Lưu vào Tải xuống |
 | Chia sẻ trang | có | Menu tab hoặc thanh lệnh: mở bảng Chia sẻ của Windows (gửi qua Zalo, mail, Lân cận...) |

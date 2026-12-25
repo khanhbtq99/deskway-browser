@@ -196,6 +196,7 @@ function render() {
   const st = S.settings || {};
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
+  if ($("#siteinfo") && S.adblock && !S.adblock.site) closeSiteInfo();
   // Mod giao diện: CSS riêng của người dùng cho thanh bên.
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
@@ -428,6 +429,7 @@ const ACTIONS = [
   ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
   ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
   ["Khoá không gian này bằng Windows Hello (bật/tắt)", "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
+  ["Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie", "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo()],
   ["Chia sẻ trang này (bảng Chia sẻ của Windows)", "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
   ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
   ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
@@ -591,10 +593,44 @@ $("#suggest").addEventListener("mousedown", (e) => {
   const el = e.target.closest("[data-sug]");
   if (el) { e.preventDefault(); pickSuggestion(+el.dataset.sug); }
 });
+// Bảng thông tin trang (như Zen): bấm số quảng cáo đã chặn ở thanh lệnh.
 $("#shield").addEventListener("click", () => {
   if (!S || !S.adblock.site) return;
-  send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed });
-  toast(S.adblock.siteAllowed ? `Đã bật lại chặn quảng cáo trên ${S.adblock.site}` : `Đã tắt chặn quảng cáo trên ${S.adblock.site}`);
+  if ($("#siteinfo")) return closeSiteInfo();
+  renderSiteInfo();
+});
+const PERM_NAMES = [[4, "camera"], [4096, "micro"], [256, "vị trí"], [32768, "thông báo"], [16, "bộ nhớ tạm"], [16384, "tải nhiều file"], [128, "phông chữ máy"], [8192, "thiết bị MIDI"], [8388608, "quản lý cửa sổ"], [16777216, "đọc ghi file"], [65536, "khoá bàn phím"], [131072, "khoá chuột"], [67108864, "mạng nội bộ"], [268435456, "cảm biến"]];
+function permText(bits) { const n = PERM_NAMES.filter(([b]) => bits & b).map(([, x]) => x); return n.length ? n.join(", ") : "quyền khác"; }
+function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); }
+function renderSiteInfo() {
+  const url = S.activeUrl || "", host = S.adblock.site, st = S.settings;
+  const secure = url.startsWith("https://");
+  const perms = Object.entries(st.site_permissions || {}).filter(([o]) => hostOf(o) === host.replace(/^www\./, ""));
+  const zapped = (st.zapped || {})[host.replace(/^www\./, "")] || [];
+  let el = $("#siteinfo");
+  if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; $("#cards").before(el); }
+  el.innerHTML = `<div class="t">${esc(host)}</div>
+    <div class="d">${secure ? "Kết nối được mã hoá (https)." : "Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này."}</div>
+    <div class="si-row"><span>Quảng cáo đã chặn ở trang</span><b>${S.adblock.page || 0}</b></div>
+    <div class="si-row"><span>Chặn quảng cáo ở trang này</span><button class="btn" data-si="adblock">${S.adblock.siteAllowed ? "Bật lại" : "Tắt"}</button></div>
+    ${perms.map(([o, [a, d]]) => `<div class="si-row"><span>${a ? "Cho phép" : "Chặn"}: ${esc(permText(a || d))}</span><button class="btn" data-si-forget="${esc(o)}">Quên</button></div>`).join("")}
+    ${zapped.length ? `<div class="si-row"><span>Phần tử đã ẩn: ${zapped.length}</span><button class="btn" data-si="unzap">Hiện lại</button></div>` : ""}
+    <div class="row"><button class="btn" data-si="boost">Boost trang</button><button class="btn" data-si="cookies">Xoá cookie</button><button class="btn" data-si="close">Đóng</button></div>`;
+}
+document.addEventListener("click", (e) => {
+  if (!$("#siteinfo")) return;
+  const f = e.target.closest("[data-si-forget]");
+  if (f) { send({ cmd: "site_perm_forget", origin: f.dataset.siForget }); setTimeout(renderSiteInfo, 300); return; }
+  const b = e.target.closest("[data-si]");
+  if (!b) return;
+  const host = S.adblock.site;
+  switch (b.dataset.si) {
+    case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? `Đã bật lại chặn quảng cáo trên ${host}` : `Đã tắt chặn quảng cáo trên ${host}`); return closeSiteInfo();
+    case "unzap": send({ cmd: "unzap", host: host.replace(/^www\./, "") }); return closeSiteInfo();
+    case "boost": closeSiteInfo(); return openBoost(S.activeUrl);
+    case "cookies": send({ cmd: "site_clear_cookies", url: S.activeUrl }); return closeSiteInfo();
+    case "close": return closeSiteInfo();
+  }
 });
 
 // ---------------- Bấm chuột ----------------
@@ -1066,6 +1102,7 @@ document.addEventListener("drop", (e) => {
   if (dragTab == null || !dropTarget) return;
   e.preventDefault();
   const t = dropTarget;
+  if (t.swap != null) { send({ cmd: "split_swap", a: dragTab, b: t.swap }); clearDrop(); return; }
   if (t.space != null) send({ cmd: "move", tab: dragTab, space: t.space, target: { to: "list", index: 0 } });
   else send({ cmd: "move", tab: dragTab, space: S.space.id, target: t.target });
   if (t.target?.to === "pinned") send({ cmd: "pin", tab: dragTab, on: true });
@@ -1084,6 +1121,10 @@ function computeDrop(e) {
     return { el: head.parentElement, cls: "drop-into", target: { to: "island", island: id, index: 999 } };
   }
   const row = e.target.closest(".list [data-tab]");
+  // Thả lên một trang đang chia màn hình: đổi chỗ hai trang (hoặc thay trang đó bằng tab đang kéo), như Zen.
+  if (row && S.split && S.split.includes(+row.dataset.tab) && +row.dataset.tab !== dragTab) {
+    return { el: row, cls: "drop-swap", swap: +row.dataset.tab };
+  }
   if (row) {
     const r = row.getBoundingClientRect();
     const after = e.clientY > r.top + r.height / 2;

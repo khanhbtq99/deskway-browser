@@ -54,6 +54,8 @@ pub enum Command {
     SplitRemove { tab: TabId },
     /// Dời một trang trong màn hình chia sang trước (-1) hoặc sau (1).
     SplitMove { tab: TabId, by: i32 },
+    /// Kéo tab `a` thả lên trang chia `b`: đổi chỗ, hoặc thay `b` nếu `a` chưa ở màn hình chia.
+    SplitSwap { a: TabId, b: TabId },
     Sleep { tab: TabId },
     KeepAwake { tab: TabId, on: bool },
     Duplicate { tab: TabId },
@@ -62,6 +64,9 @@ pub enum Command {
     UpdateCheck,
     UpdateRestart,
     Unzap { host: String },
+    /// Bảng thông tin trang: quên quyền đã nhớ của một origin, xoá cookie của trang.
+    SitePermForget { origin: String },
+    SiteClearCookies { url: String },
     /// Boost cho một trang; `boost` trống là bỏ.
     Boost { host: String, #[serde(default)] boost: Option<crate::settings::Boost> },
     ReopenClosed,

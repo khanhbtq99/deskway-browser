@@ -105,3 +105,43 @@ $run2 = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" 
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha"); Start-Sleep 3
 Shot "kiem-9-goi-y-tim-kiem.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+
+# 10. Đổi chỗ trang khi chia màn hình (lệnh mà kéo thả trong thanh bên gửi).
+$st = Probe
+$ids = @(TabsOf $st | Where-Object { -not $_.pinned } | ForEach-Object { $_.id } | Select-Object -Last 2)
+if ($ids.Count -ge 2) {
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}')
+  Cmd ('{"cmd":"split","tab":' + $ids[1] + '}'); Start-Sleep 2
+  $st = Probe; $s0 = $st.split -join ','
+  Cmd ('{"cmd":"split_swap","a":' + $ids[1] + ',"b":' + $ids[0] + '}'); Start-Sleep 2
+  $st = Probe; $s1 = $st.split -join ','
+  "KIỂM-10 đổi chỗ trang chia: $s0 -> $s1"
+  Shot "kiem-10-doi-cho-chia.jpg"
+  Cmd '{"cmd":"unsplit"}'
+}
+
+# 11. Bảng thông tin trang.
+Cmd ('{"cmd":"go","text":"' + $base + '/article.html?si=1"}'); Start-Sleep 3
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thong tin trang"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+Shot "kiem-11-thong-tin-trang.jpg"
+
+# 12. Kéo cửa sổ: ở hàng trên thanh bên (vùng kéo của trang thanh bên) và ở dải hở phía trên trang.
+function DragFrom($x, $y) {
+  [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200
+  [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+  for ($i = 1; $i -le 10; $i++) { [W]::SetCursorPos(($x + 8 * $i), ($y + 5 * $i)) | Out-Null; Start-Sleep -Milliseconds 40 }
+  [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+}
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+if ([W]::IsZoomed($h)) { [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 1 }
+[W]::GetWindowRect($h, [ref]$r) | Out-Null; $l0 = $r.L; $t0 = $r.T
+DragFrom ($r.L + 250) ($r.T + 22)
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+"KIỂM-12a kéo ở hàng trên thanh bên: cửa sổ dời ($($r.L - $l0), $($r.T - $t0))"
+$l0 = $r.L; $t0 = $r.T
+DragFrom ($r.L + 700) ($r.T + 3)
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+"KIỂM-12b kéo ở dải trên trang: cửa sổ dời ($($r.L - $l0), $($r.T - $t0))"
