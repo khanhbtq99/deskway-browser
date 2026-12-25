@@ -1,0 +1,107 @@
+# Kiểm tra tự động trên Windows các tính năng chưa thử bằng tay: điều khiển Deskway qua file lệnh (chỉ khi chạy thử),
+# kết hợp bàn phím, chuột thật. Gọi từ win-ui.ps1 khi Deskway đang mở: cần $out, $h, $r, $p, $exe, hàm Click, Shot.
+function Cmd($line) { Add-Content -Path (Join-Path $out "cmds.jsonl") -Value $line -Encoding utf8; Start-Sleep -Milliseconds 900 }
+function Probe { Remove-Item (Join-Path $out "state.json") -ErrorAction SilentlyContinue; Cmd "probe"; Start-Sleep 1; Get-Content (Join-Path $out "state.json") -Raw -Encoding utf8 | ConvertFrom-Json }
+function TabsOf($st) { $l = @(); foreach ($t in $st.space.pinned) { $l += $t }; foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $l += $it.tab } else { foreach ($t in $it.tabs) { $l += $t } } }; $l }
+$base = "http://127.0.0.1:8770/test-pages"
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+
+# 1. Đăng nhập riêng lưu trên đĩa: cookie ở không gian thường không sang không gian có đăng nhập riêng.
+$st = Probe
+$sp0 = $st.test.active_space
+Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html?set"}'); Start-Sleep 3
+Cmd '{"cmd":"space_add","name":"Thử riêng","icon":"","color":"teal"}'; Start-Sleep 1
+$st = Probe
+$sp1 = $st.test.active_space
+Cmd ('{"cmd":"space_profile","space":' + $sp1 + ',"own":true}'); Start-Sleep 1
+Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html"}'); Start-Sleep 4
+$st = Probe
+$t1 = (TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title
+"KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
+Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
+Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html"}'); Start-Sleep 3
+$st = Probe
+$t0 = (TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title
+"KIỂM-1b không gian thường vẫn thấy cookie: '$t0' (đúng là cookie:dw=1)"
+
+# 2. Cho cả không gian ngủ.
+Cmd ('{"cmd":"new","url":"' + $base + '/article.html?k=2"}'); Start-Sleep 2
+Cmd ('{"cmd":"new","url":"' + $base + '/links.html?k=2"}'); Start-Sleep 2
+$st = Probe; $before = $st.test.live.Count
+Cmd ('{"cmd":"sleep_space","space":' + $sp0 + ',"others":false}'); Start-Sleep 2
+$st = Probe; $after = $st.test.live.Count
+"KIỂM-2 cho không gian ngủ: tab đang chạy $before -> $after"
+
+# 3. Ctrl+lăn chuột trên thanh bên đổi không gian.
+$st = Probe; $a0 = $st.test.active_space
+[W]::SetCursorPos(($r.L + 200), ($r.T + 400)) | Out-Null; Start-Sleep 0.5
+[W]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[W]::mouse_event(0x0800, 0, 0, [uint32]4294967176, [UIntPtr]::Zero); Start-Sleep -Milliseconds 300
+[W]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero); Start-Sleep 2
+$st = Probe
+"KIỂM-3 Ctrl+lăn chuột: không gian $a0 -> $($st.test.active_space)"
+Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
+
+# 4. Phím xem nhanh Alt: Alt+bấm liên kết mở Glance.
+Cmd '{"cmd":"settings","patch":{"glance_key":"alt"}}'
+Cmd ('{"cmd":"go","text":"' + $base + '/links.html"}'); Start-Sleep 3
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[W]::SetCursorPos(($r.L + 520), ($r.T + 90)) | Out-Null; Start-Sleep 0.3
+[W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+[W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep 3
+$st = Probe
+"KIỂM-4 Alt+bấm liên kết: khung xem nhanh = '$($st.peek)'"
+Shot "kiem-4-alt-xem-nhanh.jpg"
+Cmd '{"cmd":"peek_close"}'
+Cmd '{"cmd":"settings","patch":{"glance_key":"shift"}}'
+
+# 5. Tab ghim về trang đã ghim.
+$st = Probe
+$pin = $st.space.pinned | Select-Object -First 1
+if ($pin) {
+  Cmd ('{"cmd":"activate","tab":' + $pin.id + '}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $base + '/links.html?lac=1"}'); Start-Sleep 3
+  $st = Probe; $moved = ($st.space.pinned | Where-Object { $_.id -eq $pin.id }).url
+  Cmd ('{"cmd":"pin_url","tab":' + $pin.id + ',"reset":true}'); Start-Sleep 3
+  $st = Probe; $back = ($st.space.pinned | Where-Object { $_.id -eq $pin.id })
+  "KIỂM-5 tab ghim: đi sang '$moved', về lại '$($back.url)', trang ghim '$($back.pinUrl)'"
+} else { "KIỂM-5 không có tab ghim" }
+
+# 6. Ctrl+Tab theo lần dùng gần nhất.
+Cmd '{"cmd":"settings","patch":{"ctrl_tab_recent":true}}'
+$st = Probe
+$ids = @(TabsOf $st | Where-Object { -not $_.pinned } | ForEach-Object { $_.id } | Select-Object -Last 3)
+if ($ids.Count -ge 3) {
+  foreach ($i in $ids) { Cmd ('{"cmd":"activate","tab":' + $i + '}') }
+  [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+  [System.Windows.Forms.SendKeys]::SendWait("^{TAB}"); Start-Sleep 2
+  $st = Probe
+  "KIỂM-6 Ctrl+Tab gần nhất: mở lần lượt $($ids -join ','), sau Ctrl+Tab đang ở $($st.active) (đúng là $($ids[1]))"
+} else { "KIỂM-6 không đủ tab" }
+Cmd '{"cmd":"settings","patch":{"ctrl_tab_recent":false}}'
+
+# 7. Đổi phím tắt: Tab mới thành Ctrl+Alt+N.
+$st = Probe; $n0 = (TabsOf $st).Count
+Cmd '{"cmd":"settings","patch":{"keys":{"new_tab":"Ctrl+Alt+N"}}}'; Start-Sleep 1
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^%n"); Start-Sleep 2
+$st = Probe; $n1 = (TabsOf $st).Count
+"KIỂM-7 phím tắt đổi: số tab $n0 -> $n1"
+Cmd '{"cmd":"settings","patch":{"keys":{}}}'
+
+# 8. Mở cùng Windows.
+Cmd '{"cmd":"settings","patch":{"launch_on_login":true}}'; Start-Sleep 1
+$run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -like "*Deskway*" } | ForEach-Object { "$($_.Name)=$($_.Value)" }
+"KIỂM-8 mở cùng Windows: $run"
+Cmd '{"cmd":"settings","patch":{"launch_on_login":false}}'; Start-Sleep 1
+$run2 = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -like "*Deskway*" }
+"KIỂM-8b tắt lại thì gỡ: $(-not $run2)"
+
+# 9. Gợi ý tìm kiếm khi gõ.
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha"); Start-Sleep 3
+Shot "kiem-9-goi-y-tim-kiem.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1

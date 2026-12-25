@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>cookie</title>
+<script>
+// ?set: đặt cookie; không có: tiêu đề cho biết cookie đang thấy (để thử đăng nhập riêng từng không gian).
+if (location.search.includes("set")) { document.cookie = "dw=1; max-age=3600; path=/"; document.title = "dat cookie"; }
+else document.title = "cookie:" + (document.cookie || "trong");
+</script><p>cookie test</p>

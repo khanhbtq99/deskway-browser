@@ -329,6 +329,8 @@ if ($small) { try { $small.GetCurrentPattern([System.Windows.Automation.WindowPa
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("cua so nho little"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("{DOWN}{ENTER}"); Start-Sleep 2
+# Kiểm tra tự động các tính năng chưa thử (file lệnh của chế độ chạy thử).
+. (Join-Path $PSScriptRoot "win-checks.ps1")
 # Chia sẻ trang bằng bảng Chia sẻ của Windows.
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1

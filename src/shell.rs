@@ -301,6 +301,8 @@ pub struct Shell {
     unlocked: HashSet<SpaceId>,
     /// Ảnh nhỏ (JPEG base64) của tab ghim, để xem trước khi rê chuột.
     thumbs: HashMap<TabId, String>,
+    /// Chạy thử tự động: đã đọc tới đâu trong file lệnh cmds.jsonl.
+    test_cmd_off: usize,
     hello_busy: bool,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
@@ -358,6 +360,10 @@ pub fn start() {
     // Thư mục sống: xem nguồn tin sau khi mở được một lúc, rồi 30 phút một lần.
     post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
     post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
+    // Chạy thử tự động: bài thử ghi lệnh (như thanh bên gửi) vào cmds.jsonl, Deskway làm theo và ghi trạng thái ra state.json.
+    if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+        post_ui_delayed(1000, || defer(|sh| sh.test_cmds()));
+    }
 
     let mut session = if settings.restore_session {
         std::fs::read_to_string(profile.join("session.json"))
@@ -422,6 +428,7 @@ pub fn start() {
         little: HashSet::new(),
         unlocked: HashSet::new(),
         thumbs: HashMap::new(),
+        test_cmd_off: 0,
         hello_busy: false,
         video: Default::default(),
         mru_cycle: None,
@@ -971,7 +978,12 @@ impl Shell {
         let name = self.session.space(space).map(|s| s.name.clone()).unwrap_or_default();
         let hwnd = self.window.as_ref().map(|w| raw_hwnd(w)).unwrap_or(0);
         std::thread::spawn(move || {
-            let r = crate::hello::verify(hwnd, &format!("Mở không gian {name} trong Deskway"));
+            // Máy không còn Windows Hello (tắt mã PIN, đổi máy, lỗi dịch vụ): vẫn cho vào để không mất tab.
+            let r = if crate::hello::available() {
+                crate::hello::verify(hwnd, &format!("Mở không gian {name} trong Deskway"))
+            } else {
+                Err(String::from("no-hello"))
+            };
             defer(move |sh| {
                 sh.hello_busy = false;
                 match r {
@@ -987,8 +999,24 @@ impl Shell {
                     }
                     Ok(false) => sh.ui_call("__dw.toast('Chưa xác nhận Windows Hello, không gian vẫn khoá')"),
                     Err(e) => {
-                        let msg = format!("Không hỏi được Windows Hello: {e}");
+                        // Không hỏi được Windows Hello thì mở luôn, báo rõ là lần này không kiểm tra được.
+                        let msg = if e == "no-hello" {
+                            "Máy không còn Windows Hello nên Deskway mở không gian này không cần xác nhận. Bỏ khoá trong menu biểu tượng không gian nếu không cần nữa".to_string()
+                        } else {
+                            format!("Không hỏi được Windows Hello ({e}), Deskway mở không gian này không cần xác nhận")
+                        };
                         sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+                        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                            eprintln!("[deskway-hello] không có Windows Hello, mở không gian {space}");
+                        }
+                        sh.unlocked.insert(space);
+                        if let Some(false) = set {
+                            if let Some(s) = sh.session.spaces.iter_mut().find(|s| s.id == space) {
+                                s.locked = false;
+                            }
+                            sh.after_change();
+                        }
+                        sh.handle(Command::SpaceSwitch { space });
                     }
                 }
             });
@@ -1048,6 +1076,63 @@ impl Shell {
             eprintln!("[deskway-feed] {url}: {n} bài mới");
         }
         self.after_change();
+    }
+
+    fn test_cmds(&mut self) {
+        let Ok(dir) = std::env::var("DESKWAY_SELFTEST") else { return };
+        let dir = PathBuf::from(dir);
+        if let Ok(text) = std::fs::read_to_string(dir.join("cmds.jsonl")) {
+            if text.len() > self.test_cmd_off {
+                let new = text[self.test_cmd_off..].to_string();
+                // Chỉ đọc tới hết dòng cuối đã ghi xong.
+                if let Some(end) = new.rfind('\n') {
+                    self.test_cmd_off += end + 1;
+                    for line in new[..end].lines().map(str::trim).filter(|l| !l.is_empty()) {
+                        if line == "probe" {
+                            self.test_probe(&dir);
+                        } else if let Some(cmd) = protocol::parse(line) {
+                            eprintln!("[deskway-cmd] {line}");
+                            self.handle(cmd);
+                        } else {
+                            eprintln!("[deskway-cmd] không hiểu: {line}");
+                        }
+                    }
+                }
+            }
+        }
+        post_ui_delayed(400, || defer(|sh| sh.test_cmds()));
+    }
+
+    /// Ghi trạng thái hiện tại ra state.json cho bài thử đọc.
+    fn test_probe(&mut self, dir: &std::path::Path) {
+        let x = protocol::Extra {
+            downloads: serde_json::Value::Null,
+            prompts: serde_json::Value::Null,
+            peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
+            panel: self.panel_open,
+            split: (!self.split.is_empty()).then(|| self.split.clone()),
+            split_mode: self.split_mode,
+            detached: self.detached.keys().copied().collect(),
+            settings: &self.settings,
+            maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
+            adblock_total: 0,
+            site_allowed: true,
+            site_host: String::new(),
+            live_count: self.live.len(),
+            cold_count: self.cold.len(),
+            update: serde_json::Value::Null,
+            default_browser: serde_json::Value::Null,
+        };
+        let mut v = protocol::snapshot(&self.session, &x);
+        v["test"] = serde_json::json!({
+            "live": self.live.keys().collect::<Vec<_>>(),
+            "unlocked": self.unlocked.iter().collect::<Vec<_>>(),
+            "thumbs": self.thumbs.keys().collect::<Vec<_>>(),
+            "active_space": self.session.active_space,
+            "space_profiles": self.session.spaces.iter().map(|s| (s.id, s.profile.clone(), s.locked)).collect::<Vec<_>>(),
+        });
+        let _ = std::fs::write(dir.join("state.json"), serde_json::to_string_pretty(&v).unwrap_or_default());
+        eprintln!("[deskway-cmd] probe");
     }
 
     fn snap_tick(&mut self) {
