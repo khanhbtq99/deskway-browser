@@ -500,15 +500,26 @@ pub fn search_suggestions(engine: &str, q: &str) -> Vec<String> {
         "duckduckgo" => format!("https://duckduckgo.com/ac/?type=list&q={enc}"),
         "bing" => format!("https://api.bing.com/osjson.aspx?query={enc}"),
         // Cốc Cốc không có địa chỉ gợi ý công khai: dùng của Google.
-        _ => format!("https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&q={enc}"),
+        // ie/oe: không có thì Google có thể trả bảng mã khác UTF-8 cho tiếng Việt, đọc sẽ lỗi và mất gợi ý.
+        _ => format!("https://suggestqueries.google.com/complete/search?client=firefox&hl=vi&ie=utf-8&oe=utf-8&q={enc}"),
     };
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
         .timeout_global(Some(std::time::Duration::from_secs(3)))
         .build()
         .into();
-    let Ok(mut res) = agent.get(&url).call() else { return vec![] };
-    let Ok(text) = res.body_mut().with_config().limit(64 * 1024).read_to_string() else { return vec![] };
+    let selftest = std::env::var_os("DESKWAY_SELFTEST").is_some();
+    let mut res = match agent.get(&url).call() {
+        Ok(r) => r,
+        Err(e) => {
+            if selftest { eprintln!("[deskway-suggest] lỗi mạng: {e}"); }
+            return vec![];
+        }
+    };
+    // Đọc thành byte rồi đổi sang chữ, chỗ nào không phải UTF-8 thì thay bằng ký tự thay thế thay vì bỏ cả danh sách.
+    let Ok(bytes) = res.body_mut().with_config().limit(64 * 1024).read_to_vec() else { return vec![] };
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    if selftest { eprintln!("[deskway-suggest] {} byte", bytes.len()); }
     let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     v.get(1)
         .and_then(|a| a.as_array())

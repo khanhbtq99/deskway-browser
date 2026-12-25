@@ -112,6 +112,7 @@ $run2 = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" 
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha"); Start-Sleep 3
 Shot "kiem-9-goi-y-tim-kiem.jpg"
+"KIỂM-9 gợi ý tìm kiếm: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-suggest" | Select-Object -Last 3 | ForEach-Object { $_.Line }) -join ' / ')"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 
 # 10. Đổi chỗ trang khi chia màn hình (lệnh mà kéo thả trong thanh bên gửi).
