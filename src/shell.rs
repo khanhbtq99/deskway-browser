@@ -340,6 +340,9 @@ pub struct Shell {
     prewoken: HashMap<TabId, std::time::Instant>,
     /// JSON cho trang tab mới, thanh bên gửi sang.
     nt_json: String,
+    pop_focus_sidebar: Option<bool>,
+    quit_armed: bool,
+    quit_now: bool,
     test_notes: HashMap<String, String>,
     /// Không gian vừa xoá ở màn quản lý, để Hoàn tác.
     removed_space: Option<(usize, crate::model::Space, Vec<crate::model::Tab>)>,
@@ -533,6 +536,9 @@ pub fn start() {
         snap_gen: 0,
         prewoken: HashMap::new(),
         nt_json: String::new(),
+        pop_focus_sidebar: None,
+        quit_armed: false,
+        quit_now: false,
         test_notes: HashMap::new(),
         removed_space: None,
         next_prompt: 1 << 48,
@@ -1151,6 +1157,45 @@ impl Shell {
         self.content = None;
         self.window = None;
         handlers::window_destroyed();
+        self.quit_watchdog();
+    }
+
+    /// Cửa sổ chính đã đóng mà Deskway chưa thoát (còn trình duyệt chưa đóng xong: tab đang dỡ, cửa sổ
+    /// Cửa hàng Chrome, cửa sổ nhỏ...): sau 3 giây ghi cookie xuống đĩa rồi thoát vòng lặp. Lần mở sau nhờ vậy
+    /// không gặp một Deskway cũ không có cửa sổ.
+    fn quit_watchdog(&mut self) {
+        if self.quit_armed {
+            return;
+        }
+        self.quit_armed = true;
+        let started = std::time::Instant::now();
+        // Luồng riêng phòng khi luồng giao diện bị treo: quá 20 giây thì thoát hẳn.
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            if crate::FINISHING.load(std::sync::atomic::Ordering::SeqCst) {
+                return; // đang thay file cập nhật: để nó làm xong
+            }
+            eprintln!("[deskway-quit] treo khi tắt, thoát hẳn sau {} giây", started.elapsed().as_secs());
+            std::process::exit(0);
+        });
+        let wait = if self.quit_now { 300 } else { 3000 };
+        post_ui_delayed(wait, || defer(|sh| {
+            eprintln!("[deskway-quit] cửa sổ đã đóng, còn {} trình duyệt: ghi cookie rồi thoát", handlers::browser_count());
+            sh.save_now();
+            sh.flush_cookies();
+            post_ui_delayed(700, || quit_message_loop());
+        }));
+    }
+
+    fn flush_cookies(&mut self) {
+        if let Some(m) = cookie_manager_get_global_manager(None) {
+            m.flush_store(None);
+        }
+        for c in self.contexts.values() {
+            if let Some(m) = c.cookie_manager(None) {
+                m.flush_store(None);
+            }
+        }
     }
 
     pub fn on_media(&mut self, browser: i32, frame: String, on: bool) {
@@ -1778,8 +1823,27 @@ impl Shell {
             self.show_active();
         }
         if let Some(w) = &self.window {
+            if w.is_minimized() != 0 {
+                w.restore();
+            }
+            w.show();
+            // Cửa sổ nằm ngoài mọi màn hình (đổi màn hình, đổi độ phân giải): đưa về giữa màn hình chính.
+            let b = w.bounds();
+            let on_screen = display_get_matching_bounds(Some(&b), 0)
+                .map(|d| { let a = d.work_area(); b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 && b.y < a.y + a.height - 40 && b.y + 10 > a.y - 10 })
+                .unwrap_or(false);
+            if !on_screen {
+                w.center_window(Some(&Size { width: b.width.min(1400), height: b.height.min(900) }));
+            }
             w.activate();
             w.bring_to_top();
+        } else {
+            // Mở lại khi cửa sổ đã đóng mà tiến trình chưa thoát: thoát ngay rồi tự mở lại, có cửa sổ mới.
+            eprintln!("[deskway-quit] mở lại khi không còn cửa sổ: thoát rồi mở lại");
+            crate::RESTART_AFTER_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
+            self.quit_now = true;
+            self.quit_armed = false;
+            self.quit_watchdog();
         }
     }
 
@@ -3973,6 +4037,23 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.pops[i].view.request_focus();
                 }
             }
+            Command::PopFocusBack { sidebar } => {
+                self.pop_focus_sidebar = Some(sidebar);
+            }
+            Command::Quit => {
+                eprintln!("[deskway-quit] người dùng chọn Thoát Deskway");
+                self.save_now();
+                self.quit_now = true;
+                // Đóng cửa sổ chính (cửa sổ thêm đóng trước nó); nếu không có cửa sổ thì thoát luôn.
+                self.swap_ctx(0);
+                if let Some(w) = self.window.clone() {
+                    w.close();
+                } else {
+                    self.quit_watchdog();
+                }
+                // Phòng khi cửa sổ không chịu đóng: vẫn thoát sau 5 giây.
+                post_ui_delayed(5000, || defer(|sh| sh.quit_watchdog()));
+            }
             Command::PopGesture => {
                 if let Some(b) = self.sidebar.as_ref().and_then(|v| v.browser()) {
                     crate::cold::eval_gesture(&b, "window.__dw && __dw.popGo && __dw.popGo()");
@@ -4506,8 +4587,27 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     eprintln!("[deskway-pop] gắn {name}");
                 }
                 sh.pops.push(Pop { name: name.clone(), view, ctrl, regions: vec![], shown: false });
+                // Cửa sổ con mới (đang ẩn) giành bàn phím: phím tắt và chữ gõ sẽ mất. Trả lại ngay và thêm
+                // hai lần nữa, vì Chromium có thể đưa bàn phím cho nó lần nữa khi tải xong.
+                let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false);
+                sh.focus_back(to_sidebar);
+                for ms in [250, 900] {
+                    post_ui_delayed(ms, move || defer(move |sh| sh.with_win(win, |sh| sh.focus_back(to_sidebar))));
+                }
                 sh.ui_call(&format!("__dw.popReady && __dw.popReady({})", serde_json::to_string(&name).unwrap_or_default()));
             });
+        }
+    }
+
+    fn focus_back(&self, to_sidebar: bool) {
+        if to_sidebar || self.center_bar || self.desk {
+            if let Some(sb) = &self.sidebar {
+                sb.request_focus();
+            }
+        } else if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
+            v.request_focus();
+        } else if let Some(sb) = &self.sidebar {
+            sb.request_focus();
         }
     }
 

@@ -315,6 +315,12 @@ jobs:
         shell: pwsh
         run: ./ci/win-ui.ps1 -Dir dist/Deskway
 
+      - name: Đóng mở lại liên tục (nút X, Alt+F4, Thoát Deskway)
+        # Lỗi 0.2.69: còn tiến trình mà không lên cửa sổ. Chặn phát hành nếu lặp lại.
+        timeout-minutes: 15
+        shell: pwsh
+        run: ./ci/win-reopen.ps1 -Dir dist/Deskway
+
       - name: Thử phát MP4 và so nhân với bản chính thức
         continue-on-error: true
         timeout-minutes: 12

@@ -397,6 +397,17 @@ if (-not $p.HasExited) {
     Shot "kiem-23-thanh-tren-dang-go.jpg"
     [System.Windows.Forms.SendKeys]::SendWait("/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"
     "KIỂM-23 gõ địa chỉ ở thanh trên: trang đang mở $((Probe).activeUrl)"
+    # Bấm chuột thật vào nút Lùi trong thanh trên (cửa sổ con phải nhận chuột).
+    $u0 = (Probe).activeUrl
+    Cmd ('{"cmd":"go","text":"' + $base + '/article.html?k=lui"}'); Start-Sleep 3
+    Cmd 'ui:(()=>{const e=$("#btn-back");const r=e?e.getBoundingClientRect():null;send({cmd:"test_note",key:"back",value:r?JSON.stringify([r.x,r.y,r.width,r.height]):"none"})})()'
+    $bk = (Probe).test_notes.back
+    if ($bk -and $bk -ne "none") {
+      $a = $bk | ConvertFrom-Json; $top = (Probe).pops | Where-Object { $_.name -eq "dw-top" }
+      [W]::GetWindowRect($h, [ref]$r) | Out-Null
+      Click ([int]($r.L + $top.rect[0] + $a[0] + $a[2] / 2)) ([int]($r.T + $top.rect[1] + $a[1] + $a[3] / 2)); Start-Sleep 3
+      "KIỂM-23 bấm nút Lùi ở thanh trên: trước $u0, giờ $((Probe).activeUrl) (đúng là quay về trang trước)"
+    } else { "KIỂM-23 không thấy nút Lùi ở thanh trên" }
   }
   for ($i = 0; $i -lt 3; $i++) { Cmd '{"cmd":"settings","patch":{"bar_top":false}}'; Start-Sleep 1.5; Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 1.5 }
   Alive "đổi chỗ thanh địa chỉ nhiều lần"
