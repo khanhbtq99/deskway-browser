@@ -816,3 +816,4 @@ body.desk { overflow: hidden; }
 body.desk #desk .dhint { transition: opacity .6s var(--ease); }
 body.desk #desk .dhint.gone { opacity: 0; pointer-events: none; }
 .dpile { margin-bottom: 4px; }
+.dscroll { scrollbar-color: var(--line) transparent; }
