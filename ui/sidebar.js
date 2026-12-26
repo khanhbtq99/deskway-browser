@@ -819,6 +819,7 @@ let lastList = [], engine = { q: "", list: [] };
 const ACTIONS = [
   ["Không gian mới", "tao them khong gian moi space new", () => doAct("space-add")],
   ["Cửa sổ mới", "cua so moi new window ctrl n", () => send({ cmd: "new_window" })],
+  ["Thoát Deskway", "thoat tat han dong het quit exit", () => send({ cmd: "quit" })],
   ["Đóng cửa sổ này", "dong cua so nay close window", () => send({ cmd: "close_window" })],
   ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
@@ -934,6 +935,12 @@ function buildSuggestions(list) {
   for (const s of lead) out.push(s);
   if (q && engine.q === q) for (const t of engine.list.slice(0, lead.length ? 3 : 5)) out.push({ type: "search", title: t, url: "" });
   for (const s of rest) out.push(s);
+  // Gõ đúng đầu tên một việc (như "thoát deskway"): việc đó lên đầu, Enter làm luôn.
+  const fqa = fold(q || "").trim();
+  if (fqa.length >= 4) {
+    const ai = out.findIndex((x) => x.type === "action" && fold(x.title).startsWith(fqa));
+    if (ai > 0) out.unshift(out.splice(ai, 1)[0]);
+  }
   return out;
 }
 
@@ -1278,6 +1285,9 @@ document.addEventListener("contextmenu", (e) => {
       item("compact", S.settings.compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên", "Ctrl+Shift+S"),
       item("icons", S.settings.sidebar_icons ? "Thanh bên đầy đủ" : "Thanh bên chỉ còn biểu tượng"),
       item("settings", "Cài đặt"),
+      item("newwin", "Cửa sổ mới", "Ctrl+N"),
+      "<hr>",
+      item("quit", "Thoát Deskway"),
     ].join("");
   }
   if (!html) return;
@@ -1322,6 +1332,8 @@ menu.addEventListener("click", (e) => {
   switch (k) {
     case "barplace": return send({ cmd: "settings", patch: { bar_top: a === "top" } });
     case "barcopy": if (S.activeUrl) __dw.copy(S.activeUrl); return;
+    case "newwin": return send({ cmd: "new_window" });
+    case "quit": return send({ cmd: "quit" });
     case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
     case "share": return send({ cmd: "share", tab: id, on: b === "true" });
     case "pinreset": return send({ cmd: "pin_url", tab: id, reset: true });
@@ -1952,6 +1964,8 @@ function popOpen(name) {
     else popOpen.fails[name] = (popOpen.fails[name] || 0) + 1;
     return null;
   }
+  // Chromium trao bàn phím cho cửa sổ con vừa tạo (dù đang ẩn): báo Deskway trả bàn phím về chỗ cũ.
+  send({ cmd: "pop_focus_back", sidebar: !!barMode || document.hasFocus() });
   const d = win.document;
   d.open();
   d.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><base href="${esc(location.href)}"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="sidebar.css"></head><body class="pop" data-pop="${name}"></body></html>`);
@@ -2307,3 +2321,12 @@ document.addEventListener("drop", (e) => {
   if (src && (src.profile || "") !== (dst.profile || "")) toast(dst.profile === "private" ? `Tab sẽ mở lại trong “${dst.name}” (riêng tư, không giữ đăng nhập)` : `Tab sẽ mở lại với đăng nhập của “${dst.name}”`);
 }, true);
 document.addEventListener("dragend", () => { ovDrag = null; document.querySelectorAll(".ovp.drop").forEach((x) => x.classList.remove("drop")); }, true);
+
+// Bấm biểu tượng Deskway ở góc trên: mở menu chính (có Thoát Deskway).
+{
+  const bm = document.querySelector(".brand-mark");
+  if (bm) {
+    bm.style.cursor = "pointer";
+    bm.addEventListener("click", (e) => { e.stopPropagation(); bm.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); });
+  }
+}

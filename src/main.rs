@@ -11,6 +11,7 @@ pub mod hello;
 pub mod update;
 pub mod handlers;
 pub mod import;
+pub mod instance;
 pub mod keys;
 pub mod model;
 pub mod snss;
@@ -44,6 +45,7 @@ pub fn set_settings_global(s: settings::Settings) {
 }
 
 /// Bấm "Khởi động lại để cập nhật": sau khi CEF tắt hẳn thì thay file và mở lại.
+pub static FINISHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static RESTART_AFTER_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Lệnh cho người phát hành, chạy trước khi khởi động Chromium.
@@ -164,11 +166,32 @@ fn main() {
         ..Default::default()
     };
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
-        // Thường là do một cửa sổ Deskway khác đang chạy cùng hồ sơ: nó đã nhận lệnh mở.
+        // Thường là do một Deskway khác đang chạy cùng hồ sơ: nó đã nhận lệnh mở. Nó kẹt không có cửa sổ
+        // thì dọn nó và mở lại, để người dùng không phải End task.
+        instance::rescue_if_stuck(exe_path.as_deref());
         return;
     }
     run_message_loop();
-    shutdown();
+    // Tắt CEF có thể kẹt (còn trình duyệt chưa đóng): quá 8 giây thì thôi chờ, vẫn cập nhật và thoát.
+    let exe2 = exe_path.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        finish(exe2);
+    });
+    if handlers::browser_count() <= 0 {
+        shutdown();
+    }
+    finish(exe_path);
+}
+
+/// Việc cuối khi tắt: thay file nếu có bản cập nhật đã tải, mở lại nếu cần, rồi thoát. Chỉ chạy một lần.
+fn finish(exe_path: Option<std::path::PathBuf>) {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // Luồng kia đang làm: chờ nó xong (nó sẽ thoát tiến trình).
+        loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
+    }
+    FINISHING.store(true, std::sync::atomic::Ordering::SeqCst);
     // Có bản cập nhật đã tải xong: thay file lúc tắt, như Chrome.
     let install = update::install_dir();
     if update::pending(&install).is_some() {
@@ -184,4 +207,5 @@ fn main() {
             }
         }
     }
+    std::process::exit(0);
 }
