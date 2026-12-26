@@ -73,8 +73,21 @@ fn internal_page(url: &str) -> Option<(String, &'static str)> {
 /// Trang giao diện của chính Deskway (thanh bên, cài đặt) được gửi lệnh cho vỏ.
 /// Trang thanh bên (không phải trang cài đặt hay Thư viện dùng chung client).
 pub fn is_sidebar_page(url: &str) -> bool {
-    let ui = ui_url();
-    !ui.is_empty() && url.split(['?', '#']).next().unwrap_or("") == ui
+    // So theo đuôi đường dẫn: địa chỉ file trên Windows có thể khác cách viết (hoa thường, mã hoá ký tự).
+    let path = url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    path.starts_with("file:") && path.ends_with("/ui/sidebar.html")
+}
+
+/// Ảnh nút cạnh khung xem nhanh: [thường 1x, thường 2x, rê chuột 1x, rê chuột 2x].
+macro_rules! glance_png {
+    ($k:literal, $t:literal) => {
+        [
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "@1x.png")) as &[u8],
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "@2x.png")) as &[u8],
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-hover@1x.png")) as &[u8],
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-hover@2x.png")) as &[u8],
+        ]
+    };
 }
 
 /// Chiều cao thanh địa chỉ khi đặt trên trang.
@@ -1551,6 +1564,10 @@ impl Shell {
         v["test_notes"] = serde_json::json!(self.test_notes);
         v["pops"] = serde_json::json!(self.pops.iter().map(|p| { let b = p.ctrl.bounds(); serde_json::json!({"name": p.name, "shown": p.shown, "visible": p.ctrl.is_visible() != 0, "rect": [b.x, b.y, b.width, b.height]}) }).collect::<Vec<_>>());
         v["top_inset"] = serde_json::json!(top_inset());
+        if let Some(view) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
+            let b = View::from(view).bounds_in_screen();
+            v["active_view"] = serde_json::json!([b.x, b.y, b.width, b.height]);
+        }
         v["thumb_files"] = serde_json::json!(std::fs::read_dir(profile().join("thumbs")).map(|r| r.count()).unwrap_or(0));
         v["mem_total"] = serde_json::json!(self.mem.values().map(|(p, m)| (*p, *m)).collect::<HashMap<i32, u32>>().values().sum::<u32>());
         v["test"] = serde_json::json!({
@@ -2329,13 +2346,13 @@ impl Shell {
         }
     }
 
-    /// Hẹn chụp ảnh tab đang xem sau 6 giây nếu người dùng vẫn ở tab đó, trang đã tải xong và không phát
+    /// Hẹn chụp ảnh tab đang xem sau 3 giây nếu người dùng vẫn ở tab đó, trang đã tải xong và không phát
     /// âm thanh, video. Không chụp đúng lúc đổi tab hay lúc trang đang tải (đó là lúc dễ giật nhất).
     fn snap_when_idle(&mut self) {
         self.snap_gen += 1;
         let gen = self.snap_gen;
         let tab = self.session.active_tab();
-        post_ui_delayed(6000, move || {
+        post_ui_delayed(3000, move || {
             defer(move |sh| {
                 if sh.snap_gen != gen || sh.session.active_tab() != tab || sh.desk {
                     return;
@@ -2754,18 +2771,33 @@ impl Shell {
             // Kiểu A: nút nổi trên nền màu thanh bên đậm, chữ rõ ở cả sáng lẫn tối (trước là nét mảnh đen
             // nằm thẳng trên trang đang làm tối, khó thấy).
             let (bgc, fg, hover) = if dark { (0xFF24262Cu32, 0xFFEDEFF4u32, 0xFF33363Eu32) } else { (0xFFFFFFFFu32, 0xFF17181Cu32, 0xFFECEDF1u32) };
-            bar.set_background_color(bgc);
-            for (id, glyph, tip) in [(1, "\u{2715}", "Đóng (Esc)"), (2, "\u{2197}", "Mở thành tab (Ctrl+O)"), (3, "\u{25E7}", "Chia đôi với tab đang xem")] {
-                if let Some(b) = label_button_create(Some(&mut handlers::GlanceButton::new(id)), Some(&cs(glyph))) {
-                    b.set_font_list(Some(&cs("Segoe UI Symbol, Segoe UI, Bold 16px")));
-                    b.set_enabled_text_colors(fg);
-                    b.set_text_color(ButtonState::HOVERED, fg);
-                    b.set_text_color(ButtonState::PRESSED, fg);
+            bar.set_background_color(0x00000000);
+            // Nút vẽ sẵn thành ảnh (nền bo góc, viền mảnh, nét rõ) cho sáng và tối: nền của nút chữ không hiện
+            // trên lớp nổi, chỉ còn nét mảnh đen trên trang đang làm tối (khó thấy).
+            let _ = (bgc, fg, hover);
+            let pngs: [(i32, &str, [&[u8]; 4], [&[u8]; 4]); 3] = [
+                (1, "Đóng (Esc)", glance_png!("close", "light"), glance_png!("close", "dark")),
+                (2, "Mở thành tab (Ctrl+O)", glance_png!("open", "light"), glance_png!("open", "dark")),
+                (3, "Chia đôi với tab đang xem", glance_png!("split", "light"), glance_png!("split", "dark")),
+            ];
+            for (id, tip, light, dark_set) in pngs {
+                let set = if dark { dark_set } else { light };
+                if let Some(b) = label_button_create(Some(&mut handlers::GlanceButton::new(id)), Some(&cs(""))) {
+                    let img = |a: &[u8], b2: &[u8]| {
+                        let i = image_create();
+                        if let Some(i) = &i {
+                            i.add_png(1.0, Some(a));
+                            i.add_png(2.0, Some(b2));
+                        }
+                        i
+                    };
+                    let (mut normal, mut hot) = (img(set[0], set[1]), img(set[2], set[3]));
+                    b.set_image(ButtonState::NORMAL, normal.as_mut());
+                    b.set_image(ButtonState::HOVERED, hot.as_mut());
+                    b.set_image(ButtonState::PRESSED, hot.as_mut());
                     b.set_horizontal_alignment(HorizontalAlignment::CENTER);
                     b.set_minimum_size(Some(&Size { width: 40, height: 40 }));
-                    b.set_background_color(bgc);
-                    b.set_ink_drop_enabled(1);
-                    let _ = hover;
+                    b.set_ink_drop_enabled(0);
                     b.set_tooltip_text(Some(&cs(tip)));
                     let mut bv = View::from(&b);
                     bar.add_child_view(Some(&mut bv));

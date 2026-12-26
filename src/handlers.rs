@@ -964,13 +964,18 @@ wrap_life_span_handler! {
             // Thanh bên mở cửa sổ con của chính nó (tên bắt đầu "dw-"): thanh địa chỉ trên trang, bảng nổi.
             // Cửa sổ con dùng chung tiến trình với thanh bên (cùng nhóm duyệt), gần như không tốn thêm RAM.
             let name = opt(_target_frame_name);
-            let from_sidebar = _browser
-                .and_then(|b| b.main_frame())
-                .map(|f| crate::shell::is_sidebar_page(&s(&f.url())))
-                .unwrap_or(false);
-            if from_sidebar && name.starts_with("dw-") && name.len() < 24 {
-                PENDING_POP.with(|p| *p.borrow_mut() = Some(name));
-                return 0;
+            if name.starts_with("dw-") && name.len() < 24 {
+                let from = _browser.and_then(|b| b.main_frame()).map(|f| s(&f.url())).unwrap_or_default();
+                let from_sidebar = crate::shell::is_sidebar_page(&from);
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-pop] xin mở {name} từ {from}: {}", if from_sidebar { "cho" } else { "không cho" });
+                }
+                if from_sidebar {
+                    PENDING_POP.with(|p| *p.borrow_mut() = Some(name));
+                    return 0;
+                }
+                // Tên cửa sổ con của Deskway mà không phải từ thanh bên: không mở thành tab trống.
+                return 1;
             }
             let url = opt(target_url);
             defer(move |sh| sh.open_from(-1, url, false));
@@ -1165,7 +1170,11 @@ wrap_browser_view_delegate! {
             popup_browser_view: Option<&mut BrowserView>,
             _is_devtools: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            let (Some(pv), Some(name)) = (popup_browser_view, PENDING_POP.with(|p| p.borrow_mut().take())) else { return 0 };
+            let name = PENDING_POP.with(|p| p.borrow_mut().take());
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-pop] view cửa sổ con: {:?}", name);
+            }
+            let (Some(pv), Some(name)) = (popup_browser_view, name) else { return 0 };
             let parent = browser_view.and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
             NEW_POPS.with(|q| q.borrow_mut().push((parent, name, pv.clone())));
             defer(|sh| sh.attach_pops());

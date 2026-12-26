@@ -898,3 +898,6 @@ body.bar-top .top .nav { gap: 0; }
 .ovdlg select { height: 32px; border-radius: 8px; border: 0; padding: 0 8px; background: var(--card); color: var(--fg); font: inherit; }
 .ovundo { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; }
 .btn.danger { color: #fff; background: #c42b1c; }
+.dtop > * { white-space: nowrap; flex: none; }
+.dtop .dn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .dtop .dm + .dsp + .dm, .dtop .dsp + .dm { display: none; } }

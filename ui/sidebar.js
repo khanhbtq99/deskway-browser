@@ -1915,9 +1915,12 @@ function popOpen(name) {
   let p = POPS[name];
   if (p && p.win && !p.win.closed) return p;
   if (!native) return null;
+  // Không mở được (bị chặn) thì thôi, dùng cách cũ: tối đa 2 lần thử cho mỗi tên.
+  popOpen.fails = popOpen.fails || {};
+  if ((popOpen.fails[name] || 0) >= 2) return null;
   let win = null;
   try { win = window.open("", name); } catch (e) { win = null; }
-  if (!win) return null;
+  if (!win) { popOpen.fails[name] = (popOpen.fails[name] || 0) + 1; return null; }
   const d = win.document;
   d.open();
   d.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><base href="${esc(location.href)}"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="sidebar.css"></head><body class="pop" data-pop="${name}"></body></html>`);

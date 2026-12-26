@@ -69,7 +69,7 @@ Start-Sleep 8; Away
 Shot "1-dang-duyet-sang.jpg"
 
 # Mặt bàn: ghé từng tab một lúc để có ảnh, rồi mở mặt bàn.
-foreach ($t in TabsOf $st) { if (-not $t.sleeping) { Cmd ('{"cmd":"activate","tab":' + $t.id + '}'); Start-Sleep 3 } }
+foreach ($t in TabsOf $st) { if (-not $t.sleeping) { Cmd ('{"cmd":"activate","tab":' + $t.id + '}'); Start-Sleep 5 } }
 Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 3
 Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 4
 $st = Probe; "Mặt bàn mở: $($st.desk), ảnh tab trên đĩa: $($st.thumb_files)"
