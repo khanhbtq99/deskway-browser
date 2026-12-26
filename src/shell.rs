@@ -685,6 +685,7 @@ impl Shell {
                 l.set_flex_for_view(Some(&mut cv), 1);
             }
             ct.set_background_color(0xFF1E1E22);
+            sl.set_background_color(0xFF1E1E22);
             // Như Zen: trang web nằm trong một thẻ cách mép cửa sổ 8 px, nền xung quanh cùng màu thanh bên.
             self.content_layout = ct.set_to_box_layout(Some(&content_box(true, self.settings.sidebar_right)));
         }
@@ -4198,6 +4199,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.chrome_rgb = c;
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
+                    }
+                    // Chỗ chừa cho thanh bên: lộ ra khi thanh bên nổi lên giữa (thanh lệnh của thanh địa chỉ trên trang).
+                    if let Some(sl) = &self.slot {
+                        sl.set_background_color(c);
                     }
                     if let Some(w) = &self.window {
                         w.set_background_color(c);
