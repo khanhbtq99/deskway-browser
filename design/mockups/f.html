@@ -1,0 +1,61 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=block" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="common.js"></script><script src="shell.js"></script><script src="desk.js"></script>
+<link rel="stylesheet" href="base.css">
+<meta name="shot" content="1248x2680">
+<style>
+.tl{margin:0 4px 8px;padding:10px 10px 8px;border-radius:10px;background:var(--raised)}
+.tl .tlh{display:flex;justify-content:space-between;font-size:12.5px;color:var(--fg2)}
+.tl .tlh b{font-weight:500;color:var(--fg)}
+.tl .tr{position:relative;height:22px;margin-top:6px}
+.tl .ln{position:absolute;left:0;right:0;top:10px;height:2px;border-radius:1px;background:var(--line)}
+.tl .past{position:absolute;left:0;top:10px;height:2px;background:var(--acc);border-radius:1px}
+.tl .tk{position:absolute;top:6px;width:1px;height:10px;background:var(--mut);opacity:.5}
+.tl .kn{position:absolute;top:3px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--card);box-shadow:0 0 0 2px var(--acc),0 1px 3px rgba(0,0,0,.2)}
+.tl .lb{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
+.ghost{height:34px;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 10px;font-size:13.5px;color:var(--fg2);border:1px dashed rgba(58,99,201,.45);margin-top:2px}
+.ghost span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ghost em{font-style:normal;font-size:11.5px;color:var(--acc);display:flex;align-items:center;gap:4px}
+.ghost em .ic{width:13px;height:13px}
+.ghost .fav{opacity:.7}
+.ghost.back{border-style:solid;border-color:rgba(58,99,201,.35);background:var(--accsoft);color:var(--fg)}
+.then{position:absolute;inset:0}
+.then img{width:100%;display:block;filter:saturate(.85)}
+.bn{position:absolute;left:50%;top:16px;transform:translateX(-50%);height:44px;padding:0 6px 0 16px;border-radius:12px;background:var(--fg);color:var(--card);display:flex;align-items:center;gap:14px;font-size:13.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);white-space:nowrap}
+.bn .ic{width:16px;height:16px}
+.bn small{opacity:.7;font-size:12.5px}
+.bn .bb{height:32px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.14);display:flex;align-items:center;gap:6px}
+.bn .bb.pri{background:var(--acc);color:#fff}
+</style>
+</head><body>
+<div class="doc-h">Ý F · Ngược thời gian <small>Bản vẽ thử, chưa phải ứng dụng. Kéo thước thời gian để thấy không gian lúc sáng nay, mở lại tab đã đóng ngay tại chỗ cũ</small></div>
+<div id="out"></div>
+<script>
+const H0 = 8, H1 = 13.7;
+const tl = (h, label) => { const p = ((h - H0) / (H1 - H0) * 100).toFixed(1);
+  const ticks = [9,10,11,12,13].map(x => `<i class="tk" style="left:${((x-H0)/(H1-H0)*100).toFixed(1)}%"></i>`).join("");
+  return `<div class="tl"><div class="tlh"><span>${I("history")} Thời gian</span><b>${label}</b></div><div class="tr"><i class="ln"></i><i class="past" style="width:${p}%"></i>${ticks}<i class="kn" style="left:${p}%"></i></div><div class="lb"><span>8:00</span><span>10:00</span><span>12:00</span><span>Bây giờ</span></div></div>`; };
+const GH = [
+  { t: "Vé tàu Hà Nội – Hạ Long", d: "dsvn.vn", c: "đóng 10:05" },
+  { t: "Khách sạn Bãi Cháy gần biển", d: "booking.com", c: "đóng 10:20" },
+];
+const ghosts = (back) => GH.map((g, i) => `<div class="ghost ${back && i == 0 ? 'back' : ''}">${fav(g.d)}<span>${g.t}</span><em>${back && i == 0 ? I("check") + "đã mở lại" : I("rotate-ccw") + g.c}</em></div>`).join("");
+// Lúc 9:30: VnExpress chưa mở, các tab khác đã có; hai tab sau đó đã đóng hiện thành viền đứt.
+const atRow = (a) => (k) => k == "vn" ? "" : baseRow(k, a);
+const at930 = atRow("hl");
+const banner = `<div class="bn">${I("history")}<span>Đang xem lúc 9:30 <small>· ảnh lưu sẵn, không tốn RAM</small></span><span class="bb">${I("rotate-ccw")}Mở lại 2 tab đã đóng</span><span class="bb pri">Về bây giờ</span></div>`;
+const everyday = frame("1 · Dùng hằng ngày: giống hiện tại, thêm thước thời gian ở chân thanh bên", "light",
+  side({ foot: tl(H1, "Bây giờ · 13:42") }) + `<div class="page">${pageImg("vn")}</div>`);
+const special = frame("2 · Kéo thước về 9:30: thanh bên và trang trở lại như lúc đó, tab đã đóng hiện viền đứt", "light",
+  side({ row: at930, ghosts: ghosts(false), active: "hl", urlText: "vi.wikipedia.org", foot: tl(9.5, "Sáng nay · 9:30") }) + `<div class="page"><div class="then">${pageImg("hl")}</div>${banner}</div>`);
+const m = [
+  mini(1, "Bây giờ: thước ở cuối", "light", side({ foot: tl(H1, "Bây giờ · 13:42") }) + `<div class="page">${pageImg("vn")}</div>`),
+  mini(2, "Kéo về 11:00: VnExpress chưa mở nên ẩn đi", "light", side({ row: atRow("gh"), active: "gh", urlText: "github.com", foot: tl(11, "11:00") }) + `<div class="page">${pageImg("gh")}</div>`),
+  mini(3, "Kéo tiếp về 9:30: hai tab đã đóng hiện lại dạng viền đứt", "light", side({ row: at930, ghosts: ghosts(false), active: "hl", urlText: "vi.wikipedia.org", foot: tl(9.5, "9:30") }) + `<div class="page"><div class="then">${pageImg("hl")}</div>${banner}</div>`),
+  mini(4, "Bấm một tab viền đứt: mở lại đúng chỗ cũ", "light", side({ row: at930, ghosts: ghosts(true), active: "hl", urlText: "vi.wikipedia.org", foot: tl(9.5, "9:30") }) + `<div class="page"><div class="then">${pageImg("hl")}</div>${banner}</div>`),
+];
+document.getElementById("out").innerHTML = everyday + special + strip("3 · Kéo thước thời gian", m) +
+ `<div class="note"><b>Tốn gì:</b> ứng dụng đã lưu danh sách tab mỗi khi có thay đổi; chỉ cần giữ thêm các bản lưu trong ngày và một ảnh nhỏ của trang đang xem mỗi lần đổi tab. Không có trang nào chạy khi kéo thước, nên không tốn thêm RAM, chỉ tốn ít dung lượng ổ đĩa.</div>`;
+done();
+</script></body></html>

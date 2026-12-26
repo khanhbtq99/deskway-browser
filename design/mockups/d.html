@@ -1,0 +1,25 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=block" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="common.js"></script><script src="shell.js"></script><script src="desk.js"></script>
+<link rel="stylesheet" href="base.css">
+<meta name="shot" content="1248x2680">
+</head><body>
+<div class="doc-h">Ý D · Mặt bàn <small>Bản vẽ thử, chưa phải ứng dụng. Thu nhỏ ra là thấy cả không gian như một mặt bàn</small></div>
+<div id="out"></div>
+<script>
+const everyday = frame("1 · Dùng hằng ngày: giống hiện tại, thêm nút Mặt bàn ở chân thanh bên", "light",
+  side({ footBtn: `<div class="ws on" style="width:auto;padding:0 8px;gap:6px;display:flex">${I("layout-dashboard")}<span style="font-size:12.5px">Mặt bàn</span></div>` }) + `<div class="page">${pageImg("vn")}</div>`);
+const drag = sheet("gh", 610, 120, { lift: true, style: "z-index:4" }) + `<div style="position:absolute;left:300px;top:64px;width:232px;height:178px;border-radius:10px;border:1.5px dashed rgba(58,99,201,.45)"></div>`;
+const special = frame("2 · Mặt bàn: mỗi tab là một tờ, đảo là một khoảng có nhãn, đảo con là một chồng. Đang kéo tờ GitHub sang chỗ khác", "light",
+  side() + desk({ drag, hide: "gh", cursor: [700, 180] }));
+const m = [
+  mini(1, "Mở mặt bàn, rê chuột tới tờ Wikipedia", "light", side() + desk({ cursor: [150, 420] })),
+  mini(2, "Bấm vào: tờ nhấc lên, các tờ khác mờ đi", "light", side() + desk({ lift: "wk", dim: true, focus: "wk", on: "wk", cursor: [150, 410] })),
+  mini(3, "Tờ lớn dần thành trang", "light", side({ active: "wk" }) + `<div class="desk" style="opacity:1">${desk({ dim: true, focus: "none" }).replace(/^<div class="desk">/, '<div style="position:absolute;inset:0;opacity:.35">')}<div class="grow-sheet" style="left:60px;top:70px;width:780px;height:560px"><img src="${T.wk.img}"></div></div>`),
+  mini(4, "Trang Wikipedia mở đầy, thanh bên trỏ đúng tab", "light", side({ active: "wk" }) + `<div class="page">${pageImg("wk")}</div>`),
+];
+document.getElementById("out").innerHTML = everyday + special + strip("3 · Chuyển động khi bấm một tờ (khoảng 0,25 giây)", m) +
+ `<div class="note"><b>Tốn gì:</b> mỗi tờ là ảnh chụp lưu sẵn khi rời tab (khoảng 60 KB), không phải trang chạy thật, nên mở mặt bàn gần như không thêm RAM. Tab đang ngủ vẫn ngủ.</div>`;
+done();
+</script></body></html>

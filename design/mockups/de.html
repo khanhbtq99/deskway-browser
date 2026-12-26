@@ -1,0 +1,26 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=block" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="common.js"></script><script src="shell.js"></script><script src="desk.js"></script>
+<link rel="stylesheet" href="base.css">
+<meta name="shot" content="1248x2680">
+</head><body>
+<div class="doc-h">Ý D + E · Mặt bàn có nhiệt độ <small>Bản vẽ thử, chưa phải ứng dụng. Thanh bên như ý E, thu nhỏ ra thấy tờ nào đang nóng, tờ nào đã đóng băng</small></div>
+<div id="out"></div>
+<script>
+const er = (a) => (k) => erow(k, a);
+const s1 = frame("1 · Mặt bàn · sáng: viền cam là tab đang xem, số MB ở góc mỗi tờ, tờ đã ngủ phủ băng và ghi 0 MB", "light",
+  side({ row: er("vn"), foot: memFoot() }) + desk({ temp: true }));
+const s2 = frame("2 · Mặt bàn · tối: cùng cảnh, nhìn một lượt là biết nên cho ngủ tờ nào", "dark",
+  side({ row: er("vn"), foot: memFoot() }) + desk({ temp: true }));
+const g = (f, data) => ({ gh: { frost: f, data } });
+const m = [
+  mini(1, "GitHub vừa dùng: tờ rõ, giữ 142 MB", "light", side({ row: er("vn"), foot: memFoot() }) + desk({ temp: true, over: g(null, { temp: "warm" }) })),
+  mini(2, "Để yên lâu: ảnh nhạt màu dần", "light", side({ row: er("vn"), foot: memFoot() }) + desk({ temp: true, over: g(.3, { temp: "cool" }) })),
+  mini(3, "Cho ngủ: băng phủ kín, ghi 0 MB", "light", side({ row: er("vn"), foot: memFoot() }) + desk({ temp: true, over: g(.75, { temp: "frozen", mb: 0 }) })),
+  mini(4, "Bấm vào: băng tan, tờ lớn thành trang", "light", side({ row: er("gh"), active: "gh", foot: memFoot() }) + `<div class="desk">${desk({ temp: true, dim: true, focus: "none" }).replace(/^<div class="desk">/, '<div style="position:absolute;inset:0;opacity:.35">')}<div class="grow-sheet" style="left:60px;top:70px;width:780px;height:560px"><img src="${T.gh.img}"></div></div>`),
+];
+document.getElementById("out").innerHTML = s1 + s2 + strip("3 · Một tờ qua thời gian", m) +
+ `<div class="note"><b>Tốn gì:</b> như ý D (ảnh lưu sẵn, gần như không thêm RAM) cộng ý E (số MB đọc từ Chromium). Hai ý dùng chung một cách hiển thị nhiệt độ, nên làm E trước rồi D sau vẫn khớp nhau.</div>`;
+done();
+</script></body></html>
