@@ -3118,13 +3118,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     }
 
     fn focus_bar(&mut self, mode: &str) {
-        let top = self.pops.iter().find(|p| p.name == "dw-top" && p.shown && self.settings.bar_top && mode != "find");
-        if let Some(t) = top {
-            t.view.request_focus();
-        } else if let Some(sb) = &self.sidebar {
+        let js = format!("__dw.focusBar({})", serde_json::to_string(mode).unwrap());
+        // Thanh địa chỉ trên trang cũng gõ ở thanh lệnh nổi do thanh bên vẽ, nên bàn phím về thanh bên.
+        if let Some(sb) = &self.sidebar {
             sb.request_focus();
         }
-        self.ui_call(&format!("__dw.focusBar({})", serde_json::to_string(mode).unwrap()));
+        self.ui_call(&js);
     }
 
     pub fn close_browser_tab(&mut self, browser: i32) {
@@ -4415,8 +4414,14 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     eprintln!("[deskway-peek] {on} {center}");
                 }
                 self.peek = on;
-                self.center_bar = on && center && (self.settings.compact || self.settings.sidebar_icons);
+                self.center_bar = on && center && (self.settings.compact || self.settings.sidebar_icons || self.settings.bar_top);
                 self.apply_sidebar_width();
+                if self.center_bar {
+                    // Thanh lệnh nổi nhận bàn phím ngay (khi mở từ thanh địa chỉ trên trang, bàn phím đang ở nơi khác).
+                    if let Some(sb) = &self.sidebar {
+                        sb.request_focus();
+                    }
+                }
             }
         }
     }
