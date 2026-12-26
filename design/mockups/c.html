@@ -115,7 +115,7 @@ const browse=(t)=>`<div class="cap">Đang duyệt · ${t=='light'?'sáng':'tối
 const newtab=`<div class="cap">Tab mới · tối</div><div class="frame dark">${shell(`<div class="nt">
  <div class="hd"><h1>Tab mới</h1><span>Thứ Sáu 26/12 · 13:42</span></div>
  <div class="q">${I("search")}Tìm hoặc nhập địa chỉ<kbd>Ctrl L</kbd></div>
- <div class="g">${D.essentials.map((x,i)=>`<div>${fav(x.d)}${x.t}<kbd>Alt ${i+1}</kbd></div>`).join("")}</div>
+ <div class="g">${D.essentials.map((x,i)=>`<div>${fav(x.d)}${x.t}</div>`).join("")}</div>
  <div class="sum"><div class="h"><span>Mở gần đây</span><span class="mono">4</span></div>${D.recent.map(r=>`<div class="r">${fav(r.d)}<span>${r.t}</span><em>${r.when}</em></div>`).join("")}</div>
 </div>`)}</div>`;
 const settings=`<div class="cap">Cài đặt · sáng</div><div class="frame light">${shell(`<div class="stt">
@@ -127,7 +127,6 @@ const settings=`<div class="cap">Cài đặt · sáng</div><div class="frame lig
   <div class="it"><div class="l"><b>Cho tab ngủ sau</b><small>Tab ngủ không tốn RAM, bấm vào là mở lại</small></div><div class="v">30 phút ${I("chevron-down")}</div></div>
   <div class="it"><div class="l"><b>Chặn quảng cáo</b><small>Cả quảng cáo YouTube và đoạn tài trợ</small></div><div class="sw on"></div></div>
   <div class="it"><div class="l"><b>Thanh bên thu gọn</b><small>Chỉ còn cột biểu tượng</small></div><div class="sw"></div></div>
-  <div class="it"><div class="l"><b>Mở cùng Windows</b></div><div class="sw"></div></div>
  </div></main></div>`)}</div>`;
 document.getElementById("out").innerHTML=browse("dark")+browse("light")+newtab+settings;
 done();
