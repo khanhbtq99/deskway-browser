@@ -1,0 +1,27 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="shot" content="1248x4200">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1248px;background:#e9e9ea;font-family:Inter,sans-serif;color:#1a1a1c;padding:24px}
+.doc-h{height:48px;font-size:20px;font-weight:500}.doc-h small{font-size:14px;color:#6b6b70;font-weight:400;margin-left:10px}
+.cap{height:36px;display:flex;align-items:center;font-size:14px;color:#55555a}
+.frame{width:1200px;height:750px;margin-bottom:24px;overflow:hidden;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.10);position:relative}
+.frame iframe.sb{position:absolute;left:0;top:0;width:264px;height:750px;border:0}
+.frame .pg{position:absolute;left:264px;top:8px;right:8px;bottom:8px;overflow:hidden;background:#fff}
+.frame .pg img{width:100%;display:block}
+.frame .pg iframe{width:100%;height:100%;border:0;display:block}
+</style></head><body>
+<div class="doc-h">Ứng dụng thật (giao diện chạy trong trình duyệt để xem trước)<small>thanh bên, tab mới và cài đặt là mã của Deskway; trang bên phải là ảnh VnExpress</small></div>
+<script>
+const L="rgb(227, 228, 238)", Dk="rgb(33, 34, 43)";
+const f=(cap,theme,q,page)=>`<div class="cap">${cap}</div><div class="frame" style="background:${theme=='light'?L:Dk}"><iframe class="sb" src="../../ui/sidebar.html?theme=${theme}&fav=1&${q}"></iframe><div class="pg">${page}</div></div>`;
+const img='<img src="pages/vnexpress.png">';
+document.write(
+ f("1 · Đang duyệt · sáng","light","noprompt=1",img)+
+ f("2 · Đang duyệt · tối, có thẻ xin quyền của tab đang mở","dark","",img)+
+ f("3 · Bấm dải RAM: từng tab giữ bao nhiêu, cho ngủ","light","noprompt=1&mempop=1",img)+
+ f("4 · Tab mới · sáng","light","noprompt=1",'<iframe src="../../ui/newtab.html"></iframe>')+
+ f("5 · Cài đặt · tối","dark","noprompt=1",'<iframe src="../../ui/settings.html?theme=dark"></iframe>'));
+</script>
+</body></html>

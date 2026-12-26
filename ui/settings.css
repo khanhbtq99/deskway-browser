@@ -1,33 +1,36 @@
 /* Trang cài đặt của Deskway. Cùng bảng màu và chữ với thanh bên (Deskmark: xám than chì, mực đen).
    Vỏ yên lặng: chỉ xám và màu mực. Dấu riêng: vạch thẻ 2 px ở mục đang chọn, như tab đang mở ở thanh bên. */
 :root {
-  --bg: #0f0f11;
-  --card: #18181b;
-  --raised: #232328;
-  --hover: #1d1d21;
-  --line: rgba(255, 255, 255, .1);
-  --fg: #ececef;
-  --fg-dim: #bcbcc5;
-  --fg-faint: #8f8f99;
-  --accent: #ececef;
-  --on-accent: #0f0f11;
+  /* Kiểu A "Liền khối", cùng bảng màu với thanh bên. Bảng tối. */
+  --bg: #1d1f24;
+  --card: #17181c;
+  --raised: #2a2c33;
+  --hover: rgba(235, 238, 245, .05);
+  --line: rgba(235, 238, 245, .09);
+  --fg: #eceef3;
+  --fg-dim: #a8acb8;
+  --fg-faint: #868b98;
+  --accent: #86a6f0;
+  --accsoft: rgba(134, 166, 240, .16);
+  --on-accent: #0d1424;
   --danger: #f0877f;
   --font: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Space Grotesk", var(--font);
+  --font-display: var(--font);
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f4f4f5;
-  --card: #ffffff;
+  --bg: #ffffff;
+  --card: #ecedf1;
   --raised: #ffffff;
-  --hover: #ededef;
-  --line: rgba(9, 9, 11, .1);
-  --fg: #111113;
-  --fg-dim: #3c3c44;
-  --fg-faint: #6b6b74;
-  --accent: #111113;
+  --hover: rgba(20, 24, 40, .045);
+  --line: rgba(20, 24, 40, .10);
+  --fg: #16181d;
+  --fg-dim: #4d525e;
+  --fg-faint: #676c7a;
+  --accent: #3a63c9;
+  --accsoft: rgba(58, 99, 201, .12);
   --on-accent: #ffffff;
   --danger: #b42318;
   color-scheme: light;
@@ -182,3 +185,27 @@ kbd + kbd { margin-left: 4px; }
 .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; color: var(--fg-dim); box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
 
 .ui-css { display: block; width: calc(100% - 32px); margin: 0 16px 14px; min-height: 90px; resize: vertical; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised, transparent); color: inherit; font: 12px "JetBrains Mono", Consolas, monospace; }
+
+
+/* ================= Kiểu A "Liền khối" ================= */
+.nav h1 { font: 500 20px/28px var(--font); }
+.search { background: var(--card); box-shadow: none; }
+#nav a.on { background: var(--card); box-shadow: none; }
+#nav a.on::before { display: none; }
+#nav a:hover { background: var(--hover); }
+section > h2 { font: 500 20px/28px var(--font); letter-spacing: -.01em; }
+.card { background: var(--card); border-radius: 14px; box-shadow: none; }
+.row { min-height: 56px; }
+.row + .row { border-top: 1px solid var(--line); }
+select { background-color: var(--raised); }
+.seg { background: var(--raised); }
+.seg button.on { background: var(--card); box-shadow: none; }
+.switch { background: var(--line); box-shadow: none; }
+.switch::after { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+.switch.on::after { background: #fff; }
+.btn { background: var(--raised); }
+.meter i.a { background: var(--accent); }
+.toast { background: var(--fg); color: var(--bg); box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; height: 0; }

@@ -18,12 +18,6 @@ jobs:
           google-chrome --version
           cap(){ google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1000,$3 --virtual-time-budget=15000 --lang=vi --screenshot=pages/$1.png "$2" || true; }
           cap vnexpress https://vnexpress.net/ 1500
-          cap wiki "https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i" 900
-          sleep 20; cap halong "https://vi.wikipedia.org/wiki/V%E1%BB%8Bnh_H%E1%BA%A1_Long" 900
-          if [ $(stat -c%s pages/halong.png) -lt 120000 ]; then sleep 30; cap halong "https://vi.m.wikipedia.org/wiki/V%E1%BB%8Bnh_H%E1%BA%A1_Long" 900; fi
-          cap youtube "https://www.youtube.com/results?search_query=h%C3%A0+n%E1%BB%99i" 900
-          cap github https://github.com/khanhbtq99/deskway-browser 900
-          cap weather https://www.timeanddate.com/weather/vietnam/hanoi/ext 900
           python3 - <<'PY'
           from PIL import Image
           im=Image.open('pages/vnexpress.png').convert('RGB'); w,h=im.size
@@ -39,7 +33,7 @@ jobs:
       - name: Vẽ các hướng thiết kế
         working-directory: design/mockups
         run: |
-          for f in d e de f; do
+          for f in app; do
             size=$(grep -o 'name="shot" content="[0-9x]*"' $f.html | grep -o '[0-9]*x[0-9]*' | tr x ,)
             google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files --window-size=$size --virtual-time-budget=15000 --screenshot=out/$f.png "file://$PWD/$f.html"
           done
@@ -47,7 +41,7 @@ jobs:
       - name: In ảnh ra nhật ký
         working-directory: design/mockups
         run: |
-          for f in out/*.png pages/halong.png pages/youtube.png; do
+          for f in out/*.png; do
             n=$(basename $f .png)
             python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)" $f /tmp/$n.jpg 2>/dev/null || cp $f /tmp/$n.jpg
             echo "BEGIN-IMAGE $n.jpg"; base64 -w0 /tmp/$n.jpg; echo; echo "END-IMAGE"

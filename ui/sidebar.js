@@ -8,6 +8,7 @@ const ICON = {
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="m16 10 4 4m0-4-4 4"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  snow: '<svg viewBox="0 0 24 24"><path d="m10 20-1.25-2.5L6 18"/><path d="M10 4 8.75 6.5 6 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6h-4"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h6.5L10 9"/><path d="m20 10-1.5 2 1.5 2"/><path d="M22 12h-6.5L14 15"/><path d="m4 10 1.5 2L4 14"/><path d="m7 21 3-6-1.5-3"/><path d="m7 3 3 6h4"/></svg>',
   reload: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -59,6 +60,7 @@ const importState = { sources: [], scanned: false, busy: null, result: null };
 const pwState = { loaded: false, count: 0, sites: [], msg: null, open: false, confirm: false };
 
 window.__dw = {
+  mem(d) { MEM = d || { tabs: {}, total: 0 }; renderMem(); },
   closeBar: () => { $("#bar-input").blur(); closeBar(); },
   update(state) {
     S = state;
@@ -132,12 +134,14 @@ function tabRow(t, ctx) {
   const active = S.active === t.id;
   const split = S.split && S.split.includes(t.id);
   const detached = (S.detached || []).includes(t.id);
-  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached"].filter(Boolean).join(" ");
+  const temp = tempsOn() ? tempOf(t) : "";
+  const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw"].filter(Boolean).join(" ");
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(t.title)}\n${esc(t.url)}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
     <span class="title">${esc(t.label || t.title || "Tab mới")}</span>
     ${t.muted ? `<span class="snd" data-mute="${t.id}" title="Đã tắt tiếng, bấm để bật">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="Đang phát âm thanh, bấm để tắt tiếng">${ICON.sound}</span>` : ""}
-    ${t.sleeping ? '<span class="zz" title="Đang ngủ, không tốn RAM">ngủ</span>' : ""}
+    ${t.sleeping ? `<span class="zz ice" title="Đang ngủ, không giữ RAM. Bấm vào là mở lại">${ICON.snow}</span>` : temp ? `<i class="tdot" title="${esc(tempText(t, temp))}"></i>` : ""}
     <button class="x" data-close="${t.id}" title="Đóng (Ctrl+W)">${ICON.close}</button>
   </div>`;
 }
@@ -150,11 +154,114 @@ function hexRgb(v) {
   return r ? r[1].split(",").slice(0, 3).map((x) => parseFloat(x)) : null;
 }
 
+// ---------------- Nhiệt độ tab ----------------
+// Nóng: đang xem hoặc vừa dùng. Nguội dần theo thời gian để yên. Đóng băng: đã cho ngủ, không giữ RAM.
+let MEM = { tabs: {}, total: 0 };
+function tempsOn() { return !S || !S.settings || S.settings.tab_temps !== false; }
+function tempOf(t) {
+  if (t.sleeping) return "frozen";
+  if (S.active === t.id || (S.split || []).includes(t.id)) return "hot";
+  if (!t.lastActive) return "warm";
+  const age = Date.now() / 1000 - t.lastActive;
+  const m = Math.max(5, (S.settings && S.settings.sleep_minutes) || 30) * 60;
+  if (age < Math.min(300, m / 6)) return "hot";
+  if (age < m / 2) return "warm";
+  return "cool";
+}
+function agoText(t) {
+  if (!t.lastActive) return "";
+  const m = Math.floor((Date.now() / 1000 - t.lastActive) / 60);
+  return m < 1 ? "vừa dùng" : m < 60 ? `${m} phút trước` : `${Math.floor(m / 60)} giờ trước`;
+}
+function memText(id) {
+  const m = MEM.tabs[id];
+  if (!m) return "";
+  return (m.shared ? "khoảng " : "") + m.mb + " MB";
+}
+function tempText(t, temp) {
+  const mb = memText(t.id);
+  const word = { hot: "Đang dùng", warm: "Vừa dùng", cool: "Để yên đã lâu, sắp được cho ngủ" }[temp] || "";
+  return [word, agoText(t), mb && "giữ " + mb].filter(Boolean).join(" · ");
+}
+function spaceTabs() {
+  const out = [];
+  for (const t of (S.space.pinned || [])) if (!t.shared) out.push(t);
+  for (const it of S.space.items) {
+    if (it.kind === "tab") out.push(it.tab);
+    else if (it.kind === "island") out.push(...it.tabs);
+  }
+  return out.filter(Boolean);
+}
+function renderMem() {
+  const el = $("#mem");
+  if (!el) return;
+  if (!S || !tempsOn()) { el.hidden = true; return; }
+  const tabs = spaceTabs();
+  const live = tabs.filter((t) => !t.sleeping && MEM.tabs[t.id]).sort((a, b) => MEM.tabs[b.id].mb - MEM.tabs[a.id].mb);
+  const asleep = tabs.filter((t) => t.sleeping).length;
+  const approx = Object.values(MEM.tabs).some((m) => m.shared);
+  const seg = live.map((t) => `<i class="seg-${tempOf(t)}" style="flex:${Math.max(1, MEM.tabs[t.id].mb)}"></i>`).join("");
+  const here = live.reduce((a, t) => a + MEM.tabs[t.id].mb, 0);
+  const other = Math.max(0, (MEM.total || 0) - here);
+  el.hidden = false;
+  el.innerHTML = `<div class="ml"><span>Tab đang giữ <b class="num">${approx ? "khoảng " : ""}${MEM.total || 0} MB</b></span>
+    <span class="mi">${asleep ? `${ICON.snow}${asleep} tab ngủ` : ""}</span></div>
+    <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}</div>`;
+  el.title = "Bấm để xem từng tab giữ bao nhiêu RAM";
+  if ($("#mempop")) renderMemPop();
+}
+function renderMemPop() {
+  let el = $("#mempop");
+  if (!el) { el = document.createElement("div"); el.id = "mempop"; el.className = "mempop"; document.body.appendChild(el); }
+  const tabs = spaceTabs();
+  const live = tabs.filter((t) => !t.sleeping).sort((a, b) => ((MEM.tabs[b.id] || {}).mb || 0) - ((MEM.tabs[a.id] || {}).mb || 0));
+  const asleep = tabs.filter((t) => t.sleeping);
+  const front = (id) => S.active === id || (S.split || []).includes(id);
+  const row = (t) => {
+    const temp = tempOf(t);
+    const right = t.sleeping ? `<span class="mp-ice">${ICON.snow}đang ngủ</span>`
+      : front(t.id) ? `<span class="mp-on">đang mở</span>`
+      : `<button class="btn mp-sleep" data-sleep="${t.id}">${ICON.snow}Cho ngủ</button>`;
+    return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(t.label || t.title || t.url)}<small>${esc(t.sleeping ? "không giữ RAM" : agoText(t))}</small></span>
+      <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || "đang đọc")}</b>${right}</div>`;
+  };
+  const can = live.filter((t) => !front(t.id)).length;
+  const approx = Object.values(MEM.tabs).some((m) => m.shared);
+  el.innerHTML = `<div class="mp-h"><strong>RAM của ${esc(S.space.name)}</strong><span class="num">${MEM.total || 0} MB</span></div>
+    <div class="mp-list">${live.map(row).join("")}${asleep.map(row).join("")}</div>
+    ${approx ? `<div class="mp-note">Vài tab dùng chung một tiến trình nên số của chúng là ước lượng.</div>` : ""}
+    <div class="mp-f"><span>Tự cho ngủ sau ${(S.settings && S.settings.sleep_minutes) || 0} phút để yên</span>
+    ${can ? `<button class="btn primary" data-act="sleep-all">${ICON.snow}Cho ngủ ${can} tab</button>` : ""}</div>`;
+}
+function closeMemPop() { const el = $("#mempop"); if (el) el.remove(); }
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#mem")) { if ($("#mempop")) closeMemPop(); else renderMemPop(); return; }
+  const sl = e.target.closest("[data-sleep]");
+  if (sl) { send({ cmd: "sleep", tab: +sl.dataset.sleep }); return; }
+  if (e.target.closest('[data-act="sleep-all"]')) {
+    for (const t of spaceTabs()) if (!t.sleeping && S.active !== t.id && !(S.split || []).includes(t.id)) send({ cmd: "sleep", tab: t.id });
+    return;
+  }
+  if ($("#mempop") && !e.target.closest("#mempop")) closeMemPop();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPop(); });
+// Chấm nhiệt độ nguội dần theo thời gian: vẽ lại mỗi phút.
+setInterval(() => { if (S && tempsOn() && !barMode) render(); }, 60000);
+
+// Thanh lệnh nổi: báo chiều cao nội dung để khung co vừa ô lệnh và gợi ý.
+const barRO = new ResizeObserver(() => {
+  if (!document.body.classList.contains("centerbar")) return;
+  const h = Math.ceil($(".bar-wrap").getBoundingClientRect().height) + 20;
+  if (h !== barRO.last) { barRO.last = h; send({ cmd: "bar_height", px: h }); }
+});
+barRO.observe(document.querySelector(".bar-wrap"));
+
 function tintBg() {
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
-  const k = document.documentElement.dataset.theme === "light" ? 0.16 : 0.18;
+  // Kiểu A: chỉ ngả rất nhẹ theo màu không gian, nền vẫn trung tính.
+  const k = document.documentElement.dataset.theme === "light" ? 0.06 : 0.07;
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 
@@ -251,10 +358,16 @@ function render() {
   ).join("");
 
   renderCards();
+  renderMem();
+  // Trang tab mới đọc trang ghim và giao diện sáng tối từ đây (cùng nguồn trang).
+  try {
+    const nt = JSON.stringify({ theme: document.documentElement.dataset.theme, pinned: S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon })) });
+    if (nt !== render.nt) { render.nt = nt; localStorage.setItem("dw.nt", nt); }
+  } catch (e) {}
   $("#panels").innerHTML = (st.panels || []).map((p, i) => {
     let host = ""; try { host = new URL(p.url).host; } catch (e) {}
     const icon = host ? `https://${host}/favicon.ico` : "";
-    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)}">${fav({ title: p.name, favicon: icon }, 18)}</button>`;
+    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)}">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
   }).join("");
   const running = (S.downloads || []).filter((d) => d.state === "running");
   // Tải xuống mới: mũi tên rơi vào nút tải xuống (như hiệu ứng của Zen).
@@ -297,6 +410,8 @@ function render() {
     return islandHtml(it);
   }).join("");
   $("#list").scrollTop = scroll;
+  // Nhớ tab nào đang ngủ, để lần vẽ sau tab vừa thức dậy có hiệu ứng băng tan.
+  render.asleep = new Set(spaceTabs().filter((t) => t.sleeping).map((t) => t.id));
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
@@ -1405,15 +1520,16 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 
 const demo = (() => {
   let id = 100;
-  const T = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, ...extra });
+  const now = Date.now() / 1000;
+  const T = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, lastActive: now - 60 * (extra.ago || 3), ...extra });
   const gh = T("GitHub · rust-lang/rust", "https://github.com/rust-lang/rust");
   const yt = T("YouTube", "https://www.youtube.com/", { sleeping: true });
   const mail = T("Hộp thư · Gmail", "https://mail.google.com/");
   const vne = T("VnExpress - Báo tiếng Việt nhiều người xem nhất", "https://vnexpress.net/", { blocked: 37 });
-  const a1 = T("Thời tiết Hà Nội cuối tuần", "https://vnexpress.net/thoi-tiet", { loading: true });
-  const a2 = T("Giá xăng dầu hôm nay", "https://vnexpress.net/kinh-doanh");
+  const a1 = T("Thời tiết Hà Nội cuối tuần", "https://vnexpress.net/thoi-tiet", { ago: 9 });
+  const a2 = T("Giá xăng dầu hôm nay", "https://vnexpress.net/kinh-doanh", { ago: 21 });
   const rs = T("Lofi chill mix · YouTube Music", "https://music.youtube.com/watch?v=x", { audible: true });
-  const rs2 = T("adblock - Rust", "https://docs.rs/adblock/", { muted: true });
+  const rs2 = T("adblock - Rust", "https://docs.rs/adblock/", { muted: true, ago: 25 });
   const fb = T("Facebook", "https://www.facebook.com/", { sleeping: true });
   const st = {
     spaces: [{ id: 1, name: "Cá nhân", icon: "home", color: "violet" }, { id: 2, name: "Công việc", icon: "work", color: "blue" }, { id: 3, name: "Học Rust", icon: "book", color: "green" }],
@@ -1456,7 +1572,23 @@ else {
   const q = new URLSearchParams(location.search);
   if (q.get("theme")) demo.state.settings.theme = q.get("theme");
   if (q.get("compact")) demo.state.settings.compact = true;
+  if (q.get("fav")) {
+    const walk = (t) => { if (t && t.url) t.favicon = "https://www.google.com/s2/favicons?sz=64&domain=" + new URL(t.url).hostname; };
+    demo.state.space.pinned.forEach(walk);
+    demo.state.space.items.forEach((it) => it.kind === "tab" ? walk(it.tab) : it.tabs.forEach(walk));
+  }
+  if (q.get("noprompt")) demo.state.prompts = [];
   __dw.update(demo.state);
+  {
+    const live = [];
+    demo.state.space.items.forEach((it) => (it.kind === "tab" ? [it.tab] : it.tabs).forEach((t) => { if (!t.sleeping) live.push(t); }));
+    demo.state.space.pinned.forEach((t) => { if (!t.sleeping) live.push(t); });
+    const mbs = [186, 96, 74, 142, 58, 61, 120, 44];
+    const tabs = {};
+    live.forEach((t, i) => { tabs[t.id] = { mb: mbs[i % mbs.length], shared: i === 2 }; });
+    __dw.mem({ tabs, total: Object.values(tabs).reduce((a, m) => a + m.mb, 0) + 40 });
+  }
+  if (q.get("mempop")) setTimeout(() => $("#mem").click(), 50);
   if (q.get("menu")) setTimeout(() => {
     const el = document.querySelector(`[data-tab="${demo.state.active}"]`);
     const r = el.getBoundingClientRect();

@@ -85,6 +85,7 @@ function memory() {
     </div></div>
     <div class="card">
       ${row("Nén tab ẩn sau", "Tab không xem được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ", sel("cold_seconds", [[10, "10 giây"], [30, "30 giây"], [120, "2 phút"], [600, "10 phút"], [0, "Tắt"]]))}
+      ${row("Tab nóng lạnh", "Chấm cam cho tab đang dùng, nhạt dần khi để yên, lớp băng cho tab ngủ; dải RAM ở chân thanh bên", sw("tab_temps"))}
       ${row("Cho tab ngủ sau", "Tab ngủ không còn tiến trình nào", sel("sleep_minutes", [[5, "5 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [240, "4 giờ"], [0, "Không bao giờ"]]))}
       ${row("Số tab chạy cùng lúc", "Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính", sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, "Không giới hạn"]]))}
       ${row("Tự lưu trữ tab lâu không dùng", `Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ <span class="num">${S.archived || 0}</span> tab`, sel("archive_hours", [[0, "Tắt"], [12, "12 giờ"], [24, "1 ngày"], [168, "7 ngày"], [720, "30 ngày"]]))}
@@ -370,7 +371,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });
