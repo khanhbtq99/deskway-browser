@@ -184,6 +184,7 @@ pub mod acc {
     pub const SPLIT_COLS: i32 = 1033;
     pub const SPLIT_ROWS: i32 = 1034;
     pub const UNSPLIT: i32 = 1035;
+    pub const NEW_WINDOW: i32 = 1036;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -317,6 +318,47 @@ pub struct Shell {
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
     panels: HashMap<usize, (BrowserView, OverlayController)>,
     panel_open: Option<usize>,
+    /// Các cửa sổ khác (không đang dùng). Các trường cửa sổ ở trên luôn là của cửa sổ đang dùng (`cur_win`).
+    wins: Vec<(u32, WinCtx)>,
+    cur_win: u32,
+    next_win: u32,
+    /// View của tab đang thức nằm trong khung nội dung của cửa sổ nào.
+    view_win: HashMap<TabId, u32>,
+    /// Không gian cửa sổ đang dùng hiện ở lần vẽ trước.
+    last_space: SpaceId,
+    /// Đang tạm mượn cửa sổ khác (không phải đổi cửa sổ thật): bỏ qua các lớp nổi gắn với cửa sổ đang dùng.
+    temp_ctx: bool,
+    extra_push: bool,
+}
+
+/// Phần riêng của từng cửa sổ (Zen: mỗi cửa sổ một không gian, thanh bên riêng).
+#[derive(Default)]
+struct WinCtx {
+    window: Option<Window>,
+    sidebar: Option<BrowserView>,
+    sidebar_ctrl: Option<OverlayController>,
+    content: Option<Panel>,
+    slot: Option<Panel>,
+    drag_regions: Vec<DraggableRegion>,
+    content_layout: Option<BoxLayout>,
+    root_layout: Option<BoxLayout>,
+    split: Vec<TabId>,
+    split_mode: u8,
+    peek: bool,
+    center_bar: bool,
+    prev_visible: Vec<TabId>,
+    space: SpaceId,
+    last_space: SpaceId,
+    allow: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+
+/// Gỡ view khỏi khung đang chứa nó (khung của cửa sổ nào cũng được).
+fn unparent(view: &BrowserView) {
+    let v = View::from(view);
+    if let Some(p) = v.parent_view().and_then(|p| p.as_panel()) {
+        let mut v = v.clone();
+        p.remove_child_view(Some(&mut v));
+    }
 }
 
 thread_local! {
@@ -439,10 +481,17 @@ pub fn start() {
         chrome_rgb: 0xFF1E1E22,
         panels: HashMap::new(),
         panel_open: None,
+        wins: Vec::new(),
+        cur_win: 0,
+        next_win: 1,
+        view_win: HashMap::new(),
+        last_space: 0,
+        temp_ctx: false,
+        extra_push: false,
     };
     SHELL.with(|c| *c.borrow_mut() = Some(shell));
 
-    let mut delegate = MainWindowDelegate::new();
+    let mut delegate = MainWindowDelegate::new(0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
     window_create_top_level(Some(&mut delegate));
 
     // Đồng hồ cho tab ngủ: kiểm tra mỗi phút. Tab lạnh: mỗi 5 giây. Bản mới: sau 20 giây, rồi mỗi 6 giờ.
@@ -485,6 +534,26 @@ impl Shell {
     // ---------------- Dựng cửa sổ ----------------
 
     pub fn on_window_created(&mut self, window: Window) {
+        self.build_window(window);
+
+        // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
+        if self.session.active_tab().is_none() {
+            let url = std::env::args()
+                .skip(1)
+                .find(|a| !a.starts_with('-'))
+                .map(|a| to_url(&a, &self.settings))
+                .unwrap_or_else(newtab_url);
+            self.session.open_tab(&url, None, true);
+        }
+        self.last_space = self.session.active_space;
+        self.show_active();
+        if std::env::var("DESKWAY_SELFTEST").is_ok() {
+            self.selftest_start();
+        }
+    }
+
+    /// Dựng thanh bên, khung nội dung, phím tắt cho một cửa sổ (cửa sổ chính hay cửa sổ thêm).
+    fn build_window(&mut self, window: Window) {
         // Icon Deskway cho cửa sổ và thanh tác vụ (file chạy trên Windows cũng có icon riêng, xem build.rs).
         if let Some(mut img) = image_create() {
             img.add_png(1.0, Some(crate::ui::ICON_32));
@@ -547,20 +616,241 @@ impl Shell {
         }
         self.window = Some(window);
         self.apply_sidebar_width();
+    }
 
-        // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
+    // ---------------- Nhiều cửa sổ ----------------
+
+    /// Đổi các trường cửa sổ của vỏ sang cửa sổ `target` (không làm gì khác).
+    fn swap_ctx(&mut self, target: u32) -> bool {
+        if target == self.cur_win {
+            return true;
+        }
+        let Some(i) = self.wins.iter().position(|(id, _)| *id == target) else { return false };
+        let (_, mut c) = self.wins.remove(i);
+        std::mem::swap(&mut self.window, &mut c.window);
+        std::mem::swap(&mut self.sidebar, &mut c.sidebar);
+        std::mem::swap(&mut self.sidebar_ctrl, &mut c.sidebar_ctrl);
+        std::mem::swap(&mut self.content, &mut c.content);
+        std::mem::swap(&mut self.slot, &mut c.slot);
+        std::mem::swap(&mut self.drag_regions, &mut c.drag_regions);
+        std::mem::swap(&mut self.content_layout, &mut c.content_layout);
+        std::mem::swap(&mut self.root_layout, &mut c.root_layout);
+        std::mem::swap(&mut self.split, &mut c.split);
+        std::mem::swap(&mut self.split_mode, &mut c.split_mode);
+        std::mem::swap(&mut self.peek, &mut c.peek);
+        std::mem::swap(&mut self.center_bar, &mut c.center_bar);
+        std::mem::swap(&mut self.prev_visible, &mut c.prev_visible);
+        std::mem::swap(&mut self.last_space, &mut c.last_space);
+        let mine = self.session.active_space;
+        let mut theirs = c.space;
+        if self.session.space(theirs).is_none() {
+            // Không gian của cửa sổ kia đã bị xoá: lấy một không gian chưa cửa sổ nào hiện.
+            let shown: Vec<SpaceId> = self.wins.iter().map(|(_, w)| w.space).chain(std::iter::once(mine)).collect();
+            theirs = self.session.spaces.iter().map(|s| s.id).find(|id| !shown.contains(id)).unwrap_or(mine);
+        }
+        self.session.active_space = theirs;
+        c.space = mine;
+        self.wins.push((self.cur_win, c));
+        self.cur_win = target;
+        true
+    }
+
+    /// Chạy `f` trong ngữ cảnh cửa sổ `win` rồi trả lại cửa sổ đang dùng.
+    fn with_win(&mut self, win: u32, f: impl FnOnce(&mut Shell)) {
+        if win == self.cur_win {
+            f(self);
+            return;
+        }
+        let old = self.cur_win;
+        let was = self.temp_ctx;
+        if self.swap_ctx(win) {
+            self.temp_ctx = true;
+            f(self);
+            self.temp_ctx = was;
+            self.swap_ctx(old);
+        }
+    }
+
+    /// Người dùng chuyển sang cửa sổ `win` (bấm vào, phím tắt, lệnh từ thanh bên của cửa sổ đó).
+    pub fn focus_window(&mut self, win: u32) {
+        if win == self.cur_win || !self.wins.iter().any(|(id, _)| *id == win) {
+            return;
+        }
+        // Lớp nổi (xem nhanh, bảng web) gắn với cửa sổ đang dùng: đóng trước khi đổi.
+        if self.peek_view.is_some() {
+            self.close_peek();
+        }
+        if let Some(i) = self.panel_open.take() {
+            if let Some((_, c)) = self.panels.get(&i) {
+                c.set_visible(0);
+            }
+        }
+        self.mru_cycle = None;
+        self.swap_ctx(win);
+        self.apply_sidebar_width();
+        self.show_active();
+    }
+
+    /// Gọi hàm JS trên thanh bên của cửa sổ `win`.
+    pub fn with_win_pub(&mut self, win: u32, js: &str) {
+        let js = js.to_string();
+        self.with_win(win, move |sh| {
+            if let Some(f) = sh.sidebar.as_ref().and_then(|v| v.browser()).and_then(|b| b.main_frame()) {
+                f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://shell")), 0);
+            }
+        });
+    }
+
+    fn win_of_sidebar(&self, browser: i32) -> Option<u32> {
+        let id_of = |v: &Option<BrowserView>| v.as_ref().and_then(|v| v.browser()).map(|b| b.identifier());
+        if id_of(&self.sidebar) == Some(browser) {
+            return Some(self.cur_win);
+        }
+        self.wins.iter().find(|(_, c)| id_of(&c.sidebar) == Some(browser)).map(|(id, _)| *id)
+    }
+
+    /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
+    pub fn handle_from(&mut self, browser: i32, cmd: Command) {
+        if let Some(w) = self.win_of_sidebar(browser) {
+            self.focus_window(w);
+        }
+        self.handle(cmd);
+    }
+
+    fn content_of(&self, win: u32) -> Option<(Panel, Option<BoxLayout>)> {
+        if win == self.cur_win {
+            return self.content.clone().map(|c| (c, self.content_layout.clone()));
+        }
+        self.wins.iter().find(|(id, _)| *id == win).and_then(|(_, c)| c.content.clone().map(|ct| (ct, c.content_layout.clone())))
+    }
+
+    /// Tab đang hiện ở các cửa sổ khác (không cho ngủ, không ẩn).
+    fn others_visible(&self) -> Vec<TabId> {
+        let mut v = Vec::new();
+        for (_, c) in &self.wins {
+            let Some(a) = self.session.space(c.space).and_then(|s| s.active) else { continue };
+            if c.split.contains(&a) { v.extend(c.split.iter().copied()) } else { v.push(a) }
+        }
+        v
+    }
+
+    fn visible_all(&self) -> Vec<TabId> {
+        let mut v = self.visible_tabs();
+        v.extend(self.others_visible());
+        v
+    }
+
+    /// Mở cửa sổ mới (Ctrl+N) với một không gian chưa cửa sổ nào hiện, như cửa sổ mới của Zen.
+    fn open_window(&mut self, space: Option<SpaceId>) {
+        let shown: Vec<SpaceId> = self.wins.iter().map(|(_, w)| w.space).chain(std::iter::once(self.session.active_space)).collect();
+        if let Some(sp) = space {
+            if let Some((id, _)) = self.wins.iter().find(|(_, w)| w.space == sp) {
+                // Không gian đã có cửa sổ riêng: đưa cửa sổ đó lên.
+                let id = *id;
+                self.with_win(id, |sh| { if let Some(w) = &sh.window { w.activate(); } });
+                return;
+            }
+            if sp == self.session.active_space {
+                return;
+            }
+        }
+        let sp = space.or_else(|| self.session.spaces.iter().map(|s| s.id).find(|id| !shown.contains(id) && self.session.space(*id).map(|s| s.profile != "private").unwrap_or(false)));
+        let sp = match sp {
+            Some(s) => s,
+            None => {
+                let n = self.session.spaces.len() + 1;
+                self.session.add_space(&format!("Không gian {n}"), "folder", "blue")
+            }
+        };
+        let id = self.next_win;
+        self.next_win += 1;
+        let allow = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.wins.push((id, WinCtx { space: sp, last_space: sp, allow: Some(allow.clone()), ..Default::default() }));
+        let mut d = MainWindowDelegate::new(id, allow);
+        post_ui(move || { window_create_top_level(Some(&mut d)); });
+    }
+
+    pub fn on_extra_created(&mut self, win: u32, window: Window) {
+        if !self.wins.iter().any(|(id, _)| *id == win) {
+            window.close();
+            return;
+        }
+        if self.peek_view.is_some() {
+            self.close_peek();
+        }
+        self.swap_ctx(win);
+        self.build_window(window);
         if self.session.active_tab().is_none() {
-            let url = std::env::args()
-                .skip(1)
-                .find(|a| !a.starts_with('-'))
-                .map(|a| to_url(&a, &self.settings))
-                .unwrap_or_else(newtab_url);
-            self.session.open_tab(&url, None, true);
+            self.session.open_tab(&newtab_url(), None, true);
         }
         self.show_active();
-        if std::env::var("DESKWAY_SELFTEST").is_ok() {
-            self.selftest_start();
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-win] mở cửa sổ {win}, không gian {}", self.session.active_space);
         }
+    }
+
+    /// Đóng cửa sổ thêm: tab đang thức trong đó chuyển về khung của cửa sổ chính (ẩn), không gian vẫn còn.
+    pub fn close_window(&mut self, win: u32) {
+        if win == 0 {
+            return;
+        }
+        if self.cur_win == win {
+            let back = self.wins.iter().map(|(id, _)| *id).find(|id| *id == 0).or_else(|| self.wins.first().map(|(id, _)| *id));
+            if let Some(b) = back {
+                self.focus_window(b);
+            }
+        }
+        let Some((main, layout)) = self.content_of(0) else { return };
+        let moving: Vec<TabId> = self.view_win.iter().filter(|(_, w)| **w == win).map(|(t, _)| *t).collect();
+        for t in moving {
+            if let Some(view) = self.live.get(&t).cloned() {
+                unparent(&view);
+                view.set_visible(0);
+                let mut v = View::from(&view);
+                main.add_child_view(Some(&mut v));
+                if let Some(l) = &layout {
+                    l.set_flex_for_view(Some(&mut v), 1);
+                }
+                self.hidden_since.entry(t).or_insert_with(std::time::Instant::now);
+            }
+            self.view_win.insert(t, 0);
+        }
+        let (w, allow) = self.wins.iter().find(|(id, _)| *id == win).map(|(_, c)| (c.window.clone(), c.allow.clone())).unwrap_or((None, None));
+        if let Some(a) = allow {
+            a.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if let Some(w) = w {
+            w.close();
+        }
+        self.schedule_push();
+    }
+
+    pub fn on_extra_destroyed(&mut self, win: u32) {
+        if self.cur_win == win {
+            if let Some(b) = self.wins.first().map(|(id, _)| *id) {
+                self.focus_window(b);
+            }
+        }
+        self.wins.retain(|(id, _)| *id != win);
+        self.view_win.retain(|_, w| *w != win);
+        self.schedule_push();
+    }
+
+    /// Cửa sổ khác đổi cỡ: xếp lại thanh bên, vùng kéo và các trang của cửa sổ đó.
+    pub fn on_bounds_of(&mut self, win: u32) {
+        if win == self.cur_win {
+            self.on_bounds();
+            return;
+        }
+        self.with_win(win, |sh| {
+            if !sh.drag_regions.is_empty() {
+                let id = sh.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+                let r = sh.drag_regions.clone();
+                sh.set_drag_regions(id, r);
+            }
+            sh.layout_sidebar();
+        });
+        post_ui_delayed(30, move || defer(move |sh| sh.with_win(win, |sh| sh.regrid())));
     }
 
     // ---------------- Tự kiểm tra (chạy trên máy ảo CI) ----------------
@@ -695,6 +985,25 @@ impl Shell {
                 handlers::open_chrome_window("https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh");
                 // Thử cài tiện ích trên Windows cần cửa sổ cửa hàng còn mở: không tự thoát.
                 if std::env::var("DESKWAY_SELFTEST_NOEXIT").is_ok() {
+                    // Thử dài (chỉ ở bài săn lỗi): thêm trang tiện ích, rồi mở và đóng một cửa sổ thứ hai.
+                    if std::env::var("DESKWAY_SELFTEST_LONG").is_err() {
+                        return;
+                    }
+                    post_ui_delayed(15_000, || handlers::open_chrome_window("chrome://extensions"));
+                    post_ui_delayed(25_000, || defer(|sh| sh.open_window(None)));
+                    post_ui_delayed(35_000, || defer(|sh| {
+                        let id = sh.session.open_tab("https://example.com/", None, true);
+                        sh.wake(id);
+                        sh.show_active();
+                        let others: Vec<u32> = sh.wins.iter().map(|(id, _)| *id).collect();
+                        if let Some(w) = others.first() { sh.focus_window(*w); }
+                        eprintln!("[deskway-win] thử dài: {} cửa sổ, đang dùng {}", 1 + sh.wins.len(), sh.cur_win);
+                    }));
+                    post_ui_delayed(50_000, || defer(|sh| {
+                        let w = sh.cur_win;
+                        if w != 0 { sh.close_window(w); } else if let Some(o) = sh.wins.first().map(|(id, _)| *id) { sh.close_window(o); }
+                        eprintln!("[deskway-win] thử dài: đóng cửa sổ thêm");
+                    }));
                     return;
                 }
                 post_ui_delayed(12_000, || {
@@ -725,6 +1034,8 @@ impl Shell {
     }
 
     pub fn on_window_destroyed(&mut self) {
+        // Cửa sổ chính đóng: các trường cửa sổ phải là của cửa sổ chính.
+        self.swap_ctx(0);
         self.save_now();
         // CEF đã huỷ các view nổi cùng cửa sổ: chỉ bỏ tham chiếu.
         self.peek_view = None;
@@ -924,10 +1235,8 @@ impl Shell {
         }
         self.wake(tab);
         let Some(view) = self.live.get(&tab).cloned() else { return };
-        if let Some(ct) = &self.content {
-            let mut v = View::from(&view);
-            ct.remove_child_view(Some(&mut v));
-        }
+        unparent(&view);
+        self.view_win.remove(&tab);
         self.hidden_since.remove(&tab);
         if self.cold.remove(&tab) {
             if let Some(b) = self.browser(tab) {
@@ -1133,6 +1442,10 @@ impl Shell {
             "thumbs": self.thumbs.keys().collect::<Vec<_>>(),
             "active_space": self.session.active_space,
             "space_profiles": self.session.spaces.iter().map(|s| (s.id, s.profile.clone(), s.locked)).collect::<Vec<_>>(),
+            "windows": 1 + self.wins.len(),
+            "cur_win": self.cur_win,
+            "win_spaces": self.wins.iter().map(|(id, c)| (*id, c.space)).collect::<Vec<_>>(),
+            "view_win": self.view_win.iter().map(|(t, w)| (*t, *w)).collect::<Vec<_>>(),
         });
         let _ = std::fs::write(dir.join("state.json"), serde_json::to_string_pretty(&v).unwrap_or_default());
         eprintln!("[deskway-cmd] probe");
@@ -1176,6 +1489,7 @@ impl Shell {
                     l.set_flex_for_view(Some(&mut v), 1);
                 }
             }
+            self.view_win.insert(tab, self.cur_win);
             w.close();
         }
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
@@ -1191,6 +1505,15 @@ impl Shell {
     pub fn regrid(&mut self) {
         let v = self.visible_tabs();
         self.place_panes(&v);
+        if !self.temp_ctx {
+            let others: Vec<u32> = self.wins.iter().map(|(id, _)| *id).collect();
+            for w in others {
+                self.with_win(w, |sh| {
+                    let v = sh.visible_tabs();
+                    sh.place_panes(&v);
+                });
+            }
+        }
     }
 
     /// Đặt vị trí các trang đang hiện trong khung nội dung: một trang, cột, hàng hay lưới.
@@ -1224,7 +1547,7 @@ impl Shell {
         self.layout_sidebar();
         self.layout_peek();
         self.layout_panel();
-        if let Some(w) = &self.window {
+        if let Some(w) = self.window.as_ref().filter(|_| self.cur_win == 0) {
             let max = w.is_maximized() != 0;
             self.settings.window_maximized = max;
             if !max && w.is_minimized() == 0 && w.is_fullscreen() == 0 {
@@ -1238,6 +1561,10 @@ impl Shell {
     pub fn set_drag_regions(&mut self, browser: i32, regions: Vec<DraggableRegion>) {
         let sidebar = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
         if browser != sidebar {
+            // Thanh bên của cửa sổ khác.
+            if let Some(w) = self.win_of_sidebar(browser) {
+                self.with_win(w, move |sh| sh.set_drag_regions(browser, regions));
+            }
             return;
         }
         self.drag_regions = regions.clone();
@@ -1336,6 +1663,7 @@ impl Shell {
                 l.set_flex_for_view(Some(&mut v), 1);
             }
         }
+        self.view_win.insert(tab, self.cur_win);
         self.live.insert(tab, view);
     }
 
@@ -1423,6 +1751,19 @@ impl Shell {
 
     /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
     fn show_active(&mut self) {
+        // Không gian vừa chọn đang hiện ở cửa sổ khác: hai cửa sổ đổi không gian cho nhau.
+        let now_space = self.session.active_space;
+        let prev_space = self.last_space;
+        self.last_space = now_space;
+        if now_space != prev_space && prev_space != 0 && self.session.space(prev_space).is_some() {
+            if let Some(other) = self.wins.iter().find(|(_, c)| c.space == now_space).map(|(id, _)| *id) {
+                if let Some((_, c)) = self.wins.iter_mut().find(|(id, _)| *id == other) {
+                    c.space = prev_space;
+                    c.split.clear();
+                }
+                self.with_win(other, |sh| sh.show_active());
+            }
+        }
         let visible = self.visible_tabs();
         if self.keys_capture {
             // Rời trang cài đặt khi đang bắt phím: trả phím tắt lại.
@@ -1450,6 +1791,23 @@ impl Shell {
             }
         }
         self.prev_visible = visible.clone();
+        // Tab hiện ở cửa sổ này mà view đang nằm ở cửa sổ khác (chuyển không gian, chuyển tab): dời view sang.
+        for t in &visible {
+            let w = self.view_win.get(t).copied();
+            if let (Some(w), Some(view)) = (w, self.live.get(t).cloned()) {
+                if w != self.cur_win && !self.detached.contains_key(t) {
+                    if let Some(ct) = &self.content {
+                        unparent(&view);
+                        let mut v = View::from(&view);
+                        ct.add_child_view(Some(&mut v));
+                        if let Some(l) = &self.content_layout {
+                            l.set_flex_for_view(Some(&mut v), 1);
+                        }
+                    }
+                    self.view_win.insert(*t, self.cur_win);
+                }
+            }
+        }
         for t in &visible {
             self.wake(*t);
             self.hidden_since.remove(t);
@@ -1460,13 +1818,14 @@ impl Shell {
             }
         }
         let now = std::time::Instant::now();
+        let others = self.others_visible();
         for id in self.live.keys() {
-            if !visible.contains(id) && !self.detached.contains_key(id) {
+            if !visible.contains(id) && !others.contains(id) && !self.detached.contains_key(id) {
                 self.hidden_since.entry(*id).or_insert(now);
             }
         }
         for (id, view) in &self.live {
-            if self.detached.contains_key(id) {
+            if self.detached.contains_key(id) || self.view_win.get(id).copied().unwrap_or(self.cur_win) != self.cur_win {
                 continue;
             }
             let on = visible.contains(id) as i32;
@@ -1496,7 +1855,7 @@ impl Shell {
         if secs == 0 || std::env::var("DESKWAY_SELFTEST").is_ok() {
             return;
         }
-        let visible = self.visible_tabs();
+        let visible = self.visible_all();
         let due: Vec<TabId> = self
             .hidden_since
             .iter()
@@ -1598,7 +1957,7 @@ impl Shell {
 
     /// Giữ số tab thức trong giới hạn: cho tab lâu không dùng nhất ngủ ngay.
     fn enforce_cap(&mut self) {
-        let mut visible = self.visible_tabs();
+        let mut visible = self.visible_all();
         visible.extend(self.detached.keys().copied());
         let over = self.session.over_cap(self.settings.max_awake as usize, &visible);
         let mut changed = false;
@@ -1615,7 +1974,7 @@ impl Shell {
 
     pub fn sleep_idle(&mut self) {
         if self.settings.archive_hours > 0 {
-            let mut visible = self.visible_tabs();
+            let mut visible = self.visible_all();
             visible.extend(self.detached.keys().copied());
             let gone = self.session.archive_idle(self.settings.archive_hours as u64 * 3600, &visible, now());
             for t in &gone {
@@ -1631,7 +1990,7 @@ impl Shell {
         if self.settings.sleep_minutes == 0 {
             return;
         }
-        let mut visible = self.visible_tabs();
+        let mut visible = self.visible_all();
         visible.extend(self.detached.keys().copied());
         let idle = self.settings.sleep_minutes as u64 * 60;
         let cands = self.session.sleep_candidates(idle, &visible, now());
@@ -1672,10 +2031,7 @@ impl Shell {
     pub fn on_browser_closed(&mut self, browser_id: i32) {
         self.by_browser.remove(&browser_id);
         if let Some(view) = self.closing.remove(&browser_id) {
-            if let Some(ct) = &self.content {
-                let mut v = View::from(&view);
-                ct.remove_child_view(Some(&mut v));
-            }
+            unparent(&view);
         }
     }
 
@@ -2116,6 +2472,9 @@ impl Shell {
     }
 
     fn layout_peek(&self) {
+        if self.temp_ctx {
+            return;
+        }
         let (Some((_, ctrl, _)), Some(w)) = (&self.peek_view, &self.window) else { return };
         let b = w.bounds();
         let sb = handlers::slot_width();
@@ -2210,6 +2569,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     }
 
     fn layout_panel(&self) {
+        if self.temp_ctx {
+            return;
+        }
         let (Some(i), Some(w)) = (self.panel_open, &self.window) else { return };
         let Some((v, ctrl)) = self.panels.get(&i) else { return };
         let b = w.bounds();
@@ -2266,6 +2628,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             SPLIT_COLS => self.handle(Command::SplitMode { mode: 0 }),
             SPLIT_ROWS => self.handle(Command::SplitMode { mode: 1 }),
             UNSPLIT => self.handle(Command::Unsplit),
+            NEW_WINDOW => self.open_window(None),
             DEVTOOLS => self.handle(Command::DevTools),
             PIN => {
                 if let Some(t) = self.session.active_tab() {
@@ -2763,6 +3126,15 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.ui_call(&format!("__dw.thumb({tab},{})", serde_json::to_string(&img).unwrap_or_default()));
             }
+            Command::NewWindow { space } => self.open_window(space),
+            Command::CloseWindow => {
+                if self.cur_win == 0 {
+                    if let Some(w) = &self.window { w.close(); }
+                } else {
+                    let w = self.cur_win;
+                    self.close_window(w);
+                }
+            }
             Command::IslandParent { island, parent } => {
                 if !self.session.set_island_parent(island, parent) {
                     self.ui_call("__dw.toast('Chỉ lồng được một tầng: đảo con không chứa đảo khác')");
@@ -2973,6 +3345,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.set_drag_regions(id, r);
                 }
                 if before.keys != self.settings.keys {
+                    for (_, c) in &self.wins {
+                        if let Some(w) = &c.window {
+                            w.remove_all_accelerators();
+                            self.register_accelerators(w);
+                        }
+                    }
                     if let Some(w) = self.window.clone() {
                         w.remove_all_accelerators();
                         self.register_accelerators(&w);
@@ -3401,7 +3779,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.open_peek(url);
                 }
             }
-            Command::Panel { index } => self.toggle_panel(index),
+            Command::Panel { index } => {
+                if self.cur_win != 0 {
+                    self.ui_call("__dw.toast('Bảng web mở ở cửa sổ chính')");
+                } else {
+                    self.toggle_panel(index)
+                }
+            }
             Command::PanelAdd { name, url } => {
                 let url = to_url(&url, &self.settings);
                 if !url.is_empty() {
@@ -3589,7 +3973,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             default_browser: serde_json::json!({ "registered": crate::default_browser::registered(), "is_default": crate::default_browser::is_default() }),
         };
         let v = protocol::snapshot(&self.session, &x);
+        if self.extra_push {
+            // Thanh bên của cửa sổ khác: chỉ gửi cho thanh bên đó.
+            if let Some(f) = self.sidebar.as_ref().and_then(|v| v.browser()).and_then(|b| b.main_frame()) {
+                f.execute_java_script(Some(&cs(&format!("window.__dw&&__dw.update({v})"))), Some(&cs("deskway://shell")), 0);
+            }
+            return;
+        }
         self.ui_call(&format!("window.__dw&&__dw.update({v})"));
+        let others: Vec<u32> = self.wins.iter().map(|(id, _)| *id).collect();
+        for w in others {
+            self.with_win(w, |sh| {
+                sh.extra_push = true;
+                sh.push_now();
+                sh.extra_push = false;
+            });
+        }
     }
 
     fn schedule_save(&mut self) {

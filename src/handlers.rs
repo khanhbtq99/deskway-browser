@@ -866,7 +866,7 @@ wrap_client! {
 
         fn on_process_message_received(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             _source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
@@ -879,9 +879,10 @@ wrap_client! {
             if !crate::shell::is_ui_page(&s(&frame.url()), &ui_url()) {
                 return 1;
             }
+            let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
             let text = msg.argument_list().map(|a| s(&a.string(0))).unwrap_or_default();
             if let Some(cmd) = crate::protocol::parse(&text) {
-                defer(move |sh| sh.handle(cmd));
+                defer(move |sh| sh.handle_from(bid, cmd));
             }
             1
         }
@@ -1099,7 +1100,11 @@ wrap_browser_view_delegate! {
 }
 
 wrap_window_delegate! {
-    pub struct MainWindowDelegate {}
+    // Cửa sổ chính (win 0) và các cửa sổ thêm (Ctrl+N). allow: cho đóng thật cửa sổ thêm.
+    pub struct MainWindowDelegate {
+        win: u32,
+        allow: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    }
 
     impl ViewDelegate {
         fn preferred_size(&self, _view: Option<&mut View>) -> Size {
@@ -1116,27 +1121,47 @@ wrap_window_delegate! {
         fn on_window_created(&self, window: Option<&mut Window>) {
             if let Some(w) = window {
                 let w = w.clone();
-                defer(move |sh| sh.on_window_created(w));
+                let win = self.win;
+                if win == 0 {
+                    defer(move |sh| sh.on_window_created(w));
+                } else {
+                    defer(move |sh| sh.on_extra_created(win, w));
+                }
             }
         }
 
         fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
-            // Mở lại đúng chỗ và cỡ lần trước.
+            // Mở lại đúng chỗ và cỡ lần trước; cửa sổ thêm lệch xuống một chút để không đè khít.
+            let off = 40 * self.win as i32;
             match crate::settings_global().window {
-                Some((x, y, w, h)) if w >= 640 && h >= 420 => Rect { x, y, width: w, height: h },
+                Some((x, y, w, h)) if w >= 640 && h >= 420 => Rect { x: x + off, y: y + off, width: w, height: h },
                 _ => Rect::default(),
             }
         }
 
         fn initial_show_state(&self, _window: Option<&mut Window>) -> ShowState {
-            if crate::settings_global().window_maximized { ShowState::MAXIMIZED } else { ShowState::NORMAL }
+            if self.win == 0 && crate::settings_global().window_maximized { ShowState::MAXIMIZED } else { ShowState::NORMAL }
         }
 
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
-            defer(|sh| sh.on_window_destroyed());
+            let win = self.win;
+            if win == 0 {
+                defer(|sh| sh.on_window_destroyed());
+            } else {
+                defer(move |sh| sh.on_extra_destroyed(win));
+            }
         }
 
         fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            if self.win != 0 {
+                // Cửa sổ thêm: đưa tab đang thức về cửa sổ chính trước rồi mới đóng thật.
+                if self.allow.load(Ordering::SeqCst) {
+                    return 1;
+                }
+                let win = self.win;
+                defer(move |sh| sh.close_window(win));
+                return 0;
+            }
             APP_CLOSING.store(true, Ordering::SeqCst);
             defer(|sh| sh.save_now());
             1
@@ -1145,11 +1170,18 @@ wrap_window_delegate! {
         fn on_window_activation_changed(&self, _window: Option<&mut Window>, active: ::std::os::raw::c_int) {
             // Như Zen: cửa sổ không dùng thì thanh bên nhạt đi.
             let on = active != 0;
-            defer(move |sh| sh.ui_call(&format!("__dw.windowActive({on})")));
+            let win = self.win;
+            defer(move |sh| {
+                if on {
+                    sh.focus_window(win);
+                }
+                sh.with_win_pub(win, &format!("__dw.windowActive({on})"));
+            });
         }
 
         fn on_window_bounds_changed(&self, _window: Option<&mut Window>, _new_bounds: Option<&Rect>) {
-            defer(|sh| sh.on_bounds());
+            let win = self.win;
+            defer(move |sh| sh.on_bounds_of(win));
         }
 
         fn is_frameless(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
@@ -1162,7 +1194,11 @@ wrap_window_delegate! {
         fn can_minimize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int { 1 }
 
         fn on_accelerator(&self, _window: Option<&mut Window>, command_id: ::std::os::raw::c_int) -> ::std::os::raw::c_int {
-            defer(move |sh| sh.on_accelerator(command_id));
+            let win = self.win;
+            defer(move |sh| {
+                sh.focus_window(win);
+                sh.on_accelerator(command_id)
+            });
             1
         }
 

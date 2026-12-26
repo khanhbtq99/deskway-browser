@@ -39,6 +39,10 @@ pub enum Command {
     MoveAll { from: SpaceId, to: SpaceId },
     /// Thư mục sống: tạo đảo mới theo nguồn tin RSS/Atom.
     FeedNew { url: String },
+    /// Cửa sổ mới (Ctrl+N), có thể với một không gian chọn sẵn.
+    NewWindow { #[serde(default)] space: Option<SpaceId> },
+    /// Đóng cửa sổ đang dùng (cửa sổ thêm: tab và không gian vẫn còn).
+    CloseWindow,
     /// Lồng đảo vào đảo khác (một tầng) hoặc tách ra (`parent` trống); tạo đảo con mới có một tab.
     IslandParent { island: IslandId, #[serde(default)] parent: Option<IslandId> },
     IslandChild { island: IslandId },

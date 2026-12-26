@@ -14,7 +14,7 @@ for ($n = 1; $n -le 3; $n++) {
   Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
   $out = Join-Path $env:RUNNER_TEMP "store-$n"; New-Item -ItemType Directory -Force $out | Out-Null
   $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "store-p$n"
-  $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_MODE = "sleep"; $env:DESKWAY_SELFTEST_NOEXIT = "1"
+  $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_MODE = "sleep"; $env:DESKWAY_SELFTEST_NOEXIT = "1"; $env:DESKWAY_SELFTEST_LONG = "1"
   Remove-Item Env:DESKWAY_SELFTEST_QUICK -ErrorAction SilentlyContinue
   $env:DESKWAY_SELFTEST_URLS = if ($n -eq 1) { "https://example.com/" } else { $urls }; $env:DESKWAY_SELFTEST_WAIT = "15"
   $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
@@ -25,8 +25,9 @@ for ($n = 1; $n -le 3; $n++) {
     Get-Content (Join-Path $out "stderr.txt") -Tail 12 | ForEach-Object { "    $_" }
     Show-DwCrash "cửa hàng $n"
   } elseif ($p.HasExited) { "Cửa hàng lần ${n}: thoát bình thường (mã 0)" } else { "Cửa hàng lần ${n}: vẫn chạy sau 110 giây"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-win" | ForEach-Object { "    $($_.Line)" }
 }
-Remove-Item Env:DESKWAY_SELFTEST_NOEXIT -ErrorAction SilentlyContinue
+Remove-Item Env:DESKWAY_SELFTEST_NOEXIT, Env:DESKWAY_SELFTEST_LONG -ErrorAction SilentlyContinue
 
 for ($n = 1; $n -le $Times; $n++) {
   Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2

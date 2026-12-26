@@ -211,3 +211,33 @@ Shot "kiem-16-thanh-lenh-noi.jpg"
 Shot "kiem-16b-dong-thanh-lenh.jpg"
 Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
 "KIỂM-16 thanh lệnh nổi: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-peek\] true true" | Measure-Object).Count) lần mở giữa (xem ảnh kiem-16)"
+
+# 17. Cửa sổ thứ hai (Ctrl+N): mỗi cửa sổ một không gian, thanh bên riêng; đổi qua lại; đóng thì tab về cửa sổ chính.
+function DwWindows { @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id))) | ForEach-Object { [IntPtr]$_.Current.NativeWindowHandle }) }
+try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction SilentlyContinue } catch {}
+$st = Probe; "KIỂM-17 trước: $($st.test.windows) cửa sổ, không gian $($st.test.active_space)"
+$mainSpace = $st.test.active_space
+Cmd '{"cmd":"new_window"}'; Start-Sleep 5
+$st = Probe
+"KIỂM-17a mở cửa sổ mới: $($st.test.windows) cửa sổ, đang dùng cửa sổ $($st.test.cur_win), không gian $($st.test.active_space) (cửa sổ chính $mainSpace), cửa sổ khác: $(($st.test.win_spaces | ForEach-Object { $_ -join ':' }) -join ',')"
+Shot "kiem-17-hai-cua-so.jpg"
+Cmd ('{"cmd":"new","url":"' + $base + '/links.html?cuaso=2"}'); Start-Sleep 3
+$st = Probe; $t2 = $st.active
+"KIỂM-17b tab mới ở cửa sổ 2: tab $t2, nằm ở cửa sổ $((@($st.test.view_win) | Where-Object { $_[0] -eq $t2 } | ForEach-Object { $_[1] }) -join ',')"
+$hs = DwWindows; "KIỂM-17c số cửa sổ Windows của Deskway: $($hs.Count)"
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1.5
+$st = Probe; "KIỂM-17d bấm sang cửa sổ chính: đang dùng cửa sổ $($st.test.cur_win), không gian $($st.test.active_space)"
+$other = $hs | Where-Object { $_ -ne $h } | Select-Object -First 1
+if ($other) {
+  [W]::SetForegroundWindow($other) | Out-Null; Start-Sleep 1.5
+  $st = Probe; "KIỂM-17e bấm sang cửa sổ 2: đang dùng cửa sổ $($st.test.cur_win)"
+  Cmd '{"cmd":"close_window"}'; Start-Sleep 3
+  $st = Probe
+  "KIỂM-17f đóng cửa sổ 2: còn $($st.test.windows) cửa sổ, đang dùng $($st.test.cur_win); tab $t2 nằm ở cửa sổ $((@($st.test.view_win) | Where-Object { $_[0] -eq $t2 } | ForEach-Object { $_[1] }) -join ','); Deskway chạy: $(-not $p.HasExited)"
+}
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^n"); Start-Sleep 5
+$st = Probe; "KIỂM-17g Ctrl+N: $($st.test.windows) cửa sổ"
+Cmd '{"cmd":"close_window"}'; Start-Sleep 3
+$st = Probe; "KIỂM-17h đóng lại: $($st.test.windows) cửa sổ; Deskway chạy: $(-not $p.HasExited)"
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1

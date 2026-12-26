@@ -441,6 +441,8 @@ let lastList = [], engine = { q: "", list: [] };
 // Bảng lệnh như Zen: gõ tên việc muốn làm ở thanh lệnh (không dấu cũng được).
 const ACTIONS = [
   ["Không gian mới", "tao them khong gian moi space new", () => doAct("space-add")],
+  ["Cửa sổ mới", "cua so moi new window ctrl n", () => send({ cmd: "new_window" })],
+  ["Đóng cửa sổ này", "dong cua so nay close window", () => send({ cmd: "close_window" })],
   ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
   ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
   ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
@@ -844,6 +846,7 @@ document.addEventListener("contextmenu", (e) => {
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       item(`spemoji:${id}`, "Dùng emoji làm biểu tượng…"),
       id !== S.space.id ? item(`spmoveall:${id}`, "Chuyển mọi tab đang xem sang đây") : "",
+      id !== S.space.id ? item(`spwindow:${id}`, "Mở trong cửa sổ mới") : "",
       spObj && spObj.profile !== "private" ? item(`splock:${id}:${!spObj.locked}`, spObj.locked ? "Bỏ khoá Windows Hello" : "Khoá bằng Windows Hello") : "",
       item(`spexternal:${id}`, S.settings.external_space === id ? "Thôi nhận liên kết từ ứng dụng khác" : "Nhận liên kết từ ứng dụng khác ở đây"),
       "<hr>",
@@ -944,6 +947,7 @@ menu.addEventListener("click", (e) => {
       return;
     }
     case "spmoveall": return send({ cmd: "move_all", from: S.space.id, to: id });
+    case "spwindow": return send({ cmd: "new_window", space: id });
     case "splock": return send({ cmd: "space_lock", space: id, on: b === "true" });
     case "spexternal": return send({ cmd: "settings", patch: { external_space: S.settings.external_space === id ? 0 : id } });
     case "spremove": return send({ cmd: "space_remove", space: id });
