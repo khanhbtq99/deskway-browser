@@ -59,6 +59,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Đổi phím tắt | Zen | Cài đặt > Phím tắt: bấm Đổi rồi bấm tổ hợp mới |
 | Boosts | Zen, Arc | Chuột phải tab hoặc thanh lệnh "boost": phủ màu, nền tối cho trang chưa có chế độ tối, tương phản, độ sáng, độ đậm màu, phông chữ, CSS riêng. Áp ngay cho mọi tab của trang đó, nhớ cho lần sau |
 | Thư mục sống | Zen (Live Folders) | Đảo tab theo dõi một nguồn tin RSS hoặc Atom: bài mới tự vào đầu đảo thành tab đang ngủ (không tốn RAM), 30 phút xem lại một lần, giữ 12 bài mới nhất |
+| Nhiều cửa sổ | Zen, Chrome | Ctrl+N hoặc chuột phải biểu tượng không gian > Mở trong cửa sổ mới. Mỗi cửa sổ một không gian và thanh bên riêng; chọn không gian đang mở ở cửa sổ kia thì hai cửa sổ đổi cho nhau. Đóng cửa sổ thêm thì tab và không gian vẫn còn; đóng cửa sổ chính là đóng Deskway |
 | Tách tab ra cửa sổ riêng | Zen, Chrome | Chuột phải tab: tách ra cửa sổ riêng (để xem ở màn hình khác); đóng cửa sổ đó thì tab về lại cửa sổ chính |
 | Liên kết từ ứng dụng khác | Zen (Little Zen) | Tuỳ chọn mở ở cửa sổ nhỏ riêng, đóng là xong; hoặc chọn không gian nhận liên kết (menu biểu tượng không gian) |
 | Thanh bên chỉ còn biểu tượng | Zen | Cột 60 px, rê chuột vào thì hiện đầy đủ đè lên trang. Thanh bên đặt được ở bên phải |

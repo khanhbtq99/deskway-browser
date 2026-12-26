@@ -216,7 +216,11 @@ Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 1
 function TabWin($st, $t) { (@($st.test.view_win) | Where-Object { $_[0] -eq $t } | ForEach-Object { $_[1] }) -join ',' }
 $st = Probe; "KIỂM-17 trước: $($st.test.windows) cửa sổ, không gian $($st.test.active_space)"
 $mainSpace = $st.test.active_space
+function DwMem { [math]::Round(((Get-Process deskway -ErrorAction SilentlyContinue | Measure-Object -Property PrivateMemorySize64 -Sum).Sum) / 1MB) }
+Start-Sleep 2; $m0 = DwMem
 Cmd '{"cmd":"new_window"}'; Start-Sleep 5
+Start-Sleep 3; $m1 = DwMem
+"KIỂM-17 RAM: trước $m0 MB, có cửa sổ thứ hai $m1 MB (thêm $($m1 - $m0) MB)"
 $st = Probe
 $w2 = if ($st.test.cur_win -ne 0) { $st.test.cur_win } else { @($st.test.win_spaces)[0][0] }
 "KIỂM-17a mở cửa sổ mới: $($st.test.windows) cửa sổ, đang dùng $($st.test.cur_win), không gian $($st.test.active_space) (cửa sổ chính $mainSpace), cửa sổ khác: $((@($st.test.win_spaces) | ForEach-Object { $_ -join ':' }) -join ',')"
@@ -238,4 +242,5 @@ $st = Probe; "KIỂM-17e Ctrl+N: $($st.test.windows) cửa sổ"
 $w3 = @($st.test.win_spaces | ForEach-Object { $_[0] }) + @($st.test.cur_win) | Where-Object { $_ -ne 0 } | Select-Object -First 1
 if ($w3) { Cmd ('{"cmd":"close_window","win":' + $w3 + '}'); Start-Sleep 3 }
 $st = Probe; "KIỂM-17f đóng lại: $($st.test.windows) cửa sổ; Deskway chạy: $(-not $p.HasExited)"
+Start-Sleep 3; "KIỂM-17 RAM sau khi đóng: $(DwMem) MB"
 Cmd '{"cmd":"focus_window","win":0}'; Start-Sleep 1

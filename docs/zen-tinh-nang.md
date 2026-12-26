@@ -109,7 +109,7 @@ Ký hiệu: **có** = có và đã chạy trên Windows · **một phần** = c�
 | Tính năng của Zen | Deskway | Ghi chú |
 |---|---|---|
 | Cửa sổ riêng tư | có | Là không gian riêng tư (Ctrl+Shift+N): không lưu lịch sử, đăng nhập mất khi đóng |
-| Nhiều cửa sổ | một phần | Tách một tab ra cửa sổ riêng (chạy trên Windows), đóng thì tab về cửa sổ chính. Cửa sổ thứ hai có thanh bên riêng cần viết lại phần lõi cửa sổ (hiện mọi tab, thanh bên, chia màn hình gắn vào một cửa sổ), chưa làm |
+| Nhiều cửa sổ | có | Ctrl+N hoặc menu không gian > Mở trong cửa sổ mới: mỗi cửa sổ một không gian, thanh bên riêng; chọn không gian đang ở cửa sổ kia thì hai cửa sổ đổi cho nhau; đóng cửa sổ thêm thì tab vẫn còn. Tách một tab ra cửa sổ riêng cũng được (máy Windows thử cả hai) |
 | Little Zen: cửa sổ nhỏ cho liên kết từ ứng dụng khác | có | Bật ở Cài đặt; đóng cửa sổ nhỏ là đóng tab (chạy trên Windows) |
 | Video nổi | có | Menu chuột phải |
 | Tự bật video nổi khi rời tab đang phát | có | |
