@@ -1,0 +1,136 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="shot" content="1248x3312">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=block" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="common.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1248px;background:#e9e9ea;font-family:Inter,sans-serif;color:#1a1a1c;padding:24px}
+.doc-h{height:48px;display:flex;align-items:baseline;gap:12px;font-size:20px;font-weight:500}
+.doc-h small{font-size:14px;color:#6b6b70;font-weight:400}
+.cap{height:36px;display:flex;align-items:center;font-size:14px;color:#55555a}
+.frame{width:1200px;height:750px;margin-bottom:24px;overflow:hidden;border-radius:10px;box-shadow:0 1px 2px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.10)}
+.ic{width:16px;height:16px;flex:none}
+.fav{border-radius:4px;flex:none}
+/* Hướng A: một mặt phẳng liền, trang là tấm thẻ đặt lên. Mặt phẳng ngả nhẹ theo màu không gian. */
+.light{--surf:#ecedf1;--card:#ffffff;--raised:rgba(20,24,40,.06);--hover:rgba(20,24,40,.045);--line:rgba(20,24,40,.09);--fg:#16181d;--fg2:#4d525e;--mut:#737885;--acc:#3a63c9;--accsoft:rgba(58,99,201,.12)}
+.dark{--surf:#17181c;--card:#202227;--raised:rgba(235,238,245,.07);--hover:rgba(235,238,245,.05);--line:rgba(235,238,245,.08);--fg:#eceef3;--fg2:#a8acb8;--mut:#868b98;--acc:#86a6f0;--accsoft:rgba(134,166,240,.16)}
+.win{width:100%;height:100%;background:var(--surf);color:var(--fg);display:flex;padding:8px;gap:8px}
+.side{width:264px;flex:none;display:flex;flex-direction:column;padding:4px 4px 4px 4px}
+.top{display:flex;align-items:center;gap:2px;height:32px;color:var(--mut)}
+.top .b{width:28px;height:28px;display:grid;place-items:center;border-radius:6px}
+.top .sp{flex:1}
+.url{margin-top:8px;height:36px;border-radius:10px;background:var(--raised);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13.5px;color:var(--fg)}
+.url .ic{color:var(--mut)}
+.url .p{color:var(--mut)}
+.url .end{margin-left:auto;font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px}
+.ess{margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.ess div{height:48px;border-radius:10px;background:var(--raised);display:grid;place-items:center}
+.ess div.on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.sh{margin-top:20px;height:24px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--fg2);padding:0 8px}
+.sh .ic{color:var(--acc)}
+.list{margin-top:6px;display:flex;flex-direction:column;gap:2px}
+.row{height:34px;border-radius:8px;display:flex;align-items:center;gap:10px;padding:0 10px;font-size:13.5px;color:var(--fg)}
+.row span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.row.on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.dark .row.on{box-shadow:none}
+.row.sleep span{color:var(--fg2)}
+.row.sleep .fav{opacity:.55}
+.row.new{color:var(--mut)}
+.row.new .ic{color:var(--mut)}
+.isl{margin:6px 0 2px;display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;font-size:12.5px;color:var(--fg2)}
+.isl .dot{width:8px;height:8px;border-radius:50%}
+.isl .n{margin-left:auto;color:var(--mut);font-size:12px}
+.grp{margin-left:14px;padding-left:6px;border-left:2px solid var(--c)}
+.grow{flex:1}
+.foot{display:flex;align-items:center;gap:4px;height:36px;color:var(--mut);padding:0 4px}
+.foot .ws{width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
+.foot .ws.on{background:var(--accsoft);color:var(--acc)}
+.foot .sp{flex:1}
+.page{flex:1;background:var(--card);border-radius:0;outline:1px solid var(--line);overflow:hidden;position:relative}
+.page img.shot{width:100%;display:block}
+/* Tab mới */
+.nt{height:100%;display:flex;flex-direction:column;align-items:center;padding-top:120px}
+.nt .clock{font-size:56px;font-weight:500;letter-spacing:-.02em}
+.nt .date{margin-top:8px;color:var(--fg2);font-size:15px}
+.nt .q{margin-top:40px;width:560px;height:48px;border-radius:12px;background:var(--surf);display:flex;align-items:center;gap:10px;padding:0 16px;color:var(--mut);font-size:15px}
+.nt .q kbd{margin-left:auto;font:12px Inter;color:var(--mut);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.nt .tiles{margin-top:40px;display:grid;grid-template-columns:repeat(6,80px);gap:12px}
+.nt .tile{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--fg2)}
+.nt .tile div{width:56px;height:56px;border-radius:14px;background:var(--surf);display:grid;place-items:center}
+.nt .rec{margin-top:40px;width:560px}
+.nt .rec h4{font-size:13px;font-weight:500;color:var(--fg2);margin-bottom:8px}
+.nt .rec .r{display:flex;align-items:center;gap:10px;height:36px;font-size:13.5px;border-top:1px solid var(--line)}
+.nt .rec .r span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nt .rec .r em{font-style:normal;color:var(--mut);font-size:12px}
+/* Cài đặt */
+.st{display:flex;height:100%}
+.st nav{width:220px;padding:32px 12px;border-right:1px solid var(--line)}
+.st nav h3{font-size:18px;font-weight:500;padding:0 10px 16px}
+.st nav a{display:flex;height:34px;align-items:center;padding:0 10px;border-radius:8px;font-size:13.5px;color:var(--fg2);gap:10px}
+.st nav a.on{background:var(--raised);color:var(--fg)}
+.st main{flex:1;padding:32px 40px}
+.st main h2{font-size:22px;font-weight:500}
+.st main p.s{color:var(--fg2);font-size:13.5px;margin-top:6px}
+.st .card{margin-top:24px;background:var(--surf);border-radius:14px;padding:4px 16px}
+.st .it{display:flex;align-items:center;min-height:56px;gap:16px;border-top:1px solid var(--line)}
+.st .it:first-child{border-top:0}
+.st .it .l{flex:1}
+.st .it .l b{display:block;font-weight:500;font-size:14px}
+.st .it .l small{color:var(--mut);font-size:12.5px}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--line);position:relative}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--acc)}.sw.on:after{left:18px}
+.sel{height:32px;border-radius:8px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px;font-size:13px}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:2px}
+.seg span{padding:4px 12px;border-radius:7px;font-size:13px;color:var(--fg2)}
+.seg span.on{background:var(--raised);color:var(--fg)}
+</style></head><body>
+<div class="doc-h">Hướng A · Liền khối <small>Bản vẽ thử, chưa phải ứng dụng. Gần Zen: một mặt phẳng, trang đặt lên như tấm thẻ</small></div>
+<div id="out"></div>
+<script>
+function side(){
+  const e=D.essentials.map((x,i)=>`<div class="${i==0?'on':''}">${fav(x.d,20)}</div>`).join("");
+  const row=(x)=>`<div class="row ${x.active?'on':''} ${x.sleep?'sleep':''}">${fav(x.d)}<span>${x.t}</span></div>`;
+  const isl=D.island, ch=isl.child;
+  return `<div class="side">
+    <div class="top"><div class="b">${I("arrow-left")}</div><div class="b">${I("arrow-right")}</div><div class="b">${I("rotate-cw")}</div><div class="sp"></div><div class="b">${I("minus")}</div><div class="b">${I("square")}</div><div class="b">${I("x")}</div></div>
+    <div class="url">${I("lock")}<span>${D.url}</span><span class="p">${D.path}</span><span class="end">${I("shield")}21</span></div>
+    <div class="ess">${e}</div>
+    <div class="sh">${I(D.space.icon)}${D.space.name}</div>
+    <div class="list">
+      <div class="row new">${I("plus")}<span>Tab mới</span></div>
+      ${D.tabs.map(row).join("")}
+      <div class="isl"><span class="dot" style="background:${isl.color}"></span>${isl.name}<span class="n">3</span></div>
+      <div class="grp" style="--c:${isl.color}">${isl.tabs.map(row).join("")}
+        <div class="isl"><span class="dot" style="background:${ch.color}"></span>${ch.name}<span class="n">1</span></div>
+        <div class="grp" style="--c:${ch.color}">${ch.tabs.map(row).join("")}</div>
+      </div>
+      ${D.after.map(row).join("")}
+    </div>
+    <div class="grow"></div>
+    <div class="foot">${D.spaces.map(s=>`<div class="ws ${s.active?'on':''}">${I(s.icon)}</div>`).join("")}<div class="ws">${I("plus")}</div><div class="sp"></div><div class="ws">${I("download")}</div><div class="ws">${I("settings")}</div></div>
+  </div>`;
+}
+const browse=(t)=>`<div class="cap">Đang duyệt · ${t=='light'?'sáng':'tối'}</div><div class="frame ${t}"><div class="win">${side()}<div class="page"><img class="shot" src="pages/vnexpress.png"></div></div></div>`;
+const newtab=`<div class="cap">Tab mới · sáng</div><div class="frame light"><div class="win">${side()}<div class="page"><div class="nt">
+  <div class="clock">13:42</div><div class="date">Thứ Sáu, 26 tháng 12</div>
+  <div class="q">${I("search")}Tìm trên Google hoặc nhập địa chỉ<kbd>Ctrl L</kbd></div>
+  <div class="tiles">${D.essentials.map(x=>`<div class="tile"><div>${fav(x.d,24)}</div>${x.t}</div>`).join("")}</div>
+  <div class="rec"><h4>Mở gần đây</h4>${D.recent.map(r=>`<div class="r">${fav(r.d)}<span>${r.t}</span><em>${r.when}</em></div>`).join("")}</div>
+</div></div></div></div>`;
+const settings=`<div class="cap">Cài đặt · tối</div><div class="frame dark"><div class="win">${side()}<div class="page"><div class="st">
+  <nav><h3>Cài đặt</h3>${D.settingsNav.map((n,i)=>`<a class="${i==0?'on':''}">${n}</a>`).join("")}</nav>
+  <main><h2>Chung</h2><p class="s">Cách Deskway mở trang, tìm kiếm và tiết kiệm bộ nhớ</p>
+  <div class="card">
+    <div class="it"><div class="l"><b>Bộ máy tìm kiếm</b><small>Dùng ở thanh lệnh và tab mới</small></div><div class="sel">Google ${I("chevron-down")}</div></div>
+    <div class="it"><div class="l"><b>Giao diện</b></div><div class="seg"><span>Sáng</span><span class="on">Tối</span><span>Theo máy</span></div></div>
+    <div class="it"><div class="l"><b>Cho tab ngủ sau</b><small>Tab ngủ không tốn RAM, bấm vào là mở lại</small></div><div class="sel">30 phút ${I("chevron-down")}</div></div>
+    <div class="it"><div class="l"><b>Chặn quảng cáo</b><small>Cả quảng cáo YouTube và đoạn tài trợ</small></div><div class="sw on"></div></div>
+    <div class="it"><div class="l"><b>Thanh bên thu gọn</b><small>Rê chuột ra mép trái để hiện</small></div><div class="sw"></div></div>
+    <div class="it"><div class="l"><b>Mở cùng Windows</b></div><div class="sw"></div></div>
+  </div></main></div></div></div></div>`;
+document.getElementById("out").innerHTML=browse("light")+browse("dark")+newtab+settings;
+done();
+</script></body></html>
