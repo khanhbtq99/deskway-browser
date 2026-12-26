@@ -24,11 +24,13 @@ jobs:
             google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files --window-size=$size --virtual-time-budget=15000 --screenshot=out/$f.png "file://$PWD/$f.html"
           done
           ls -la out
+      - name: Thư viện ảnh
+        run: pip install -q pillow
       - name: In ảnh ra nhật ký
         working-directory: design/mockups
         run: |
           for f in out/*.png pages/*.png; do
             n=$(basename $f .png)
-            convert $f -quality 90 /tmp/$n.jpg
+            python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90)" $f /tmp/$n.jpg 2>/dev/null || cp $f /tmp/$n.jpg
             echo "BEGIN-IMAGE $n.jpg"; base64 -w0 /tmp/$n.jpg; echo; echo "END-IMAGE"
           done
