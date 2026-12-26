@@ -18,7 +18,7 @@ public static class W {
 $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 $out = Join-Path $env:RUNNER_TEMP "win-shots"; New-Item -ItemType Directory -Force $out | Out-Null
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "shots-profile"
-$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "900"
+$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "5400"
 $env:DESKWAY_SELFTEST_URLS = "https://vnexpress.net/ https://www.youtube.com/ https://vi.wikipedia.org/wiki/H%C3%A0_N%E1%BB%99i https://github.com/"
 Remove-Item Env:DESKWAY_SELFTEST_QUICK, Env:DESKWAY_SELFTEST_MODE, Env:DESKWAY_SELFTEST_NOEXIT, Env:DESKWAY_SELFTEST_LONG, Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
 $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
