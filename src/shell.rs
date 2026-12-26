@@ -4034,7 +4034,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let py = (base.1 + y).clamp(0, (size.height - ph).max(0));
                     let p = &self.pops[i];
                     p.ctrl.set_bounds(Some(&Rect { x: px, y: py, width: pw, height: ph }));
-                    p.ctrl.set_visible(1);
+                    if p.ctrl.is_visible() == 0 {
+                        p.ctrl.set_visible(1);
+                    }
                 }
                 if show && focus {
                     self.pops[i].view.request_focus();
@@ -4557,7 +4559,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         let side = if self.peek && (self.settings.compact || self.settings.sidebar_icons) { handlers::sidebar_width() } else { handlers::slot_width() };
         let x = if self.settings.sidebar_right { 0 } else { side };
         top.ctrl.set_bounds(Some(&Rect { x, y: 0, width: (size.width - side).max(100), height: TOP_BAR_H }));
-        top.ctrl.set_visible(1);
+        // Gọi hiện lại một lớp nổi đang hiện làm nó giành bàn phím (ô gõ đang mở bị mất chữ): chỉ hiện khi đang ẩn.
+        if top.ctrl.is_visible() == 0 {
+            top.ctrl.set_visible(1);
+        }
     }
 
     /// Mép trên của các trang theo chỗ đặt thanh địa chỉ; đổi thì xếp lại các trang.
@@ -4630,7 +4635,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         if self.desk {
             // Mặt bàn: trang thanh bên phủ cả cửa sổ; các trang web vẫn nằm nguyên bên dưới, không tải lại.
             ctrl.set_bounds(Some(&Rect { x: 0, y: 0, width: size.width, height: size.height }));
-            ctrl.set_visible(1);
+            if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
             return;
         }
         if self.center_bar {
@@ -4642,12 +4647,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             let x = (size.width - width) / 2;
             let y = (size.height / 7).clamp(40, 140);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
-            ctrl.set_visible(1);
+            if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
             return;
         }
         let x = if self.settings.sidebar_right { size.width - handlers::sidebar_width() } else { 0 };
         ctrl.set_bounds(Some(&Rect { x, y: 0, width: handlers::sidebar_width(), height: size.height }));
-        ctrl.set_visible(1);
+        if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
     }
 
     fn active_host(&self) -> String {
