@@ -1,0 +1,34 @@
+name: Kiểm nguồn gốc nhân Vetra (không chạy file)
+on:
+  push:
+    branches: [vetra-check]
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SRC: vetra-browser/cef-builds
+    steps:
+      - name: Danh sách bản phát hành
+        run: gh release list -R "$SRC" --limit 20
+      - name: Tải bản Windows x64 minimal, tính SHA-256, kiểm chứng nhận (không giải nén, không chạy)
+        run: |
+          set -e
+          mkdir -p dl && cd dl
+          TAG=$(gh release list -R "$SRC" --limit 20 --json tagName,name --jq '[.[]|select(.name|test("158.0.7"))][0].tagName')
+          echo "Tag: $TAG"
+          gh release view "$TAG" -R "$SRC" --json name,publishedAt,targetCommitish,assets --jq '{name,publishedAt,targetCommitish,assets:[.assets[]|{name,size,digest}]}'
+          gh release download "$TAG" -R "$SRC" -p '*windows64_minimal*'
+          ls -l
+          sha256sum *.tar.bz2
+          cat *.sha256 || true
+          echo "===== args.gn ====="
+          cat *windows64_minimal.args.gn || true
+          echo "===== attestation ====="
+          gh attestation verify *windows64_minimal.tar.bz2 --repo "$SRC" --format json > att.json
+          jq '.[] | {subject: .verificationResult.statement.subject, buildType: .verificationResult.statement.predicate.buildDefinition.buildType, workflow: .verificationResult.statement.predicate.buildDefinition.externalParameters.workflow, deps: .verificationResult.statement.predicate.buildDefinition.resolvedDependencies, run: .verificationResult.statement.predicate.runDetails.metadata.invocationId, builder: .verificationResult.statement.predicate.runDetails.builder.id, cert: {san: .verificationResult.signature.certificate.subjectAlternativeName, sha: .verificationResult.signature.certificate.sourceRepositoryDigest, ref: .verificationResult.signature.certificate.sourceRepositoryRef, trigger: .verificationResult.signature.certificate.buildTrigger, runner: .verificationResult.signature.certificate.runnerEnvironment}}' att.json
+          echo "===== bản đầy đủ (base64) ====="
+          base64 -w0 att.json; echo
