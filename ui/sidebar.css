@@ -725,4 +725,6 @@ body.centerbar .suggest { position: static; box-shadow: none; background: transp
 
 /* Thanh lệnh nổi: khung co theo nội dung. */
 body.centerbar #app { height: auto; max-height: 100%; }
-body.centerbar .suggest { max-height: calc(100vh - 80px); overflow: auto; }
+body.centerbar #app { overflow: hidden; }
+body.centerbar .suggest { max-height: 420px; overflow: auto; }
+.nt-ico { color: var(--fg-faint); }

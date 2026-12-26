@@ -122,6 +122,7 @@ window.__dw = {
 // ---------------- Vẽ ----------------
 
 function fav(t, size = 16) {
+  if ((!t.url || /newtab\.html/.test(t.url)) && !t.icon && !t.favicon) return `<svg class="nt-ico" viewBox="0 0 24 24" style="width:${size}px;height:${size}px"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`;
   if (t.icon) return `<span class="emo" style="font-size:${size - 2}px">${esc(t.icon)}</span>`;
   const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
   if (t.favicon) {
@@ -250,19 +251,24 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPo
 setInterval(() => { if (S && tempsOn() && !barMode) render(); }, 60000);
 
 // Thanh lệnh nổi: báo chiều cao nội dung để khung co vừa ô lệnh và gợi ý.
-const barRO = new ResizeObserver(() => {
+// Đo chiều cao thật của ô lệnh và danh sách gợi ý (không theo khung đang có), để khung lớn lên được khi có gợi ý.
+function reportBarHeight() {
   if (!document.body.classList.contains("centerbar")) return;
-  const h = Math.ceil($(".bar-wrap").getBoundingClientRect().height) + 20;
-  if (h !== barRO.last) { barRO.last = h; send({ cmd: "bar_height", px: h }); }
-});
+  const sug = $("#suggest");
+  const h = Math.ceil($("#bar").getBoundingClientRect().height + (sug.hidden ? 0 : Math.min(sug.scrollHeight, 420) + 6) + 20);
+  if (h !== reportBarHeight.last) { reportBarHeight.last = h; send({ cmd: "bar_height", px: h }); }
+}
+const barRO = new ResizeObserver(reportBarHeight);
 barRO.observe(document.querySelector(".bar-wrap"));
+barRO.observe(document.querySelector("#suggest"));
+new MutationObserver(reportBarHeight).observe(document.querySelector("#suggest"), { childList: true, attributes: true, attributeFilter: ["hidden"] });
 
 function tintBg() {
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
   // Kiểu A: chỉ ngả rất nhẹ theo màu không gian, nền vẫn trung tính.
-  const k = document.documentElement.dataset.theme === "light" ? 0.06 : 0.07;
+  const k = document.documentElement.dataset.theme === "light" ? 0.03 : 0.045;
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 

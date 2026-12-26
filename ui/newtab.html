@@ -78,7 +78,9 @@
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const name = (p) => { try { return new URL(p.url).hostname.replace(/^www\./, "").split(".")[0]; } catch (e) { return p.title || ""; } };
   document.getElementById("tiles").innerHTML = (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {
-    const label = p.title && p.title.length <= 14 ? p.title : name(p);
+    const head = (p.title || "").split(/ [-–·|:] |: /)[0].trim();
+    let label = head && head.length <= 14 ? head : name(p);
+    label = label.charAt(0).toUpperCase() + label.slice(1);
     const icon = p.favicon ? `<img src="${esc(p.favicon)}" alt="" onerror="this.outerHTML='<b>${esc(label.charAt(0).toUpperCase())}</b>'">` : `<b>${esc(label.charAt(0).toUpperCase())}</b>`;
     return `<a class="tile" href="${esc(p.url)}" title="${esc(p.title)}"><i>${icon}</i><span>${esc(label)}</span></a>`;
   }).join("");
