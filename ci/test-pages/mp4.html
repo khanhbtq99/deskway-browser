@@ -18,7 +18,7 @@ function tryPlay(name, src, isAudio) {
     const el = document.createElement(isAudio ? "audio" : "video");
     el.muted = false; el.src = src; el.preload = "auto"; document.body.appendChild(el);
     let done = false;
-    const fin = (r) => { if (done) return; done = true; r.t = +el.currentTime.toFixed(2); if (!isAudio) { r.w = el.videoWidth; const q = el.getVideoPlaybackQuality ? el.getVideoPlaybackQuality() : null; if (q) r.frames = q.totalVideoFrames; } R[name] = r; el.pause(); res(); };
+    const fin = (r) => { if (done) return; done = true; r.t = +el.currentTime.toFixed(2); r.rs = el.readyState; r.ns = el.networkState; r.dur = isFinite(el.duration) ? +el.duration.toFixed(1) : null; if (!isAudio) { r.w = el.videoWidth; const q = el.getVideoPlaybackQuality ? el.getVideoPlaybackQuality() : null; if (q) r.frames = q.totalVideoFrames; } R[name] = r; el.pause(); res(); };
     el.onerror = () => fin({ ok: false, err: el.error ? el.error.code + " " + (el.error.message || "") : "?" });
     el.play().catch(e => { if (e.name !== "AbortError") el.muted = true, el.play().catch(() => {}); });
     setTimeout(() => fin({ ok: el.currentTime > 1 && !el.error }), 3500);
@@ -28,6 +28,12 @@ function tryPlay(name, src, isAudio) {
   await tryPlay("plainMp4", "h264-aac.mp4", false);
   await tryPlay("aacOnly", "aac.m4a", true);
   await tryPlay("webm", "webm.webm", false);
+  try {
+    const buf = await (await fetch("aac.m4a")).arrayBuffer();
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = await ac.decodeAudioData(buf);
+    R.webAudioAac = { ok: true, dur: +ab.duration.toFixed(1) };
+  } catch (e) { R.webAudioAac = { ok: false, err: String(e && e.name || e) }; }
   const s = JSON.stringify(R);
   document.getElementById("o").textContent = JSON.stringify(R, null, 1);
   document.title = "MP4:" + s;

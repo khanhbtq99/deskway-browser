@@ -336,6 +336,7 @@ function openDesk() {
   deskHintTimer = setTimeout(() => { deskHintGone = true; const h = $("#desk .dhint"); if (h) h.classList.add("gone"); }, 6000);
   document.body.classList.add("desk");
   send({ cmd: "desk", on: true });
+  popsForDesk();
   renderDesk();
   const el = $("#desk");
   if (el && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -353,6 +354,7 @@ function closeDesk(go) {
     const d = $("#desk"); if (d) d.remove();
     const g = $("#desk-grow"); if (g) g.remove();
     send({ cmd: "desk", on: false });
+    popsForDesk();
   };
   const sh = go != null && document.querySelector(`.dsheet[data-desk-tab="${go}"] .th`);
   if (!sh || matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
@@ -525,6 +527,8 @@ function render() {
   if (!S) return;
   pendingRender = false;
   const st = S.settings || {};
+  // Khung xem nhanh che trang: thẻ nổi của trang tạm ẩn.
+  if (!!S.peek !== render.peek) { render.peek = !!S.peek; popsForDesk(); }
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
   if ($("#siteinfo") && S.adblock && !S.adblock.site) closeSiteInfo();
@@ -1948,8 +1952,11 @@ function popSync(p) {
 }
 function popShow(name, rect) {
   const p = POPS[name]; if (!p || !p.ready) return;
-  p.shown = !!rect;
+  p.shown = !!rect; p.rect = rect;
   send(Object.assign({ cmd: "pop", name, show: !!rect }, rect || {}));
+  // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
+  const c = POPS["dw-card"];
+  if (name === "dw-perm" && c && c.shown) popFit("dw-card", c.doc.body.firstElementChild);
 }
 const POP_QUEUE = new Set(), POP_WAIT = [];
 function popWait(f) { if (POP_WAIT.length < 20) POP_WAIT.push(f); }
@@ -1988,6 +1995,8 @@ function applyBarPlace() {
     // Gợi ý không vừa dải 44 px: thả xuống trong một cửa sổ con riêng, ngay dưới ô địa chỉ.
     sugWatch();
     popOpen("dw-menu"); // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
+    // Mở sẵn cả ô gợi ý: tạo cửa sổ con lúc đang gõ làm nó giành bàn phím, chữ gõ tiếp bị mất.
+    popOpen("dw-sug");
     topOn = true;
     document.body.classList.add("bar-top");
     popSync(p);
@@ -2034,22 +2043,31 @@ function sugSync() {
 
 // Bảng Boost, thông tin trang, thẻ xin quyền: nổi ra ngoài thanh bên, rộng 340 px, cạnh ô địa chỉ.
 const CARD_W = 340;
-function cardPlace(h) {
+function cardPlace(h, name) {
+  // Bảng Boost/thông tin trang nằm dưới thẻ xin quyền nếu thẻ đó đang hiện, không đè lên nhau.
+  const perm = POPS["dw-perm"];
+  const below = name === "dw-card" && perm && perm.shown && perm.rect ? perm.rect.h + 8 : 0;
   if (topOn && POPS["dw-top"]) {
     const tw = POPS["dw-top"].win.innerWidth || 900;
-    return { rel: "top", x: Math.max(8, tw - CARD_W - 8), y: 48, w: CARD_W, h };
+    return { rel: "top", x: Math.max(8, tw - CARD_W - 8), y: 48 + below, w: CARD_W, h };
   }
   const sw = window.innerWidth || 264;
   const right = S && S.settings && S.settings.sidebar_right;
-  return { rel: "side", x: right ? -CARD_W - 8 : sw + 8, y: 52, w: CARD_W, h };
+  return { rel: "side", x: right ? -CARD_W - 8 : sw + 8, y: 52 + below, w: CARD_W, h };
+}
+// Mặt bàn che cả trang: thẻ xin quyền và bảng Boost của trang tạm ẩn, đóng mặt bàn thì hiện lại.
+function popsForDesk() {
+  if (POPS["dw-perm"]) popFit("dw-perm", $("#cards"));
+  const c = POPS["dw-card"]; if (c && c.doc && c.doc.body) popFit("dw-card", c.doc.body.firstElementChild);
 }
 function popFit(name, el) {
   const p = POPS[name];
   if (!p || !p.ready) return;
+  if (deskOpen || (S && S.peek)) { if (p.shown) popShow(name, null); return; }
   if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h < 8) { if (p.shown) popShow(name, null); return; }
-  popShow(name, cardPlace(Math.min(h, (window.innerHeight || 700) - 60)));
+  popShow(name, cardPlace(Math.min(h, (window.innerHeight || 700) - 60), name));
 }
 function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
   const p = popOpen(name);

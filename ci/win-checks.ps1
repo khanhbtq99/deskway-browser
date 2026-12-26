@@ -319,8 +319,10 @@ foreach ($u in $pages) {
 # Đóng bằng bấm ra vùng tối, và bằng Ctrl+O.
 if (-not $p.HasExited) {
   Cmd ('{"cmd":"glance","url":"' + $base + '/links.html"}'); Start-Sleep 3
-  [W]::GetWindowRect($h, [ref]$r) | Out-Null
-  Click ($r.L + 300) ($r.B - 30); Start-Sleep 2; Alive "bấm vùng tối"
+  # Bấm vào phần trang bị phủ tối (góc dưới trái của trang, ngoài khung), không phải thanh bên.
+  $av = (Probe).active_view
+  if ($av) { Click ([int]$av[0] + 30) ([int]($av[1] + $av[3] - 30)) } else { [W]::GetWindowRect($h, [ref]$r) | Out-Null; Click ($r.R - 60) ($r.B - 30) }
+  Start-Sleep 2; Alive "bấm vùng tối"
   "KIỂM-21b bấm vùng tối quanh khung: khung còn mở = $((Probe).peek_open)"
   Cmd ('{"cmd":"glance","url":"' + $base + '/links.html"}'); Start-Sleep 3
   [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
@@ -344,7 +346,9 @@ if (-not $p.HasExited) {
   $null = ClickSel '.island-head'; Start-Sleep 1; Alive "bấm đầu đảo"
   $null = ClickSel '.island-head'; Start-Sleep 1
   "KIỂM-22b bấm đầu đảo hai lần: Deskway chạy $(-not $p.HasExited)"
-  $null = ClickSel '[data-act="desk"]'; Start-Sleep 3; Alive "nút mặt bàn"
+  $dr = SelRect '#app [data-act="desk"]'; "  (nút mặt bàn ở $($dr -join ','))"
+  $null = ClickSel '#app [data-act="desk"]'; Start-Sleep 3; Alive "nút mặt bàn"
+  Shot "kiem-22c-nut-mat-ban.jpg"
   $st = Probe; "KIỂM-22c nút mặt bàn: mở = $($st.desk)"
   $sheet = SelRect '.dgrid .dsheet[data-desk-tab]'
   if ($sheet) {
@@ -366,7 +370,8 @@ if (-not $p.HasExited) {
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
   $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 1.5; Alive "mục Boost trong menu"
   $b = SelRect '#boost'
-  "KIỂM-22g Boost từ menu chuột phải: bảng hiện = $([bool]$b)"
+  $cp = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
+  "KIỂM-22g Boost từ menu chuột phải: bảng hiện = $([bool]$b -or [bool]$cp.visible) (trong thanh bên $([bool]$b), nổi bên ngoài $([bool]$cp.visible))"
   Shot "kiem-22-boost.jpg"
   $null = ClickSel '#boost [data-boost-hue="210"]'; Start-Sleep 1; Alive "đổi màu Boost"
   $null = ClickSel '#boost [data-act="boost-reset"]'; Start-Sleep 1; Alive "Bỏ Boost"
@@ -384,7 +389,11 @@ if (-not $p.HasExited) {
   if ($top) {
     [W]::GetWindowRect($h, [ref]$r) | Out-Null
     Click ($r.L + $top.rect[0] + 200) ($r.T + 22); Start-Sleep 0.6
-    [System.Windows.Forms.SendKeys]::SendWait("github.com/khanhbtq99/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"
+    [System.Windows.Forms.SendKeys]::SendWait("github.com/khanhbtq99"); Start-Sleep 1.5
+    Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({v:$("#bar-input").value,mode:barMode,focus:POPS["dw-top"]&&POPS["dw-top"].doc.activeElement&&POPS["dw-top"].doc.activeElement.id,has:POPS["dw-top"]&&POPS["dw-top"].doc.hasFocus(),sug:!!(POPS["dw-sug"]&&POPS["dw-sug"].shown)})})'
+    "KIỂM-23 ô địa chỉ khi đang gõ: $((Probe).test_notes.bar)"
+    Shot "kiem-23-thanh-tren-dang-go.jpg"
+    [System.Windows.Forms.SendKeys]::SendWait("/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"
     "KIỂM-23 gõ địa chỉ ở thanh trên: trang đang mở $((Probe).activeUrl)"
   }
   for ($i = 0; $i -lt 3; $i++) { Cmd '{"cmd":"settings","patch":{"bar_top":false}}'; Start-Sleep 1.5; Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 1.5 }

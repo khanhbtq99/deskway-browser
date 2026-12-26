@@ -100,8 +100,10 @@ if ($OfficialCef -and (Test-Path $OfficialCef)) {
     $st = Probe
     $titles = @(); foreach ($t in $st.space.pinned) { $titles += $t.title }; foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $titles += $it.tab.title } else { foreach ($t in $it.tabs) { $titles += $t.title } } }
     "MP4-ĐỔI-NHÂN [$label] tab: $($titles -join ' | '); sống: $(-not $q.HasExited)"
-    Stop-Process -Id $q.Id -ErrorAction SilentlyContinue; Start-Sleep 1
-    Get-Process -Name Deskway -ErrorAction SilentlyContinue | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
+    # Đóng như người dùng (đóng cửa sổ cuối) để Chromium kịp ghi cookie và hồ sơ xuống đĩa.
+    Cmd '{"cmd":"close_window"}'
+    Get-Process -Name Deskway -ErrorAction SilentlyContinue | Wait-Process -Timeout 25 -ErrorAction SilentlyContinue
+    "  [$label] tự đóng: $($q.HasExited)"
     Get-Process -Name Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 2
   }
