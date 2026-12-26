@@ -758,7 +758,27 @@ document.documentElement.addEventListener("mouseleave", () => {
 
 // ---------------- Thanh lệnh ----------------
 
+// Thanh địa chỉ trên trang: gõ ở thanh lệnh nổi giữa cửa sổ (như Zen), vì cửa sổ con của thanh trên
+// không nhận được bàn phím trên Windows. Ô địa chỉ tạm về thanh bên, thanh bên nổi lên giữa; xong thì trả lại.
+function topFloatOn() {
+  if (topFloatOn.on) return;
+  topFloatOn.on = true;
+  if (HOME.sug) unpark("sug", $("#suggest"));
+  if (POPS["dw-sug"] && POPS["dw-sug"].shown) popShow("dw-sug", null);
+  unpark("bar", $(".bar-wrap"));
+  document.body.classList.add("centerbar");
+  send({ cmd: "peek", on: true, center: true });
+}
+function topFloatOff() {
+  if (!topFloatOn.on) return;
+  topFloatOn.on = false;
+  document.body.classList.remove("centerbar");
+  send({ cmd: "peek", on: false });
+  const p = POPS["dw-top"], wrap = document.querySelector("#app .bar-wrap");
+  if (topOn && p && p.doc && wrap) { park("bar", wrap); p.doc.querySelector(".tb-bar").appendChild(wrap); }
+}
 function openBar(mode) {
+  if (topOn) { topFloatOn(); setTimeout(() => { if (barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
   barMode = mode;
   if (!topOn) document.body.classList.remove("compact", "icons");
   if (folded() && !topOn) {
@@ -787,6 +807,7 @@ function closeBar() {
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
   const wasCenter = document.body.classList.contains("centerbar");
+  if (topFloatOn.on) { topFloatOn.on && topFloatOff(); render(); return; }
   document.body.classList.remove("centerbar");
   if (wasCompact && (!hover || wasCenter)) { if (wasCenter) hover = false; send({ cmd: "peek", on: false }); }
   render();
@@ -1995,14 +2016,13 @@ function applyBarPlace() {
     // Gợi ý không vừa dải 44 px: thả xuống trong một cửa sổ con riêng, ngay dưới ô địa chỉ.
     sugWatch();
     popOpen("dw-menu"); // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
-    // Mở sẵn cả ô gợi ý: tạo cửa sổ con lúc đang gõ làm nó giành bàn phím, chữ gõ tiếp bị mất.
-    popOpen("dw-sug");
     topOn = true;
     document.body.classList.add("bar-top");
     popSync(p);
     popShow("dw-top", {});
   } else if (!want && topOn) {
     if (barMode) closeBar();
+    topFloatOff();
     unpark("btn-back", $("#btn-back")); unpark("btn-fwd", $("#btn-fwd")); unpark("btn-reload", $("#btn-reload"));
     unpark("bar", $(".bar-wrap")); unpark("exts", $("#exts")); unpark("wc", $(".wc"));
     if (HOME.sug) unpark("sug", $("#suggest"));
@@ -2025,7 +2045,7 @@ function sugWatch() {
   sugObs.observe(box, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
 }
 function sugSync() {
-  if (!topOn) return;
+  if (!topOn || topFloatOn.on) return;
   const box = $("#suggest");
   if (!box) return;
   if (box.hidden || !barMode) { if (POPS["dw-sug"] && POPS["dw-sug"].shown) popShow("dw-sug", null); return; }

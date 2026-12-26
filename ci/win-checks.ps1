@@ -365,7 +365,9 @@ if (-not $p.HasExited) {
   $n1 = @(TabsOf (Probe) | Where-Object { $_.sleeping }).Count
   "KIỂM-22e bảng RAM, nút cho ngủ: tab ngủ $n0 -> $n1"
   [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.5
-  $null = ClickSel '.tab[data-tab]:not(.sleeping)' $true; Start-Sleep 1; Alive "chuột phải trên tab"
+  $wt = TabsOf (Probe) | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
+  $tsel = if ($wt) { '.tab[data-tab="' + $wt.id + '"]' } else { '.tab[data-tab]:not(.sleeping)' }
+  $null = ClickSel $tsel $true; Start-Sleep 1; Alive "chuột phải trên tab"
   $m = SelRect '#menu:not([hidden])'
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
   $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 1.5; Alive "mục Boost trong menu"
@@ -390,7 +392,7 @@ if (-not $p.HasExited) {
     [W]::GetWindowRect($h, [ref]$r) | Out-Null
     Click ($r.L + $top.rect[0] + 200) ($r.T + 22); Start-Sleep 0.6
     [System.Windows.Forms.SendKeys]::SendWait("github.com/khanhbtq99"); Start-Sleep 1.5
-    Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({v:$("#bar-input").value,mode:barMode,focus:POPS["dw-top"]&&POPS["dw-top"].doc.activeElement&&POPS["dw-top"].doc.activeElement.id,has:POPS["dw-top"]&&POPS["dw-top"].doc.hasFocus(),sug:!!(POPS["dw-sug"]&&POPS["dw-sug"].shown)})})'
+    Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({v:$("#bar-input").value,mode:barMode,float:!!topFloatOn.on,focus:document.activeElement&&document.activeElement.id})})'
     "KIỂM-23 ô địa chỉ khi đang gõ: $((Probe).test_notes.bar)"
     Shot "kiem-23-thanh-tren-dang-go.jpg"
     [System.Windows.Forms.SendKeys]::SendWait("/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"

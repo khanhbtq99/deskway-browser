@@ -8,6 +8,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
@@ -41,6 +42,11 @@ function Shot($name, [switch]$full) {
   $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 85L
   $f = Join-Path $out $name; $bmp.Save($f, $codec, $ep); $g.Dispose(); $bmp.Dispose()
   "BEGIN-IMAGE $name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
+}
+function Click($x, $y, $right) {
+  [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150
+  if ($right) { [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero) }
+  else { [W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero) }
 }
 function Away { [W]::SetCursorPos(900, 700) | Out-Null }
 
@@ -147,6 +153,16 @@ Shot "10a-thanh-tren-sang.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("face"); Start-Sleep 3
 Shot "10b-thanh-tren-goi-y.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# Bấm chuột thật vào ô địa chỉ trên trang rồi gõ.
+$st = Probe; $tp = $st.pops | Where-Object { $_.name -eq "dw-top" }
+if ($tp) {
+  $r = New-Object W+RECT
+  [W]::GetWindowRect($h, [ref]$r) | Out-Null
+  Click ($r.L + $tp.rect[0] + 260) ($r.T + 22) $false; Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait("github"); Start-Sleep 3
+  Shot "10b2-thanh-tren-bam-go.jpg"
+  [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+}
 Cmd 'ui:openBoost(S.activeUrl)'; Start-Sleep 2
 Shot "10c-thanh-tren-boost.jpg"
 Cmd 'ui:closeBoost()'; Start-Sleep 1
