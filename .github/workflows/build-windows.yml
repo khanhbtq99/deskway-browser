@@ -183,6 +183,13 @@ jobs:
             Copy-Item $_.FullName (Join-Path $assets ($rel.Replace('/', '--')))
           }
 
+      - name: Ảnh giới thiệu (chỉ ở nhánh shots)
+        if: github.ref == 'refs/heads/shots'
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./ci/win-shots.ps1 -Dir dist/Deskway
+
       - name: Thử tự cập nhật thật (bản cũ tự tải, thay file, mở lại bản mới)
         # Dựng một bản cũ 0.0.1 trỏ vào máy chủ thử trên chính máy này, chạy nó như người dùng:
         # nó tự kiểm tra, tải đúng file khác, khởi động lại để cài. Bản mới mở lên phải báo đúng
