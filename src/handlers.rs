@@ -818,10 +818,21 @@ wrap_request_handler! {
             // Cửa hàng Chrome chỉ cài được tiện ích trong cửa sổ kiểu Chrome: bấm vào liên kết cửa hàng
             // trong tab thường thì mở trang đó ở cửa sổ kiểu Chrome, nút "Thêm vào Chrome" mới chạy.
             let Some(b) = browser else { return 0 };
-            if frame.map(|f| f.is_main() == 0).unwrap_or(true) {
+            let Some(frame) = frame else { return 0 };
+            if frame.is_main() == 0 {
                 return 0;
             }
             let url = request.map(|r| s(&r.url())).unwrap_or_default();
+            // Trang tab mới: bấm một tab trong "Mở gần đây" thì chuyển sang tab đó, không mở trùng.
+            let go = if url.starts_with("file:") && url.contains("newtab.html?go=") { url.split("?go=").nth(1) } else { None };
+            if let Some(id) = go.and_then(|v| v.split(['&', '#']).next()).and_then(|v| v.parse::<TabId>().ok()) {
+                let from = s(&frame.url());
+                if from.starts_with("file:") && from.contains("newtab.html") {
+                    let bid = b.identifier();
+                    defer(move |sh| sh.newtab_go(bid, id));
+                }
+                return 1;
+            }
             if !is_web_store(&url) {
                 return 0;
             }

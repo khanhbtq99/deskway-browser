@@ -185,6 +185,7 @@ pub mod acc {
     pub const SPLIT_ROWS: i32 = 1034;
     pub const UNSPLIT: i32 = 1035;
     pub const NEW_WINDOW: i32 = 1036;
+    pub const DESK: i32 = 1037;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -289,6 +290,8 @@ pub struct Shell {
     mem_flush: bool,
     /// Chiều cao nội dung thanh lệnh nổi (px), do trang thanh bên báo; 0 là chưa biết.
     center_h: i32,
+    /// Mặt bàn đang mở: khung thanh bên phủ cả cửa sổ.
+    desk: bool,
     next_prompt: u64,
     peek_view: Option<(BrowserView, OverlayController, String)>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
@@ -471,6 +474,7 @@ pub fn start() {
         mem: HashMap::new(),
         mem_flush: false,
         center_h: 0,
+        desk: false,
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
@@ -1488,6 +1492,8 @@ impl Shell {
         };
         let mut v = protocol::snapshot(&self.session, &x);
         v["mem_entries"] = serde_json::json!(self.mem.len());
+        v["desk"] = serde_json::json!(self.desk);
+        v["thumb_files"] = serde_json::json!(std::fs::read_dir(profile().join("thumbs")).map(|r| r.count()).unwrap_or(0));
         v["mem_total"] = serde_json::json!(self.mem.values().map(|(p, m)| (*p, *m)).collect::<HashMap<i32, u32>>().values().sum::<u32>());
         v["test"] = serde_json::json!({
             "live": self.live.keys().collect::<Vec<_>>(),
@@ -1505,7 +1511,17 @@ impl Shell {
     }
 
     fn snap_tick(&mut self) {
-        self.snap_pinned();
+        self.snap_active();
+        // Dọn ảnh của tab đã đóng (trong bộ nhớ và trên đĩa).
+        if let Ok(rd) = std::fs::read_dir(profile().join("thumbs")) {
+            for e in rd.flatten() {
+                let gone = e.file_name().to_str().and_then(|n| n.strip_suffix(".b64")).and_then(|n| n.parse::<TabId>().ok())
+                    .map(|t| !self.session.tabs.contains_key(&t)).unwrap_or(false);
+                if gone {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
         self.thumbs.retain(|t, _| self.session.tabs.contains_key(t));
         post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
     }
@@ -2184,7 +2200,20 @@ impl Shell {
     /// Chụp ảnh nhỏ cho tab ghim đang hiện (sau khi tải xong, rồi mỗi phút một lần).
     pub fn snap_pinned(&mut self) {
         let Some(tab) = self.session.active_tab() else { return };
-        if !self.session.is_pinned(tab) || self.cold.contains(&tab) || self.detached.contains_key(&tab) {
+        if !self.session.is_pinned(tab) {
+            return;
+        }
+        self.snap_active();
+    }
+
+    /// Chụp ảnh nhỏ của tab đang xem (mọi tab, không chỉ tab ghim): dùng cho mặt bàn và xem trước tab ghim.
+    /// Ảnh JPEG nhỏ, lưu cả xuống đĩa để tab đang ngủ vẫn có ảnh trên mặt bàn sau khi mở lại Deskway.
+    pub fn snap_active(&mut self) {
+        let Some(tab) = self.session.active_tab() else { return };
+        if self.cold.contains(&tab) || self.detached.contains_key(&tab) {
+            return;
+        }
+        if self.session.tabs.get(&tab).map(|t| t.url.is_empty() || t.url.starts_with("deskway://")).unwrap_or(true) {
             return;
         }
         let Some(view) = self.live.get(&tab).cloned() else { return };
@@ -2199,19 +2228,44 @@ impl Shell {
         }
     }
 
+    /// Trang tab mới xin chuyển sang một tab đang có: chuyển, rồi đóng tab mới (nếu nó vẫn trống).
+    pub fn newtab_go(&mut self, browser: i32, tab: TabId) {
+        if !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        let from = self.tab_of(browser);
+        self.handle(Command::Activate { tab });
+        if let Some(f) = from.filter(|f| *f != tab) {
+            if self.session.tabs.get(&f).map(|t| t.url.is_empty()).unwrap_or(false) {
+                self.close(f);
+            }
+        }
+    }
+
     pub fn on_thumb(&mut self, tab: TabId, data: String) {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-thumb] chụp tab {tab}: {} byte", data.len());
         }
         if self.session.tabs.contains_key(&tab) && data.len() < 400_000 {
-            self.thumbs.insert(tab, data);
+            let dir = profile().join("thumbs");
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(format!("{tab}.b64")), &data);
+            if self.desk {
+                self.ui_call(&format!("window.__dw&&__dw.deskThumb&&__dw.deskThumb({tab},{})", serde_json::to_string(&data).unwrap_or_default()));
+            }
+            // Trong bộ nhớ chỉ giữ ảnh của tab ghim (xem trước khi rê chuột); ảnh khác đọc từ đĩa khi cần.
+            if self.session.is_pinned(tab) {
+                self.thumbs.insert(tab, data);
+            } else {
+                self.thumbs.remove(&tab);
+            }
         }
     }
 
     pub fn on_loading(&mut self, browser_id: i32, loading: bool, back: bool, fwd: bool) {
         let Some(tab) = self.tab_of(browser_id) else { return };
-        if !loading && self.session.active_tab() == Some(tab) && self.session.is_pinned(tab) {
-            post_ui_delayed(1500, || defer(|sh| sh.snap_pinned()));
+        if !loading && self.session.active_tab() == Some(tab) {
+            post_ui_delayed(1500, || defer(|sh| sh.snap_active()));
         }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.loading = loading;
@@ -2739,6 +2793,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             SPLIT_ROWS => self.handle(Command::SplitMode { mode: 1 }),
             UNSPLIT => self.handle(Command::Unsplit),
             NEW_WINDOW => self.open_window(None),
+            DESK => {
+                if let Some(sb) = &self.sidebar {
+                    sb.request_focus();
+                }
+                self.ui_call("window.__dw&&__dw.toggleDesk&&__dw.toggleDesk()");
+            }
             DEVTOOLS => self.handle(Command::DevTools),
             PIN => {
                 if let Some(t) = self.session.active_tab() {
@@ -2879,6 +2939,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.session.activate(tab);
                 self.show_active();
+                post_ui_delayed(1200, || defer(|sh| sh.snap_active()));
             }
             Command::Detach { tab } => self.detach(tab),
             Command::Reattach { tab } => self.reattach(tab),
@@ -3230,7 +3291,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.after_change();
             }
             Command::Thumb { tab } => {
-                let img = self.thumbs.get(&tab).cloned().unwrap_or_default();
+                let img = self.thumbs.get(&tab).cloned()
+                    .or_else(|| std::fs::read_to_string(profile().join("thumbs").join(format!("{tab}.b64"))).ok())
+                    .unwrap_or_default();
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                     eprintln!("[deskway-thumb] xin ảnh tab {tab}: {} byte", img.len());
                 }
@@ -3634,6 +3697,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::OpenSettings => self.open_settings(),
+            Command::Desk { on } => {
+                if on != self.desk {
+                    self.desk = on;
+                    if on {
+                        // Ảnh mới nhất của tab đang xem, để tờ của nó trên bàn đúng như trang.
+                        self.snap_active();
+                        if let Some(sb) = &self.sidebar {
+                            sb.request_focus();
+                        }
+                    }
+                    self.layout_sidebar();
+                    if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                        eprintln!("[deskway-desk] {on}");
+                    }
+                }
+            }
             Command::BarHeight { px } => {
                 if px != self.center_h {
                     self.center_h = px.max(0);
@@ -3993,6 +4072,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     fn layout_sidebar(&self) {
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
         let size = w.size();
+        if self.desk {
+            // Mặt bàn: trang thanh bên phủ cả cửa sổ; các trang web vẫn nằm nguyên bên dưới, không tải lại.
+            ctrl.set_bounds(Some(&Rect { x: 0, y: 0, width: size.width, height: size.height }));
+            ctrl.set_visible(1);
+            return;
+        }
         if self.center_bar {
             // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
             let width = (size.width - 80).clamp(320, 680);

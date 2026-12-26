@@ -68,6 +68,21 @@ Start-Sleep 8; Away
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 Shot "1-dang-duyet-sang.jpg"
 
+# Mặt bàn: ghé từng tab một lúc để có ảnh, rồi mở mặt bàn.
+foreach ($t in TabsOf $st) { if (-not $t.sleeping) { Cmd ('{"cmd":"activate","tab":' + $t.id + '}'); Start-Sleep 3 } }
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 3
+Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 4
+$st = Probe; "Mặt bàn mở: $($st.desk), ảnh tab trên đĩa: $($st.thumb_files)"
+Shot "2a-mat-ban-sang.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 3
+Shot "2b-mat-ban-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
+$wkid = (TabsOf $st | Where-Object { $_.url -like "*wiki/H*" } | Select-Object -First 1).id
+Cmd ('ui:closeDesk(' + $wkid + ')'); Start-Sleep 0.15
+Shot "2c-to-lon-thanh-trang.jpg"
+Start-Sleep 3
+$st = Probe; "Sau khi bấm tờ: mặt bàn $($st.desk), tab đang mở $($st.active) (đúng là $wkid)"
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2
 Cmd 'ui:document.getElementById("mem").click()'; Start-Sleep 2
 Shot "2-bang-ram.jpg"
 Cmd 'ui:document.getElementById("mempop")&&document.getElementById("mempop").remove()'; Start-Sleep 1
@@ -80,10 +95,8 @@ Cmd '{"cmd":"new"}'; Start-Sleep 4
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Shot "4-tab-moi.jpg"
 
-Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
 Cmd '{"cmd":"open_settings"}'; Start-Sleep 4
-Shot "5-cai-dat-toi.jpg"
-Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
+Shot "5-cai-dat-sang.jpg"
 
 # Thanh lệnh nổi: khung vừa khít gợi ý.
 Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 1

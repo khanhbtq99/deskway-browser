@@ -255,3 +255,12 @@ Cmd 'ui:document.getElementById("mem").click()'; Start-Sleep 2
 Shot "kiem-18-bang-ram.jpg"
 Cmd 'ui:document.getElementById("mempop")&&document.getElementById("mempop").remove()'; Start-Sleep 1
 "KIỂM-18 nhật ký: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-mem" | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / ')"
+
+# KIỂM-19: mặt bàn mở và đóng, trang vẫn nguyên, không tắt ngang.
+$m0 = DwMem
+Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 3
+$st = Probe; $m1 = DwMem
+"KIỂM-19 mở mặt bàn: $($st.desk); ảnh tab trên đĩa: $($st.thumb_files); RAM trước $m0 MB, khi mở $m1 MB"
+Shot "kiem-19-mat-ban.jpg"
+Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 2
+$st = Probe; "KIỂM-19 đóng mặt bàn: $($st.desk); Deskway chạy: $(-not $p.HasExited)"

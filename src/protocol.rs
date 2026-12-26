@@ -173,6 +173,8 @@ pub enum Command {
     Peek { on: bool, #[serde(default)] center: bool },
     /// Chiều cao nội dung của thanh lệnh nổi, để khung vừa khít ô lệnh và gợi ý.
     BarHeight { px: i32 },
+    /// Mặt bàn: thanh bên phủ cả cửa sổ để vẽ mọi tab của không gian thành các tờ.
+    Desk { on: bool },
 }
 
 fn yes() -> bool {

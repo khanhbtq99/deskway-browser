@@ -728,3 +728,83 @@ body.centerbar #app { height: auto; max-height: 100%; }
 body.centerbar #app { overflow: hidden; }
 body.centerbar .suggest { max-height: 420px; overflow: auto; }
 .nt-ico { color: var(--fg-faint); }
+
+/* ---------- Mặt bàn ---------- */
+body.desk #app { width: var(--sbw, 264px); }
+body.desk.right #app { margin-left: auto; }
+body.desk .resizer, body.desk .mempop { display: none; }
+#desk { position: fixed; top: 8px; bottom: 8px; left: var(--sbw, 264px); right: 8px; z-index: 35; display: flex; flex-direction: column;
+  background-color: color-mix(in srgb, var(--bg) 92%, #000 8%); background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px;
+  border-radius: 0; overflow: hidden; }
+:root[data-theme="light"] #desk { background-color: #e2e4ea; background-image: radial-gradient(rgba(20, 24, 40, .10) 1px, transparent 1px); }
+:root:not([data-theme="light"]) #desk { background-color: #111215; background-image: radial-gradient(rgba(235, 238, 245, .07) 1px, transparent 1px); }
+body.desk.right #desk { left: 8px; right: var(--sbw, 264px); }
+body.desk.compact #desk, body.desk.icons #desk { left: 8px; right: 8px; }
+#desk.leaving .dscroll, #desk.leaving .dtop, #desk.leaving .dhint { opacity: .35; transition: opacity .2s var(--ease); }
+.dtop { flex: none; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px 0 24px; font-size: 13.5px; color: var(--fg-dim); }
+.dtop .dn { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; color: var(--fg); }
+.dtop .dn svg, .dtop .dn .emo { color: var(--accent); }
+.dtop .dm b { font-weight: 500; color: var(--fg); }
+.dtop .dsp { flex: 1; }
+.dclose { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 8px; border-radius: 9px; background: var(--raised); color: var(--fg); font-size: 13px; box-shadow: var(--hi), 0 0 0 1px var(--line); }
+.dclose .kbd { font: 11px/16px var(--font-mono); color: var(--fg-faint); padding: 0 5px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); }
+.dscroll { flex: 1; overflow-y: auto; padding: 4px 24px 72px; scrollbar-width: thin; }
+.dscroll::-webkit-scrollbar { width: 6px; } .dscroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; } .dscroll::-webkit-scrollbar-button { display: none; height: 0; }
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 20px; align-items: start; }
+.dloose { padding: 8px 0 24px; border-radius: 16px; }
+.dsheet { position: relative; background: var(--raised); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(0, 0, 0, .05);
+  transition: transform .16s var(--ease), box-shadow .16s var(--ease); cursor: default; }
+.dsheet:hover { transform: translateY(-3px); box-shadow: 0 0 0 1px var(--line), 0 12px 28px rgba(20, 30, 60, .16); }
+.dsheet.on { box-shadow: 0 0 0 2px var(--accent), 0 4px 12px rgba(20, 30, 60, .10); }
+.dsheet.on.t-hot { box-shadow: 0 0 0 2px var(--hot), 0 6px 16px rgba(160, 80, 20, .14); }
+.dsheet.dragging { opacity: .4; }
+.dsheet .th { position: relative; aspect-ratio: 16 / 10; overflow: hidden; background: var(--card); border-bottom: 1px solid var(--line); }
+.dsheet .th img.shot { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; background: #fff; }
+.dsheet .ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--fg-faint); font-size: 12px; }
+.dsheet .ph .phf { width: 48px; height: 48px; border-radius: 12px; background: var(--raised); display: grid; place-items: center; box-shadow: 0 0 0 1px var(--line); }
+.dsheet .ph .phf img, .dsheet .ph .phf .fallback { width: 28px; height: 28px; }
+.dsheet .tt { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; font-size: 13px; color: var(--fg); }
+.dsheet .tt .fav { display: grid; place-items: center; width: 16px; height: 16px; flex: none; }
+.dsheet .tt .n { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dsheet .dx { width: 24px; height: 24px; border-radius: 6px; display: none; place-items: center; color: var(--fg-faint); flex: none; }
+.dsheet .dx svg { width: 14px; height: 14px; }
+.dsheet:hover .dx { display: grid; }
+.dsheet .dx:hover { background: var(--card); color: var(--fg); }
+.dsheet .tb { position: absolute; right: 8px; top: 8px; height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(255, 255, 255, .94); color: #3b3f4a;
+  font-size: 11.5px; display: flex; align-items: center; gap: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .06); }
+.dsheet .tb svg { width: 12px; height: 12px; }
+.dsheet .tb.hot { background: #fff4e8; color: #9a4b0c; box-shadow: 0 0 0 1px rgba(196, 104, 30, .25); }
+.dsheet .tb.ice { background: #eef4fb; color: #3d5f86; box-shadow: 0 0 0 1px rgba(61, 95, 134, .2); }
+.dsheet .frost { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(236, 243, 250, .55), rgba(222, 233, 245, .82)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7); }
+:root:not([data-theme="light"]) .dsheet .frost { background: linear-gradient(180deg, rgba(40, 52, 68, .55), rgba(30, 40, 54, .80)); box-shadow: none; }
+.dsheet.t-frozen img.shot { filter: saturate(.2) blur(1.5px); }
+.dsheet.t-frozen .tt .n { color: var(--fg-faint); }
+.dsheet.t-frozen .tt .fav { filter: grayscale(1); opacity: .6; }
+.dsheet.t-cool img.shot { filter: saturate(.65); }
+.dnew { aspect-ratio: auto; height: calc((100% - 0px)); min-height: 120px; border-radius: 10px; border: 1.5px dashed var(--line); color: var(--fg-faint);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; align-self: stretch; }
+.dnew:hover { color: var(--fg); border-color: var(--fg-faint); background: var(--card); }
+.dnew svg { width: 20px; height: 20px; }
+.dzone { position: relative; margin: 8px -12px 24px; padding: 48px 12px 16px; border-radius: 16px;
+  background: color-mix(in srgb, var(--c) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent); }
+.dzone .zl { position: absolute; left: 16px; top: 15px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--fg); }
+.dzone .zl i, .dpile .pc i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); display: inline-block; }
+.dzone .zl em { font-style: normal; font-weight: 400; color: var(--fg-faint); font-size: 12.5px; }
+.ddrop { box-shadow: inset 0 0 0 2px var(--accent) !important; }
+.dpile { position: relative; padding: 10px 10px 0 0; }
+.dpile .pl { position: absolute; left: 10px; right: 0; top: 0; bottom: 28px; border-radius: 10px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
+.dpile .pl + .pl { left: 5px; right: 5px; top: 5px; bottom: 23px; }
+.dpile .dsheet { margin-right: 0; }
+.dpile .pn { position: absolute; right: -6px; top: -6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--fg); color: var(--bg); font-size: 12px; display: grid; place-items: center; z-index: 2; }
+.dpile .pc { display: flex; align-items: center; gap: 6px; height: 28px; font-size: 12.5px; color: var(--fg-dim); padding-left: 2px; }
+.dhint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); height: 34px; padding: 0 14px; border-radius: 17px; background: var(--raised);
+  box-shadow: var(--hi), 0 0 0 1px var(--line); display: flex; align-items: center; font-size: 12.5px; color: var(--fg-dim); white-space: nowrap; }
+#desk-grow { position: fixed; z-index: 60; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 24px 60px rgba(20, 30, 60, .28), 0 0 0 1px var(--line); }
+#desk-grow img { width: 100%; height: auto; display: block; }
+
+/* Bảng RAM đang mở thì ẩn thẻ hỏi quyền, để không bị che mất một nửa. */
+body.mem-open #cards { display: none; }
+/* Giao diện tối: biểu tượng trang màu tối (GitHub, Notion...) đặt trên nền sáng nhỏ cho dễ thấy. */
+:root:not([data-theme="light"]) :is(.tab .fav, .pin, .pn, .dsheet .tt .fav, .mp-row .fav, .sug) img:not(.shot) { background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
+.sug { height: auto; min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
+.sug .t { line-height: 18px; }
