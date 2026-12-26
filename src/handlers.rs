@@ -833,6 +833,21 @@ wrap_request_handler! {
                 }
                 return 1;
             }
+            // Ô tìm ở trang tab mới: theo đúng luật của thanh lệnh (địa chỉ, tên miền, localhost, IP:cổng,
+            // deskway://, @từ khoá, còn lại là tìm kiếm), dùng chung một chỗ xử lý trong vỏ.
+            let q = if url.starts_with("file:") && url.contains("newtab.html?q=") { url.split("?q=").nth(1) } else { None };
+            if let Some(q) = q {
+                let from = s(&frame.url());
+                if from.starts_with("file:") && from.contains("newtab.html") {
+                    let text = url::form_urlencoded::parse(format!("q={}", q.split('#').next().unwrap_or("")).as_bytes())
+                        .find(|(k, _)| k == "q")
+                        .map(|(_, v)| v.into_owned())
+                        .unwrap_or_default();
+                    let bid = b.identifier();
+                    defer(move |sh| sh.newtab_query(bid, text));
+                }
+                return 1;
+            }
             if !is_web_store(&url) {
                 return 0;
             }
@@ -946,6 +961,17 @@ wrap_life_span_handler! {
             _extra_info: Option<&mut Option<DictionaryValue>>,
             _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
         ) -> ::std::os::raw::c_int {
+            // Thanh bên mở cửa sổ con của chính nó (tên bắt đầu "dw-"): thanh địa chỉ trên trang, bảng nổi.
+            // Cửa sổ con dùng chung tiến trình với thanh bên (cùng nhóm duyệt), gần như không tốn thêm RAM.
+            let name = opt(_target_frame_name);
+            let from_sidebar = _browser
+                .and_then(|b| b.main_frame())
+                .map(|f| crate::shell::is_sidebar_page(&s(&f.url())))
+                .unwrap_or(false);
+            if from_sidebar && name.starts_with("dw-") && name.len() < 24 {
+                PENDING_POP.with(|p| *p.borrow_mut() = Some(name));
+                return 0;
+            }
             let url = opt(target_url);
             defer(move |sh| sh.open_from(-1, url, false));
             1
@@ -995,8 +1021,9 @@ wrap_request_handler! {
             // Thanh bên không bao giờ rời khỏi trang của nó: liên kết mở thành tab.
             let url = request.map(|r| s(&r.url())).unwrap_or_default();
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(true);
-            // Thanh bên và trang cài đặt (cùng dùng client này) được tải trang của chính mình.
-            if !main || crate::shell::is_ui_page(&url, &ui_url()) {
+            // Thanh bên và trang cài đặt (cùng dùng client này) được tải trang của chính mình;
+            // cửa sổ con của thanh bên là trang trống do thanh bên tự vẽ.
+            if !main || url.is_empty() || url == "about:blank" || crate::shell::is_ui_page(&url, &ui_url()) {
                 return 0;
             }
             defer(move |sh| sh.open_from(-1, url, false));
@@ -1103,8 +1130,11 @@ wrap_button_delegate! {
 
     impl ButtonDelegate {
         fn on_button_pressed(&self, _button: Option<&mut Button>) {
+            // Không làm ngay trong lúc nút đang xử lý cú bấm: đóng khung xem nhanh xoá luôn cột chứa nút này,
+            // Chromium còn dùng nút sau khi hàm này trả về (hiệu ứng bấm) nên cả Deskway tắt ngang (lỗi 0.2.69).
+            // Đẩy việc sang lượt sau của vòng sự kiện.
             let a = self.action;
-            crate::shell::defer(move |sh| sh.glance_action(a));
+            crate::tasks::post_ui_delayed(30, move || crate::shell::defer(move |sh| sh.glance_action(a)));
         }
     }
 }
@@ -1129,7 +1159,30 @@ wrap_browser_view_delegate! {
             // Thanh bên không cần tiện ích Chrome: kiểu Alloy nhẹ hơn.
             RuntimeStyle::ALLOY
         }
+        fn on_popup_browser_view_created(
+            &self,
+            browser_view: Option<&mut BrowserView>,
+            popup_browser_view: Option<&mut BrowserView>,
+            _is_devtools: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            let (Some(pv), Some(name)) = (popup_browser_view, PENDING_POP.with(|p| p.borrow_mut().take())) else { return 0 };
+            let parent = browser_view.and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+            NEW_POPS.with(|q| q.borrow_mut().push((parent, name, pv.clone())));
+            defer(|sh| sh.attach_pops());
+            1
+        }
     }
+}
+
+thread_local! {
+    /// Tên cửa sổ con thanh bên vừa xin mở (on_before_popup), chờ CEF tạo view.
+    static PENDING_POP: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// Cửa sổ con đã có view, chờ vỏ gắn vào cửa sổ: (mã trình duyệt thanh bên, tên, view).
+    static NEW_POPS: std::cell::RefCell<Vec<(i32, String, BrowserView)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn take_new_pops() -> Vec<(i32, String, BrowserView)> {
+    NEW_POPS.with(|q| std::mem::take(&mut *q.borrow_mut()))
 }
 
 /// Số cửa sổ thêm đang mở (Ctrl+N).

@@ -284,6 +284,94 @@ impl Session {
         removed
     }
 
+    /// Đưa không gian tới vị trí `index` trong danh sách (quản lý không gian: kéo để xếp lại).
+    pub fn move_space(&mut self, id: SpaceId, index: usize) {
+        let Some(pos) = self.spaces.iter().position(|s| s.id == id) else { return };
+        let sp = self.spaces.remove(pos);
+        let idx = index.min(self.spaces.len());
+        self.spaces.insert(idx, sp);
+    }
+
+    /// Chuyển cả một đảo (cùng các đảo con) sang không gian khác, đặt cuối danh sách.
+    pub fn move_island(&mut self, island: IslandId, to: SpaceId) -> Vec<TabId> {
+        if self.space(to).is_none() {
+            return vec![];
+        }
+        let Some(from) = self.spaces.iter().position(|s| s.items.iter().any(|it| matches!(it, Item::Island(i) if i.id == island))) else { return vec![] };
+        if self.spaces[from].id == to {
+            return vec![];
+        }
+        // Đảo và mọi đảo con (theo `parent`, nhiều tầng).
+        let mut ids = vec![island];
+        loop {
+            let more: Vec<IslandId> = self.spaces[from]
+                .items
+                .iter()
+                .filter_map(|it| match it {
+                    Item::Island(i) if i.parent.map(|p| ids.contains(&p)).unwrap_or(false) && !ids.contains(&i.id) => Some(i.id),
+                    _ => None,
+                })
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            ids.extend(more);
+        }
+        let mut moved = Vec::new();
+        let mut taken = Vec::new();
+        self.spaces[from].items.retain(|it| match it {
+            Item::Island(i) if ids.contains(&i.id) => {
+                taken.push(it.clone());
+                false
+            }
+            _ => true,
+        });
+        for it in &taken {
+            if let Item::Island(i) = it {
+                moved.extend(i.tabs.iter().copied());
+            }
+        }
+        if let Some(a) = self.spaces[from].active {
+            if moved.contains(&a) {
+                self.spaces[from].active = None;
+            }
+        }
+        if let Some(t) = self.spaces.iter_mut().find(|s| s.id == to) {
+            t.items.extend(taken);
+        }
+        moved
+    }
+
+    /// Gỡ hẳn một không gian, giữ lại dữ liệu để hoàn tác (quản lý không gian: Xoá rồi Hoàn tác).
+    pub fn take_space(&mut self, id: SpaceId) -> Option<(usize, Space, Vec<Tab>)> {
+        if self.spaces.len() <= 1 {
+            return None;
+        }
+        let pos = self.spaces.iter().position(|s| s.id == id)?;
+        let mut ids = self.order(id);
+        for t in self.spaces[pos].pinned.clone() {
+            if !ids.contains(&t) {
+                ids.push(t);
+            }
+        }
+        let tabs: Vec<Tab> = ids.into_iter().filter_map(|t| self.tabs.get(&t).cloned()).collect();
+        let sp = self.spaces[pos].clone();
+        self.remove_space(id);
+        Some((pos, sp, tabs))
+    }
+
+    pub fn restore_space(&mut self, pos: usize, sp: Space, tabs: Vec<Tab>) {
+        if self.space(sp.id).is_some() {
+            return;
+        }
+        for mut t in tabs {
+            t.sleeping = true;
+            self.tabs.insert(t.id, t);
+        }
+        let idx = pos.min(self.spaces.len());
+        self.spaces.insert(idx, sp);
+    }
+
     // ---------- Tìm tab ----------
 
     /// Không gian chứa tab.
@@ -1375,6 +1463,28 @@ mod tests {
         let saved = s.without_private();
         assert!(saved.spaces.iter().all(|x| x.profile != "private"));
         assert!(!saved.tabs.contains_key(&t));
+    }
+
+    #[test]
+    fn move_island_and_undo_space() {
+        let mut s = Session::default();
+        let a = s.active_space;
+        let b = s.add_space("B", "work", "blue");
+        let t1 = s.open_tab("https://a.example/", None, true);
+        let t2 = s.open_tab("https://b.example/", None, true);
+        s.active_space = a;
+        let isl = s.group(&[t1, t2], "Đảo").unwrap();
+        let moved = s.move_island(isl, b);
+        assert_eq!(moved.len(), 2);
+        assert_eq!(s.space_of(t1), Some(b));
+        let n = s.spaces.len();
+        let (pos, sp, tabs) = s.take_space(b).unwrap();
+        assert_eq!(s.spaces.len(), n - 1);
+        assert!(s.tabs.get(&t1).is_none());
+        s.restore_space(pos, sp, tabs);
+        assert_eq!(s.space_of(t2), Some(b));
+        s.move_space(b, 0);
+        assert_eq!(s.spaces[0].id, b);
     }
 
     #[test]

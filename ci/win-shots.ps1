@@ -107,6 +107,71 @@ Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 3; Away
 Shot "6-thanh-lenh-noi.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 2
+# Boost nổi ra ngoài thanh bên.
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2; Away
+Cmd 'ui:openBoost(S.activeUrl)'; Start-Sleep 2
+$st = Probe; "Cửa sổ con: $(($st.pops | ForEach-Object { $_.name + '=' + $_.visible }) -join ', ')"
+Shot "7-boost-noi.jpg"
+Cmd 'ui:closeBoost()'; Start-Sleep 1
+
+# Khung xem nhanh với nút mới.
+Cmd ('{"cmd":"glance","url":"https://vi.wikipedia.org/wiki/H%E1%BB%93_G%C6%B0%C6%A1m"}'); Start-Sleep 4
+Shot "8-xem-nhanh-sang.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+Shot "8b-xem-nhanh-toi.jpg"
+Cmd '{"cmd":"peek_close"}'; Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1
+
+# Mọi không gian.
+Cmd '{"cmd":"space_add","name":"Công việc","icon":"work","color":"blue"}'; Start-Sleep 1
+$st = Probe; $sp2 = @($st.spaces | Where-Object { $_.name -eq "Công việc" } | Select-Object -First 1).id
+Cmd '{"cmd":"new","url":"https://github.com/zen-browser/desktop"}'; Start-Sleep 5
+Cmd '{"cmd":"new","url":"https://www.timeanddate.com/weather/vietnam/hanoi"}'; Start-Sleep 6
+Cmd '{"cmd":"space_add","name":"Riêng tư","icon":"private","color":"violet"}'; Start-Sleep 1
+$st = Probe; $sp0 = @($st.spaces | Select-Object -First 1).id
+Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 2
+Cmd 'ui:openOverview()'; Start-Sleep 5
+Shot "9-moi-khong-gian-sang.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 3
+Shot "9b-moi-khong-gian-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1
+Cmd 'ui:closeDesk()'; Start-Sleep 2
+
+# Thanh địa chỉ đặt trên trang.
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4; Away
+$st = Probe; "Thanh trên: mép trang $($st.top_inset); cửa sổ con: $(($st.pops | ForEach-Object { $_.name + '=' + $_.visible + ' ' + ($_.rect -join 'x') }) -join ', ')"
+Shot "10a-thanh-tren-sang.jpg"
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("face"); Start-Sleep 3
+Shot "10b-thanh-tren-goi-y.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Cmd 'ui:openBoost(S.activeUrl)'; Start-Sleep 2
+Shot "10c-thanh-tren-boost.jpg"
+Cmd 'ui:closeBoost()'; Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 3
+Shot "10d-thanh-tren-toi.jpg"
+Cmd ('{"cmd":"new","url":"https://www.youtube.com/results?search_query=h%C3%A0+n%E1%BB%99i"}'); Start-Sleep 5
+Shot "10e-thanh-tren-toi-youtube.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light","bar_top":false}}'; Start-Sleep 3
+$st = Probe; "Về thanh bên: mép trang $($st.top_inset)"
+
+# Tab mới: gõ địa chỉ vào ô giữa trang.
+Cmd '{"cmd":"new"}'; Start-Sleep 3
+[W]::GetWindowRect($h, [ref]$r) | Out-Null
+[W]::SetCursorPos(($r.L + 272 + [int](($r.R - $r.L - 280) / 2)), ($r.T + 8 + 268)) | Out-Null; Start-Sleep 0.2
+[W]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero); [W]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("github.com/khanhbtq99"); Start-Sleep 0.5
+Shot "11a-tab-moi-go-dia-chi.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 5
+$st = Probe; "Tab mới gõ github.com/khanhbtq99: trang đang mở $($st.activeUrl)"
+
+# Thanh bên hẹp nhất: đủ ba nút cửa sổ.
+Cmd '{"cmd":"settings","patch":{"sidebar_width":200}}'; Start-Sleep 2
+Shot "12-thanh-ben-hep.jpg"
+Cmd '{"cmd":"settings","patch":{"sidebar_width":264}}'; Start-Sleep 1
+
 $st = Probe; "RAM theo tab: $($st.mem_entries) tab, tổng $($st.mem_total) MB"
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force

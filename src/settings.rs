@@ -86,6 +86,8 @@ pub struct Settings {
     pub close_on_back: bool,
     /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
     pub search_suggestions: bool,
+    /// Thanh địa chỉ nằm trên trang như trình duyệt thường (false: trong thanh bên, như Zen).
+    pub bar_top: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -143,6 +145,7 @@ impl Default for Settings {
             tab_temps: true,
             close_on_back: true,
             search_suggestions: true,
+            bar_top: false,
         }
     }
 }

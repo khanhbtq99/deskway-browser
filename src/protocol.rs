@@ -175,6 +175,40 @@ pub enum Command {
     BarHeight { px: i32 },
     /// Mặt bàn: thanh bên phủ cả cửa sổ để vẽ mọi tab của không gian thành các tờ.
     Desk { on: bool },
+    /// Cửa sổ con của thanh bên (thanh trên trang, bảng nổi): hiện, ẩn, đặt chỗ.
+    /// `rel`: "top" tính từ góc thanh trên, còn lại tính từ góc thanh bên. Thanh trên ("dw-top") do vỏ tự đặt.
+    Pop {
+        name: String,
+        #[serde(default)]
+        show: bool,
+        #[serde(default)]
+        rel: String,
+        #[serde(default)]
+        x: i32,
+        #[serde(default)]
+        y: i32,
+        #[serde(default)]
+        w: i32,
+        #[serde(default)]
+        h: i32,
+        #[serde(default)]
+        focus: bool,
+    },
+    PopClose { name: String },
+    /// Dữ liệu cho trang tab mới (ô ghim, tab gần đây, sáng tối), do thanh bên gửi khi đổi.
+    NewtabData { data: String },
+    /// Chỉ khi chạy thử: thanh bên ghi lại một giá trị (vị trí một nút...) để bài thử bấm chuột thật.
+    TestNote { key: String, value: String },
+    /// Rê chuột lên một tab đang ngủ: dậy sẵn ở chế độ ẩn để bấm vào là có trang ngay.
+    Prewake { tab: TabId },
+    /// Quản lý không gian: xin dữ liệu mọi không gian (trả về qua __dw.overview).
+    Overview,
+    SpaceMove { space: SpaceId, index: usize },
+    IslandMove { island: IslandId, space: SpaceId },
+    /// Xoá không gian: `into` khác 0 thì dời các tab sang đó (thành một đảo mang tên không gian), không thì đóng
+    /// các tab. Hoàn tác được bằng SpaceRestore.
+    SpaceDelete { space: SpaceId, #[serde(default)] into: SpaceId },
+    SpaceRestore,
 }
 
 fn yes() -> bool {
@@ -215,6 +249,43 @@ fn tab_json(s: &Session, id: TabId) -> Value {
         }),
         None => Value::Null,
     }
+}
+
+/// Mọi không gian cho màn quản lý không gian: tab (kèm MB đang giữ), đảo, tab ghim. Không gian khoá chỉ có tên.
+pub fn overview(s: &Session, mb: &std::collections::HashMap<TabId, u32>, other_windows: &[SpaceId]) -> Value {
+    let tab = |id: TabId| {
+        let mut v = tab_json(s, id);
+        if let Some(m) = mb.get(&id) {
+            v["mb"] = json!(m);
+        }
+        v
+    };
+    let spaces: Vec<Value> = s
+        .spaces
+        .iter()
+        .map(|sp| {
+            let locked = sp.locked;
+            let items: Vec<Value> = if locked {
+                vec![]
+            } else {
+                sp.items
+                    .iter()
+                    .map(|it| match it {
+                        Item::Tab { id } => json!({"kind": "tab", "tab": tab(*id)}),
+                        Item::Island(i) => json!({"kind": "island", "id": i.id, "name": i.name, "color": i.color, "parent": i.parent, "tabs": i.tabs.iter().map(|t| tab(*t)).collect::<Vec<_>>()}),
+                    })
+                    .collect()
+            };
+            let count = sp.pinned.len() + sp.items.iter().map(|it| match it { Item::Tab { .. } => 1, Item::Island(i) => i.tabs.len() }).sum::<usize>();
+            let ram: u32 = s.order(sp.id).iter().chain(sp.pinned.iter()).filter_map(|t| mb.get(t)).sum();
+            json!({
+                "id": sp.id, "name": sp.name, "icon": sp.icon, "color": sp.color, "profile": sp.profile, "locked": locked,
+                "pinned": if locked { vec![] } else { sp.pinned.iter().map(|t| tab(*t)).collect::<Vec<_>>() },
+                "items": items, "count": count, "mb": ram, "elsewhere": other_windows.contains(&sp.id),
+            })
+        })
+        .collect();
+    json!({"active": s.active_space, "spaces": spaces})
 }
 
 /// Ảnh chụp trạng thái để thanh bên vẽ lại.

@@ -59,7 +59,7 @@
 <div class="wrap">
   <div class="clock" id="clock"></div>
   <div class="date" id="date"></div>
-  <form action="https://www.google.com/search" method="get">
+  <form action="newtab.html" method="get" id="f">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input name="q" autofocus placeholder="Tìm trên Google hoặc nhập địa chỉ" autocomplete="off">
     <kbd>Ctrl L</kbd>
@@ -81,27 +81,39 @@
     document.getElementById("date").textContent = s.charAt(0).toUpperCase() + s.slice(1);
   }
   tick(); setInterval(tick, 10000);
-  // Thanh bên ghi sẵn danh sách trang ghim và giao diện sáng tối vào localStorage (cùng nguồn trang).
-  let nt = {};
-  try { nt = JSON.parse(localStorage.getItem("dw.nt") || "{}"); } catch (e) {}
-  const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  // Ô tìm: gửi chữ gõ cho Deskway (newtab.html?q=...), xử lý như gõ ở thanh lệnh: địa chỉ, tên miền,
+  // localhost, IP có cổng, deskway://, @từ khoá; còn lại là tìm kiếm.
+  document.getElementById("f").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = document.querySelector("#f input").value.trim();
+    if (v) location.href = "newtab.html?q=" + encodeURIComponent(v);
+  });
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const name = (p) => { try { return new URL(p.url).hostname.replace(/^www\./, "").split(".")[0]; } catch (e) { return p.title || ""; } };
-  document.getElementById("tiles").innerHTML = (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {
-    const head = (p.title || "").split(/ [-–·|:] |: /)[0].trim();
-    let label = head && head.length <= 14 ? head : name(p);
-    label = label.charAt(0).toUpperCase() + label.slice(1);
-    const icon = p.favicon ? `<img src="${esc(p.favicon)}" alt="" onerror="this.outerHTML='<b>${esc(label.charAt(0).toUpperCase())}</b>'">` : `<b>${esc(label.charAt(0).toUpperCase())}</b>`;
-    return `<a class="tile" href="${esc(p.url)}" title="${esc(p.title)}"><i>${icon}</i><span>${esc(label)}</span></a>`;
-  }).join("");
-  // Tab dùng gần đây trong không gian: bấm là chuyển sang tab đó (Deskway bắt địa chỉ ?go= và đóng tab mới này).
   const ago = (t) => { if (!t) return ""; const m = Math.floor((Date.now() / 1000 - t) / 60); return m < 1 ? "vừa xong" : m < 60 ? m + " phút trước" : Math.floor(m / 60) + " giờ trước"; };
-  const rec = (nt.recent || []).map((r) => {
-    const ic = r.favicon ? `<img src="${esc(r.favicon)}" alt="" onerror="this.outerHTML='<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>'">` : `<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>`;
-    return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping ? "đang ngủ · " : ""}${ago(r.at)}</em></a>`;
-  }).join("");
-  document.getElementById("rec").innerHTML = rec ? `<h4>Tab dùng gần đây</h4>${rec}` : "";
+  // Dữ liệu từ thanh bên: Deskway gửi thẳng vào trang (__dwNt) khi trang tải xong; localStorage chỉ để hiện ngay.
+  function draw(nt) {
+    nt = nt || {};
+    const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.getElementById("tiles").innerHTML = (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {
+      const head = (p.title || "").split(/ [-–·|:] |: /)[0].trim();
+      let label = head && head.length <= 14 ? head : name(p);
+      label = label.charAt(0).toUpperCase() + label.slice(1);
+      const icon = p.favicon ? `<img src="${esc(p.favicon)}" alt="" onerror="this.outerHTML='<b>${esc(label.charAt(0).toUpperCase())}</b>'">` : `<b>${esc(label.charAt(0).toUpperCase())}</b>`;
+      return `<a class="tile" href="${esc(p.url)}" title="${esc(p.title)}"><i>${icon}</i><span>${esc(label)}</span></a>`;
+    }).join("");
+    // Tab dùng gần đây: bấm là chuyển sang tab đó (Deskway bắt địa chỉ ?go= và đóng tab mới này).
+    const rec = (nt.recent || []).map((r) => {
+      const ic = r.favicon ? `<img src="${esc(r.favicon)}" alt="" onerror="this.outerHTML='<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>'">` : `<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>`;
+      return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping ? "đang ngủ · " : ""}${ago(r.at)}</em></a>`;
+    }).join("");
+    document.getElementById("rec").innerHTML = rec ? `<h4>Tab dùng gần đây</h4>${rec}` : "";
+  }
+  window.__dwNt = draw;
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("dw.nt") || "{}"); } catch (e) {}
+  draw(saved);
 </script>
 </body>
 </html>

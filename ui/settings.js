@@ -53,6 +53,7 @@ function general() {
   return sec("general", "Chung", "", `<div class="card">
     ${dbRow}
     ${row("Giao diện", "Theo Windows sẽ tự đổi sáng tối cùng hệ thống", seg("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]]))}
+    ${row("Thanh địa chỉ", "Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại", seg("bar_top", [["false", "Trong thanh bên"], ["true", "Trên trang"]]))}
     ${row("Công cụ tìm kiếm", "Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh", sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]]))}
     ${row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions"))}
     ${row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session"))}
@@ -306,7 +307,7 @@ $("#nav").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const at = (sel) => e.target.closest(sel);
   let el;
-  if ((el = at("[data-sw]"))) return send({ cmd: "settings", patch: { [el.dataset.sw]: !S.settings[el.dataset.sw] } });
+  if ((el = at("[data-seg]"))) { const v = el.dataset.v; return send({ cmd: "settings", patch: { [el.dataset.seg]: v === "true" ? true : v === "false" ? false : v } }); }
   if ((el = at("[data-seg]"))) return send({ cmd: "settings", patch: { [el.dataset.seg]: el.dataset.v } });
   if ((el = at("[data-set]"))) return send({ cmd: "settings", patch: JSON.parse(el.dataset.set) });
   if ((el = at("[data-open]"))) return send({ cmd: el.dataset.open });
@@ -371,7 +372,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

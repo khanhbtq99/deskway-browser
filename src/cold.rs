@@ -272,7 +272,12 @@ wrap_dev_tools_message_observer! {
             success: ::std::os::raw::c_int,
             result: Option<&[u8]>,
         ) {
-            if message_id != 42 || success == 0 {
+            if message_id != 42 {
+                return;
+            }
+            if success == 0 {
+                let tab = self.tab;
+                crate::shell::defer(move |sh| sh.thumb_failed(tab));
                 return;
             }
             let Some(data) = result
@@ -282,7 +287,13 @@ wrap_dev_tools_message_observer! {
                 return;
             };
             let tab = self.tab;
-            crate::shell::defer(move |sh| sh.on_thumb(tab, data));
+            std::thread::spawn(move || {
+                let small = shrink_thumb(&data);
+                crate::shell::defer(move |sh| match small {
+                    Some(d) => sh.on_thumb(tab, d),
+                    None => sh.thumb_failed(tab),
+                });
+            });
         }
     }
 }
@@ -291,8 +302,11 @@ thread_local! {
     static THUMBS: std::cell::RefCell<std::collections::HashMap<i32, Registration>> = Default::default();
 }
 
-/// Chụp ảnh nhỏ JPEG (một phần tư cỡ thật) của trang đang hiện; chỉ gọi khi trang đang thấy trên màn hình.
-pub fn thumb(browser: &Browser, tab: crate::model::TabId, width: f64, height: f64) {
+/// Chụp ảnh tab đang hiện cho mặt bàn và xem trước tab ghim.
+/// Chụp nguyên cỡ, không dùng `clip`/`scale` của DevTools: với `clip` có `scale`, Chromium tạm đổi cỡ hiển thị
+/// của trang (giả lập thiết bị) rồi chờ khung hình mới để trả lại; tab bị ẩn hay chuyển trang giữa chừng thì
+/// không có khung hình, trang kẹt ở nửa cỡ (lỗi 0.2.69). Ảnh được thu nhỏ sau, ở luồng riêng (`shrink_thumb`).
+pub fn thumb(browser: &Browser, tab: crate::model::TabId, _width: f64, _height: f64) {
     let Some(host) = browser.host() else { return };
     let id = browser.identifier();
     let mut obs = ThumbObserver::new(tab);
@@ -304,16 +318,42 @@ pub fn thumb(browser: &Browser, tab: crate::model::TabId, width: f64, height: f6
     let mut dict = dictionary_value_create();
     if let Some(d) = dict.as_mut() {
         d.set_string(Some(&CefString::from("format")), Some(&CefString::from("jpeg")));
-        d.set_int(Some(&CefString::from("quality")), 45);
-        let mut clip = dictionary_value_create();
-        if let Some(c) = clip.as_mut() {
-            c.set_double(Some(&CefString::from("x")), 0.0);
-            c.set_double(Some(&CefString::from("y")), 0.0);
-            c.set_double(Some(&CefString::from("width")), width);
-            c.set_double(Some(&CefString::from("height")), height);
-            c.set_double(Some(&CefString::from("scale")), 0.5);
-        }
-        d.set_dictionary(Some(&CefString::from("clip")), clip.as_mut());
+        d.set_int(Some(&CefString::from("quality")), 70);
+        d.set_bool(Some(&CefString::from("optimizeForSpeed")), 1);
     }
     host.execute_dev_tools_method(42, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut());
+}
+
+/// Trả trang về đúng cỡ nếu nó đang kẹt ở cỡ giả lập (tab chụp bằng bản 0.2.69 trở về trước, hay lần chụp
+/// không bao giờ xong). Đặt cỡ bằng chính cỡ khung rồi bỏ giả lập: không đổi gì nếu trang vốn đúng cỡ.
+pub fn heal_scale(browser: &Browser, width: i32, height: i32) {
+    let Some(host) = browser.host() else { return };
+    let mut dict = dictionary_value_create();
+    if let Some(d) = dict.as_mut() {
+        d.set_int(Some(&CefString::from("width")), width.max(1));
+        d.set_int(Some(&CefString::from("height")), height.max(1));
+        d.set_double(Some(&CefString::from("deviceScaleFactor")), 0.0);
+        d.set_bool(Some(&CefString::from("mobile")), 0);
+    }
+    host.execute_dev_tools_method(43, Some(&CefString::from("Emulation.setDeviceMetricsOverride")), dict.as_mut());
+    host.execute_dev_tools_method(44, Some(&CefString::from("Emulation.clearDeviceMetricsOverride")), None);
+}
+
+/// Thu ảnh chụp nguyên cỡ (JPEG base64) về ảnh nhỏ cho mặt bàn: lấy phần đầu trang tỉ lệ khoảng 16:10,
+/// rộng 480 px. Chạy ở luồng riêng, không chặn giao diện.
+pub fn shrink_thumb(b64: &str) -> Option<String> {
+    use base64::Engine;
+    let raw = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+    let img = image::load_from_memory_with_format(&raw, image::ImageFormat::Jpeg).ok()?;
+    let (w, h) = (img.width(), img.height());
+    if w < 8 || h < 8 {
+        return None;
+    }
+    let ch = ((w as f64 * 0.62) as u32).min(h);
+    let tw = w.min(480);
+    let th = ((ch as f64) * tw as f64 / w as f64).round().max(1.0) as u32;
+    let small = img.crop_imm(0, 0, w, ch).resize_exact(tw, th, image::imageops::FilterType::Triangle).to_rgb8();
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 62).encode_image(&small).ok()?;
+    Some(base64::engine::general_purpose::STANDARD.encode(out))
 }

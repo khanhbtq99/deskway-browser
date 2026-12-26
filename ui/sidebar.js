@@ -1,7 +1,20 @@
 // Deskway: thanh bên. JavaScript thuần, không thư viện, vẽ lại tối đa 60 lần/giây.
 "use strict";
 
-const $ = (s) => document.querySelector(s);
+// Cửa sổ con của thanh bên (thanh địa chỉ trên trang, gợi ý, bảng nổi): trang trống cùng tiến trình,
+// thanh bên tự vẽ vào. Các phần tử được dời sang đó vẫn giữ trình xử lý sự kiện của mình; trình xử lý
+// gắn trên cả document được gắn lại cho từng cửa sổ con, và $ tìm cả trong các cửa sổ con.
+const POPS = {};
+const DOC_EVENTS = [];
+{
+  const add = document.addEventListener.bind(document);
+  document.addEventListener = (t, f, o) => { DOC_EVENTS.push([t, f, o]); return add(t, f, o); };
+}
+function popFind(s) {
+  for (const k in POPS) { const d = POPS[k].doc; if (d) { const e = d.querySelector(s); if (e) return e; } }
+  return null;
+}
+const $ = (s) => document.querySelector(s) || popFind(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const COLORS = ["violet", "blue", "cyan", "green", "yellow", "orange", "red", "pink"];
 const ICON = {
@@ -67,6 +80,8 @@ window.__dw = {
   closeBar: () => { $("#bar-input").blur(); closeBar(); },
   update(state) {
     S = state;
+    try { for (const t of deskTabs()) if (t && t.favicon) favLearn(t.url, t.favicon); } catch (e) {}
+    if (deskOpen && deskMode === "all") { clearTimeout(window.__ovReq); window.__ovReq = setTimeout(() => send({ cmd: "overview" }), 250); }
     if (dragTab || renaming) { pendingRender = true; return; }
     render();
   },
@@ -86,8 +101,9 @@ window.__dw = {
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
+  overview(d) { OV = d; if (deskOpen && deskMode === "all") renderDesk(); },
   thumb(tab, img) {
-    if (deskWant.has(tab)) { deskWant.delete(tab); THUMBS[tab] = img || ""; deskSetThumb(tab); return; }
+    if (deskWant.has(tab)) { deskWant.delete(tab); THUMBS[tab] = img || ""; deskSetThumb(tab); if (deskMode === "all") ovSoon(); return; }
     showPinPreview(tab, img);
   },
   deskThumb(tab, img) { THUMBS[tab] = img || ""; deskSetThumb(tab); },
@@ -128,9 +144,34 @@ window.__dw = {
 
 // ---------------- Vẽ ----------------
 
+// Kho biểu tượng trang theo tên miền, lấy từ mọi trang đã mở (không hỏi dịch vụ biểu tượng bên ngoài).
+// Dùng ở mọi chỗ có biểu tượng: gợi ý, ô ghim, tab mới, mặt bàn, bảng RAM. Chưa biết thì mới dùng chữ cái.
+let FAVS = {};
+try { FAVS = JSON.parse(localStorage.getItem("dw.fav") || "{}") || {}; } catch (e) { FAVS = {}; }
+let favDirty = 0;
+const baseDomain = (h) => { const p = h.split("."); return p.length > 2 && !/^\d+$/.test(p[p.length - 1]) ? p.slice(-2).join(".") : h; };
+function favLearn(url, icon) {
+  if (!icon || !/^https?:/.test(url || "") || /^data:,?$/.test(icon)) return;
+  const h = hostOf(url); if (!h) return;
+  if (FAVS[h] !== icon) { FAVS[h] = icon; favDirty = favDirty || setTimeout(favSave, 2000); }
+  const b = baseDomain(h);
+  if (b !== h && !FAVS[b]) { FAVS[b] = icon; favDirty = favDirty || setTimeout(favSave, 2000); }
+}
+function favSave() {
+  favDirty = 0;
+  const keys = Object.keys(FAVS);
+  if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete FAVS[k];
+  try { localStorage.setItem("dw.fav", JSON.stringify(FAVS)); } catch (e) {}
+}
+function favFor(url) {
+  const h = hostOf(url || ""); if (!h) return "";
+  return FAVS[h] || FAVS[baseDomain(h)] || "";
+}
+
 function fav(t, size = 16) {
   if ((!t.url || /newtab\.html/.test(t.url)) && !t.icon && !t.favicon) return `<svg class="nt-ico" viewBox="0 0 24 24" style="width:${size}px;height:${size}px"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`;
   if (t.icon) return `<span class="emo" style="font-size:${size - 2}px">${esc(t.icon)}</span>`;
+  if (!t.favicon && t.url) { const k = favFor(t.url); if (k) t = Object.assign({}, t, { favicon: k }); }
   const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
   if (t.favicon) {
     return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'fallback',textContent:'${letter}'}))">`;
@@ -300,6 +341,7 @@ function openDesk() {
 }
 function closeDesk(go) {
   if (!deskOpen) return;
+  deskMode = "space"; ovDel = null;
   const finish = () => {
     if (go != null) send({ cmd: "activate", tab: go });
     deskOpen = false;
@@ -353,6 +395,7 @@ function renderDesk() {
   let el = $("#desk");
   if (!el) { el = document.createElement("div"); el.id = "desk"; document.body.appendChild(el); }
   document.body.style.setProperty("--sbw", sbw() + "px");
+  if (deskMode === "all") return renderOverview(el);
   const loose = S.space.items.filter((it) => it.kind === "tab").map((it) => it.tab);
   const isl = S.space.items.filter((it) => it.kind === "island");
   const tops = isl.filter((i) => !i.parent);
@@ -373,6 +416,7 @@ function renderDesk() {
   el.innerHTML = `<div class="dtop"><span class="dn">${spaceIcon(S.space)}${esc(S.space.name)}</span>
       <span class="dm">${tabs.length} tab${tops.length ? ` · ${tops.length} đảo` : ""}</span><span class="dsp"></span>
       ${tempsOn() ? `<span class="dm">RAM của tab <b class="num">${MEM.total || 0} MB</b>${asleep ? ` · ${asleep} tab ngủ` : ""}</span>` : ""}
+      <button class="dbtn" data-ov-open="1" title="Mọi không gian cạnh nhau">${ICON.desk}Mọi không gian</button>
       <button class="dclose" data-act="desk" title="Về trang (Esc)"><span class="kbd">Esc</span>Về trang</button></div>
     <div class="dscroll">
       <div class="dgrid dloose" data-desk-loose="1">${loose.map(deskSheet).join("")}
@@ -397,6 +441,7 @@ document.addEventListener("auxclick", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.shiftKey && (e.key === "E" || e.key === "e")) { e.preventDefault(); toggleDesk(); return; }
+  if (deskOpen && deskMode === "all" && ovKey(e)) return;
   if (deskOpen && e.key === "Escape") { e.preventDefault(); closeDesk(); }
 });
 // Kéo tờ: thả vào đảo khác thì vào đảo đó, thả ra vùng tab lẻ thì ra khỏi đảo.
@@ -508,6 +553,8 @@ function render() {
   // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
   const chrome = getComputedStyle(document.body).backgroundColor;
   if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  applyBarPlace();
+  for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
   $("#btn-fwd").disabled = !S.canForward;
@@ -533,7 +580,7 @@ function render() {
   // Trang ghim và bảng web (Zalo, Messenger...) chung một lưới ô to ở đầu thanh bên, như Zen.
   const panelTiles = (st.panels || []).map((p, i) => {
     let host = ""; try { host = new URL(p.url).host; } catch (e) {}
-    const icon = host ? `https://${host}/favicon.ico` : "";
+    const icon = favFor(p.url) || (host ? `https://${host}/favicon.ico` : "");
     return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)} (bảng bên cạnh)">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
   }).join("");
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
@@ -546,13 +593,13 @@ function render() {
   // Trang tab mới đọc trang ghim và giao diện sáng tối từ đây (cùng nguồn trang).
   try {
     const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
-    const tiles = S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon }))
-      .concat((st.panels || []).map((p) => ({ title: p.name, url: p.url, favicon: host(p.url) ? `https://${host(p.url)}/favicon.ico` : "" })));
+    const tiles = S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon || favFor(t.pinUrl || t.url) }))
+      .concat((st.panels || []).map((p) => ({ title: p.name, url: p.url, favicon: favFor(p.url) || (host(p.url) ? `https://${host(p.url)}/favicon.ico` : "") })));
     const recent = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active)
       .sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0)).slice(0, 5)
-      .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon, at: t.lastActive || 0, sleeping: !!t.sleeping }));
+      .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
     const nt = JSON.stringify({ theme: document.documentElement.dataset.theme, pinned: tiles, recent });
-    if (nt !== render.nt) { render.nt = nt; localStorage.setItem("dw.nt", nt); }
+    if (nt !== render.nt) { render.nt = nt; localStorage.setItem("dw.nt", nt); send({ cmd: "newtab_data", data: nt }); }
   } catch (e) {}
   const running = (S.downloads || []).filter((d) => d.state === "running");
   // Tải xuống mới: mũi tên rơi vào nút tải xuống (như hiệu ứng của Zen).
@@ -705,8 +752,8 @@ document.documentElement.addEventListener("mouseleave", () => {
 
 function openBar(mode) {
   barMode = mode;
-  document.body.classList.remove("compact", "icons");
-  if (folded()) {
+  if (!topOn) document.body.classList.remove("compact", "icons");
+  if (folded() && !topOn) {
     // Như Zen: thanh bên đang thu gọn thì thanh lệnh nổi giữa màn hình, không bung cả thanh bên.
     const center = !hover && mode !== "find" && S.settings.floating_bar !== false;
     document.body.classList.toggle("centerbar", center);
@@ -727,7 +774,7 @@ function openBar(mode) {
 function closeBar() {
   if (!barMode) return;
   if (barMode === "find") { send({ cmd: "find_stop" }); }
-  const wasCompact = folded();
+  const wasCompact = folded() && !topOn;
   barMode = null;
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
@@ -834,8 +881,30 @@ function buildSuggestions(list) {
     ACTIONS.filter(([name, kw]) => { const hay = fold(name) + " " + kw; return words.every((w) => hay.includes(w)); })
       .slice(0, 3).forEach(([name, , run]) => out.push({ type: "action", title: name, run }));
   }
-  if (q && engine.q === q) for (const t of engine.list) out.push({ type: "search", title: t, url: "" });
-  for (const s of list) out.push(s);
+  // Tab đang mở, trang hay vào khớp đầu tên miền hay tiêu đề lên trước các dòng tìm kiếm; bỏ trang trùng,
+  // mỗi tên miền tối đa 2 dòng lịch sử.
+  const fq = fold(q).replace(/^https?:\/\/(www\.)?/, "");
+  const lead = [], rest = [], seen = new Set(), perHost = {};
+  for (const s of list) {
+    const key = (s.url || "").replace(/^https?:\/\/(www\.)?/, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+    if (key && seen.has(key)) continue;
+    seen.add(key);
+    const h = hostOf(s.url || "");
+    perHost[h] = (perHost[h] || 0) + 1;
+    if (s.type !== "tab" && perHost[h] > 2) continue;
+    const starts = fq && (h.startsWith(fq) || fold(s.title || "").startsWith(fq) || baseDomain(h).startsWith(fq));
+    (starts ? lead : rest).push(s);
+  }
+  lead.sort((a, b) => (b.type === "tab") - (a.type === "tab"));
+  // Gõ đúng đầu tên một trang (một từ, không dấu cách): Enter mở trang đó, dòng tìm kiếm ở ngay dưới.
+  const clear = lead[0] && fq.length >= 2 && !/\s/.test(q) && !/[./:]/.test(q.slice(-1)) && hostOf(lead[0].url || "").startsWith(fq);
+  if (clear) {
+    const gi = out.findIndex((x) => x.type === "go" && !x.query);
+    if (gi >= 0) out.splice(gi, 0, lead.shift());
+  }
+  for (const s of lead) out.push(s);
+  if (q && engine.q === q) for (const t of engine.list.slice(0, lead.length ? 3 : 5)) out.push({ type: "search", title: t, url: "" });
+  for (const s of rest) out.push(s);
   return out;
 }
 
@@ -933,7 +1002,7 @@ function renderSiteInfo() {
   const perms = Object.entries(st.site_permissions || {}).filter(([o]) => hostOf(o) === host.replace(/^www\./, ""));
   const zapped = (st.zapped || {})[host.replace(/^www\./, "")] || [];
   let el = $("#siteinfo");
-  if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; $("#cards").before(el); }
+  if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; document.querySelector("#app .bar-wrap, #app #pinned").before(el); floatCard(el); }
   el.innerHTML = `<div class="t">${esc(host)}</div>
     <div class="d">${secure ? "Kết nối được mã hoá (https)." : "Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này."}</div>
     <div class="si-row"><span>Quảng cáo đã chặn ở trang</span><b>${S.adblock.page || 0}</b></div>
@@ -1071,8 +1140,16 @@ document.addEventListener("contextmenu", (e) => {
   const tabEl = e.target.closest("[data-tab]");
   const head = e.target.closest("[data-island-head]");
   const sp = e.target.closest("[data-space]");
+  const onBar = e.target.closest(".bar-wrap, .topbar");
   let html = "";
-  if (tabEl) {
+  if (onBar && !tabEl) {
+    const top = !!S.settings.bar_top;
+    html = [
+      item("barcopy", "Chép địa chỉ trang", "Ctrl+Shift+C"),
+      "<hr>",
+      item(top ? "barplace:side" : "barplace:top", top ? "Đưa thanh địa chỉ vào thanh bên" : "Đặt thanh địa chỉ lên trên trang"),
+    ].join("");
+  } else if (tabEl) {
     const id = +tabEl.dataset.tab;
     const t = findTab(id);
     const pinned = tabEl.dataset.ctx === "pinned";
@@ -1158,7 +1235,8 @@ document.addEventListener("contextmenu", (e) => {
       item(`spsleep:${id}`, "Cho cả không gian ngủ"),
       S.spaces.length > 1 ? item(`spsleepother:${id}`, "Cho các không gian khác ngủ") : "",
       item("space-add", "Thêm không gian mới"),
-      S.spaces.length > 1 ? item(`spremove:${id}`, "Xoá không gian và các tab trong đó", "", "danger") : "",
+      item("ovmanage", "Quản lý mọi không gian"),
+      S.spaces.length > 1 ? item(`spremove:${id}`, "Xoá không gian…", "", "danger") : "",
     ].join("");
   } else {
     html = [
@@ -1176,6 +1254,9 @@ document.addEventListener("contextmenu", (e) => {
   if (!html) return;
   menu.innerHTML = html;
   menu.hidden = false;
+  // Bấm chuột phải ở thanh địa chỉ trên trang: menu hiện ngay chỗ bấm, trong một cửa sổ con.
+  if (e.target.ownerDocument !== document && menuFloat(e)) return;
+  if (HOME.menu) { unpark("menu", menu); popShow("dw-menu", null); }
   const r = menu.getBoundingClientRect();
   // Menu nằm gọn trong thanh bên (thanh bên là một khung riêng, phần tràn ra sẽ bị cắt).
   menu.style.left = Math.max(6, Math.min(e.clientX, innerWidth - r.width - 6)) + "px";
@@ -1210,6 +1291,8 @@ menu.addEventListener("click", (e) => {
   const id = +a;
   const sp = S.spaces.find((s) => s.id === id);
   switch (k) {
+    case "barplace": return send({ cmd: "settings", patch: { bar_top: a === "top" } });
+    case "barcopy": if (S.activeUrl) __dw.copy(S.activeUrl); return;
     case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
     case "share": return send({ cmd: "share", tab: id, on: b === "true" });
     case "pinreset": return send({ cmd: "pin_url", tab: id, reset: true });
@@ -1253,7 +1336,8 @@ menu.addEventListener("click", (e) => {
     case "spwindow": return send({ cmd: "new_window", space: id });
     case "splock": return send({ cmd: "space_lock", space: id, on: b === "true" });
     case "spexternal": return send({ cmd: "settings", patch: { external_space: S.settings.external_space === id ? 0 : id } });
-    case "spremove": return send({ cmd: "space_remove", space: id });
+    case "spremove": openOverview(); return ovAskDelete(id);
+    case "ovmanage": return openOverview();
     case "new": return openBar("new");
     case "reopen": return send({ cmd: "reopen_closed" });
     case "unsplit": return send({ cmd: "unsplit" });
@@ -1334,7 +1418,7 @@ function sendBoost(now) {
 }
 function renderBoost() {
   let el = $("#boost");
-  if (!el) { el = document.createElement("div"); el.id = "boost"; el.className = "card boost"; $("#cards").before(el); }
+  if (!el) { el = document.createElement("div"); el.id = "boost"; el.className = "card boost"; document.querySelector("#app .bar-wrap, #app #pinned").before(el); floatCard(el); }
   const b = boostVal;
   const slider = (k, label) => `<div class="bst-row"><span>${label}</span><input type="range" min="50" max="160" step="5" value="${b[k]}" data-boost="${k}"><span class="num" data-boost-num="${k}">${b[k]}%</span></div>`;
   const hues = [-1, 0, 30, 55, 140, 190, 220, 270, 320];
@@ -1799,3 +1883,363 @@ else {
   if (q.get("downloads")) setTimeout(() => doAct("downloads"), 50);
   if (q.get("import")) setTimeout(() => { doAct("settings"); send({ cmd: "import_scan" }); send({ cmd: "import", source: "arc" }); setTimeout(() => { $("#panel-body").scrollTop = 99999; }, 400); }, 50);
 }
+
+// Rê chuột lên tab đang ngủ khoảng 0,25 giây: Deskway cho nó dậy sẵn ở chế độ ẩn, bấm vào là có trang ngay
+// thay vì đợi tải lại cả trang. Rê qua mà không mở thì 20 giây sau nó ngủ lại.
+let prewakeT = 0, prewakeId = null;
+document.addEventListener("mouseover", (e) => {
+  const row = e.target.closest && e.target.closest(".tab.sleeping[data-tab], .pin.sleeping[data-tab]");
+  const id = row ? +row.dataset.tab : null;
+  if (id === prewakeId) return;
+  clearTimeout(prewakeT);
+  prewakeId = id;
+  if (id != null) prewakeT = setTimeout(() => send({ cmd: "prewake", tab: id }), 250);
+});
+
+// ---------------- Cửa sổ con: thanh địa chỉ trên trang, gợi ý thả xuống, bảng nổi ----------------
+
+function popOpen(name) {
+  let p = POPS[name];
+  if (p && p.win && !p.win.closed) return p;
+  if (!native) return null;
+  let win = null;
+  try { win = window.open("", name); } catch (e) { win = null; }
+  if (!win) return null;
+  const d = win.document;
+  d.open();
+  d.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><base href="${esc(location.href)}"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="sidebar.css"></head><body class="pop" data-pop="${name}"></body></html>`);
+  d.close();
+  p = POPS[name] = { name, win, doc: d, ready: false, onready: null, shown: false };
+  for (const [t, f, o] of DOC_EVENTS) d.addEventListener(t, f, o);
+  popSync(p);
+  return p;
+}
+// Cùng sáng tối, cùng màu nền nhuộm theo không gian với thanh bên.
+function popSync(p) {
+  if (!p || !p.doc || !p.doc.documentElement) return;
+  const de = p.doc.documentElement;
+  if (de.dataset.theme !== document.documentElement.dataset.theme) de.dataset.theme = document.documentElement.dataset.theme || "";
+  const bg = document.body.classList.contains("centerbar") ? "" : document.body.style.backgroundColor;
+  if (p.name === "dw-top" && p.doc.body && p.doc.body.style.backgroundColor !== bg) p.doc.body.style.backgroundColor = bg;
+  const color = $("#app") && $("#app").dataset.color;
+  if (p.doc.body && p.doc.body.dataset.color !== color) p.doc.body.dataset.color = color || "";
+}
+function popShow(name, rect) {
+  const p = POPS[name]; if (!p || !p.ready) return;
+  p.shown = !!rect;
+  send(Object.assign({ cmd: "pop", name, show: !!rect }, rect || {}));
+}
+window.__dw.popReady = (name) => {
+  const p = POPS[name]; if (!p) return;
+  p.ready = true;
+  const f = p.onready; p.onready = null;
+  if (f) f();
+};
+
+// Thanh địa chỉ đặt trên trang (Cài đặt hoặc chuột phải vào ô địa chỉ). Ô địa chỉ, nút lùi tiến tải lại,
+// biểu tượng tiện ích và nút cửa sổ dời lên một dải ngang phía trên trang; thanh bên chỉ còn tab.
+let topOn = false;
+const HOME = {};
+function park(key, el) { if (!el || HOME[key]) return; HOME[key] = document.createComment(key); el.before(HOME[key]); }
+function unpark(key, el) { if (HOME[key] && el) { HOME[key].replaceWith(el); } delete HOME[key]; }
+function barTopWanted() { return !!(native && S && S.settings && S.settings.bar_top); }
+function applyBarPlace() {
+  const want = barTopWanted();
+  if (want && !topOn) {
+    const p = popOpen("dw-top");
+    if (!p) return;
+    if (!p.ready) { p.onready = () => render(); return; }
+    const d = p.doc;
+    d.body.innerHTML = `<div class="topbar" id="topbar"><div class="tb-nav"></div><div class="tb-bar"></div><div class="tb-exts"></div><div class="tb-wc"></div></div>`;
+    const nav = d.querySelector(".tb-nav");
+    for (const id of ["btn-back", "btn-fwd", "btn-reload"]) { const el = document.getElementById(id); park(id, el); nav.appendChild(el); }
+    const wrap = document.querySelector("#app .bar-wrap"); park("bar", wrap); d.querySelector(".tb-bar").appendChild(wrap);
+    const ex = document.getElementById("exts"); park("exts", ex); d.querySelector(".tb-exts").appendChild(ex);
+    if (!S.settings.sidebar_right) { const wc = document.querySelector("#top .wc"); park("wc", wc); d.querySelector(".tb-wc").appendChild(wc); }
+    // Gợi ý không vừa dải 44 px: thả xuống trong một cửa sổ con riêng, ngay dưới ô địa chỉ.
+    sugWatch();
+    popOpen("dw-menu"); // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
+    topOn = true;
+    document.body.classList.add("bar-top");
+    popSync(p);
+    popShow("dw-top", {});
+  } else if (!want && topOn) {
+    if (barMode) closeBar();
+    unpark("btn-back", $("#btn-back")); unpark("btn-fwd", $("#btn-fwd")); unpark("btn-reload", $("#btn-reload"));
+    unpark("bar", $(".bar-wrap")); unpark("exts", $("#exts")); unpark("wc", $(".wc"));
+    if (HOME.sug) unpark("sug", $("#suggest"));
+    for (const n of ["dw-top", "dw-sug"]) { if (POPS[n]) { send({ cmd: "pop_close", name: n }); delete POPS[n]; } }
+    topOn = false;
+    document.body.classList.remove("bar-top");
+  } else if (topOn) {
+    const wcIn = !!(POPS["dw-top"] && POPS["dw-top"].doc.querySelector(".tb-wc .wc"));
+    if (!!S.settings.sidebar_right === wcIn) { // đổi bên thanh bên: nút cửa sổ theo về góc phải
+      const wc = $(".wc");
+      if (wcIn) unpark("wc", wc); else { park("wc", wc); POPS["dw-top"].doc.querySelector(".tb-wc").appendChild(wc); }
+    }
+  }
+}
+
+let sugObs = null;
+function sugWatch() {
+  const box = document.getElementById("suggest") || $("#suggest");
+  if (!box || sugObs) return;
+  sugObs = new MutationObserver(() => sugSync());
+  sugObs.observe(box, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
+}
+function sugSync() {
+  if (!topOn) return;
+  const box = $("#suggest");
+  if (!box) return;
+  if (box.hidden || !barMode) { if (POPS["dw-sug"] && POPS["dw-sug"].shown) popShow("dw-sug", null); return; }
+  const p = popOpen("dw-sug");
+  if (!p) return;
+  if (!p.ready) { p.onready = sugSync; return; }
+  if (box.ownerDocument !== p.doc) { park("sug", box); p.doc.body.appendChild(box); }
+  const top = POPS["dw-top"];
+  const bar = top && top.doc.querySelector(".bar");
+  if (!bar) return;
+  const r = bar.getBoundingClientRect();
+  const h = Math.min(460, Math.ceil(box.getBoundingClientRect().height) + 2);
+  popShow("dw-sug", { rel: "top", x: Math.round(r.x), y: 42, w: Math.round(r.width), h: Math.max(40, h) });
+}
+
+// Bảng Boost, thông tin trang, thẻ xin quyền: nổi ra ngoài thanh bên, rộng 340 px, cạnh ô địa chỉ.
+const CARD_W = 340;
+function cardPlace(h) {
+  if (topOn && POPS["dw-top"]) {
+    const tw = POPS["dw-top"].win.innerWidth || 900;
+    return { rel: "top", x: Math.max(8, tw - CARD_W - 8), y: 48, w: CARD_W, h };
+  }
+  const sw = window.innerWidth || 264;
+  const right = S && S.settings && S.settings.sidebar_right;
+  return { rel: "side", x: right ? -CARD_W - 8 : sw + 8, y: 52, w: CARD_W, h };
+}
+function popFit(name, el) {
+  const p = POPS[name];
+  if (!p || !p.ready) return;
+  if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
+  const h = Math.ceil(el.getBoundingClientRect().height);
+  if (h < 8) { if (p.shown) popShow(name, null); return; }
+  popShow(name, cardPlace(Math.min(h, (window.innerHeight || 700) - 60)));
+}
+function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
+  const p = popOpen(name);
+  if (!p) return; // không mở được cửa sổ con: bảng nằm trong thanh bên như trước
+  if (!p.ready) { p.onready = () => { if (el.isConnected) floatCard(el, name); }; return; }
+  if (el.ownerDocument !== p.doc) {
+    if (name === "dw-perm") park("cards", el);
+    for (const c of [...p.doc.body.children]) if (c !== el) c.remove();
+    p.doc.body.appendChild(el);
+  }
+  if (!p.obs) {
+    p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.obs.observe(p.doc.body, { childList: true, subtree: true, attributes: true, characterData: true });
+  }
+  popFit(name, el);
+}
+// Thẻ xin quyền: cả khung #cards nổi ra ngoài; chỉ hiện khi có thẻ.
+let permFloated = false;
+const permTry = () => {
+  if (permFloated || !native) return;
+  const c = document.getElementById("cards");
+  if (c && c.childElementCount) { permFloated = true; floatCard(c, "dw-perm"); }
+};
+new MutationObserver(permTry).observe(document.getElementById("cards"), { childList: true });
+function menuFloat(e) {
+  const p = popOpen("dw-menu");
+  if (!p || !p.ready) { if (p) p.onready = () => {}; return false; }
+  if (menu.ownerDocument !== p.doc) { park("menu", menu); p.doc.body.appendChild(menu); }
+  p.win.onblur = () => { menu.hidden = true; };
+  menu.style.left = "0px"; menu.style.top = "0px";
+  const r = menu.getBoundingClientRect();
+  const doc = e.target.ownerDocument;
+  const pop = Object.values(POPS).find((x) => x.doc === doc);
+  const rel = pop && pop.name === "dw-top" ? "top" : "side";
+  popShow("dw-menu", { rel, x: Math.round(e.clientX), y: Math.round(e.clientY), w: Math.ceil(r.width), h: Math.ceil(r.height) });
+  return true;
+}
+new MutationObserver(() => { if (menu.hidden && POPS["dw-menu"] && POPS["dw-menu"].shown) popShow("dw-menu", null); }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
+
+// ---------------- Quản lý mọi không gian: thu xa hơn mặt bàn ----------------
+// Mỗi không gian một khung: ảnh đã lưu của các tab (không đánh thức tab nào), số tab, RAM đang giữ.
+// Đổi tên, màu, biểu tượng; kéo để xếp lại; kéo tab hay cả đảo sang không gian khác; cho cả không gian ngủ;
+// thêm, xoá (hỏi các tab đi đâu, hoàn tác được). Không gian riêng tư không hiện ảnh, không gian khoá chỉ hiện tên.
+let deskMode = "space", OV = null, ovAsked = new Set(), ovT = 0, ovDrag = null, ovDel = null, ovUndo = null;
+function ovSoon() { clearTimeout(ovT); ovT = setTimeout(() => { if (deskOpen && deskMode === "all") renderDesk(); }, 120); }
+function openOverview() {
+  if (!deskOpen) openDesk();
+  deskMode = "all";
+  send({ cmd: "overview" });
+  renderDesk();
+}
+function ovSpace(id) { return OV && OV.spaces.find((s) => s.id === id); }
+function ovTabs(sp) {
+  const out = [...(sp.pinned || [])];
+  for (const it of sp.items || []) { if (it.kind === "tab") out.push(it.tab); else out.push(...it.tabs); }
+  return out.filter(Boolean);
+}
+function ovTile(t, sp) {
+  const priv = sp.profile === "private";
+  if (!priv && !(t.id in THUMBS) && !ovAsked.has(t.id)) { ovAsked.add(t.id); deskWant.add(t.id); send({ cmd: "thumb", tab: t.id }); }
+  const pic = !priv && THUMBS[t.id] ? `<img class="shot" alt="" src="${esc(imgSrc(THUMBS[t.id]))}">` : `<span class="ph">${fav(t, 22)}</span>`;
+  return `<div class="ovt ${t.sleeping ? "zz" : ""}" draggable="true" data-ov-tab="${t.id}" data-ov-from="${sp.id}" title="${esc(t.title)}\n${esc(t.url)}">
+    <div class="th">${pic}${t.sleeping ? `<i class="ice">${ICON.snow}</i>` : ""}</div><span class="tt">${esc(t.label || t.title || hostName(t.url) || "Tab mới")}</span></div>`;
+}
+function ovPanel(sp) {
+  const cur = OV.active === sp.id;
+  let body;
+  if (sp.locked) body = `<div class="ovempty">Đã khoá bằng Windows Hello. Mở không gian này để xem các tab.</div>`;
+  else {
+    const loose = [...(sp.pinned || []), ...(sp.items || []).filter((i) => i.kind === "tab").map((i) => i.tab)].filter(Boolean);
+    const isl = (sp.items || []).filter((i) => i.kind === "island" && !i.parent);
+    const shown = loose.slice(0, 8);
+    body = `<div class="ovtiles">${shown.map((t) => ovTile(t, sp)).join("")}${loose.length > shown.length ? `<div class="ovmore">+${loose.length - shown.length}</div>` : ""}</div>
+      ${isl.map((i) => `<div class="ovisl" draggable="true" data-ov-island="${i.id}" data-ov-from="${sp.id}" data-color="${esc(i.color)}">
+        <div class="ovil"><i></i>${esc(i.name)}<em>${i.tabs.length}</em></div>
+        <div class="ovtiles">${i.tabs.slice(0, 4).map((t) => ovTile(t, sp)).join("")}${i.tabs.length > 4 ? `<div class="ovmore">+${i.tabs.length - 4}</div>` : ""}</div></div>`).join("")}
+      ${!loose.length && !isl.length ? `<div class="ovempty">Chưa có tab. Kéo tab vào đây.</div>` : ""}`;
+  }
+  return `<section class="ovp ${cur ? "cur" : ""}" data-ov-space="${sp.id}" data-color="${esc(sp.color)}" tabindex="0">
+    <header draggable="true" data-ov-head="${sp.id}">
+      <span class="ovi">${spaceIcon(sp)}</span>
+      <span class="ovn" data-ov-name="${sp.id}" title="Bấm đúp để đổi tên">${esc(sp.name)}</span>
+      ${sp.profile === "private" ? `<em class="ovtag">riêng tư</em>` : sp.profile ? `<em class="ovtag">đăng nhập riêng</em>` : ""}
+      ${sp.elsewhere ? `<em class="ovtag">cửa sổ khác</em>` : ""}
+      <span class="ovm num">${sp.count} tab${sp.mb ? ` · ${sp.mb} MB` : ""}</span>
+      <button class="ico small" data-space="${sp.id}" data-ov-menu="${sp.id}" title="Đổi màu, biểu tượng, cho ngủ, xoá">${ICON.chev}</button>
+    </header>
+    <div class="ovbody">${body}</div>
+  </section>`;
+}
+function renderOverview(el) {
+  if (!OV) { el.innerHTML = `<div class="dtop"><span class="dn">Mọi không gian</span></div>`; return; }
+  const total = OV.spaces.reduce((a, s) => a + (s.count || 0), 0);
+  const mb = OV.spaces.reduce((a, s) => a + (s.mb || 0), 0);
+  const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
+  const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ovSpace;
+  const del = ovDel && ovSpace(ovDel);
+  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="Về mặt bàn của không gian đang mở">‹ Mặt bàn</button>
+      <span class="dn">Mọi không gian</span><span class="dm">${OV.spaces.length} không gian · ${total} tab</span><span class="dsp"></span>
+      ${tempsOn() && mb ? `<span class="dm">RAM của tab <b class="num">${mb} MB</b></span>` : ""}
+      <button class="dbtn" data-ov-add="1">${ICON.plus}Không gian mới</button>
+      <button class="dclose" data-act="desk" title="Về trang (Esc)"><span class="kbd">Esc</span>Về trang</button></div>
+    <div class="dscroll"><div class="ovgrid">${OV.spaces.map(ovPanel).join("")}</div></div>
+    ${del ? `<div class="ovdlg" role="dialog"><div class="t">Xoá không gian “${esc(del.name)}”?</div>
+      <div class="d">${del.count ? `Không gian có ${del.count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?` : "Không gian trống."}</div>
+      <div class="row">${del.count ? `<select data-ov-into>${OV.spaces.filter((s) => s.id !== del.id).map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
+        <button class="btn primary" data-ov-delmove="1">Dời tab rồi xoá</button><button class="btn danger" data-ov-delclose="1">Đóng hết tab</button>` : `<button class="btn danger" data-ov-delclose="1">Xoá</button>`}
+        <button class="btn" data-ov-delcancel="1">Huỷ</button></div></div>` : ""}
+    ${ovUndo ? `<div class="ovundo">Đã xoá “${esc(ovUndo)}”.<button class="btn" data-ov-undo="1">Hoàn tác</button></div>` : ""}`;
+  el.querySelector(".dscroll").scrollTop = scroll;
+  if (focused) { const f = el.querySelector(`.ovp[data-ov-space="${focused}"]`); if (f) f.focus(); }
+}
+function ovAskDelete(id) { ovDel = id; ovUndo = null; if (!OV) send({ cmd: "overview" }); ovSoon(); }
+function ovDoDelete(into) {
+  const sp = ovSpace(ovDel); if (!sp) return;
+  send({ cmd: "space_delete", space: sp.id, into: into || 0 });
+  ovUndo = sp.name; ovDel = null;
+  clearTimeout(ovDoDelete.t); ovDoDelete.t = setTimeout(() => { ovUndo = null; ovSoon(); }, 12000);
+}
+function ovRename(id) {
+  const n = document.querySelector(`[data-ov-name="${id}"]`); const sp = ovSpace(id);
+  if (!n || !sp) return;
+  n.innerHTML = `<input class="ovren" value="${esc(sp.name)}" maxlength="40">`;
+  const i = n.querySelector("input"); i.focus(); i.select();
+  const done = (save) => { if (save && i.value.trim() && i.value.trim() !== sp.name) send({ cmd: "space_edit", space: id, name: i.value.trim(), icon: sp.icon, color: sp.color }); ovSoon(); };
+  i.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); });
+  i.addEventListener("blur", () => done(true));
+}
+function ovSwitch(id) { if (OV && OV.active !== id) send({ cmd: "space_switch", space: id }); deskMode = "space"; setTimeout(renderDesk, 150); }
+// Bàn phím: mũi tên chọn khung, Enter mở, F2 đổi tên, Delete xoá, Esc về mặt bàn.
+function ovKey(e) {
+  if (e.target.classList && e.target.classList.contains("ovren")) return false;
+  const all = [...document.querySelectorAll(".ovp")];
+  const cur = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".ovp") : null;
+  const i = cur ? all.indexOf(cur) : -1;
+  const per = Math.max(1, Math.round(((document.querySelector(".ovgrid") || {}).clientWidth || 600) / ((all[0] || {}).offsetWidth || 300)));
+  const go = (j) => { if (all[j]) { all[j].focus(); e.preventDefault(); } return true; };
+  switch (e.key) {
+    case "Escape": e.preventDefault(); if (ovDel) { ovDel = null; ovSoon(); } else { deskMode = "space"; renderDesk(); } return true;
+    case "ArrowRight": return go(i < 0 ? 0 : Math.min(all.length - 1, i + 1));
+    case "ArrowLeft": return go(i < 0 ? 0 : Math.max(0, i - 1));
+    case "ArrowDown": return go(i < 0 ? 0 : Math.min(all.length - 1, i + per));
+    case "ArrowUp": return go(i < 0 ? 0 : Math.max(0, i - per));
+    case "Enter": if (cur) { e.preventDefault(); ovSwitch(+cur.dataset.ovSpace); return true; } return false;
+    case "F2": if (cur) { e.preventDefault(); ovRename(+cur.dataset.ovSpace); return true; } return false;
+    case "Delete": if (cur && OV.spaces.length > 1) { e.preventDefault(); ovAskDelete(+cur.dataset.ovSpace); return true; } return false;
+  }
+  return false;
+}
+document.addEventListener("click", (e) => {
+  if (!deskOpen) return;
+  if (e.target.closest("[data-ov-open]")) { e.stopPropagation(); return openOverview(); }
+  if (deskMode !== "all") return;
+  const t = (sel) => e.target.closest(sel);
+  if (t("[data-ov-back]")) { e.stopPropagation(); deskMode = "space"; return renderDesk(); }
+  if (t("[data-ov-add]")) { e.stopPropagation(); const n = OV ? OV.spaces.length + 1 : 2; return send({ cmd: "space_add", name: `Không gian ${n}`, icon: ICONS[n % ICONS.length], color: COLORS[n % COLORS.length] }); }
+  if (t("[data-ov-undo]")) { e.stopPropagation(); ovUndo = null; send({ cmd: "space_restore" }); return; }
+  if (t("[data-ov-delcancel]")) { e.stopPropagation(); ovDel = null; return ovSoon(); }
+  if (t("[data-ov-delclose]")) { e.stopPropagation(); return ovDoDelete(0); }
+  if (t("[data-ov-delmove]")) { e.stopPropagation(); const s = document.querySelector("[data-ov-into]"); return ovDoDelete(s ? +s.value : 0); }
+  if (t("[data-ov-into], .ovdlg, .ovren")) { e.stopPropagation(); return; }
+  const m = t("[data-ov-menu]");
+  if (m) {
+    e.stopPropagation();
+    const r = m.getBoundingClientRect();
+    m.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 2 }));
+    return;
+  }
+  const tile = t("[data-ov-tab]");
+  if (tile) {
+    e.stopPropagation();
+    const id = +tile.dataset.ovTab, sp = +tile.dataset.ovFrom;
+    if (OV && OV.active !== sp) send({ cmd: "space_switch", space: sp });
+    deskMode = "space";
+    return setTimeout(() => closeDesk(id), 60);
+  }
+  const head = t("[data-ov-head]");
+  if (head && !t("button")) { e.stopPropagation(); return ovSwitch(+head.dataset.ovHead); }
+}, true);
+document.addEventListener("dblclick", (e) => {
+  const n = deskOpen && deskMode === "all" && e.target.closest("[data-ov-name]");
+  if (n) { e.preventDefault(); e.stopPropagation(); ovRename(+n.dataset.ovName); }
+}, true);
+document.addEventListener("dragstart", (e) => {
+  if (!deskOpen || deskMode !== "all") return;
+  const tab = e.target.closest("[data-ov-tab]"), isl = e.target.closest("[data-ov-island]"), head = e.target.closest("[data-ov-head]");
+  if (tab) ovDrag = { kind: "tab", id: +tab.dataset.ovTab, from: +tab.dataset.ovFrom };
+  else if (isl) ovDrag = { kind: "island", id: +isl.dataset.ovIsland, from: +isl.dataset.ovFrom };
+  else if (head) ovDrag = { kind: "space", id: +head.dataset.ovHead };
+  else return;
+  e.stopPropagation();
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", "deskway");
+}, true);
+document.addEventListener("dragover", (e) => {
+  if (!ovDrag) return;
+  const p = e.target.closest(".ovp");
+  document.querySelectorAll(".ovp.drop").forEach((x) => x !== p && x.classList.remove("drop"));
+  if (p) { e.preventDefault(); p.classList.add("drop"); }
+}, true);
+document.addEventListener("drop", (e) => {
+  if (!ovDrag) return;
+  const p = e.target.closest(".ovp");
+  document.querySelectorAll(".ovp.drop").forEach((x) => x.classList.remove("drop"));
+  const d = ovDrag; ovDrag = null;
+  if (!p) return;
+  e.preventDefault(); e.stopPropagation();
+  const to = +p.dataset.ovSpace, dst = ovSpace(to), src = ovSpace(d.from);
+  if (d.kind === "space") {
+    const idx = OV.spaces.findIndex((s) => s.id === to);
+    if (d.id !== to && idx >= 0) send({ cmd: "space_move", space: d.id, index: idx });
+    return;
+  }
+  if (d.from === to || !dst) return;
+  if (d.kind === "tab") send({ cmd: "move", tab: d.id, space: to, target: { to: "list", index: 100000 } });
+  else send({ cmd: "island_move", island: d.id, space: to });
+  setTimeout(() => send({ cmd: "overview" }), 200);
+  // Không gian có đăng nhập riêng: nói rõ tab sẽ mở lại với tài khoản của không gian đó.
+  if (src && (src.profile || "") !== (dst.profile || "")) toast(dst.profile === "private" ? `Tab sẽ mở lại trong “${dst.name}” (riêng tư, không giữ đăng nhập)` : `Tab sẽ mở lại với đăng nhập của “${dst.name}”`);
+}, true);
+document.addEventListener("dragend", () => { ovDrag = null; document.querySelectorAll(".ovp.drop").forEach((x) => x.classList.remove("drop")); }, true);

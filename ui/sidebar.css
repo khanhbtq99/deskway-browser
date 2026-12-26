@@ -817,3 +817,84 @@ body.desk #desk .dhint { transition: opacity .6s var(--ease); }
 body.desk #desk .dhint.gone { opacity: 0; pointer-events: none; }
 .dpile { margin-bottom: 4px; }
 .dscroll { scrollbar-color: var(--line) transparent; }
+/* Thanh bên hẹp (tới 200 px): ba nút cửa sổ luôn đủ, phần điều hướng co lại trước. */
+.top { min-width: 0; gap: 4px; }
+.top .nav { min-width: 0; overflow: hidden; flex: 0 1 auto; }
+.top .wc { flex: none; }
+@media (max-width: 252px) {
+  .top .nav { gap: 0; }
+  .top .nav .ico { width: 28px; }
+  .top .wc { gap: 2px; }
+  .top .wc .ico { width: 26px; }
+}
+@media (max-width: 228px) { .top .brand-mark { display: none; } }
+
+/* ---------- Cửa sổ con của thanh bên: thanh địa chỉ trên trang, gợi ý, bảng nổi, menu ---------- */
+/* Khung con trên Windows không trong suốt được: mỗi khung lấp kín bằng nền của chính nó, góc vuông. */
+body.pop { margin: 0; overflow: hidden; background: var(--raised); height: auto; }
+body.pop[data-pop="dw-top"] { background: var(--bg); height: 100vh; }
+.pop .card { margin: 0; width: 340px; box-sizing: border-box; border-radius: 0; box-shadow: inset 0 0 0 1px var(--line); }
+.pop #cards { display: flex; flex-direction: column; width: 340px; }
+.pop #cards .card + .card { border-top: 0; }
+.pop .menu { position: static; width: max-content; min-width: 220px; max-width: none; max-height: none; border-radius: 0; animation: none; box-shadow: inset 0 0 0 1px var(--line); }
+.pop .suggest { position: static; display: block; max-height: none; overflow: hidden; border-radius: 0; animation: none; box-shadow: inset 0 0 0 1px var(--line); }
+.pop .suggest[hidden] { display: none; }
+.pop .sug { height: auto; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
+
+/* Thanh địa chỉ trên trang: một dải với thanh bên, cùng màu nền. */
+.topbar { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 2px; box-sizing: border-box; -webkit-app-region: drag; }
+.topbar button, .topbar .bar, .topbar .ext, .topbar input { -webkit-app-region: no-drag; }
+.topbar .tb-nav { display: flex; gap: 2px; flex: none; }
+.topbar .tb-nav .ico { width: 32px; height: 32px; }
+.topbar .tb-bar { flex: 1 1 auto; min-width: 160px; max-width: 860px; }
+.topbar .bar-wrap { position: relative; }
+.topbar .bar { height: 34px; }
+.topbar .tb-exts { flex: none; display: flex; }
+.topbar .exts { margin: 0; flex-wrap: nowrap; }
+.topbar .tb-wc { flex: none; margin-left: auto; }
+.topbar .tb-wc:empty { display: none; }
+/* Thanh bên khi thanh địa chỉ đã lên trên: hàng đầu chỉ còn biểu tượng, cao bằng dải trên để liền một mạch. */
+body.bar-top .top { height: 28px; }
+body.bar-top .top .nav { gap: 0; }
+
+/* ---------- Mọi không gian (thu xa hơn mặt bàn) ---------- */
+.dtop .dbtn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 10px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); color: var(--fg); font-size: 13px; }
+.dtop .dbtn svg { width: 14px; height: 14px; }
+.dtop .dbtn:hover { background: var(--hover); }
+.ovgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; padding-top: 4px; }
+.ovp { background: var(--raised); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), var(--hi); overflow: hidden; outline: none; display: flex; flex-direction: column; max-height: 460px; }
+.ovp.cur { box-shadow: 0 0 0 2px var(--accent), var(--hi); }
+.ovp:focus-visible { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ovp.drop { box-shadow: 0 0 0 2px var(--hot, #e3913f); }
+.ovp header { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); flex: none; }
+.ovp .ovi { display: grid; place-items: center; width: 22px; height: 22px; color: var(--fg-dim); }
+.ovp .ovi svg { width: 16px; height: 16px; }
+.ovp .ovn { font-weight: 600; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovp .ovren { font: inherit; width: 140px; height: 26px; padding: 0 6px; border-radius: 6px; border: 0; outline: 2px solid var(--accent); background: var(--card); color: var(--fg); }
+.ovp .ovtag { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--card); color: var(--fg-dim); white-space: nowrap; }
+.ovp .ovm { margin-left: auto; font-size: 12px; color: var(--fg-dim); white-space: nowrap; }
+.ovp header .ico { flex: none; }
+.ovbody { padding: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.ovtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.ovt { border-radius: 8px; background: var(--card); overflow: hidden; }
+.ovt .th { position: relative; aspect-ratio: 16 / 10; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+.ovt .th img.shot { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.ovt .th .ph img, .ovt .th .ph svg, .ovt .th .ph span { width: 22px; height: 22px; }
+.ovt.zz .th { filter: saturate(.4) brightness(1.04); }
+.ovt .ice { position: absolute; right: 4px; top: 4px; width: 18px; height: 18px; border-radius: 9px; background: var(--raised); display: grid; place-items: center; color: var(--ice); }
+.ovt .ice svg { width: 12px; height: 12px; }
+.ovt .tt { display: block; font-size: 11.5px; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
+.ovt:hover { box-shadow: 0 0 0 2px var(--accent); }
+.ovmore { display: grid; place-items: center; border-radius: 8px; background: var(--card); color: var(--fg-dim); font-size: 13px; min-height: 60px; }
+.ovisl { margin-top: 10px; padding: 8px; border-radius: 10px; border-left: 3px solid var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 7%, transparent); }
+.ovil { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; margin-bottom: 6px; }
+.ovil i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--accent)); }
+.ovil em { font-style: normal; color: var(--fg-faint); margin-left: auto; }
+.ovempty { color: var(--fg-dim); font-size: 13px; padding: 18px 6px; text-align: center; }
+.ovdlg, .ovundo { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--raised); border-radius: 14px; box-shadow: var(--shadow), 0 0 0 1px var(--line); padding: 14px 16px; max-width: 560px; z-index: 5; }
+.ovdlg .t { font-weight: 600; margin-bottom: 4px; }
+.ovdlg .d { color: var(--fg-dim); font-size: 13px; margin-bottom: 12px; }
+.ovdlg .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ovdlg select { height: 32px; border-radius: 8px; border: 0; padding: 0 8px; background: var(--card); color: var(--fg); font: inherit; }
+.ovundo { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; }
+.btn.danger { color: #fff; background: #c42b1c; }
