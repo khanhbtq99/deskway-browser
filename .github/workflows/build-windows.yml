@@ -80,12 +80,38 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Tải CEF 158 (Chromium 158)
+        # Nhân nào: ci/engine.txt. "official" = CEF chính thức (không có H.264/AAC).
+        # "vetra" = bản có MP4 của vetra-browser/cef-builds, ghim đúng phiên bản, SHA-256 và commit dựng
+        # (đã đọc bản vá: chỉ đụng media/). Đổi lại "official" là quay về nhân chính thức ở bản sau.
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VETRA_TAG: 158.0.7+g8900448+chromium-158.0.8127.108-r2
+          VETRA_FILE: cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_windows64_minimal.tar.bz2
+          VETRA_SHA256: 5c3465bce753e882a1aa8f79066d2b85043c5c488b189e6f0f4ae119f077c3d8
+          VETRA_COMMIT: 787db3476705596fd5750305feab36b98f9d546b
         run: |
           cargo install export-cef-dir --version 158.1.1 --locked
+          $engine = "official"
+          if (Test-Path ci/engine.txt) { $engine = (Get-Content ci/engine.txt | Select-Object -First 1).Trim() }
           $cef = Join-Path $env:RUNNER_TEMP "cef"
-          export-cef-dir --force $cef
+          if ($engine -eq "vetra") {
+            $dl = Join-Path $env:RUNNER_TEMP "vetra-dl"; New-Item -ItemType Directory -Force $dl | Out-Null
+            gh release download $env:VETRA_TAG -R vetra-browser/cef-builds -p $env:VETRA_FILE -D $dl --clobber
+            $f = Join-Path $dl $env:VETRA_FILE
+            $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            if ($h -ne $env:VETRA_SHA256) { throw "SHA-256 của nhân Vetra khác bản đã ghim: $h" }
+            gh attestation verify $f --repo vetra-browser/cef-builds --source-digest $env:VETRA_COMMIT --signer-workflow vetra-browser/cef-builds/.github/workflows/build-platform.yml
+            if ($LASTEXITCODE -ne 0) { throw "Chứng nhận nguồn gốc nhân Vetra không khớp" }
+            export-cef-dir --force --archive $f $cef
+            # Bản chính thức cùng phiên bản để so file, hàm xuất và thử đổi nhân qua lại.
+            export-cef-dir --force (Join-Path $env:RUNNER_TEMP "cef-official")
+          } elseif ($engine -eq "official") {
+            export-cef-dir --force $cef
+          } else { throw "ci/engine.txt không hợp lệ: $engine" }
           "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "DESKWAY_ENGINE=$engine" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "Nhân: $engine"
 
       - name: Biên dịch
         env:
@@ -288,6 +314,12 @@ jobs:
         timeout-minutes: 34
         shell: pwsh
         run: ./ci/win-ui.ps1 -Dir dist/Deskway
+
+      - name: Thử phát MP4 và so nhân với bản chính thức
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: pwsh
+        run: ./ci/win-mp4.ps1 -Dir dist/Deskway -OfficialCef (Join-Path $env:RUNNER_TEMP "cef-official")
 
       - name: Đo RAM trên Windows
         # Chỉ để so sánh, không chặn phát hành.

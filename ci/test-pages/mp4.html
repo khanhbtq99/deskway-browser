@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>mp4-dang-thu</title>
+<body style="font:14px sans-serif">
+<h3>Thử MP4</h3><pre id="o"></pre>
+<script>
+const R = {};
+const types = {
+  avc1: 'video/mp4; codecs="avc1.42E01E"',
+  mp4a: 'audio/mp4; codecs="mp4a.40.2"',
+  avc_mp4a: 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"',
+  hevc: 'video/mp4; codecs="hvc1.1.6.L93.B0"',
+  vp9: 'video/webm; codecs="vp9, opus"'
+};
+const v0 = document.createElement("video");
+R.canPlay = {}; R.mse = {};
+for (const k in types) { R.canPlay[k] = v0.canPlayType(types[k]); R.mse[k] = !!(window.MediaSource && MediaSource.isTypeSupported(types[k])); }
+function tryPlay(name, src, isAudio) {
+  return new Promise(res => {
+    const el = document.createElement(isAudio ? "audio" : "video");
+    el.muted = false; el.src = src; el.preload = "auto"; document.body.appendChild(el);
+    let done = false;
+    const fin = (r) => { if (done) return; done = true; r.t = +el.currentTime.toFixed(2); if (!isAudio) { r.w = el.videoWidth; const q = el.getVideoPlaybackQuality ? el.getVideoPlaybackQuality() : null; if (q) r.frames = q.totalVideoFrames; } R[name] = r; el.pause(); res(); };
+    el.onerror = () => fin({ ok: false, err: el.error ? el.error.code + " " + (el.error.message || "") : "?" });
+    el.play().catch(e => { if (e.name !== "AbortError") el.muted = true, el.play().catch(() => {}); });
+    setTimeout(() => fin({ ok: el.currentTime > 1 && !el.error }), 3500);
+  });
+}
+(async () => {
+  await tryPlay("plainMp4", "h264-aac.mp4", false);
+  await tryPlay("aacOnly", "aac.m4a", true);
+  await tryPlay("webm", "webm.webm", false);
+  const s = JSON.stringify(R);
+  document.getElementById("o").textContent = JSON.stringify(R, null, 1);
+  document.title = "MP4:" + s;
+})();
+</script>

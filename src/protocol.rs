@@ -195,6 +195,8 @@ pub enum Command {
         focus: bool,
     },
     PopClose { name: String },
+    /// Thanh bên xin mở cửa sổ con ngoài lúc người dùng bấm: vỏ chạy __dw.popGo() như một cú bấm.
+    PopGesture,
     /// Dữ liệu cho trang tab mới (ô ghim, tab gần đây, sáng tối), do thanh bên gửi khi đổi.
     NewtabData { data: String },
     /// Chỉ khi chạy thử: thanh bên ghi lại một giá trị (vị trí một nút...) để bài thử bấm chuột thật.

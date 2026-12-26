@@ -1920,7 +1920,13 @@ function popOpen(name) {
   if ((popOpen.fails[name] || 0) >= 2) return null;
   let win = null;
   try { win = window.open("", name); } catch (e) { win = null; }
-  if (!win) { popOpen.fails[name] = (popOpen.fails[name] || 0) + 1; return null; }
+  if (!win) {
+    // Chromium chỉ cho mở cửa sổ con trong lúc người dùng vừa bấm. Ngoài lúc đó, nhờ Deskway chạy lại
+    // việc mở như một cú bấm (__dw.popGo), rồi vẽ lại.
+    if (!popGo.active) { POP_QUEUE.add(name); clearTimeout(popGo.t); popGo.t = setTimeout(() => send({ cmd: "pop_gesture" }), 0); }
+    else popOpen.fails[name] = (popOpen.fails[name] || 0) + 1;
+    return null;
+  }
   const d = win.document;
   d.open();
   d.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><base href="${esc(location.href)}"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="sidebar.css"></head><body class="pop" data-pop="${name}"></body></html>`);
@@ -1945,6 +1951,15 @@ function popShow(name, rect) {
   p.shown = !!rect;
   send(Object.assign({ cmd: "pop", name, show: !!rect }, rect || {}));
 }
+const POP_QUEUE = new Set(), POP_WAIT = [];
+function popWait(f) { if (POP_WAIT.length < 20) POP_WAIT.push(f); }
+function popGo() {
+  popGo.active = true;
+  try { for (const n of [...POP_QUEUE]) { POP_QUEUE.delete(n); popOpen(n); } } finally { popGo.active = false; }
+  const w = POP_WAIT.splice(0); for (const f of w) { try { f(); } catch (e) {} }
+  render();
+}
+window.__dw.popGo = popGo;
 window.__dw.popReady = (name) => {
   const p = POPS[name]; if (!p) return;
   p.ready = true;
@@ -2006,7 +2021,7 @@ function sugSync() {
   if (!box) return;
   if (box.hidden || !barMode) { if (POPS["dw-sug"] && POPS["dw-sug"].shown) popShow("dw-sug", null); return; }
   const p = popOpen("dw-sug");
-  if (!p) return;
+  if (!p) { if (POP_QUEUE.has("dw-sug")) popWait(sugSync); return; }
   if (!p.ready) { p.onready = sugSync; return; }
   if (box.ownerDocument !== p.doc) { park("sug", box); p.doc.body.appendChild(box); }
   const top = POPS["dw-top"];
@@ -2038,7 +2053,7 @@ function popFit(name, el) {
 }
 function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
   const p = popOpen(name);
-  if (!p) return; // không mở được cửa sổ con: bảng nằm trong thanh bên như trước
+  if (!p) { if (POP_QUEUE.has(name)) popWait(() => { if (el.isConnected) floatCard(el, name); }); return; } // chưa mở được: bảng tạm nằm trong thanh bên
   if (!p.ready) { p.onready = () => { if (el.isConnected) floatCard(el, name); }; return; }
   if (el.ownerDocument !== p.doc) {
     if (name === "dw-perm") park("cards", el);

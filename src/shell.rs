@@ -1509,6 +1509,11 @@ impl Shell {
                         } else if let Some(js) = line.strip_prefix("ui:") {
                             // Chỉ trong bài thử: chạy JS trên thanh bên (mở bảng RAM để chụp ảnh...).
                             self.ui_call(js);
+                        } else if let Some(js) = line.strip_prefix("page:") {
+                            // Chỉ trong bài thử: chạy JS trên trang đang mở (đọc trạng thái video, ghi vào tiêu đề).
+                            if let Some(b) = self.active_browser() {
+                                crate::cold::eval_gesture(&b, js);
+                            }
                         } else if let Some(rest) = line.strip_prefix("age ") {
                             // Chỉ trong bài thử: coi như tab đã để yên N phút, để thấy chấm nhiệt độ nguội dần.
                             let mut it = rest.split_whitespace();
@@ -3967,6 +3972,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 if show && focus {
                     self.pops[i].view.request_focus();
+                }
+            }
+            Command::PopGesture => {
+                if let Some(b) = self.sidebar.as_ref().and_then(|v| v.browser()) {
+                    crate::cold::eval_gesture(&b, "window.__dw && __dw.popGo && __dw.popGo()");
                 }
             }
             Command::PopClose { name } => {
