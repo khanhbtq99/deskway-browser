@@ -383,6 +383,23 @@ if (-not $p.HasExited) {
   [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.5
   "KIỂM-22 xong; Deskway chạy: $(-not $p.HasExited)"
 }
+# KIỂM-24: bảng nổi ngoài thanh bên nhận chuột thật: mở Boost rồi bấm nút Xong trong bảng.
+if (-not $p.HasExited) {
+  $wt = TabsOf (Probe) | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
+  if ($wt) { Cmd ('{"cmd":"activate","tab":' + $wt.id + '}'); Start-Sleep 1.5 }
+  Cmd 'ui:openBoost(S.activeUrl)'; Start-Sleep 2.5
+  Cmd 'ui:(()=>{const p=POPS["dw-card"];const b=p&&p.doc?[...p.doc.querySelectorAll("button")].find(x=>x.textContent.trim()==="Xong"):null;const r=b?b.getBoundingClientRect():null;send({cmd:"test_note",key:"done",value:r?JSON.stringify([r.x,r.y,r.width,r.height]):"none"})})()'
+  $st = Probe; $cp = $st.pops | Where-Object { $_.name -eq "dw-card" }; $dn = $st.test_notes.done
+  if ($cp.visible -and $dn -and $dn -ne "none") {
+    $a = $dn | ConvertFrom-Json
+    [W]::SetForegroundWindow($h) | Out-Null; [W]::GetWindowRect($h, [ref]$r) | Out-Null
+    Click ([int]($r.L + $cp.rect[0] + $a[0] + $a[2] / 2)) ([int]($r.T + $cp.rect[1] + $a[1] + $a[3] / 2)); Start-Sleep 2
+    $cp2 = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
+    "KIỂM-24 bấm Xong trong bảng Boost nổi: bảng còn hiện = $($cp2.visible) (đúng là False)"
+  } else { "KIỂM-24 không mở được bảng Boost nổi (hiện $($cp.visible), nút $dn)"; Cmd 'ui:closeBoost&&closeBoost()' }
+  Alive "bấm trong bảng nổi"
+}
+
 # KIỂM-23: thanh địa chỉ đổi chỗ ngay, không mở lại; bấm chuột thật vào ô địa chỉ trên trang rồi gõ.
 if (-not $p.HasExited) {
   Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4

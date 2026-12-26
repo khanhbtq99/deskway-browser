@@ -842,7 +842,7 @@ body.pop[data-pop="dw-top"] { background: var(--bg); height: 100vh; }
 .pop .sug { height: auto; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
 
 /* Thanh địa chỉ trên trang: một dải với thanh bên, cùng màu nền. */
-.topbar { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 2px; box-sizing: border-box; -webkit-app-region: drag; }
+.topbar { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 2px; box-sizing: border-box; }
 .topbar button, .topbar .bar, .topbar .ext, .topbar input { -webkit-app-region: no-drag; }
 .topbar .tb-nav { display: flex; gap: 2px; flex: none; }
 .topbar .tb-nav .ico { width: 32px; height: 32px; }

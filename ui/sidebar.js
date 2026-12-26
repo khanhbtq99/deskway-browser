@@ -529,6 +529,7 @@ function render() {
   const st = S.settings || {};
   // Khung xem nhanh che trang: thẻ nổi của trang tạm ẩn.
   if (!!S.peek !== render.peek) { render.peek = !!S.peek; popsForDesk(); }
+  if (topOn) requestAnimationFrame(topDragSync);
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
   if ($("#siteinfo") && S.adblock && !S.adblock.site) closeSiteInfo();
@@ -1988,7 +1989,7 @@ function popSync(p) {
 function popShow(name, rect) {
   const p = POPS[name]; if (!p || !p.ready) return;
   p.shown = !!rect; p.rect = rect;
-  send(Object.assign({ cmd: "pop", name, show: !!rect }, rect || {}));
+  send(Object.assign({ cmd: "pop", name, show: !!rect, kb: !!barMode || document.hasFocus() }, rect || {}));
   // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
   const c = POPS["dw-card"];
   if (name === "dw-perm" && c && c.shown) popFit("dw-card", c.doc.body.firstElementChild);
@@ -2032,6 +2033,7 @@ function applyBarPlace() {
     popOpen("dw-menu"); // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
     topOn = true;
     document.body.classList.add("bar-top");
+    try { p.win.addEventListener("resize", () => requestAnimationFrame(topDragSync)); } catch (e) {}
     popSync(p);
     popShow("dw-top", {});
   } else if (!want && topOn) {
@@ -2052,6 +2054,19 @@ function applyBarPlace() {
   }
 }
 
+// Chỗ trống giữa các phần của thanh trên: kéo cửa sổ ở đó (nút và ô địa chỉ vẫn bấm được).
+function topDragSync() {
+  const p = POPS["dw-top"];
+  if (!topOn || !p || !p.doc) return;
+  const bar = p.doc.getElementById("topbar"); if (!bar) return;
+  const W = Math.round(bar.getBoundingClientRect().width);
+  const parts = [...bar.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => [Math.floor(r.left), Math.ceil(r.right)]).sort((a, b) => a[0] - b[0]);
+  const gaps = []; let x = 0;
+  for (const [l, r] of parts) { if (l - x > 4) gaps.push([x, l - x]); x = Math.max(x, r); }
+  if (W - x > 4) gaps.push([x, W - x]);
+  const key = JSON.stringify(gaps);
+  if (key !== topDragSync.last) { topDragSync.last = key; send({ cmd: "top_drag", gaps }); }
+}
 function sugWatch() {
   const box = document.getElementById("suggest") || $("#suggest");
   if (!box || sugObs) return;
