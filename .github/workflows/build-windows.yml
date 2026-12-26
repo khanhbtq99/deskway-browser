@@ -9,12 +9,25 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Thư viện ảnh
+        run: pip install -q pillow
       - name: Chụp trang thật làm nội dung bản vẽ
         working-directory: design/mockups
         run: |
           mkdir -p pages out
           google-chrome --version
-          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1000,800 --virtual-time-budget=12000 --lang=vi --screenshot=pages/vnexpress.png https://vnexpress.net/ || true
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --window-size=1000,1500 --virtual-time-budget=15000 --lang=vi --screenshot=pages/vnexpress.png https://vnexpress.net/ || true
+          python3 - <<'PY'
+          from PIL import Image
+          im=Image.open('pages/vnexpress.png').convert('RGB'); w,h=im.size
+          y=0
+          while y<h-900:
+              row=[im.getpixel((x,y)) for x in range(0,w,10)]
+              if max(max(c) for c in row)-min(min(c) for c in row)>12: break
+              y+=1
+          print('cắt bỏ', y, 'dòng trống ở đầu trang')
+          im.crop((0,y,w,y+900)).save('pages/vnexpress.png')
+          PY
           ls -la pages
       - name: Vẽ các hướng thiết kế
         working-directory: design/mockups
@@ -24,8 +37,6 @@ jobs:
             google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files --window-size=$size --virtual-time-budget=15000 --screenshot=out/$f.png "file://$PWD/$f.html"
           done
           ls -la out
-      - name: Thư viện ảnh
-        run: pip install -q pillow
       - name: In ảnh ra nhật ký
         working-directory: design/mockups
         run: |

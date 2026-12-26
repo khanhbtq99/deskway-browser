@@ -28,9 +28,9 @@ body{width:1248px;background:#0b0c10;font-family:"IBM Plex Sans",sans-serif;colo
 .ptop{display:flex;align-items:center;height:28px;gap:2px;color:var(--mut)}
 .ptop .t{font-weight:500;color:var(--fg);font-size:14px;flex:1;padding-left:4px}
 .ptop .b{width:24px;height:24px;display:grid;place-items:center}
-.url{margin-top:10px;height:32px;border-radius:6px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 8px;font:12.5px "JetBrains Mono";color:var(--fg2)}
-.url b{color:var(--fg);font-weight:400}
-.url kbd{margin-left:auto;font:11px "JetBrains Mono";color:var(--mut);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
+.url{margin-top:10px;white-space:nowrap;overflow:hidden;height:32px;border-radius:6px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 8px;font:12.5px "JetBrains Mono";color:var(--fg2)}
+.url span{overflow:hidden;text-overflow:ellipsis}.url b{color:var(--fg);font-weight:400}
+.url kbd{white-space:nowrap;flex:none;margin-left:auto;font:11px "JetBrains Mono";color:var(--mut);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px}
 .nav{display:flex;gap:2px;margin-top:8px;color:var(--mut)}
 .nav span{flex:1;height:26px;display:grid;place-items:center;border-radius:5px;background:var(--card);border:1px solid var(--line)}
 .lab{margin-top:16px;font-size:12px;color:var(--mut);display:flex;justify-content:space-between;padding:0 6px}
@@ -123,7 +123,7 @@ const settings=`<div class="cap">Cài đặt · sáng</div><div class="frame lig
  <main><h2>Chung</h2><p class="s">Cách Deskway mở trang, tìm kiếm và tiết kiệm bộ nhớ</p>
  <div class="tbl">
   <div class="it"><div class="l"><b>Bộ máy tìm kiếm</b><small>Dùng ở thanh lệnh và tab mới</small></div><div class="v">Google ${I("chevron-down")}</div></div>
-  <div class="it"><div class="l"><b>Giao diện</b></div><div class="v">Tối ${I("chevron-down")}</div></div>
+  <div class="it"><div class="l"><b>Giao diện</b></div><div class="v">Theo máy ${I("chevron-down")}</div></div>
   <div class="it"><div class="l"><b>Cho tab ngủ sau</b><small>Tab ngủ không tốn RAM, bấm vào là mở lại</small></div><div class="v">30 phút ${I("chevron-down")}</div></div>
   <div class="it"><div class="l"><b>Chặn quảng cáo</b><small>Cả quảng cáo YouTube và đoạn tài trợ</small></div><div class="sw on"></div></div>
   <div class="it"><div class="l"><b>Thanh bên thu gọn</b><small>Chỉ còn cột biểu tượng</small></div><div class="sw"></div></div>

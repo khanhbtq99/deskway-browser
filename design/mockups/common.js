@@ -1,5 +1,10 @@
 // Dữ liệu chung cho ba hướng thiết kế (bản vẽ thử, không phải ứng dụng đang chạy).
-const FAV = (d) => `https://www.google.com/s2/favicons?domain=${d}&sz=64`;
+const FAVX = {
+  "mail.google.com": "https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico",
+  "calendar.google.com": "https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_26_2x.png",
+  "drive.google.com": "https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_32dp.png",
+};
+const FAV = (d) => FAVX[d] || `https://www.google.com/s2/favicons?domain=${d}&sz=64`;
 const D = {
   url: "vnexpress.net",
   path: "/thoi-su",
