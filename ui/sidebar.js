@@ -6,6 +6,9 @@
 // gắn trên cả document được gắn lại cho từng cửa sổ con, và $ tìm cả trong các cửa sổ con.
 const POPS = {};
 const DOC_EVENTS = [];
+// Lỗi JS gần nhất của thanh bên (bài thử đọc qua test_note).
+window.__dwErrs = [];
+window.addEventListener("error", (e) => { if (__dwErrs.length < 10) __dwErrs.push(String(e.message) + " @" + (e.lineno || "")); });
 // Trạng thái các phần vẽ sau (khai báo sớm vì render() chạy ngay khi tải).
 let topOn = false, sugObs = null, permFloated = false, prewakeT = 0, prewakeId = null;
 const HOME = {};
@@ -779,6 +782,7 @@ function topFloatOff() {
   if (topOn && p && p.doc && wrap) { park("bar", wrap); p.doc.querySelector(".tb-bar").appendChild(wrap); }
 }
 function openBar(mode) {
+  if (topOn && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("openBar " + mode);
   if (topOn) { topFloatOn(); setTimeout(() => { if (barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
   barMode = mode;
   if (!topOn) document.body.classList.remove("compact", "icons");
@@ -808,6 +812,7 @@ function closeBar() {
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
   const wasCenter = document.body.classList.contains("centerbar");
+  if (topFloatOn.on && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("closeBar " + ((new Error().stack || "").split("\n").slice(2, 5).join(" < ")));
   if (topFloatOn.on) { topFloatOn.on && topFloatOff(); render(); return; }
   document.body.classList.remove("centerbar");
   if (wasCompact && (!hover || wasCenter)) { if (wasCenter) hover = false; send({ cmd: "peek", on: false }); }
@@ -936,10 +941,10 @@ function buildSuggestions(list) {
   for (const s of lead) out.push(s);
   if (q && engine.q === q) for (const t of engine.list.slice(0, lead.length ? 3 : 5)) out.push({ type: "search", title: t, url: "" });
   for (const s of rest) out.push(s);
-  // Gõ đúng đầu tên một việc (như "thoát deskway"): việc đó lên đầu, Enter làm luôn.
+  // Gõ đúng trọn tên một việc (như "thoát deskway"): việc đó lên đầu, Enter làm luôn.
   const fqa = fold(q || "").trim();
   if (fqa.length >= 4) {
-    const ai = out.findIndex((x) => x.type === "action" && fold(x.title).startsWith(fqa));
+    const ai = out.findIndex((x) => x.type === "action" && fold(x.title) === fqa);
     if (ai > 0) out.unshift(out.splice(ai, 1)[0]);
   }
   return out;

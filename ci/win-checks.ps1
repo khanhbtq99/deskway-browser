@@ -370,7 +370,7 @@ if (-not $p.HasExited) {
   $null = ClickSel $tsel $true; Start-Sleep 1; Alive "chuột phải trên tab"
   $m = SelRect '#menu:not([hidden])'
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
-  $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 1.5; Alive "mục Boost trong menu"
+  $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 3; Alive "mục Boost trong menu"
   $b = SelRect '#boost'
   $cp = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
   "KIỂM-22g Boost từ menu chuột phải: bảng hiện = $([bool]$b -or [bool]$cp.visible) (trong thanh bên $([bool]$b), nổi bên ngoài $([bool]$cp.visible))"
@@ -409,8 +409,9 @@ if (-not $p.HasExited) {
     [W]::GetWindowRect($h, [ref]$r) | Out-Null
     Click ($r.L + $top.rect[0] + 200) ($r.T + 22); Start-Sleep 0.6
     [System.Windows.Forms.SendKeys]::SendWait("github.com/khanhbtq99"); Start-Sleep 1.5
-    Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({v:$("#bar-input").value,mode:barMode,float:!!topFloatOn.on,focus:document.activeElement&&document.activeElement.id})})'
+    Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({v:$("#bar-input").value,mode:barMode,float:!!topFloatOn.on,focus:document.activeElement&&document.activeElement.id,has:document.hasFocus(),errs:__dwErrs})})'
     "KIỂM-23 ô địa chỉ khi đang gõ: $((Probe).test_notes.bar)"
+    "KIỂM-23 nhật ký: $((Select-String -Path (Join-Path $out 'stderr.txt') -Pattern 'deskway-peek|deskway-pop' | Select-Object -Last 8 | ForEach-Object { $_.Line }) -join ' / ')"
     Shot "kiem-23-thanh-tren-dang-go.jpg"
     [System.Windows.Forms.SendKeys]::SendWait("/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"
     "KIỂM-23 gõ địa chỉ ở thanh trên: trang đang mở $((Probe).activeUrl)"

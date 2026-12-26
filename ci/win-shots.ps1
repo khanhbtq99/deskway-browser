@@ -161,6 +161,9 @@ if ($tp) {
   Click ($r.L + $tp.rect[0] + 260) ($r.T + 22) $false; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait("github"); Start-Sleep 3
   Shot "10b2-thanh-tren-bam-go.jpg"
+  Cmd 'ui:send({cmd:"test_note",key:"bar",value:JSON.stringify({mode:barMode,float:!!topFloatOn.on,has:document.hasFocus(),errs:__dwErrs})})'
+  "Thanh trên khi bấm và gõ: $((Probe).test_notes.bar)"
+  "Nhật ký lúc đó: $((Select-String -Path (Join-Path $out 'stderr.txt') -Pattern 'deskway-peek|deskway-pop|deskway-cmd\] \{.cmd.:.(pop|top_drag|peek)' | Select-Object -Last 12 | ForEach-Object { $_.Line.Substring(0, [Math]::Min(160, $_.Line.Length)) }) -join ' / ')"
   [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 }
 Cmd 'ui:openBoost(S.activeUrl)'; Start-Sleep 2
