@@ -38,7 +38,7 @@ $fail = 0; $slowExit = 0; $times = @()
 for ($i = 1; $i -le $Rounds; $i++) {
   if ((DwPids).Count -eq 0 -or (MainWins).Count -eq 0) { Start-Process -FilePath $exe | Out-Null }
   $w = WaitWindow 25
-  if ($w[0] -lt 0) { $fail++; "REOPEN vòng $i: KHÔNG LÊN CỬA SỔ, tiến trình: $((DwPids).Count)"; Get-Process -Name Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; continue }
+  if ($w[0] -lt 0) { $fail++; "REOPEN vòng $($i): KHÔNG LÊN CỬA SỔ, tiến trình: $((DwPids).Count)"; Get-Process -Name Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; continue }
   $h = $w[1]; $times += [math]::Round($w[0], 1)
   [RW]::SetForegroundWindow($h) | Out-Null; Start-Sleep 2
   # Làm vài việc trước khi đóng: mở tab, mở cửa sổ thứ hai, hoặc để trang đang tải.

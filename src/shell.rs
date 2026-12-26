@@ -342,6 +342,7 @@ pub struct Shell {
     nt_json: String,
     pop_focus_sidebar: Option<bool>,
     quit_armed: bool,
+    top_drag: Vec<(i32, i32)>,
     quit_now: bool,
     test_notes: HashMap<String, String>,
     /// Không gian vừa xoá ở màn quản lý, để Hoàn tác.
@@ -538,6 +539,7 @@ pub fn start() {
         nt_json: String::new(),
         pop_focus_sidebar: None,
         quit_armed: false,
+        top_drag: vec![],
         quit_now: false,
         test_notes: HashMap::new(),
         removed_space: None,
@@ -1787,11 +1789,11 @@ impl Shell {
             let ww = w.size().width;
             if let Some(top) = self.pops.iter().find(|p| p.name == "dw-top" && p.shown && !self.desk) {
                 let b = top.ctrl.bounds();
-                regions.extend(top.regions.iter().map(|r| {
-                    let mut r = r.clone();
-                    r.bounds.x += b.x;
-                    r.bounds.y += b.y;
-                    r
+                // Chỉ các chỗ trống của thanh trên (thanh bên đo và gửi qua top_drag) là vùng kéo cửa sổ. Không
+                // dùng vùng kéo Chromium báo cho cửa sổ con: nút và ô địa chỉ bị tính là vùng kéo, bấm không ăn.
+                regions.extend(self.top_drag.iter().map(|r| DraggableRegion {
+                    bounds: Rect { x: r.0 + b.x, y: b.y, width: r.1, height: b.height },
+                    draggable: 1,
                 }));
             } else if ww > slot {
                 let x = if self.settings.sidebar_right { 0 } else { slot };
@@ -4010,7 +4012,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
             }
-            Command::Pop { name, show, rel, x, y, w, h, focus } => {
+            Command::Pop { name, show, rel, x, y, w, h, focus, kb } => {
                 let Some(win) = self.window.clone() else { return };
                 let size = win.size();
                 let base = if rel == "top" {
@@ -4019,6 +4021,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.sidebar_ctrl.as_ref().map(|c| c.bounds()).map(|b| (b.x, b.y)).unwrap_or((0, 0))
                 };
                 let Some(i) = self.pops.iter().position(|p| p.name == name) else { return };
+                let was_shown = self.pops[i].shown;
                 self.pops[i].shown = show;
                 if name == "dw-top" {
                     self.layout_top();
@@ -4035,7 +4038,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 if show && focus {
                     self.pops[i].view.request_focus();
+                } else if show && !was_shown {
+                    // Hiện một lớp nổi có thể giành bàn phím: trả về chỗ người dùng đang gõ.
+                    self.focus_back(kb);
                 }
+            }
+            Command::TopDrag { gaps } => {
+                self.top_drag = gaps.into_iter().filter(|g| g.1 > 4).take(8).collect();
+                let r = self.drag_regions.clone();
+                let sb = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+                self.set_drag_regions(sb, r);
             }
             Command::PopFocusBack { sidebar } => {
                 self.pop_focus_sidebar = Some(sidebar);

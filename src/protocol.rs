@@ -193,10 +193,15 @@ pub enum Command {
         h: i32,
         #[serde(default)]
         focus: bool,
+        /// Bàn phím đang ở thanh bên (đang gõ ở đó) hay ở trang, để trả về sau khi hiện bảng nổi.
+        #[serde(default)]
+        kb: bool,
     },
     PopClose { name: String },
     /// Thanh bên xin mở cửa sổ con ngoài lúc người dùng bấm: vỏ chạy __dw.popGo() như một cú bấm.
     PopGesture,
+    /// Chỗ trống trong thanh địa chỉ trên trang (x, rộng) để kéo cửa sổ.
+    TopDrag { gaps: Vec<(i32, i32)> },
     /// Thoát Deskway: đóng mọi cửa sổ, ghi phiên và cookie, rồi thoát hẳn mọi tiến trình.
     Quit,
     /// Cửa sổ con vừa mở: trả bàn phím về thanh bên (đang gõ ở đó) hay về trang.
