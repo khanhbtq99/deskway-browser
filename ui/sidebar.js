@@ -8,9 +8,12 @@ const ICON = {
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="m16 10 4 4m0-4-4 4"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   snow: '<svg viewBox="0 0 24 24"><path d="m10 20-1.25-2.5L6 18"/><path d="M10 4 8.75 6.5 6 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6h-4"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h6.5L10 9"/><path d="m20 10-1.5 2 1.5 2"/><path d="M22 12h-6.5L14 15"/><path d="m4 10 1.5 2L4 14"/><path d="m7 21 3-6-1.5-3"/><path d="m7 3 3 6h4"/></svg>',
   reload: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  desk: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   chev: '<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
 };
@@ -83,7 +86,12 @@ window.__dw = {
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
-  thumb(tab, img) { showPinPreview(tab, img); },
+  thumb(tab, img) {
+    if (deskWant.has(tab)) { deskWant.delete(tab); THUMBS[tab] = img || ""; deskSetThumb(tab); return; }
+    showPinPreview(tab, img);
+  },
+  deskThumb(tab, img) { THUMBS[tab] = img || ""; deskSetThumb(tab); },
+  toggleDesk() { toggleDesk(); },
   windowActive(on) { document.body.classList.toggle("inactive", !on); },
   copy(text) {
     const ta = document.createElement("textarea");
@@ -121,6 +129,7 @@ window.__dw = {
 // ---------------- Vẽ ----------------
 
 function fav(t, size = 16) {
+  if ((!t.url || /newtab\.html/.test(t.url)) && !t.icon && !t.favicon) return `<svg class="nt-ico" viewBox="0 0 24 24" style="width:${size}px;height:${size}px"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`;
   if (t.icon) return `<span class="emo" style="font-size:${size - 2}px">${esc(t.icon)}</span>`;
   const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
   if (t.favicon) {
@@ -176,7 +185,7 @@ function agoText(t) {
 function memText(id) {
   const m = MEM.tabs[id];
   if (!m) return "";
-  return (m.shared ? "khoảng " : "") + m.mb + " MB";
+  return (m.shared ? "≈ " : "") + m.mb + " MB";
 }
 function tempText(t, temp) {
   const mb = memText(t.id);
@@ -204,24 +213,26 @@ function renderMem() {
   const here = live.reduce((a, t) => a + MEM.tabs[t.id].mb, 0);
   const other = Math.max(0, (MEM.total || 0) - here);
   el.hidden = false;
-  el.innerHTML = `<div class="ml"><span>Tab đang giữ <b class="num">${approx ? "khoảng " : ""}${MEM.total || 0} MB</b></span>
+  el.innerHTML = `<div class="ml"><span>RAM của tab <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
     <span class="mi">${asleep ? `${ICON.snow}${asleep} tab ngủ` : ""}</span></div>
     <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}</div>`;
   el.title = "Bấm để xem từng tab giữ bao nhiêu RAM";
   if ($("#mempop")) renderMemPop();
+  if (deskOpen) renderDesk();
 }
 function renderMemPop() {
   let el = $("#mempop");
   if (!el) { el = document.createElement("div"); el.id = "mempop"; el.className = "mempop"; document.body.appendChild(el); }
+  document.body.classList.add("mem-open");
   const tabs = spaceTabs();
   const live = tabs.filter((t) => !t.sleeping).sort((a, b) => ((MEM.tabs[b.id] || {}).mb || 0) - ((MEM.tabs[a.id] || {}).mb || 0));
   const asleep = tabs.filter((t) => t.sleeping);
   const front = (id) => S.active === id || (S.split || []).includes(id);
   const row = (t) => {
     const temp = tempOf(t);
-    const right = t.sleeping ? `<span class="mp-ice">${ICON.snow}đang ngủ</span>`
-      : front(t.id) ? `<span class="mp-on">đang mở</span>`
-      : `<button class="btn mp-sleep" data-sleep="${t.id}">${ICON.snow}Cho ngủ</button>`;
+    const right = t.sleeping ? `<span class="mp-ice" title="Đang ngủ">${ICON.snow}</span>`
+      : front(t.id) ? `<span class="mp-on" title="Tab đang mở">${ICON.eye || "●"}</span>`
+      : `<button class="mp-sleep" data-sleep="${t.id}" title="Cho tab này ngủ, trả RAM cho máy">${ICON.snow}</button>`;
     return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(t.label || t.title || t.url)}<small>${esc(t.sleeping ? "không giữ RAM" : agoText(t))}</small></span>
       <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || "đang đọc")}</b>${right}</div>`;
   };
@@ -229,11 +240,11 @@ function renderMemPop() {
   const approx = Object.values(MEM.tabs).some((m) => m.shared);
   el.innerHTML = `<div class="mp-h"><strong>RAM của ${esc(S.space.name)}</strong><span class="num">${MEM.total || 0} MB</span></div>
     <div class="mp-list">${live.map(row).join("")}${asleep.map(row).join("")}</div>
-    ${approx ? `<div class="mp-note">Vài tab dùng chung một tiến trình nên số của chúng là ước lượng.</div>` : ""}
+    ${approx ? `<div class="mp-note">Số có dấu ≈ là ước lượng: vài tab dùng chung một tiến trình.</div>` : ""}
     <div class="mp-f"><span>Tự cho ngủ sau ${(S.settings && S.settings.sleep_minutes) || 0} phút để yên</span>
     ${can ? `<button class="btn primary" data-act="sleep-all">${ICON.snow}Cho ngủ ${can} tab</button>` : ""}</div>`;
 }
-function closeMemPop() { const el = $("#mempop"); if (el) el.remove(); }
+function closeMemPop() { const el = $("#mempop"); if (el) el.remove(); document.body.classList.remove("mem-open"); }
 document.addEventListener("click", (e) => {
   if (e.target.closest("#mem")) { if ($("#mempop")) closeMemPop(); else renderMemPop(); return; }
   const sl = e.target.closest("[data-sleep]");
@@ -249,19 +260,180 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPo
 setInterval(() => { if (S && tempsOn() && !barMode) render(); }, 60000);
 
 // Thanh lệnh nổi: báo chiều cao nội dung để khung co vừa ô lệnh và gợi ý.
-const barRO = new ResizeObserver(() => {
+// Đo chiều cao thật của ô lệnh và danh sách gợi ý (không theo khung đang có), để khung lớn lên được khi có gợi ý.
+function reportBarHeight() {
   if (!document.body.classList.contains("centerbar")) return;
-  const h = Math.ceil($(".bar-wrap").getBoundingClientRect().height) + 20;
-  if (h !== barRO.last) { barRO.last = h; send({ cmd: "bar_height", px: h }); }
-});
+  const sug = $("#suggest");
+  const h = Math.ceil($("#bar").getBoundingClientRect().height + (sug.hidden ? 0 : Math.min(sug.scrollHeight, 420) + 6) + 20);
+  if (h !== reportBarHeight.last) { reportBarHeight.last = h; send({ cmd: "bar_height", px: h }); }
+}
+const barRO = new ResizeObserver(reportBarHeight);
 barRO.observe(document.querySelector(".bar-wrap"));
+barRO.observe(document.querySelector("#suggest"));
+new MutationObserver(reportBarHeight).observe(document.querySelector("#suggest"), { childList: true, attributes: true, attributeFilter: ["hidden"] });
+
+// ---------------- Mặt bàn ----------------
+// Thu nhỏ ra: mọi tab của không gian thành các tờ (ảnh lưu sẵn, không phải trang đang chạy), đảo tab là một khoảng,
+// đảo con là một chồng. Tờ mang nhiệt độ như thanh bên. Khung thanh bên phủ cả cửa sổ, trang web nằm nguyên bên dưới.
+let deskOpen = false;
+const THUMBS = {};
+const deskWant = new Set();
+// Ảnh từ Deskway là JPEG dạng base64 (bắt đầu bằng "/9j/"); bản xem trước ngoài ứng dụng dùng đường dẫn ảnh thường.
+const imgSrc = (d) => !d ? "" : d.startsWith("data:") ? d : d.startsWith("/9j/") ? "data:image/jpeg;base64," + d : d;
+function sbw() { return folded() ? 0 : ((S && S.settings && S.settings.sidebar_width) || 264); }
+function toggleDesk() { deskOpen ? closeDesk() : openDesk(); }
+function openDesk() {
+  if (!S || deskOpen) return;
+  closeMemPop();
+  deskOpen = true;
+  document.body.classList.add("desk");
+  send({ cmd: "desk", on: true });
+  renderDesk();
+  const el = $("#desk");
+  if (el && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    el.animate([{ opacity: 0, transform: "scale(1.015)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  }
+  for (const t of deskTabs()) if (!(t.id in THUMBS)) { deskWant.add(t.id); send({ cmd: "thumb", tab: t.id }); }
+}
+function closeDesk(go) {
+  if (!deskOpen) return;
+  const finish = () => {
+    if (go != null) send({ cmd: "activate", tab: go });
+    deskOpen = false;
+    document.body.classList.remove("desk");
+    const d = $("#desk"); if (d) d.remove();
+    const g = $("#desk-grow"); if (g) g.remove();
+    send({ cmd: "desk", on: false });
+  };
+  const sh = go != null && document.querySelector(`.dsheet[data-desk-tab="${go}"] .th`);
+  if (!sh || matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
+  // Tờ lớn dần thành trang: ảnh của tờ phóng tới đúng chỗ trang sẽ hiện.
+  const r = sh.getBoundingClientRect(), d = $("#desk").getBoundingClientRect();
+  const g = document.createElement("div");
+  g.id = "desk-grow";
+  g.innerHTML = THUMBS[go] ? `<img src="${imgSrc(THUMBS[go])}">` : "";
+  Object.assign(g.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  document.body.appendChild(g);
+  $("#desk").classList.add("leaving");
+  g.animate([{ left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" },
+    { left: d.left + "px", top: d.top + "px", width: d.width + "px", height: d.height + "px" }],
+    { duration: 230, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "forwards" }).onfinish = finish;
+}
+function deskTabs() {
+  const out = [];
+  for (const it of S.space.items) out.push(...(it.kind === "tab" ? [it.tab] : it.tabs));
+  return out.filter(Boolean);
+}
+function deskSetThumb(tab) {
+  const th = document.querySelector(`.dsheet[data-desk-tab="${tab}"] .th`);
+  if (!th || !THUMBS[tab]) return;
+  const ph = th.querySelector(".ph"); if (ph) ph.remove();
+  let img = th.querySelector("img.shot");
+  if (!img) { img = document.createElement("img"); img.className = "shot"; img.alt = ""; th.prepend(img); }
+  img.src = imgSrc(THUMBS[tab]);
+}
+function hostName(u) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } }
+function deskSheet(t) {
+  const temp = tempsOn() ? tempOf(t) : "";
+  const active = S.active === t.id;
+  const mb = memText(t.id);
+  const badge = !temp ? "" : t.sleeping ? `<span class="tb ice">${ICON.snow}ngủ</span>` : mb ? `<span class="tb ${temp === "hot" ? "hot" : ""}">${mb}</span>` : "";
+  const shot = THUMBS[t.id] ? `<img class="shot" src="${imgSrc(THUMBS[t.id])}" alt="">`
+    : `<span class="ph"><span class="phf">${fav(t, 28)}</span><span>${esc(hostName(t.url) || "Tab mới")}</span></span>`;
+  return `<div class="dsheet ${active ? "on" : ""} ${temp ? "t-" + temp : ""}" data-desk-tab="${t.id}" draggable="true" title="${esc(t.title)}\n${esc(t.url)}">
+    <div class="th">${shot}${t.sleeping ? '<i class="frost"></i>' : ""}${badge}</div>
+    <div class="tt"><span class="fav">${fav(t)}</span><span class="n">${esc(t.label || t.title || "Tab mới")}</span>
+    <button class="dx" data-desk-close="${t.id}" title="Đóng tab">${ICON.close}</button></div></div>`;
+}
+function renderDesk() {
+  if (!deskOpen || !S) return;
+  let el = $("#desk");
+  if (!el) { el = document.createElement("div"); el.id = "desk"; document.body.appendChild(el); }
+  document.body.style.setProperty("--sbw", sbw() + "px");
+  const loose = S.space.items.filter((it) => it.kind === "tab").map((it) => it.tab);
+  const isl = S.space.items.filter((it) => it.kind === "island");
+  const tops = isl.filter((i) => !i.parent);
+  const kids = (id) => isl.filter((i) => i.parent === id);
+  const tabs = deskTabs();
+  const asleep = tabs.filter((t) => t.sleeping).length;
+  const pile = (i) => {
+    const first = i.tabs[0];
+    if (!first) return "";
+    return `<div class="dpile" data-color="${esc(i.color)}" data-desk-tab="${first.id}" title="${esc(i.tabs.map((t) => t.title).join("\n"))}">
+      <i class="pl"></i><i class="pl"></i>${deskSheet(first).replace('class="dsheet', 'class="dsheet inpile')}
+      <span class="pn num">${i.tabs.length}</span><span class="pc"><i></i>${esc(i.name)}</span></div>`;
+  };
+  const zone = (i) => `<section class="dzone" data-color="${esc(i.color)}" data-desk-island="${i.id}">
+    <div class="zl"><i></i>${esc(i.name)}<em>${i.tabs.length} tab</em></div>
+    <div class="dgrid">${i.tabs.map(deskSheet).join("")}${kids(i.id).map(pile).join("")}</div></section>`;
+  const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
+  el.innerHTML = `<div class="dtop"><span class="dn">${spaceIcon(S.space)}${esc(S.space.name)}</span>
+      <span class="dm">${tabs.length} tab${tops.length ? ` · ${tops.length} đảo` : ""}</span><span class="dsp"></span>
+      ${tempsOn() ? `<span class="dm">RAM của tab <b class="num">${MEM.total || 0} MB</b>${asleep ? ` · ${asleep} tab ngủ` : ""}</span>` : ""}
+      <button class="dclose" data-act="desk" title="Về trang (Esc)"><span class="kbd">Esc</span>Về trang</button></div>
+    <div class="dscroll">
+      <div class="dgrid dloose" data-desk-loose="1">${loose.map(deskSheet).join("")}
+        <button class="dnew" data-desk-new="1">${ICON.plus || "+"}<span>Tab mới</span></button></div>
+      ${tops.map(zone).join("")}
+    </div>
+    <div class="dhint">Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn</div>`;
+  el.querySelector(".dscroll").scrollTop = scroll;
+}
+document.addEventListener("click", (e) => {
+  if (!deskOpen) return;
+  const x = e.target.closest("[data-desk-close]");
+  if (x) { e.stopPropagation(); send({ cmd: "close", tab: +x.dataset.deskClose }); return; }
+  if (e.target.closest("[data-desk-new]")) { closeDesk(); send({ cmd: "new" }); return; }
+  const sh = e.target.closest("[data-desk-tab]");
+  if (sh) { closeDesk(+sh.dataset.deskTab); return; }
+}, true);
+document.addEventListener("auxclick", (e) => {
+  if (!deskOpen || e.button !== 1) return;
+  const sh = e.target.closest(".dsheet[data-desk-tab]");
+  if (sh) { e.preventDefault(); send({ cmd: "close", tab: +sh.dataset.deskTab }); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && (e.key === "E" || e.key === "e")) { e.preventDefault(); toggleDesk(); return; }
+  if (deskOpen && e.key === "Escape") { e.preventDefault(); closeDesk(); }
+});
+// Kéo tờ: thả vào đảo khác thì vào đảo đó, thả ra vùng tab lẻ thì ra khỏi đảo.
+let deskDrag = null;
+document.addEventListener("dragstart", (e) => {
+  const sh = deskOpen && e.target.closest && e.target.closest(".dsheet[data-desk-tab]");
+  if (!sh) return;
+  deskDrag = +sh.dataset.deskTab; sh.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(deskDrag));
+  e.stopPropagation();
+}, true);
+document.addEventListener("dragover", (e) => {
+  if (deskDrag == null) return;
+  const z = e.target.closest("[data-desk-island], [data-desk-loose]");
+  document.querySelectorAll(".ddrop").forEach((x) => x !== z && x.classList.remove("ddrop"));
+  if (z) { e.preventDefault(); z.classList.add("ddrop"); }
+}, true);
+document.addEventListener("drop", (e) => {
+  if (deskDrag == null) return;
+  const z = e.target.closest("[data-desk-island], [data-desk-loose]");
+  e.preventDefault(); e.stopPropagation();
+  if (z && z.dataset.deskIsland) {
+    const i = S.space.items.find((x) => x.kind === "island" && x.id === +z.dataset.deskIsland);
+    send({ cmd: "move", tab: deskDrag, space: S.space.id, target: { to: "island", island: +z.dataset.deskIsland, index: i ? i.tabs.length : 0 } });
+  } else if (z) {
+    send({ cmd: "move", tab: deskDrag, space: S.space.id, target: { to: "list", index: S.space.items.length } });
+  }
+}, true);
+document.addEventListener("dragend", () => {
+  if (deskDrag == null) return;
+  deskDrag = null;
+  document.querySelectorAll(".ddrop, .dsheet.dragging").forEach((x) => x.classList.remove("ddrop", "dragging"));
+}, true);
 
 function tintBg() {
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
   // Kiểu A: chỉ ngả rất nhẹ theo màu không gian, nền vẫn trung tính.
-  const k = document.documentElement.dataset.theme === "light" ? 0.06 : 0.07;
+  const k = document.documentElement.dataset.theme === "light" ? 0.03 : 0.045;
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 
@@ -327,10 +499,12 @@ function render() {
   render.space = S.space.id;
   $("#app").dataset.color = S.space.color;
   // Như Zen: mỗi không gian nhuộm nền thanh bên và khung quanh trang bằng màu của nó.
-  document.body.style.backgroundColor = st.spaceTint === false ? "" : tintBg();
+  // Thanh lệnh nổi: nền trong suốt, để góc bo của khung không lộ màu xám ra ngoài.
+  const centered = document.body.classList.contains("centerbar");
+  document.body.style.backgroundColor = centered || st.spaceTint === false ? "" : tintBg();
   // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
   const chrome = getComputedStyle(document.body).backgroundColor;
-  if (chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
 
   $("#btn-back").disabled = !S.canBack;
   $("#btn-fwd").disabled = !S.canForward;
@@ -353,22 +527,30 @@ function render() {
     ? `Đã tắt chặn quảng cáo trên ${ab.site}. Bấm để bật lại.`
     : `Đã chặn ${ab.page || 0} quảng cáo/theo dõi trên trang này (tổng ${ab.total || 0}). Bấm để tắt trên ${ab.site || "trang này"}.`;
 
+  // Trang ghim và bảng web (Zalo, Messenger...) chung một lưới ô to ở đầu thanh bên, như Zen.
+  const panelTiles = (st.panels || []).map((p, i) => {
+    let host = ""; try { host = new URL(p.url).host; } catch (e) {}
+    const icon = host ? `https://${host}/favicon.ico` : "";
+    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)} (bảng bên cạnh)">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
+  }).join("");
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
     `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" aria-label="${esc(t.title)}${t.shared ? " · mọi không gian" : ""}">${fav(t, 20)}</div>`
-  ).join("");
+  ).join("") + panelTiles;
+  $("#panels").innerHTML = "";
 
   renderCards();
   renderMem();
   // Trang tab mới đọc trang ghim và giao diện sáng tối từ đây (cùng nguồn trang).
   try {
-    const nt = JSON.stringify({ theme: document.documentElement.dataset.theme, pinned: S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon })) });
+    const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
+    const tiles = S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon }))
+      .concat((st.panels || []).map((p) => ({ title: p.name, url: p.url, favicon: host(p.url) ? `https://${host(p.url)}/favicon.ico` : "" })));
+    const recent = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active)
+      .sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0)).slice(0, 5)
+      .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon, at: t.lastActive || 0, sleeping: !!t.sleeping }));
+    const nt = JSON.stringify({ theme: document.documentElement.dataset.theme, pinned: tiles, recent });
     if (nt !== render.nt) { render.nt = nt; localStorage.setItem("dw.nt", nt); }
   } catch (e) {}
-  $("#panels").innerHTML = (st.panels || []).map((p, i) => {
-    let host = ""; try { host = new URL(p.url).host; } catch (e) {}
-    const icon = host ? `https://${host}/favicon.ico` : "";
-    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)}">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
-  }).join("");
   const running = (S.downloads || []).filter((d) => d.state === "running");
   // Tải xuống mới: mũi tên rơi vào nút tải xuống (như hiệu ứng của Zen).
   const ids = (S.downloads || []).map((d) => d.id);
@@ -419,6 +601,7 @@ function render() {
   ).join("") + `<button class="sp add" data-act="space-add" title="Thêm không gian"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
+  if (deskOpen) renderDesk();
 }
 
 function renderCards() {
@@ -586,6 +769,7 @@ const ACTIONS = [
   ["Cài đặt", "cai dat settings tuy chon", () => doAct("settings")],
   ["Tiện ích Chrome", "tien ich extension", () => send({ cmd: "extensions" })],
   ["Cửa hàng Chrome", "cua hang chrome web store", () => send({ cmd: "web_store" })],
+  ["Mặt bàn", "mat ban desk tong quan tat ca tab", () => openDesk()],
   ["In trang", "in trang print", () => send({ cmd: "print" })],
   ["Cho các tab khác ngủ", "ngu tab khac giai phong ram bo nho", () => send({ cmd: "sleep_space", space: S.space.id })],
 ];
@@ -838,6 +1022,7 @@ function doAct(a) {
     case "compact": return send({ cmd: "settings", patch: { compact: !S.settings.compact } });
     case "icons": return send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } });
     case "settings": return send({ cmd: "open_settings" });
+    case "desk": return toggleDesk();
     case "library": return send({ cmd: "open_library", section: "history" });
     case "clear-space": return send({ cmd: "clear_space" });
     case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
@@ -1589,6 +1774,8 @@ else {
     __dw.mem({ tabs, total: Object.values(tabs).reduce((a, m) => a + m.mb, 0) + 40 });
   }
   if (q.get("mempop")) setTimeout(() => $("#mem").click(), 50);
+  if (q.get("thumbs")) { const list = q.get("thumbs").split(","); deskTabs().forEach((t, i) => { if (list[i % list.length]) THUMBS[t.id] = list[i % list.length]; }); }
+  if (q.get("desk")) setTimeout(() => openDesk(), 60);
   if (q.get("menu")) setTimeout(() => {
     const el = document.querySelector(`[data-tab="${demo.state.active}"]`);
     const r = el.getBoundingClientRect();

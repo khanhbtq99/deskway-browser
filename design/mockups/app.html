@@ -1,5 +1,5 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8">
-<meta name="shot" content="1248x4200">
+<meta name="shot" content="1248x5820">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=block" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -15,13 +15,17 @@ body{width:1248px;background:#e9e9ea;font-family:Inter,sans-serif;color:#1a1a1c;
 <div class="doc-h">Ứng dụng thật (giao diện chạy trong trình duyệt để xem trước)<small>thanh bên, tab mới và cài đặt là mã của Deskway; trang bên phải là ảnh VnExpress</small></div>
 <script>
 const L="rgb(227, 228, 238)", Dk="rgb(33, 34, 43)";
-const f=(cap,theme,q,page)=>`<div class="cap">${cap}</div><div class="frame" style="background:${theme=='light'?L:Dk}"><iframe class="sb" src="../../ui/sidebar.html?theme=${theme}&fav=1&${q}"></iframe><div class="pg">${page}</div></div>`;
+const f=(cap,theme,q,page)=>{const st=/desk=1/.test(q)?"width:1200px":/bar=1/.test(q)?"left:260px;top:110px;width:680px;height:300px;background:transparent":"";
+ return `<div class="cap">${cap}</div><div class="frame" style="background:${theme=='light'?L:Dk}"><div class="pg"${/bar=1/.test(q)?' style="left:8px"':''}>${page}</div><iframe class="sb" style="${st}" allowtransparency="true" src="../../ui/sidebar.html?theme=${theme}&fav=1&${q}"></iframe></div>`;};
 const img='<img src="pages/vnexpress.png">';
+const th="&thumbs="+["vnexpress","wiki","youtube","github","weather","halong"].map(n=>"../design/mockups/pages/"+n+".png").join(",");
 document.write(
- f("1 · Đang duyệt · sáng","light","noprompt=1",img)+
- f("2 · Đang duyệt · tối, có thẻ xin quyền của tab đang mở","dark","",img)+
- f("3 · Bấm dải RAM: từng tab giữ bao nhiêu, cho ngủ","light","noprompt=1&mempop=1",img)+
+ f("1 · Mặt bàn · sáng","light","noprompt=1&desk=1"+th,img)+
+ f("2 · Mặt bàn · tối","dark","noprompt=1&desk=1"+th,img)+
+ f("3 · Bảng RAM khi có thẻ xin quyền · tối","dark","mempop=1",img)+
  f("4 · Tab mới · sáng","light","noprompt=1",'<iframe src="../../ui/newtab.html"></iframe>')+
- f("5 · Cài đặt · tối","dark","noprompt=1",'<iframe src="../../ui/settings.html?theme=dark"></iframe>'));
+ f("5 · Cài đặt · sáng","light","noprompt=1",'<iframe src="../../ui/settings.html?theme=light"></iframe>')+
+ f("6 · Đang duyệt · tối, biểu tượng tối có nền sáng","dark","noprompt=1&fav=1",img)+
+ f("7 · Thanh lệnh nổi","light","bar=1&compact=1",img));
 </script>
 </body></html>

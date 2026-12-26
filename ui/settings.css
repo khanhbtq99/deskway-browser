@@ -209,3 +209,10 @@ select { background-color: var(--raised); }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-button { display: none; height: 0; }
+
+section > h2 { margin-bottom: 12px; }
+section > p.lead { margin-top: -6px; }
+main { overflow-x: hidden; }
+#nav a { white-space: nowrap; }
+#nav a span, #nav a { overflow: hidden; text-overflow: ellipsis; }
+.nav { min-width: 0; overflow: hidden; }
