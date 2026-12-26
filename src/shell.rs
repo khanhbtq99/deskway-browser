@@ -778,6 +778,7 @@ impl Shell {
         if self.peek_view.is_some() {
             self.close_peek();
         }
+        crate::handlers::EXTRA_WINDOWS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.swap_ctx(win);
         self.build_window(window);
         if self.session.active_tab().is_none() {
@@ -791,8 +792,11 @@ impl Shell {
 
     /// Đóng cửa sổ thêm: tab đang thức trong đó chuyển về khung của cửa sổ chính (ẩn), không gian vẫn còn.
     pub fn close_window(&mut self, win: u32) {
-        if win == 0 {
+        if win == 0 || !self.wins.iter().any(|(id, _)| *id == win) && self.cur_win != win {
             return;
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-win] đóng cửa sổ {win} (đang dùng {})", self.cur_win);
         }
         if self.cur_win == win {
             let back = self.wins.iter().map(|(id, _)| *id).find(|id| *id == 0).or_else(|| self.wins.first().map(|(id, _)| *id));
@@ -825,7 +829,24 @@ impl Shell {
         self.schedule_push();
     }
 
+    /// Đóng cửa sổ chính khi còn cửa sổ thêm: đóng các cửa sổ thêm trước (tab về cửa sổ chính), rồi mới đóng hẳn.
+    pub fn close_main_with_extras(&mut self) {
+        let ids: Vec<u32> = self.wins.iter().map(|(id, _)| *id).filter(|id| *id != 0).collect();
+        let ids: Vec<u32> = if self.cur_win != 0 { std::iter::once(self.cur_win).chain(ids).collect() } else { ids };
+        for w in ids {
+            self.close_window(w);
+        }
+        post_ui_delayed(400, || defer(|sh| {
+            let main = if sh.cur_win == 0 { sh.window.clone() } else { sh.wins.iter().find(|(id, _)| *id == 0).and_then(|(_, c)| c.window.clone()) };
+            if let Some(m) = main { m.close(); }
+        }));
+    }
+
     pub fn on_extra_destroyed(&mut self, win: u32) {
+        crate::handlers::EXTRA_WINDOWS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-win] cửa sổ {win} đã đóng");
+        }
         if self.cur_win == win {
             if let Some(b) = self.wins.first().map(|(id, _)| *id) {
                 self.focus_window(b);
@@ -3127,13 +3148,18 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.ui_call(&format!("__dw.thumb({tab},{})", serde_json::to_string(&img).unwrap_or_default()));
             }
             Command::NewWindow { space } => self.open_window(space),
-            Command::CloseWindow => {
-                if self.cur_win == 0 {
-                    if let Some(w) = &self.window { w.close(); }
+            Command::CloseWindow { win } => {
+                let w = win.unwrap_or(self.cur_win);
+                if w == 0 {
+                    let main = if self.cur_win == 0 { self.window.clone() } else { self.wins.iter().find(|(id, _)| *id == 0).and_then(|(_, c)| c.window.clone()) };
+                    if let Some(m) = main { m.close(); }
                 } else {
-                    let w = self.cur_win;
                     self.close_window(w);
                 }
+            }
+            Command::FocusWindow { win } => {
+                self.focus_window(win);
+                if let Some(w) = &self.window { w.activate(); }
             }
             Command::IslandParent { island, parent } => {
                 if !self.session.set_island_parent(island, parent) {

@@ -1099,6 +1099,9 @@ wrap_browser_view_delegate! {
     }
 }
 
+/// Số cửa sổ thêm đang mở (Ctrl+N).
+pub static EXTRA_WINDOWS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 wrap_window_delegate! {
     // Cửa sổ chính (win 0) và các cửa sổ thêm (Ctrl+N). allow: cho đóng thật cửa sổ thêm.
     pub struct MainWindowDelegate {
@@ -1160,6 +1163,11 @@ wrap_window_delegate! {
                 }
                 let win = self.win;
                 defer(move |sh| sh.close_window(win));
+                return 0;
+            }
+            if EXTRA_WINDOWS.load(Ordering::SeqCst) > 0 {
+                // Còn cửa sổ thêm: đóng chúng trước, cửa sổ chính đóng sau.
+                defer(|sh| sh.close_main_with_extras());
                 return 0;
             }
             APP_CLOSING.store(true, Ordering::SeqCst);

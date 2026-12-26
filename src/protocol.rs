@@ -42,7 +42,9 @@ pub enum Command {
     /// Cửa sổ mới (Ctrl+N), có thể với một không gian chọn sẵn.
     NewWindow { #[serde(default)] space: Option<SpaceId> },
     /// Đóng cửa sổ đang dùng (cửa sổ thêm: tab và không gian vẫn còn).
-    CloseWindow,
+    CloseWindow { #[serde(default)] win: Option<u32> },
+    /// Đưa cửa sổ `win` lên (bài thử tự động; người dùng thì bấm vào cửa sổ).
+    FocusWindow { win: u32 },
     /// Lồng đảo vào đảo khác (một tầng) hoặc tách ra (`parent` trống); tạo đảo con mới có một tab.
     IslandParent { island: IslandId, #[serde(default)] parent: Option<IslandId> },
     IslandChild { island: IslandId },
