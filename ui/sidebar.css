@@ -808,3 +808,11 @@ body.mem-open #cards { display: none; }
 :root:not([data-theme="light"]) :is(.tab .fav, .pin, .pn, .dsheet .tt .fav, .mp-row .fav, .sug) img:not(.shot) { background: rgba(255, 255, 255, .92); border-radius: 4px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
 .sug { height: auto; min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
 .sug .t { line-height: 18px; }
+/* Khung thanh lệnh nổi là một cửa sổ con không trong suốt được trên Windows (chỗ trong suốt hiện ra đen),
+   nên thẻ lấp kín khung, góc vuông, chỉ có viền mảnh. */
+body.centerbar { background: var(--raised) !important; }
+body.centerbar #app { border-radius: 0; box-shadow: inset 0 0 0 1px var(--line); }
+body.desk { overflow: hidden; }
+body.desk #desk .dhint { transition: opacity .6s var(--ease); }
+body.desk #desk .dhint.gone { opacity: 0; pointer-events: none; }
+.dpile { margin-bottom: 4px; }

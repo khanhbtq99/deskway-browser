@@ -282,10 +282,13 @@ const deskWant = new Set();
 const imgSrc = (d) => !d ? "" : d.startsWith("data:") ? d : d.startsWith("/9j/") ? "data:image/jpeg;base64," + d : d;
 function sbw() { return folded() ? 0 : ((S && S.settings && S.settings.sidebar_width) || 264); }
 function toggleDesk() { deskOpen ? closeDesk() : openDesk(); }
+let deskHintGone = false, deskHintTimer = 0;
 function openDesk() {
   if (!S || deskOpen) return;
   closeMemPop();
   deskOpen = true;
+  deskHintGone = false; clearTimeout(deskHintTimer);
+  deskHintTimer = setTimeout(() => { deskHintGone = true; const h = $("#desk .dhint"); if (h) h.classList.add("gone"); }, 6000);
   document.body.classList.add("desk");
   send({ cmd: "desk", on: true });
   renderDesk();
@@ -376,7 +379,7 @@ function renderDesk() {
         <button class="dnew" data-desk-new="1">${ICON.plus || "+"}<span>Tab mới</span></button></div>
       ${tops.map(zone).join("")}
     </div>
-    <div class="dhint">Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn</div>`;
+    <div class="dhint${deskHintGone ? " gone" : ""}">Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn</div>`;
   el.querySelector(".dscroll").scrollTop = scroll;
 }
 document.addEventListener("click", (e) => {
