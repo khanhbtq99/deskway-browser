@@ -20,7 +20,7 @@
 .pop .pf{margin-top:8px;display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--mut)}
 .pop .pf .main{height:32px;padding:0 12px;border-radius:8px;background:var(--acc);color:#0d1424;display:flex;align-items:center;gap:6px;font-weight:500}
 .close{position:absolute;inset:0;background:rgba(0,0,0,.25)}
-.zp{width:588px;height:368px;border-radius:8px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08),0 8px 20px rgba(0,0,0,.10)}
+.zp{width:588px;height:300px;border-radius:8px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08),0 8px 20px rgba(0,0,0,.10)}
 .zp .zin{width:440px;transform:scale(1.3);transform-origin:0 0;padding:16px 14px}
 .zp .lab{font-size:11px;color:var(--mut);padding:0 10px 6px}
 </style>
@@ -29,17 +29,17 @@
 <div id="out"></div>
 <script>
 const er = (a) => (k) => erow(k, a);
-const everyday = frame("1 · Dùng hằng ngày · sáng: tab đang dùng có chấm cam và số MB, để yên thì nguội dần, tab ngủ phủ lớp băng", "light",
+const everyday = frame("1 · Dùng hằng ngày · sáng: tab đang dùng có chấm cam, để yên thì chấm nhạt dần, tab ngủ phủ lớp băng; tổng RAM ở chân thanh bên", "light",
   side({ row: er("vn"), foot: memFoot() }) + `<div class="page">${pageImg("vn")}</div>`);
 const rows = [["vn","đang xem"],["gh","6 phút trước"],["wk","22 phút trước"],["yt","ngủ 35 phút"],["hl","ngủ 1 giờ"],["wx","ngủ 2 giờ"]].map(([k,u])=>{
   const t=T[k]; const fz=t.temp=="frozen";
   return `<div class="pr ${fz?'fz':''}">${fav(t.d)}<span>${t.t}<small>${u}</small></span><b>${fz?'0 MB':t.mb+' MB'}</b>${fz?`<div class="ice2">${I("snowflake")}đang ngủ</div>`:(k=="vn"?`<div class="ice2" style="color:#e2a768">${I("eye")}đang xem</div>`:`<div class="btn">${I("snowflake")}Cho ngủ</div>`)}</div>`;}).join("");
 const special = frame("2 · Bấm vào dải bộ nhớ · tối: xem tab nào tốn bao nhiêu, cho ngủ từng tab hoặc cả loạt", "dark",
   side({ row: er("vn"), foot: memFoot() }) + `<div class="page">${pageImg("vn")}<div class="close"></div><div class="pop"><h3>Bộ nhớ của không gian Công việc<small>424 MB</small></h3><div style="margin-top:8px">${rows}</div><div class="pf"><span>Tự cho ngủ sau 30 phút để yên</span><span class="main">${I("snowflake")}Cho ngủ hết, trừ tab đang xem</span></div></div></div>`);
-const zp = (n, cap, st) => `<div class="mini"><div class="mcap"><b>${n}</b>${cap}</div><div class="zp light"><div class="win" style="padding:0;display:block"><div class="zin"><div class="lab">CÔNG VIỆC</div><div class="list">${erow("vn","vn")}${erow("gh","vn",st)}${erow("wk","vn")}</div></div></div></div></div>`;
+const zp = (n, cap, st) => `<div class="mini"><div class="mcap"><b>${n}</b>${cap}</div><div class="zp light"><div class="win" style="padding:0;display:block"><div class="zin"><div class="lab">CÔNG VIỆC</div><div class="list">${erow("vn","vn")}${erow("gh","vn",st)}${erow("wk","vn")}${erow("yt","vn")}${erow("hl","vn")}</div></div></div></div></div>`;
 const m = [
-  zp(1, "Vừa dùng GitHub: tab nóng, giữ 142 MB", { temp: "hot", mb: 142 }),
-  zp(2, "Để yên 15 phút: chấm nhạt dần, chữ nhạt đi", { temp: "cool", mb: 142 }),
+  zp(1, "Vừa dùng GitHub: tab nóng, giữ 142 MB", { temp: "hot", note: "142 MB" }),
+  zp(2, "Để yên 15 phút: chấm nhạt dần, chữ nhạt đi", { temp: "cool", note: "142 MB" }),
   zp(3, "30 phút: lớp băng phủ lên, RAM trả lại máy", { temp: "frozen", note: "ngủ · 0 MB" }),
   zp(4, "Bấm lại: băng tan, trang mở lại ngay", { temp: "warm", note: "mở lại 12 ms" }),
 ];

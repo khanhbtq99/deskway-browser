@@ -40,7 +40,7 @@ const GH = [
   { t: "Vé tàu Hà Nội – Hạ Long", d: "dsvn.vn", c: "đóng 10:05" },
   { t: "Khách sạn Bãi Cháy gần biển", d: "booking.com", c: "đóng 10:20" },
 ];
-const ghosts = (back) => GH.map((g, i) => `<div class="ghost ${back && i == 0 ? 'back' : ''}">${fav(g.d)}<span>${g.t}</span><em>${back && i == 0 ? I("check") + "đã mở lại" : I("rotate-ccw") + g.c}</em></div>`).join("");
+const ghosts = (back) => GH.map((g, i) => `<div class="ghost ${back && i == 0 ? 'back' : ''}">${fav(g.d)}<span>${g.t}</span><em>${back && i == 0 ? I("check") + "mở lại" : I("rotate-ccw") + g.c.replace("đóng ","")}</em></div>`).join("");
 // Lúc 9:30: VnExpress chưa mở, các tab khác đã có; hai tab sau đó đã đóng hiện thành viền đứt.
 const atRow = (a) => (k) => k == "vn" ? "" : baseRow(k, a);
 const at930 = atRow("hl");

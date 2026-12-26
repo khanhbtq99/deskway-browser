@@ -46,8 +46,8 @@ function erow(k, active = "vn", st = {}) {
   const x = Object.assign({}, T[k], st);
   const on = k == active;
   let right;
-  if (x.temp == "frozen") right = `<em class="ice">${I("snowflake")}${x.note || "ngủ"}</em>`;
-  else right = `<em class="mb"><i class="tdot ${x.temp}"></i>${x.note || x.mb + " MB"}</em>`;
+  if (x.temp == "frozen") right = `<em class="ice">${I("snowflake")}${x.note || ""}</em>`;
+  else right = `<em class="mb"><i class="tdot ${x.temp}"></i>${x.note || ""}</em>`;
   return `<div class="row erow ${on ? 'on' : ''} e-${x.temp}">${fav(x.d)}<span>${x.t}</span>${right}</div>`;
 }
 function memFoot() {
