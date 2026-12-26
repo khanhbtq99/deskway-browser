@@ -264,3 +264,75 @@ $st = Probe; $m1 = DwMem
 Shot "kiem-19-mat-ban.jpg"
 Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 2
 $st = Probe; "KIỂM-19 đóng mặt bàn: $($st.desk); Deskway chạy: $(-not $p.HasExited)"
+
+# KIỂM-20: trang không bao giờ bị thu nhỏ sau khi Deskway chụp ảnh tab (lỗi 0.2.69: trang kẹt ở nửa cỡ, góc trên trái).
+# Trang thử tô kín một màu; góc dưới phải phần trang phải mang màu đó. Bị thu nhỏ thì góc đó trắng.
+function PageFull($label) {
+  [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.4
+  [W]::GetWindowRect($h, [ref]$r) | Out-Null
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+  $sb = 272; $pw = $r.R - $r.L - $sb - 8; $ph = $r.B - $r.T - 16
+  $c = $bmp.GetPixel([math]::Min($b.Width - 1, $r.L + $sb + [int]($pw * 0.9)), [math]::Min($b.Height - 1, $r.T + 8 + [int]($ph * 0.9)))
+  $c2 = $bmp.GetPixel([math]::Min($b.Width - 1, $r.L + $sb + [int]($pw * 0.6)), [math]::Min($b.Height - 1, $r.T + 8 + [int]($ph * 0.6)))
+  $g.Dispose(); $bmp.Dispose()
+  $ok = ($c.R -gt 150 -and $c.G -lt 90 -and $c.B -gt 40 -and $c.B -lt 160) -and ($c2.R -gt 150 -and $c2.G -lt 90)
+  "KIỂM-20 $label : góc dưới phải trang $($c.R),$($c.G),$($c.B); giữa $($c2.R),$($c2.G),$($c2.B) -> $(if ($ok) { 'đủ cỡ' } else { 'BỊ THU NHỎ' })"
+  return $ok
+}
+function ActiveId { (Probe).active }
+$bad = 0
+Cmd '{"cmd":"go","text":"data:text/html,<title>Mau thu</title><body style=\"margin:0;background:%23d01060;min-height:100vh\"><h1 style=\"color:white;font:40px sans-serif\">Deskway</h1>","new_tab":true}'; Start-Sleep 3
+$red = ActiveId
+Cmd '{"cmd":"go","text":"https://www.tiktok.com/login","new_tab":true}'; Start-Sleep 6
+$tt = ActiveId
+Cmd '{"cmd":"go","text":"https://github.com/khanhbtq99/deskway-browser","new_tab":true}'; Start-Sleep 5
+$gh = ActiveId
+"KIỂM-20 tab thử: màu $red, TikTok $tt, GitHub $gh"
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 3
+if (-not (PageFull "lúc đầu")) { $bad++ }
+# Chuyển tab đúng lúc Deskway đang chụp ảnh (khoảng 1,2 giây sau khi mở tab, và 1,5 giây sau khi tải xong).
+foreach ($ms in 0, 100, 200, 250, 300, 350, 400, 500, 700) {
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $red + '}') -Encoding utf8
+  Start-Sleep -Milliseconds (900 + $ms)
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $gh + '}') -Encoding utf8
+  Start-Sleep -Milliseconds 700
+}
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 3
+if (-not (PageFull "sau khi chuyển tab nhanh")) { $bad++ }
+# Tải lại trang màu rồi rời đi đúng lúc chụp sau khi tải xong.
+foreach ($ms in 1200, 1400, 1500, 1600, 1800) {
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $red + '}') -Encoding utf8
+  Start-Sleep 2
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value '{"cmd":"reload"}' -Encoding utf8
+  Start-Sleep -Milliseconds $ms
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $tt + '}') -Encoding utf8
+  Start-Sleep -Milliseconds 800
+}
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 3
+if (-not (PageFull "sau khi tải lại rồi rời tab")) { $bad++ }
+# Mặt bàn mở rồi đóng liên tục.
+for ($i = 0; $i -lt 4; $i++) { Cmd 'ui:__dw.toggleDesk()'; Start-Sleep -Milliseconds 300; Cmd 'ui:__dw.toggleDesk()'; Start-Sleep -Milliseconds 400 }
+Start-Sleep 2
+if (-not (PageFull "sau khi mở đóng mặt bàn")) { $bad++ }
+# Cho ngủ rồi đánh thức.
+Cmd ('{"cmd":"activate","tab":' + $gh + '}'); Start-Sleep 1
+Cmd ('{"cmd":"sleep","tab":' + $red + '}'); Start-Sleep 2
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 1.1
+Cmd ('{"cmd":"activate","tab":' + $gh + '}'); Start-Sleep 1
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 4
+if (-not (PageFull "sau khi ngủ và thức")) { $bad++ }
+# TikTok: trang trong ảnh của Khánh.
+foreach ($ms in 0, 200, 400) {
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $tt + '}') -Encoding utf8
+  Start-Sleep -Milliseconds (1000 + $ms)
+  Add-Content -Path (Join-Path $out "cmds.jsonl") -Value ('{"cmd":"activate","tab":' + $gh + '}') -Encoding utf8
+  Start-Sleep -Milliseconds 600
+}
+Cmd ('{"cmd":"activate","tab":' + $tt + '}'); Start-Sleep 3
+Shot "kiem-20-tiktok.jpg"
+Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 70
+if (-not (PageFull "sau 70 giây (lần chụp định kỳ)")) { $bad++ }
+Shot "kiem-20-trang-mau.jpg"
+"KIỂM-20 tổng: $bad lần trang bị thu nhỏ; Deskway chạy: $(-not $p.HasExited)"
