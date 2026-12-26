@@ -244,3 +244,14 @@ if ($w3) { Cmd ('{"cmd":"close_window","win":' + $w3 + '}'); Start-Sleep 3 }
 $st = Probe; "KIỂM-17f đóng lại: $($st.test.windows) cửa sổ; Deskway chạy: $(-not $p.HasExited)"
 Start-Sleep 3; "KIỂM-17 RAM sau khi đóng: $(DwMem) MB"
 Cmd '{"cmd":"focus_window","win":0}'; Start-Sleep 1
+
+# KIỂM-18: tab nóng lạnh. Mỗi tab đang chạy phải báo RAM; bảng RAM mở được.
+Start-Sleep 6
+$st = Probe
+"KIỂM-18 RAM theo tab: $($st.mem_entries) tab báo số, tổng $($st.mem_total) MB (Deskway tổng $(DwMem) MB); nóng lạnh bật: $($st.settings.tab_temps)"
+$ids = @(TabsOf $st | Where-Object { -not $_.sleeping } | ForEach-Object { $_.id })
+if ($ids.Count -ge 2) { Cmd ("age " + $ids[1] + " 25") }
+Cmd 'ui:document.getElementById("mem").click()'; Start-Sleep 2
+Shot "kiem-18-bang-ram.jpg"
+Cmd 'ui:document.getElementById("mempop")&&document.getElementById("mempop").remove()'; Start-Sleep 1
+"KIỂM-18 nhật ký: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-mem" | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / ')"

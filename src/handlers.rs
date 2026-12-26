@@ -169,6 +169,26 @@ wrap_client! {
         fn download_handler(&self) -> Option<DownloadHandler> { Some(self.download.clone()) }
         fn permission_handler(&self) -> Option<PermissionHandler> { Some(self.permission.clone()) }
         fn find_handler(&self) -> Option<FindHandler> { Some(self.find.clone()) }
+
+        // Tiến trình render của tab trả lời số RAM riêng của nó (xem cold::MSG_MEM).
+        fn on_process_message_received(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> ::std::os::raw::c_int {
+            let Some(msg) = message else { return 0 };
+            if source_process != ProcessId::RENDERER || s(&msg.name()) != crate::cold::MSG_MEM_REPLY {
+                return 0;
+            }
+            let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
+            let (pid, mb) = msg.argument_list().map(|a| (a.int(0), a.int(1))).unwrap_or((0, 0));
+            if pid > 0 {
+                defer(move |sh| sh.on_mem(bid, pid, mb.max(0) as u32));
+            }
+            1
+        }
     }
 }
 
@@ -442,7 +462,7 @@ wrap_permission_handler! {
     impl PermissionHandler {
         fn on_request_media_access_permission(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             requesting_origin: Option<&CefString>,
             requested_permissions: u32,
@@ -450,13 +470,14 @@ wrap_permission_handler! {
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback.cloned() else { return 0 };
             let origin = opt(requesting_origin);
-            defer(move |sh| sh.ask_media(origin, requested_permissions, cb));
+            let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
+            defer(move |sh| sh.ask_media(bid, origin, requested_permissions, cb));
             1
         }
 
         fn on_show_permission_prompt(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             prompt_id: u64,
             requesting_origin: Option<&CefString>,
             requested_permissions: u32,
@@ -464,7 +485,8 @@ wrap_permission_handler! {
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback.cloned() else { return 0 };
             let origin = opt(requesting_origin);
-            defer(move |sh| sh.ask_permission(prompt_id, origin, requested_permissions, cb));
+            let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
+            defer(move |sh| sh.ask_permission(bid, prompt_id, origin, requested_permissions, cb));
             1
         }
 

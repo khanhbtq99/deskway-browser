@@ -48,59 +48,53 @@ $st = Probe
 $theme0 = $st.settings.theme
 $vn = TabId $st "*vnexpress*"; $yt = TabId $st "*youtube*"; $wk = TabId $st "*wikipedia*"; $gh = TabId $st "*github*"
 "Tab: vnexpress $vn, youtube $yt, wikipedia $wk, github $gh; giao diện $theme0"
-Away
-Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 5
-Shot "1-trang-chinh.jpg"
 
-# Đảo tab và đảo con.
-Cmd ('{"cmd":"group","tabs":[' + $yt + ',' + $wk + '],"name":"Giải trí"}'); Start-Sleep 1
-$st = Probe; $isl = @($st.space.items | Where-Object { $_.kind -ne "tab" } | Select-Object -First 1).id
+# Dựng cảnh giống bản vẽ: ô ghim ở trên, đảo tab có đảo con, một tab ngủ, vài tab đã để yên.
+Cmd '{"cmd":"settings","patch":{"theme":"light","panels":[{"name":"Zalo","url":"https://chat.zalo.me/"},{"name":"Messenger","url":"https://www.messenger.com/"}]}}'; Start-Sleep 2
+Cmd ('{"cmd":"pin","tab":' + $gh + ',"on":true}'); Start-Sleep 1
+Cmd ('{"cmd":"group","tabs":[' + $wk + ',' + $yt + '],"name":"Tìm hiểu Hà Nội"}'); Start-Sleep 1
+$st = Probe; $isl = ($st.space.items | Where-Object { $_.kind -eq "island" } | Select-Object -First 1).id
 Cmd ('{"cmd":"island_child","island":' + $isl + '}'); Start-Sleep 2
-Cmd ('{"cmd":"go","text":"https://vi.wikipedia.org/wiki/V%E1%BB%8Bnh_H%E1%BA%A1_Long"}'); Start-Sleep 2
-Cmd ('{"cmd":"activate","tab":' + $wk + '}'); Start-Sleep 5
-Shot "2-dao-tab-va-dao-con.jpg"
-
-# Chia màn hình.
-Cmd ('{"cmd":"activate","tab":' + $gh + '}'); Start-Sleep 2
-Cmd ('{"cmd":"split","tab":' + $vn + '}'); Start-Sleep 6
-Shot "3-chia-man-hinh.jpg"
-Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
-
-# Xem nhanh liên kết (Shift+bấm).
+Cmd ('{"cmd":"go","text":"https://vi.wikipedia.org/wiki/V%E1%BB%8Bnh_H%E1%BA%A1_Long"}'); Start-Sleep 4
+Cmd ('{"cmd":"new","url":"https://github.com/khanhbtq99/deskway-browser"}'); Start-Sleep 4
 Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2
-Cmd '{"cmd":"glance","url":"https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam"}'; Start-Sleep 6
-Shot "4-xem-nhanh.jpg"
-Cmd '{"cmd":"peek_close"}'; Start-Sleep 1
+Cmd ('{"cmd":"sleep","tab":' + $yt + '}'); Start-Sleep 1
+$st = Probe
+foreach ($t in TabsOf $st) {
+  if ($t.url -like "*wiki/H*") { Cmd ("age " + $t.id + " 20") }
+  if ($t.url -like "*deskway-browser*") { Cmd ("age " + $t.id + " 8") }
+}
+Start-Sleep 8; Away
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+Shot "1-dang-duyet-sang.jpg"
 
-# Thanh bên thu gọn và thanh lệnh nổi giữa màn hình.
+Cmd 'ui:document.getElementById("mem").click()'; Start-Sleep 2
+Shot "2-bang-ram.jpg"
+Cmd 'ui:document.getElementById("mempop")&&document.getElementById("mempop").remove()'; Start-Sleep 1
+
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 4
+Shot "3-dang-duyet-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
+
+Cmd '{"cmd":"new"}'; Start-Sleep 4
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Shot "4-tab-moi.jpg"
+
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+Cmd '{"cmd":"open_settings"}'; Start-Sleep 4
+Shot "5-cai-dat-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
+
+# Thanh lệnh nổi: khung vừa khít gợi ý.
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 3; Away
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
-Shot "5-thanh-ben-thu-gon.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha noi"); Start-Sleep 3
 Shot "6-thanh-lenh-noi.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 2
-
-# Giao diện tối.
-Cmd ('{"cmd":"activate","tab":' + $yt + '}'); Start-Sleep 2
-Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 4
-Shot "7-giao-dien-toi.jpg"
-Cmd ('{"cmd":"settings","patch":{"theme":"' + $theme0 + '"}}'); Start-Sleep 2
-
-# Hai cửa sổ, mỗi cửa sổ một không gian.
-Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 1
-Cmd '{"cmd":"new_window"}'; Start-Sleep 6
-$st = Probe; $w2 = @($st.test.win_spaces | ForEach-Object { $_[0] }) + @($st.test.cur_win) | Where-Object { $_ -ne 0 } | Select-Object -First 1
-Cmd ('{"cmd":"focus_window","win":' + $w2 + '}'); Start-Sleep 1
-Cmd '{"cmd":"go","text":"https://vi.wikipedia.org/wiki/Th%E1%BB%A7_%C4%91%C3%B4"}'; Start-Sleep 5
-$hs = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id))) | ForEach-Object { [IntPtr]$_.Current.NativeWindowHandle })
-"Cửa sổ Windows: $($hs.Count)"
-[W]::ShowWindow($h, 9) | Out-Null; [W]::MoveWindow($h, 0, 0, 760, 600, $true) | Out-Null
-$o = $hs | Where-Object { $_ -ne $h } | Select-Object -First 1
-if ($o) { [W]::ShowWindow($o, 9) | Out-Null; [W]::MoveWindow($o, 264, 128, 760, 600, $true) | Out-Null; [W]::SetForegroundWindow($o) | Out-Null }
-Start-Sleep 4; Away
-Shot "8-hai-cua-so.jpg"
+$st = Probe; "RAM theo tab: $($st.mem_entries) tab, tổng $($st.mem_total) MB"
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 "--- nhật ký"; Get-Content (Join-Path $out "stderr.txt") -Tail 15 | Where-Object { $_ -notmatch "WARNING" }

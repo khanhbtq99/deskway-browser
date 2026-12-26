@@ -171,6 +171,8 @@ pub enum Command {
     Unarchive { url: String },
     /// Thanh bên xin mở rộng tạm khi đang ở chế độ thu gọn (gõ ở thanh lệnh).
     Peek { on: bool, #[serde(default)] center: bool },
+    /// Chiều cao nội dung của thanh lệnh nổi, để khung vừa khít ô lệnh và gợi ý.
+    BarHeight { px: i32 },
 }
 
 fn yes() -> bool {
@@ -206,7 +208,7 @@ fn tab_json(s: &Session, id: TabId) -> Value {
             "id": t.id, "url": t.url, "title": t.title, "favicon": t.favicon,
             "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
             "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
-            "pinUrl": t.pin_url,
+            "pinUrl": t.pin_url, "lastActive": t.last_active,
             "icon": t.icon,
         }),
         None => Value::Null,

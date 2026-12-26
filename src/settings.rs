@@ -80,6 +80,8 @@ pub struct Settings {
     pub launch_on_login: bool,
     /// Thanh bên thu gọn: Ctrl+L, Ctrl+T mở thanh lệnh nổi giữa màn hình (như Zen).
     pub floating_bar: bool,
+    /// Tab nóng lạnh: chấm nhiệt độ trên tab, lớp băng cho tab ngủ, dải RAM ở chân thanh bên.
+    pub tab_temps: bool,
     /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
     pub close_on_back: bool,
     /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
@@ -138,6 +140,7 @@ impl Default for Settings {
             external_space: 0,
             launch_on_login: false,
             floating_bar: true,
+            tab_temps: true,
             close_on_back: true,
             search_suggestions: true,
         }

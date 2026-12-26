@@ -16,6 +16,42 @@
 use cef::*;
 
 pub const MSG_TRIM: &str = "dw.trim";
+/// Hỏi tiến trình render của tab: dùng bao nhiêu RAM riêng.
+pub const MSG_MEM: &str = "dw.mem";
+/// Trả lời: [pid, MB].
+pub const MSG_MEM_REPLY: &str = "dw.memr";
+
+/// Nhờ tiến trình render của tab báo số RAM riêng của nó.
+pub fn ask_mem(browser: &Browser) {
+    let Some(frame) = browser.main_frame() else { return };
+    if let Some(mut msg) = process_message_create(Some(&CefString::from(MSG_MEM))) {
+        frame.send_process_message(ProcessId::RENDERER, Some(&mut msg));
+    }
+}
+
+/// Chạy trong tiến trình render: số MB bộ nhớ riêng (Private Bytes) của chính tiến trình này.
+pub fn private_mb() -> u32 {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+        use windows_sys::Win32::System::Threading::GetCurrentProcess;
+        unsafe {
+            let mut c: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+            c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+            if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS, c.cb) == 0 {
+                return 0;
+            }
+            return (c.PrivateUsage >> 20) as u32;
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // Linux (bài thử): VmRSS trong /proc/self/status, đơn vị kB.
+        std::fs::read_to_string("/proc/self/status").ok()
+            .and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok()))
+            .map(|kb| (kb >> 10) as u32).unwrap_or(0)
+    }
+}
 
 wrap_dev_tools_message_observer! {
     struct ColdObserver;

@@ -214,6 +214,8 @@ enum PromptCb {
 }
 
 struct Prompt {
+    /// Tab hỏi quyền: thẻ chỉ hiện khi tab đó đang mở trước mặt.
+    tab: Option<TabId>,
     origin: String,
     perms: u32,
     media: bool,
@@ -282,6 +284,11 @@ pub struct Shell {
     downloads: Vec<Download>,
     download_cbs: HashMap<u32, DownloadItemCallback>,
     prompts: HashMap<u64, Prompt>,
+    /// RAM riêng của tiến trình render theo mã trình duyệt: (pid, MB). Đọc mỗi 5 giây.
+    mem: HashMap<i32, (i32, u32)>,
+    mem_flush: bool,
+    /// Chiều cao nội dung thanh lệnh nổi (px), do trang thanh bên báo; 0 là chưa biết.
+    center_h: i32,
     next_prompt: u64,
     peek_view: Option<(BrowserView, OverlayController, String)>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
@@ -461,6 +468,9 @@ pub fn start() {
         downloads: vec![],
         download_cbs: HashMap::new(),
         prompts: HashMap::new(),
+        mem: HashMap::new(),
+        mem_flush: false,
+        center_h: 0,
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
@@ -497,6 +507,7 @@ pub fn start() {
     // Đồng hồ cho tab ngủ: kiểm tra mỗi phút. Tab lạnh: mỗi 5 giây. Bản mới: sau 20 giây, rồi mỗi 6 giờ.
     schedule_sleep_check();
     schedule_cool_check();
+    schedule_mem_check();
     // Thử tự cập nhật trên máy CI: kiểm tra ngay, không đợi 20 giây.
     schedule_update_check(if std::env::var("DESKWAY_UPDATE_SELFTEST").is_ok() { 3_000 } else { 20_000 });
 }
@@ -516,6 +527,13 @@ fn schedule_update_check(delay: i64) {
             }
         });
         schedule_update_check(6 * 3600 * 1000);
+    });
+}
+
+fn schedule_mem_check() {
+    post_ui_delayed(5_000, || {
+        defer(|sh| sh.poll_mem());
+        schedule_mem_check();
     });
 }
 
@@ -1423,6 +1441,18 @@ impl Shell {
                     for line in new[..end].lines().map(str::trim).filter(|l| !l.is_empty()) {
                         if line == "probe" {
                             self.test_probe(&dir);
+                        } else if let Some(js) = line.strip_prefix("ui:") {
+                            // Chỉ trong bài thử: chạy JS trên thanh bên (mở bảng RAM để chụp ảnh...).
+                            self.ui_call(js);
+                        } else if let Some(rest) = line.strip_prefix("age ") {
+                            // Chỉ trong bài thử: coi như tab đã để yên N phút, để thấy chấm nhiệt độ nguội dần.
+                            let mut it = rest.split_whitespace();
+                            if let (Some(Ok(t)), Some(Ok(m))) = (it.next().map(str::parse::<TabId>), it.next().map(str::parse::<u64>)) {
+                                if let Some(tab) = self.session.tabs.get_mut(&t) {
+                                    tab.last_active = now().saturating_sub(m * 60);
+                                }
+                                self.schedule_push();
+                            }
                         } else if let Some(cmd) = protocol::parse(line) {
                             eprintln!("[deskway-cmd] {line}");
                             self.handle(cmd);
@@ -1457,6 +1487,8 @@ impl Shell {
             default_browser: serde_json::Value::Null,
         };
         let mut v = protocol::snapshot(&self.session, &x);
+        v["mem_entries"] = serde_json::json!(self.mem.len());
+        v["mem_total"] = serde_json::json!(self.mem.values().map(|(p, m)| (*p, *m)).collect::<HashMap<i32, u32>>().values().sum::<u32>());
         v["test"] = serde_json::json!({
             "live": self.live.keys().collect::<Vec<_>>(),
             "unlocked": self.unlocked.iter().collect::<Vec<_>>(),
@@ -1993,6 +2025,61 @@ impl Shell {
         }
     }
 
+    /// Hỏi RAM của mọi tab đang chạy; trả lời về qua on_mem.
+    pub fn poll_mem(&mut self) {
+        if !self.settings.tab_temps {
+            return;
+        }
+        let live: Vec<(TabId, Browser)> = self.live.keys().filter_map(|t| self.browser(*t).map(|b| (*t, b))).collect();
+        let ids: std::collections::HashSet<i32> = live.iter().map(|(_, b)| b.identifier()).collect();
+        let before = self.mem.len();
+        self.mem.retain(|bid, _| ids.contains(bid));
+        if self.mem.len() != before {
+            self.mem_flush_soon();
+        }
+        for (_, b) in &live {
+            crate::cold::ask_mem(b);
+        }
+    }
+
+    pub fn on_mem(&mut self, browser: i32, pid: i32, mb: u32) {
+        if self.mem.get(&browser) != Some(&(pid, mb)) {
+            self.mem.insert(browser, (pid, mb));
+            self.mem_flush_soon();
+        }
+    }
+
+    fn mem_flush_soon(&mut self) {
+        if self.mem_flush {
+            return;
+        }
+        self.mem_flush = true;
+        post_ui_delayed(400, || defer(|sh| sh.push_mem()));
+    }
+
+    /// Gửi số RAM sang thanh bên: từng tab (chia đều nếu nhiều tab chung một tiến trình) và tổng theo tiến trình.
+    pub fn push_mem(&mut self) {
+        self.mem_flush = false;
+        let mut per_pid: HashMap<i32, (u32, u32)> = HashMap::new();
+        for (pid, mb) in self.mem.values() {
+            let e = per_pid.entry(*pid).or_insert((*mb, 0));
+            e.0 = *mb;
+            e.1 += 1;
+        }
+        let mut tabs = serde_json::Map::new();
+        for (bid, (pid, _)) in &self.mem {
+            let Some(t) = self.tab_of(*bid) else { continue };
+            let (mb, n) = per_pid[pid];
+            tabs.insert(t.to_string(), serde_json::json!({"mb": mb / n.max(1), "shared": n > 1}));
+        }
+        let total: u32 = per_pid.values().map(|(mb, _)| *mb).sum();
+        let js = format!("window.__dw&&__dw.mem&&__dw.mem({})", serde_json::json!({"tabs": tabs, "total": total}));
+        self.ui_call(&js);
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-mem] tổng {total} MB, {} tab", tabs.len());
+        }
+    }
+
     pub fn sleep_idle(&mut self) {
         if self.settings.archive_hours > 0 {
             let mut visible = self.visible_all();
@@ -2344,7 +2431,7 @@ impl Shell {
         }
     }
 
-    pub fn ask_media(&mut self, origin: String, bits: u32, cb: MediaAccessCallback) {
+    pub fn ask_media(&mut self, browser: i32, origin: String, bits: u32, cb: MediaAccessCallback) {
         // Bit quyền media khác bảng quyền chung: đổi sang bit chung để nhớ chung một chỗ.
         let general = (if bits & 1 != 0 { 4096 } else { 0 }) | (if bits & 2 != 0 { 4 } else { 0 }) | (if bits & 12 != 0 { 1 << 31 } else { 0 });
         match self.remembered(&origin, general) {
@@ -2353,18 +2440,20 @@ impl Shell {
             None => {
                 let id = self.next_prompt;
                 self.next_prompt += 1;
-                self.prompts.insert(id, Prompt { origin, perms: bits, media: true, cb: PromptCb::Media(cb) });
+                let tab = self.tab_of(browser);
+                self.prompts.insert(id, Prompt { tab, origin, perms: bits, media: true, cb: PromptCb::Media(cb) });
                 self.schedule_push();
             }
         }
     }
 
-    pub fn ask_permission(&mut self, id: u64, origin: String, bits: u32, cb: PermissionPromptCallback) {
+    pub fn ask_permission(&mut self, browser: i32, id: u64, origin: String, bits: u32, cb: PermissionPromptCallback) {
         match self.remembered(&origin, bits) {
             Some(true) => cb.cont(PermissionRequestResult::ACCEPT),
             Some(false) => cb.cont(PermissionRequestResult::DENY),
             None => {
-                self.prompts.insert(id, Prompt { origin, perms: bits, media: false, cb: PromptCb::Prompt(cb) });
+                let tab = self.tab_of(browser);
+                self.prompts.insert(id, Prompt { tab, origin, perms: bits, media: false, cb: PromptCb::Prompt(cb) });
                 self.schedule_push();
             }
         }
@@ -3545,6 +3634,14 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::OpenSettings => self.open_settings(),
+            Command::BarHeight { px } => {
+                if px != self.center_h {
+                    self.center_h = px.max(0);
+                    if self.center_bar {
+                        self.layout_sidebar();
+                    }
+                }
+            }
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
                     self.chrome_rgb = c;
@@ -3899,7 +3996,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         if self.center_bar {
             // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
             let width = (size.width - 80).clamp(320, 680);
-            let height = (size.height - 120).clamp(240, 480);
+            // Vừa khít nội dung (ô lệnh và gợi ý) khi thanh bên đã báo chiều cao; chưa biết thì dùng cỡ cũ.
+            let cap = (size.height - 120).clamp(120, 480);
+            let height = if self.center_h > 0 { self.center_h.clamp(64, cap) } else { cap.max(240).min(480) };
             let x = (size.width - width) / 2;
             let y = (size.height / 7).clamp(40, 140);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
@@ -3966,9 +4065,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     fn push_now(&mut self) {
         self.push_pending = false;
         let host = self.active_host();
+        // Thẻ hỏi quyền thuộc về tab của nó: chỉ hiện khi tab đó đang mở trước mặt (kể cả trong chia màn hình).
+        let front: Vec<TabId> = self.session.active_tab().into_iter().chain(self.split.iter().copied()).collect();
         let prompts: Vec<serde_json::Value> = self
             .prompts
             .iter()
+            .filter(|(_, p)| p.tab.map(|t| front.contains(&t)).unwrap_or(true))
             .map(|(id, p)| serde_json::json!({"id": id, "origin": host_of(&p.origin), "perms": perm_names(p.perms, p.media)}))
             .collect();
         let x = Extra {

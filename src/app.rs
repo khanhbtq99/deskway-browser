@@ -150,11 +150,22 @@ wrap_render_process_handler! {
         fn on_process_message_received(
             &self,
             _browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(msg) = message else { return 0 };
+            if source_process == ProcessId::BROWSER && s(&msg.name()) == crate::cold::MSG_MEM {
+                let Some(frame) = frame else { return 1 };
+                if let Some(mut r) = process_message_create(Some(&CefString::from(crate::cold::MSG_MEM_REPLY))) {
+                    if let Some(a) = r.argument_list() {
+                        a.set_int(0, std::process::id() as i32);
+                        a.set_int(1, crate::cold::private_mb() as i32);
+                    }
+                    frame.send_process_message(ProcessId::BROWSER, Some(&mut r));
+                }
+                return 1;
+            }
             if source_process != ProcessId::BROWSER || s(&msg.name()) != crate::cold::MSG_TRIM {
                 return 0;
             }

@@ -6,45 +6,57 @@
    - Điểm nhấn: nội dung trang web và chấm màu của đảo tab. Vỏ chỉ dùng xám và màu mực, màu chỉ mang nghĩa.
    - Dấu riêng: vạch thẻ phân trang (2 px) ở mép trái tab đang mở, dùng lại cho không gian và tab ghim đang chọn. */
 :root {
-  /* Bảng màu tối của Deskmark (src/styles/tokens.css). */
-  --bg: #0f0f11;
-  --card: #18181b;
-  --raised: #232328;
-  --hover: #1d1d21;
-  --line: rgba(255, 255, 255, .12);
-  --fg: #ececef;
-  --fg-dim: #bcbcc5;
-  --fg-faint: #a0a0aa;
-  /* Như Deskmark: màu nhấn là màu mực, không có màu thương hiệu sặc sỡ. */
-  --accent: #ececef;
-  --on-accent: #0f0f11;
-  --primary: #ececef;
-  --on-primary: #0f0f11;
+  /* Kiểu A "Liền khối" (Khánh chọn ngày 26/12): một mặt nền trung tính liền với khung quanh trang,
+     một màu nhấn xanh coban dùng ít, chiều sâu bằng đường kẻ mảnh và bóng nhẹ. Bảng tối. */
+  --bg: #17181c;
+  --card: rgba(235, 238, 245, .06);
+  --raised: #24262c;
+  --hover: rgba(235, 238, 245, .05);
+  --line: rgba(235, 238, 245, .09);
+  --fg: #eceef3;
+  --fg-dim: #a8acb8;
+  --fg-faint: #868b98;
+  --accent: #86a6f0;
+  --accsoft: rgba(134, 166, 240, .16);
+  --on-accent: #0d1424;
+  --primary: #86a6f0;
+  --on-primary: #0d1424;
   --danger: #f0877f;
-  --shadow: 0 16px 40px rgba(0, 0, 0, .6);
+  --hot: #e3913f;
+  --warm: #e8b37a;
+  --cool: #8fa6c2;
+  --ice: #93b3d8;
+  --ice-bg: rgba(120, 160, 210, .08);
+  --shadow: 0 12px 32px rgba(0, 0, 0, .45);
   --hi: 0 1px 2px rgba(0, 0, 0, .25);
   --font: "Inter Variable", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", "Space Grotesk", var(--font);
+  --font-display: var(--font);
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
   --ease: cubic-bezier(.22, 1, .36, 1);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f4f4f5;
-  --card: #f8f8f9;
+  --bg: #ecedf1;
+  --card: rgba(20, 24, 40, .055);
   --raised: #ffffff;
-  --hover: #ededef;
-  --line: rgba(9, 9, 11, .13);
-  --fg: #111113;
-  --fg-dim: #3c3c44;
-  --fg-faint: #5b5b64;
-  --accent: #111113;
+  --hover: rgba(20, 24, 40, .045);
+  --line: rgba(20, 24, 40, .10);
+  --fg: #16181d;
+  --fg-dim: #4d525e;
+  --fg-faint: #676c7a;
+  --accent: #3a63c9;
+  --accsoft: rgba(58, 99, 201, .12);
   --on-accent: #ffffff;
-  --primary: #111113;
+  --primary: #3a63c9;
   --on-primary: #ffffff;
   --danger: #b42318;
-  --shadow: 0 14px 36px rgba(9, 9, 11, .12);
-  --hi: 0 1px 2px rgba(9, 9, 11, .06);
+  --hot: #d9822b;
+  --warm: #e2a768;
+  --cool: #8fa6c2;
+  --ice: #4f7299;
+  --ice-bg: rgba(70, 110, 160, .07);
+  --shadow: 0 12px 32px rgba(20, 24, 40, .14);
+  --hi: 0 1px 2px rgba(20, 24, 40, .06);
   color-scheme: light;
 }
 
@@ -577,3 +589,140 @@ body.centerbar #app { padding: 10px; gap: 0; background: var(--raised); border-r
 body.centerbar #app > :not(.bar-wrap), body.centerbar .resizer { display: none !important; }
 body.centerbar .bar { height: 44px; font-size: 15px; }
 body.centerbar .suggest { position: static; box-shadow: none; background: transparent; max-height: none; margin-top: 6px; animation: none; }
+
+
+/* ================= Kiểu A "Liền khối" =================
+   Thanh bên không có nền riêng: nằm thẳng trên màu khung (body), nên thanh bên và khung quanh trang luôn cùng một màu.
+   Không hộp lồng hộp: đảo tab chỉ có vạch màu bên trái, ô ghim là ô phẳng, menu là một tấm nổi duy nhất. */
+.app { background: transparent; gap: 8px; }
+.panel { background: inherit; }
+.top .ico, .wc .ico { color: var(--fg-faint); }
+.bar { height: 36px; border-radius: 10px; background: var(--card); box-shadow: none; padding: 0 8px 0 12px; }
+.bar:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.bar.focus { background: var(--raised); box-shadow: 0 0 0 1px var(--line), var(--hi); }
+.bar-host { color: var(--fg); font-size: 13.5px; }
+.suggest { top: 42px; border-radius: 12px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+:root[data-theme="light"] .sug.sel, :root[data-theme="light"] .sug:hover { background: var(--card); }
+
+/* Trang ghim và bảng web: ô to ở đầu thanh bên, như Zen. */
+.pinned, .panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; margin-top: 4px; flex: none; }
+.pinned:empty, .panels:empty { display: none; }
+.pin, .pn { width: auto; height: 48px; border-radius: 10px; background: var(--card); box-shadow: none; display: grid; place-items: center; position: relative; }
+.pin:hover, .pn:hover { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.pin.active, .pn.active { background: var(--raised); box-shadow: var(--hi); }
+:root:not([data-theme="light"]) .pin.active, :root:not([data-theme="light"]) .pn.active { box-shadow: inset 0 0 0 1px var(--line); }
+.pin.active::after, .pn.active::after { display: none; }
+.pin img, .pin .fallback, .pn img, .pn .fallback { width: 20px; height: 20px; border-radius: 5px; }
+
+/* Không gian: biểu tượng màu nhấn, tên chữ vừa, không kẻ đường. */
+.space-head { margin-top: 10px; height: 26px; padding-left: 8px; color: var(--accent); }
+.space-name { font: 500 13px/16px var(--font); letter-spacing: 0; color: var(--fg-dim); }
+.space-line { background: transparent; }
+.new-tab { height: 34px; padding: 0 10px; color: var(--fg-faint); }
+.new-tab:hover { background: var(--card); }
+
+/* Tab: hàng 34 px, tab đang mở là tấm trắng nổi nhẹ (tối: tấm sáng hơn nền). */
+.list { gap: 2px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.list:hover { scrollbar-color: var(--line) transparent; }
+.list::-webkit-scrollbar { width: 4px; }
+.list::-webkit-scrollbar-track { background: transparent; }
+.list::-webkit-scrollbar-thumb { background: transparent; border-radius: 2px; }
+.list:hover::-webkit-scrollbar-thumb { background: var(--line); }
+.list::-webkit-scrollbar-button { display: none; height: 0; }
+.tab { height: 34px; border-radius: 8px; padding: 0 4px 0 10px; color: var(--fg); font-size: 13.5px; }
+.tab:hover { background: var(--card); }
+.tab.active { background: var(--raised); box-shadow: var(--hi); }
+:root:not([data-theme="light"]) .tab.active { box-shadow: inset 0 0 0 1px var(--line); }
+.island .tab.active::before { display: none; }
+
+/* Đảo tab: không hộp. Tên đảo có chấm màu, các tab bên trong có vạch màu đảo ở bên trái. */
+.island { background: transparent; box-shadow: none; padding: 0; margin: 4px 0 2px; border-radius: 0; }
+.island-head { height: 28px; padding: 0 4px 0 10px; font-size: 12.5px; color: var(--fg-dim); }
+.island-head .name { color: var(--fg-dim); font-weight: 500; }
+.island .tabs { margin-left: 14px; padding: 0 0 0 6px; border-left: 2px solid var(--c); }
+.sub-islands { margin: 0 0 0 14px; padding: 2px 0 0 6px; border-left: 2px solid var(--c); gap: 2px; }
+.sub-islands .island { border-left: 0; border-radius: 0; margin: 0; }
+.island.collapsed .tabs { display: none; }
+
+/* Chân thanh bên: không kẻ ngang, không gian đang chọn tô màu nhấn nhạt. */
+.foot { border-top: 0; padding-top: 2px; }
+.sp { width: 30px; height: 30px; }
+.sp.active { background: var(--accsoft); color: var(--accent); box-shadow: none; }
+.sp.active::after { display: none; }
+
+/* Menu, thẻ, nút: một tấm nổi, viền mảnh, bóng nhẹ. */
+.menu { border-radius: 10px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.menu button { height: 30px; border-radius: 6px; font-size: 13.5px; }
+.menu button:hover, :root[data-theme="light"] .menu button:hover { background: var(--card); }
+.card { background: var(--raised); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), var(--hi); }
+.btn { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); border-radius: 7px; }
+.btn:hover { background: var(--card); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.switch.on { background: var(--accent); }
+.switch.on::after { background: #fff; }
+.toast { background: var(--fg); color: var(--bg); }
+.field { background: var(--card); box-shadow: none; }
+.field + .field { box-shadow: 0 -1px 0 var(--line); margin-top: 0; }
+.link-btn { background: var(--card); box-shadow: none; }
+
+/* ---------- Tab nóng lạnh ---------- */
+.tab .tdot { width: 6px; height: 6px; border-radius: 50%; flex: none; margin: 0 8px 0 4px; background: var(--cool); }
+.tab.t-hot .tdot { background: var(--hot); }
+.tab.t-warm .tdot { background: var(--warm); }
+.tab.t-cool .tdot { background: var(--cool); opacity: .8; }
+.tab:hover .tdot { display: none; }
+.tab.t-cool .title { color: var(--fg-dim); }
+.tab.active.t-hot { box-shadow: var(--hi), inset 2px 0 0 var(--hot); }
+:root:not([data-theme="light"]) .tab.active.t-hot { box-shadow: inset 0 0 0 1px var(--line), inset 2px 0 0 var(--hot); }
+/* Đóng băng: tab đã cho ngủ, không giữ RAM. Nền lạnh, biểu tượng xám, bông tuyết nhỏ. */
+.tab.t-frozen { background: var(--ice-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ice) 14%, transparent); }
+.tab.t-frozen:hover { background: color-mix(in srgb, var(--ice-bg) 100%, var(--card)); }
+.tab.t-frozen .title { color: var(--fg-faint); }
+.tab.t-frozen .fav { opacity: .55; filter: grayscale(1); }
+.tab .zz.ice { display: grid; place-items: center; width: 20px; color: var(--ice); padding: 0; margin-right: 4px; }
+.tab .zz.ice svg { width: 13px; height: 13px; }
+.tab.thaw { animation: thaw .32s var(--ease); }
+@keyframes thaw { from { background: var(--ice-bg); } }
+
+/* Dải RAM ở chân thanh bên. */
+.mem { flex: none; display: block; padding: 8px 10px 10px; border-radius: 10px; background: var(--card); color: var(--fg-dim); font-size: 12.5px; line-height: 16px; text-align: left; }
+.mem:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.mem .ml { display: flex; justify-content: space-between; gap: 8px; }
+.mem .ml b { font-weight: 500; color: var(--fg); }
+.mem .mi { display: flex; align-items: center; gap: 4px; color: var(--ice); white-space: nowrap; }
+.mem .mi svg { width: 12px; height: 12px; }
+.mbar { margin-top: 8px; height: 5px; border-radius: 3px; display: flex; gap: 2px; overflow: hidden; background: var(--hover); }
+.mbar i { display: block; height: 100%; min-width: 3px; transition: flex-grow .4s var(--ease); }
+.seg-hot { background: var(--hot); } .seg-warm { background: var(--warm); } .seg-cool { background: var(--cool); } .seg-other { background: var(--line); }
+
+/* Bảng RAM từng tab: nằm trong thanh bên, ngay trên dải RAM (trang thật nằm đè nên không vẽ ra ngoài được). */
+.mempop { position: fixed; left: 8px; right: 8px; bottom: 96px; z-index: 45; max-height: calc(100vh - 140px); display: flex; flex-direction: column;
+  padding: 12px 10px 10px; border-radius: 12px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--line); animation: pop .18s var(--ease); }
+.mp-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 4px 8px; font-size: 13.5px; }
+.mp-h strong { font-weight: 500; }
+.mp-h span { color: var(--fg-faint); font-size: 12.5px; }
+.mp-list { overflow-y: auto; scrollbar-width: thin; }
+.mp-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 24px; column-gap: 8px; align-items: center; padding: 6px 2px 6px 4px; border-top: 1px solid var(--line); font-size: 13px; }
+.mp-row:first-child { border-top: 0; }
+.mp-row .fav { display: grid; place-items: center; }
+.mp-row .fav img, .mp-row .fav .fallback { width: 16px; height: 16px; }
+.mp-t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mp-t small { display: block; color: var(--fg-faint); font-size: 11.5px; line-height: 15px; }
+.mp-row b { font-weight: 500; font-size: 12.5px; text-align: right; white-space: nowrap; }
+.mp-row.t-frozen { color: var(--fg-faint); }
+.mp-row.t-frozen .fav { opacity: .55; filter: grayscale(1); }
+.mp-ice, .mp-on, .mp-sleep { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: var(--ice); }
+.mp-on { color: var(--hot); }
+.mp-sleep { color: var(--fg-faint); box-shadow: inset 0 0 0 1px var(--line); }
+.mp-sleep:hover { color: var(--ice); background: var(--ice-bg); }
+.mp-ice svg, .mp-on svg, .mp-sleep svg, .mp-f .btn svg { width: 13px; height: 13px; }
+.mp-note { margin: 6px 4px 0; font-size: 11.5px; line-height: 15px; color: var(--fg-faint); }
+.mp-f { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 10px 4px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--fg-faint); }
+.mp-f .btn { height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.icons .mem, .compact .mem { display: none !important; }
+.icons .pinned, .icons .panels { grid-template-columns: 1fr; }
+.icons .pin, .icons .pn { height: 40px; }
+
+/* Thanh lệnh nổi: khung co theo nội dung. */
+body.centerbar #app { height: auto; max-height: 100%; }
+body.centerbar .suggest { max-height: calc(100vh - 80px); overflow: auto; }
