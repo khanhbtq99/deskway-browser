@@ -29,7 +29,9 @@ Push-Location $out; Start-Process -Wait -FilePath $exe -ArgumentList "--register
 "Lệnh mở liên kết: $((Get-ItemProperty 'HKCU:\Software\Classes\DeskwayURL\shell\open\command' -ErrorAction SilentlyContinue).'(default)')"
 "Lối tắt menu Start: $(Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Deskway.lnk'))"
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "wui-profile"
-$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "600"
+# Bài tự thử trong Deskway (nhóm tab, chia đôi, mở cửa hàng rồi tự thoát mã 0) chỉ chạy sau DESKWAY_SELFTEST_WAIT giây:
+# phải dài hơn cả bước này, nếu không Deskway "tắt" giữa chừng mà không phải lỗi.
+$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "5400"
 $env:DESKWAY_SELFTEST_URLS = "deskway://library https://example.com/"
 Remove-Item Env:DESKWAY_SELFTEST_QUICK, Env:DESKWAY_SELFTEST_MODE, Env:DESKWAY_COLD_NOTRIM -ErrorAction SilentlyContinue
 # Nạp tiện ích thử: tiêu đề tab example.com phải có "[dw-ext]" nếu tiện ích Chrome chạy trong tab.

@@ -39,7 +39,7 @@ if ($OfficialCef -and (Test-Path $OfficialCef)) {
 
 # 2. Mở Deskway trống, đếm kết nối mạng trong 25 giây đầu (không mở trang nào).
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "mp4-profile"
-$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "600"
+$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "5400"
 $env:DESKWAY_SELFTEST_URLS = "about:blank"
 Remove-Item Env:DESKWAY_SELFTEST_QUICK, Env:DESKWAY_SELFTEST_MODE, Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
 $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
