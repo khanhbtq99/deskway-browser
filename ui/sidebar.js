@@ -6,6 +6,10 @@
 // gắn trên cả document được gắn lại cho từng cửa sổ con, và $ tìm cả trong các cửa sổ con.
 const POPS = {};
 const DOC_EVENTS = [];
+// Trạng thái các phần vẽ sau (khai báo sớm vì render() chạy ngay khi tải).
+let topOn = false, sugObs = null, permFloated = false, prewakeT = 0, prewakeId = null;
+const HOME = {};
+let deskMode = "space", OV = null, ovAsked = new Set(), ovT = 0, ovDrag = null, ovDel = null, ovUndo = null;
 {
   const add = document.addEventListener.bind(document);
   document.addEventListener = (t, f, o) => { DOC_EVENTS.push([t, f, o]); return add(t, f, o); };
@@ -1863,6 +1867,16 @@ else {
   if (q.get("mempop")) setTimeout(() => $("#mem").click(), 50);
   if (q.get("thumbs")) { const list = q.get("thumbs").split(","); deskTabs().forEach((t, i) => { if (list[i % list.length]) THUMBS[t.id] = list[i % list.length]; }); }
   if (q.get("desk")) setTimeout(() => openDesk(), 60);
+  if (q.get("ov")) setTimeout(() => {
+    openOverview();
+    const items = S.space.items, loose = items.filter((i) => i.kind === "tab");
+    __dw.overview({ active: S.space.id, spaces: [
+      { id: S.space.id, name: S.space.name, icon: S.space.icon, color: S.space.color, profile: "", locked: false, pinned: S.space.pinned, items, count: 9, mb: 821 },
+      { id: 901, name: "Công việc", icon: "work", color: "blue", profile: "work", locked: false, pinned: [], items: loose.slice(0, 2), count: 2, mb: 164, elsewhere: true },
+      { id: 902, name: "Riêng tư", icon: "private", color: "violet", profile: "private", locked: false, pinned: [], items: loose.slice(1, 2), count: 1, mb: 58 },
+      { id: 903, name: "Tài chính", icon: "shop", color: "green", profile: "", locked: true, pinned: [], items: [], count: 4, mb: 0 },
+    ] });
+  }, 80);
   if (q.get("menu")) setTimeout(() => {
     const el = document.querySelector(`[data-tab="${demo.state.active}"]`);
     const r = el.getBoundingClientRect();
@@ -1886,7 +1900,6 @@ else {
 
 // Rê chuột lên tab đang ngủ khoảng 0,25 giây: Deskway cho nó dậy sẵn ở chế độ ẩn, bấm vào là có trang ngay
 // thay vì đợi tải lại cả trang. Rê qua mà không mở thì 20 giây sau nó ngủ lại.
-let prewakeT = 0, prewakeId = null;
 document.addEventListener("mouseover", (e) => {
   const row = e.target.closest && e.target.closest(".tab.sleeping[data-tab], .pin.sleeping[data-tab]");
   const id = row ? +row.dataset.tab : null;
@@ -1938,8 +1951,6 @@ window.__dw.popReady = (name) => {
 
 // Thanh địa chỉ đặt trên trang (Cài đặt hoặc chuột phải vào ô địa chỉ). Ô địa chỉ, nút lùi tiến tải lại,
 // biểu tượng tiện ích và nút cửa sổ dời lên một dải ngang phía trên trang; thanh bên chỉ còn tab.
-let topOn = false;
-const HOME = {};
 function park(key, el) { if (!el || HOME[key]) return; HOME[key] = document.createComment(key); el.before(HOME[key]); }
 function unpark(key, el) { if (HOME[key] && el) { HOME[key].replaceWith(el); } delete HOME[key]; }
 function barTopWanted() { return !!(native && S && S.settings && S.settings.bar_top); }
@@ -1980,7 +1991,6 @@ function applyBarPlace() {
   }
 }
 
-let sugObs = null;
 function sugWatch() {
   const box = document.getElementById("suggest") || $("#suggest");
   if (!box || sugObs) return;
@@ -2039,7 +2049,6 @@ function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
   popFit(name, el);
 }
 // Thẻ xin quyền: cả khung #cards nổi ra ngoài; chỉ hiện khi có thẻ.
-let permFloated = false;
 const permTry = () => {
   if (permFloated || !native) return;
   const c = document.getElementById("cards");
@@ -2065,7 +2074,6 @@ new MutationObserver(() => { if (menu.hidden && POPS["dw-menu"] && POPS["dw-menu
 // Mỗi không gian một khung: ảnh đã lưu của các tab (không đánh thức tab nào), số tab, RAM đang giữ.
 // Đổi tên, màu, biểu tượng; kéo để xếp lại; kéo tab hay cả đảo sang không gian khác; cho cả không gian ngủ;
 // thêm, xoá (hỏi các tab đi đâu, hoàn tác được). Không gian riêng tư không hiện ảnh, không gian khoá chỉ hiện tên.
-let deskMode = "space", OV = null, ovAsked = new Set(), ovT = 0, ovDrag = null, ovDel = null, ovUndo = null;
 function ovSoon() { clearTimeout(ovT); ovT = setTimeout(() => { if (deskOpen && deskMode === "all") renderDesk(); }, 120); }
 function openOverview() {
   if (!deskOpen) openDesk();

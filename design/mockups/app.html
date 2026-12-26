@@ -19,13 +19,14 @@ const f=(cap,theme,q,page)=>{const st=/desk=1/.test(q)?"width:1200px":/bar=1/.te
  return `<div class="cap">${cap}</div><div class="frame" style="background:${theme=='light'?L:Dk}"><div class="pg"${/bar=1/.test(q)?' style="left:8px"':''}>${page}</div><iframe class="sb" style="${st}" allowtransparency="true" src="../../ui/sidebar.html?theme=${theme}&fav=1&${q}"></iframe></div>`;};
 const img='<img src="pages/vnexpress.png">';
 const th="&thumbs="+["vnexpress","wiki","youtube","github","weather","halong"].map(n=>"../design/mockups/pages/"+n+".png").join(",");
+const th="&thumbs="+["vnexpress","wiki","youtube","github","weather","halong"].map(n=>"../design/mockups/pages/"+n+".png").join(",");
 document.write(
- f("1 · Mặt bàn · sáng","light","noprompt=1&desk=1"+th,img)+
- f("2 · Mặt bàn · tối","dark","noprompt=1&desk=1"+th,img)+
- f("3 · Bảng RAM khi có thẻ xin quyền · tối","dark","mempop=1",img)+
+ f("1 · Mọi không gian · sáng","light","noprompt=1&desk=1&ov=1"+th,img)+
+ f("2 · Mọi không gian · tối","dark","noprompt=1&desk=1&ov=1"+th,img)+
+ f("3 · Đang duyệt · sáng","light","noprompt=1",img)+
  f("4 · Tab mới · sáng","light","noprompt=1",'<iframe src="../../ui/newtab.html"></iframe>')+
  f("5 · Cài đặt · sáng","light","noprompt=1",'<iframe src="../../ui/settings.html?theme=light"></iframe>')+
- f("6 · Đang duyệt · tối, biểu tượng tối có nền sáng","dark","noprompt=1&fav=1",img)+
- f("7 · Thanh lệnh nổi","light","bar=1&compact=1",img));
+ f("6 · Đang duyệt · tối","dark","noprompt=1&fav=1",img)+
+ f("7 · Thanh bên hẹp 200 px","light","noprompt=1",img).replace('class="sb" style=""','class="sb" style="width:200px"'));
 </script>
 </body></html>
