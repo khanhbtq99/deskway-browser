@@ -524,7 +524,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* Thanh bên chỉ còn biểu tượng (64 px). Rê chuột vào thì hiện đầy đủ đè lên trang, như thu gọn. */
 .icons .app { padding-left: 8px; padding-right: 8px; }
 .icons .top { justify-content: center; }
-.icons .top .nav button, .icons .wc,
+.icons .top .nav, .icons .wc .max,
 .icons .bar-host, .icons #bar-input, .icons .shield, .icons .exts, .icons .cards,
 .icons .space-head, .icons .new-tab span, .icons .tab .title, .icons .tab .zz, .icons .tab .x, .icons .tab .snd,
 .icons .island-head .name, .icons .island-head .count, .icons .foot > .ico { display: none !important; }
@@ -834,7 +834,7 @@ body.desk #desk .dhint.gone { opacity: 0; pointer-events: none; }
 body.pop { margin: 0; overflow: hidden; background: var(--raised); height: auto; }
 body.pop[data-pop="dw-top"] { background: var(--bg); height: 100vh; }
 .pop .card { margin: 0; width: 340px; box-sizing: border-box; border-radius: 0; box-shadow: inset 0 0 0 1px var(--line); }
-.pop #cards { display: flex; flex-direction: column; width: 340px; }
+.pop #cards { display: flex; flex-direction: column; width: 340px; gap: 0; }
 .pop #cards .card + .card { border-top: 0; }
 .pop .menu { position: static; width: max-content; min-width: 220px; max-width: none; max-height: none; border-radius: 0; animation: none; box-shadow: inset 0 0 0 1px var(--line); }
 .pop .suggest { position: static; display: block; max-height: none; overflow: hidden; border-radius: 0; animation: none; box-shadow: inset 0 0 0 1px var(--line); }
@@ -972,9 +972,60 @@ body.centerbar .bar input { font-size: 17px; }
 .zoom button:focus-visible { outline: 2px solid var(--accent, #6b8afd); outline-offset: 1px; }
 .bar.focus .zoom { display: none; }
 
-/* Thẻ xin quyền: nút × ở góc để hỏi lại sau; ba nút xuống dòng khi hẹp. */
-.card.perm { position: relative; padding-right: 30px; }
-.card.perm .x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--fg-faint); padding: 3px; cursor: pointer; }
+/* Thẻ xin quyền: tên trang đậm, nút × ở góc để hỏi lại sau, ba nút vừa một hàng ở bề rộng 340 px. */
+.card.perm { position: relative; padding: 14px 12px 12px; }
+.card.perm .t { font-weight: 400; margin: 0 30px 12px 2px; overflow-wrap: anywhere; }
+.card.perm .t b { font-weight: 600; }
+.card.perm .row { gap: 6px; }
+.card.perm .btn { height: 30px; padding: 0 11px; white-space: nowrap; }
+.card.perm .x { position: absolute; top: 10px; right: 8px; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--fg-faint); }
 .card.perm .x:hover { background: var(--hover); color: var(--fg); }
-.card.perm .x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.card .row.wrap { flex-wrap: wrap; row-gap: 6px; }
+.card.perm .x svg { width: 14px; height: 14px; }
+
+/* Dải RAM: đoạn băng vân chéo là phần các tab đang ngủ đã trả lại máy. */
+.seg-saved { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ice) 62%, transparent) 0 2px, color-mix(in srgb, var(--ice) 20%, transparent) 2px 5px); }
+.mem .ml { white-space: nowrap; }
+/* Bề rộng thường: đủ chỗ cho số đã đỡ thì bớt chữ "của tab"; hẹp nữa thì bớt số tab ngủ. */
+@media (max-width: 340px) { .mem.has-saved .lbl .of, .mem .mi .mz { display: none; } }
+@media (max-width: 250px) { .mem .mi .mn { display: none; } }
+
+/* Vừa Dọn: một dòng ở chân thanh bên, cùng kiểu với dải RAM ngay dưới. */
+.undo { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 4px 0 12px; border-radius: 10px;
+  background: var(--fg); color: var(--bg); font-size: 13px; animation: undo-in .22s var(--ease); }
+.undo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo button { flex: none; height: 28px; padding: 0 10px; border-radius: 7px; font-weight: 500; background: color-mix(in srgb, var(--bg) 14%, transparent); }
+.undo button:hover { background: color-mix(in srgb, var(--bg) 24%, transparent); }
+.undo button:focus-visible { outline-color: var(--bg); }
+@keyframes undo-in { from { opacity: 0; transform: translateY(6px); } }
+.icons .undo, .compact .undo { display: none; }
+
+/* Vách giữa hai trang chia: khe trống như cũ, rê chuột vào mới hiện vạch để kéo. */
+body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
+.vach { position: fixed; inset: 0; display: grid; place-items: center; cursor: col-resize; touch-action: none; }
+.vach i { width: 4px; height: 44px; border-radius: 2px; background: var(--fg-faint); opacity: 0; transition: opacity .14s var(--ease), height .18s var(--ease); }
+.vach:hover i { opacity: .75; }
+.vach.on i { opacity: 1; height: 72px; background: var(--accent); }
+.vach.ngang { cursor: row-resize; }
+.vach.ngang i { width: 44px; height: 4px; }
+.vach.ngang.on i { width: 72px; height: 4px; }
+@media (max-width: 230px) { .undo { font-size: 12.5px; padding: 0 4px 0 10px; gap: 4px; } .undo button { padding: 0 8px; } }
+/* Biểu tượng đóng gói sẵn đã có nền và màu riêng: không cần tấm trắng lót ở giao diện tối. */
+:root:not([data-theme="light"]) :is(.pin, .pn, .tab .fav, .dsheet .tt .fav, .mp-row .fav, .sug) img[src^="icons/"]:not(.shot) { background: none; box-shadow: none; }
+.pn img[src^="icons/"], .pin img[src^="icons/"] { width: 22px; height: 22px; border-radius: 0; }
+
+/* Cột biểu tượng (60 px), giờ hiện cả khi chia màn hình hẹp: mọi biểu tượng thẳng một cột. Chấm nhiệt độ về góc,
+   đảo tab là vạch màu sát mép trái, hai trang đang chia chung một nền. */
+.icons .tab .tdot { position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; margin: 0; }
+.icons .tab.split::after { display: none; }
+.icons .tab.split:not(.active) { background: var(--card); }
+.icons .island { position: relative; }
+.icons .island-head { justify-content: center; padding: 0; height: 22px; }
+.icons .island-head .chev, .icons .island-head .feed { display: none; }
+.icons .island-head:hover .isl-add { display: none; }
+.icons .island .tabs, .icons .sub-islands { margin-left: 0; padding: 0; border-left: 0; }
+.icons .island:not(.collapsed)::before { content: ""; position: absolute; left: -5px; top: 24px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--c); }
+.icons .tab.active.t-hot { box-shadow: var(--hi); }
+:root:not([data-theme="light"]) .icons .tab.active.t-hot { box-shadow: inset 0 0 0 1px var(--line); }
+/* Cột biểu tượng vẫn phải có nút thu nhỏ và đóng cửa sổ. */
+.icons .top .wc { gap: 0; }
+.icons .top .wc .ico { width: 22px; height: 26px; }

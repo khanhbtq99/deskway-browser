@@ -31,6 +31,9 @@ pub struct Settings {
     pub sponsorblock_categories: Vec<String>,
     /// Quyền đã nhớ theo trang: origin -> (bit cho phép, bit chặn).
     pub site_permissions: std::collections::BTreeMap<String, (u32, u32)>,
+    /// Quyền chỉ cho lần này, chưa thu lại (hồ sơ, origin, bit). Chromium tự ghi nhớ mọi lần "cho phép", nên Deskway
+    /// giữ danh sách này để trả quyền về "hỏi lại"; còn sót (tắt đột ngột) thì thu lại ở lần mở sau.
+    pub once_permissions: Vec<(String, String, u32)>,
     /// Bảng web bên cạnh (như thanh nhắn tin của Opera): Zalo, Messenger, Telegram...
     pub panels: Vec<WebPanel>,
     /// Tự lưu trữ (đóng) tab không dùng sau bao nhiêu giờ, như Arc. 0 là tắt.
@@ -91,6 +94,8 @@ pub struct Settings {
     pub search_suggestions: bool,
     /// Thanh địa chỉ nằm trên trang như trình duyệt thường (false: trong thanh bên, như Zen).
     pub bar_top: bool,
+    /// Đang chia cột mà mỗi trang quá hẹp: thanh bên tạm còn cột biểu tượng, hết chia thì trở lại.
+    pub split_fold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -116,6 +121,7 @@ impl Default for Settings {
             sponsorblock: true,
             sponsorblock_categories: vec!["sponsor".into(), "selfpromo".into(), "interaction".into()],
             site_permissions: Default::default(),
+            once_permissions: vec![],
             panels: vec![
                 WebPanel { name: "Zalo".into(), url: "https://chat.zalo.me/".into() },
                 WebPanel { name: "Messenger".into(), url: "https://www.messenger.com/".into() },
@@ -150,6 +156,7 @@ impl Default for Settings {
             close_on_back: true,
             search_suggestions: true,
             bar_top: false,
+            split_fold: true,
         }
     }
 }
