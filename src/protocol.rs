@@ -63,6 +63,17 @@ pub enum Command {
     SplitRemove { tab: TabId },
     /// Dời một trang trong màn hình chia sang trước (-1) hoặc sau (1).
     SplitMove { tab: TabId, by: i32 },
+    /// Kéo vách giữa hai trang đang chia tới vị trí con trỏ (toạ độ màn hình).
+    SplitRatio {
+        x: i32,
+        y: i32,
+        #[serde(default)]
+        done: bool,
+    },
+    /// Bấm đúp vào vách: hai trang bằng nhau.
+    SplitEven,
+    /// Giữ thanh bên đầy đủ trong lần chia này (đang tự thu vì trang hẹp).
+    SplitKeepSidebar,
     /// Kéo tab `a` thả lên trang chia `b`: đổi chỗ, hoặc thay `b` nếu `a` chưa ở màn hình chia.
     SplitSwap { a: TabId, b: TabId },
     /// Thanh bên bắt đầu và kết thúc kéo một tab (kéo vào trang để chia màn hình).
@@ -253,6 +264,10 @@ pub struct Extra<'a> {
     pub split: Option<Vec<TabId>>,
     pub detached: Vec<TabId>,
     pub split_mode: u8,
+    /// Thanh bên đang tự thu vì hai trang chia cột quá hẹp.
+    pub split_fold: bool,
+    /// Đang hiện đúng hai trang: có vách kéo được ở giữa.
+    pub split_div: bool,
     pub settings: &'a Settings,
     pub maximized: bool,
     pub adblock_total: u64,
@@ -348,6 +363,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "loading": at.map(|t| t.loading).unwrap_or(false),
         "split": x.split,
         "splitMode": x.split_mode,
+        "splitFold": x.split_fold,
+        "splitDiv": x.split_div,
         "detached": x.detached,
         "settings": x.settings,
         "shortcuts": crate::keys::SHORTCUTS.iter().map(|(name, label, _, def)| json!({
@@ -482,7 +499,7 @@ mod tests {
         s.tabs.get_mut(&a).unwrap().title = "GitHub - rust-lang".into();
         s.record_visit("https://docs.rs/cef", "cef - Rust");
         let set = Settings::default();
-        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}), zoom: None };
+        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, split_fold: false, split_div: false, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}), zoom: None };
         let v = snapshot(&s, &x);
         assert_eq!(v["active"], a);
         assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");

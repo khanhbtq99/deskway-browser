@@ -94,6 +94,8 @@ pub struct Settings {
     pub search_suggestions: bool,
     /// Thanh địa chỉ nằm trên trang như trình duyệt thường (false: trong thanh bên, như Zen).
     pub bar_top: bool,
+    /// Đang chia cột mà mỗi trang quá hẹp: thanh bên tạm còn cột biểu tượng, hết chia thì trở lại.
+    pub split_fold: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -154,6 +156,7 @@ impl Default for Settings {
             close_on_back: true,
             search_suggestions: true,
             bar_top: false,
+            split_fold: true,
         }
     }
 }

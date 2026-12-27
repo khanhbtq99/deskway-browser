@@ -68,6 +68,7 @@ function general() {
     ${row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance"))}
     ${row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window"))}
     ${row("Thanh bên chỉ còn biểu tượng", "Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ", sw("sidebar_icons"))}
+    ${row("Thu thanh bên khi chia màn hình hẹp", "Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại", sw("split_fold"))}
     ${row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip"))}
     ${row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact"))}
     ${row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`)}

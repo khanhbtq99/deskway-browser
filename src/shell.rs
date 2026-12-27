@@ -290,7 +290,8 @@ fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
 }
 
 /// Ô của từng trang trong khung nội dung rộng `w`, cao `h`: thẻ cách mép 8 px, phía giáp thanh bên không chừa.
-fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
+/// `ratio`: phần của trang đầu khi chia đúng hai trang (0,5 là bằng nhau); mỗi trang giữ ít nhất MIN_PANE.
+fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool, ratio: f32) -> Vec<Rect> {
     let (x0, y0) = (if right { CARD_GAP } else { 0 }, top_inset());
     let (w, h) = ((w - CARD_GAP).max(1), (h - top_inset() - CARD_GAP).max(1));
     if n <= 1 {
@@ -298,6 +299,12 @@ fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
     }
     let n32 = n as i32;
     let split = |len: i32, i: i32| -> (i32, i32) {
+        if n32 == 2 {
+            let free = len - CARD_GAP;
+            let lo = MIN_PANE.min(free / 2);
+            let a = ((free as f32 * ratio).round() as i32).clamp(lo, free - lo);
+            return if i == 0 { (0, a) } else { (a + CARD_GAP, free - a) };
+        }
         let each = (len - CARD_GAP * (n32 - 1)) / n32;
         let start = i * (each + CARD_GAP);
         let size = if i == n32 - 1 { len - start } else { each };
@@ -308,6 +315,21 @@ fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
         2 if n >= 3 => grid_rects(n, x0, y0, w, h, (w - CARD_GAP) / 2, (h - CARD_GAP) / 2),
         _ => (0..n32).map(|i| { let (s, sz) = split(w, i); Rect { x: x0 + s, y: y0, width: sz, height: h } }).collect(),
     }
+}
+
+/// Trang hẹp hơn cỡ này (px) thì nhiều trang web bắt đầu cắt menu, đẩy chữ ra ngoài: thanh bên tạm thu lại.
+const NARROW_PANE: i32 = 600;
+/// Kéo vách giữa hai trang: không trang nào nhỏ hơn cỡ này.
+const MIN_PANE: i32 = 240;
+
+/// Bề ngang trung bình một trang khi chia, theo bề ngang cửa sổ và thanh bên. None: chỉ có một cột.
+fn pane_width(n: usize, mode: u8, window: i32, sidebar: i32) -> Option<i32> {
+    let cols = match (n, mode) {
+        (0 | 1, _) | (_, 1) => return None,
+        (n, 2) if n >= 3 => 2,
+        (n, _) => n as i32,
+    };
+    Some((window - sidebar - CARD_GAP * cols) / cols)
 }
 
 /// Ô lưới chia màn hình: 3 ô thì ô đầu cao hết bên trái, 4 ô thì 2×2.
@@ -486,6 +508,11 @@ pub struct Shell {
     split: Vec<TabId>,
     /// 0: cạnh nhau theo cột, 1: chồng theo hàng, 2: lưới.
     split_mode: u8,
+    /// Tỉ lệ người dùng đã kéo cho một cặp trang: (phần của trang đầu, trang đầu, trang sau).
+    split_ratio: (f32, TabId, TabId),
+    /// Thanh bên đang tự thu còn cột biểu tượng vì hai trang quá hẹp; người dùng bảo giữ lại thì thôi tới hết lần chia.
+    split_fold: bool,
+    split_keep: bool,
     /// Đang gỡ phím tắt để trang cài đặt bắt tổ hợp mới.
     keys_capture: bool,
     tab_client: Client,
@@ -605,6 +632,11 @@ struct WinCtx {
     root_layout: Option<BoxLayout>,
     split: Vec<TabId>,
     split_mode: u8,
+    /// Tỉ lệ người dùng đã kéo cho một cặp trang: (phần của trang đầu, trang đầu, trang sau).
+    split_ratio: (f32, TabId, TabId),
+    /// Thanh bên đang tự thu còn cột biểu tượng vì hai trang quá hẹp; người dùng bảo giữ lại thì thôi tới hết lần chia.
+    split_fold: bool,
+    split_keep: bool,
     peek: bool,
     center_bar: bool,
     prev_visible: Vec<TabId>,
@@ -719,6 +751,9 @@ pub fn start() {
         vault: None,
         split: vec![],
         split_mode: 0,
+        split_ratio: (0.5, 0, 0),
+        split_fold: false,
+        split_keep: false,
         keys_capture: false,
         tab_client: handlers::tab_client(),
         ui_client: handlers::ui_client(),
@@ -941,6 +976,9 @@ impl Shell {
         std::mem::swap(&mut self.root_layout, &mut c.root_layout);
         std::mem::swap(&mut self.split, &mut c.split);
         std::mem::swap(&mut self.split_mode, &mut c.split_mode);
+        std::mem::swap(&mut self.split_ratio, &mut c.split_ratio);
+        std::mem::swap(&mut self.split_fold, &mut c.split_fold);
+        std::mem::swap(&mut self.split_keep, &mut c.split_keep);
         std::mem::swap(&mut self.peek, &mut c.peek);
         std::mem::swap(&mut self.center_bar, &mut c.center_bar);
         std::mem::swap(&mut self.pops, &mut c.pops);
@@ -1830,6 +1868,8 @@ impl Shell {
             panel: self.panel_open,
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
+            split_fold: self.split_fold,
+            split_div: self.visible_tabs().len() == 2,
             detached: self.detached.keys().copied().collect(),
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
@@ -1959,7 +1999,7 @@ impl Shell {
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             return;
         }
-        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right);
+        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
         for (t, r) in visible.iter().zip(rects.iter()) {
             if let Some(view) = self.live.get(t) {
                 let v = View::from(view);
@@ -1970,6 +2010,71 @@ impl Shell {
             }
         }
         self.place_corners(visible);
+        self.place_div(visible);
+    }
+
+    /// Tỉ lệ của cặp trang đang hiện (đổi chỗ hai trang thì tỉ lệ đi theo trang). Cặp khác: bằng nhau.
+    fn ratio_of(&self, visible: &[TabId]) -> f32 {
+        let (r, a, b) = self.split_ratio;
+        match visible {
+            [x, y] if (*x, *y) == (a, b) => r,
+            [x, y] if (*x, *y) == (b, a) => 1.0 - r,
+            _ => 0.5,
+        }
+    }
+
+    /// Vách giữa hai trang: một cửa sổ con mảnh của thanh bên nằm đúng khe giữa, kéo để đổi tỉ lệ.
+    fn place_div(&self, visible: &[TabId]) {
+        let (Some(p), Some(w), Some(ct)) = (self.pops.iter().find(|p| p.name == "dw-div"), &self.window, &self.content) else { return };
+        let hide = !p.shown || visible.len() != 2 || self.desk || self.peek || self.center_bar || self.peek_view.is_some() || self.panel_open.is_some() || w.is_fullscreen() != 0;
+        if hide {
+            if p.ctrl.is_visible() != 0 {
+                p.ctrl.set_visible(0);
+            }
+            return;
+        }
+        let v = View::from(ct);
+        let (b, o) = (v.bounds(), Self::view_origin_in_window(w, &v));
+        let r = pane_rects(2, self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
+        let at = if self.split_mode == 1 {
+            Rect { x: o.x + r[0].x, y: o.y + r[0].y + r[0].height, width: r[0].width, height: CARD_GAP }
+        } else {
+            Rect { x: o.x + r[0].x + r[0].width, y: o.y + r[0].y, width: CARD_GAP, height: r[0].height }
+        };
+        let cur = p.ctrl.bounds();
+        if (cur.x, cur.y, cur.width, cur.height) != (at.x, at.y, at.width, at.height) {
+            p.ctrl.set_bounds(Some(&at));
+        }
+        if p.ctrl.is_visible() == 0 {
+            p.ctrl.set_visible(1);
+        }
+    }
+
+    /// Chia cột trên cửa sổ hẹp: thanh bên tạm còn cột biểu tượng để hai trang đủ rộng; rời màn hình chia thì trở lại.
+    fn update_split_fold(&mut self, visible: &[TabId]) {
+        if self.split.is_empty() {
+            self.split_keep = false;
+        }
+        let Some(w) = &self.window else { return };
+        let st = &self.settings;
+        let want = st.split_fold
+            && !self.split_keep
+            && !st.compact
+            && !st.sidebar_icons
+            && pane_width(visible.len(), self.split_mode, w.size().width, st.sidebar_width.clamp(200, 420)).map(|p| p < NARROW_PANE).unwrap_or(false);
+        if want != self.split_fold {
+            self.split_fold = want;
+            if !want && !st.compact && !st.sidebar_icons {
+                // Hết thu trong lúc thanh bên đang bung ra đè lên trang: nó trở về chỗ thường, không còn là lớp nổi.
+                self.peek = false;
+            }
+            self.apply_sidebar_width();
+        }
+    }
+
+    /// Thanh bên chỉ còn cột biểu tượng: do người dùng chọn, hay tạm thời vì đang chia màn hình hẹp.
+    fn icons_only(&self) -> bool {
+        self.settings.sidebar_icons || self.split_fold
     }
 
     /// Góc trên trái của một view, tính theo toạ độ cửa sổ (như vị trí lớp nổi).
@@ -2077,6 +2182,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         // Khung nội dung vừa đổi cỡ: đặt lại các trang sau khi bố cục hộp xếp xong.
         post_ui_delayed(30, || defer(|sh| sh.regrid()));
+        let v = self.visible_tabs();
+        self.update_split_fold(&v);
         self.layout_sidebar();
         self.layout_peek();
         self.layout_panel();
@@ -2412,6 +2519,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 view.set_visible(on);
             }
         }
+        self.update_split_fold(&visible);
         self.layout_split(&visible);
         if let Some(active) = self.session.active_tab() {
             if let Some(v) = self.live.get(&active) {
@@ -3686,6 +3794,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             BACK => self.handle(Command::Back),
             FORWARD => self.handle(Command::Forward),
             COMPACT => {
+                // Thanh bên đang tự thu vì chia màn hình: phím này trước hết mở nó ra lại.
+                if self.split_fold {
+                    return self.handle(Command::SplitKeepSidebar);
+                }
                 let on = !self.settings.compact;
                 self.handle(Command::Settings { patch: serde_json::json!({ "compact": on }) })
             }
@@ -4176,6 +4288,36 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
             }
+            Command::SplitRatio { x, y, done } => {
+                let v = self.visible_tabs();
+                let Some(ct) = self.content.clone() else { return };
+                if let [a, b] = v[..] {
+                    let c = View::from(&ct).bounds_in_screen();
+                    let all = pane_rects(1, 0, c.width, c.height, self.settings.sidebar_right, 0.5)[0].clone();
+                    // Con trỏ ở giữa vách.
+                    let (at, len) = if self.split_mode == 1 { (y - c.y - all.y, all.height) } else { (x - c.x - all.x, all.width) };
+                    let free = (len - CARD_GAP).max(1);
+                    let lo = MIN_PANE.min(free / 2) as f32 / free as f32;
+                    self.split_ratio = (((at - CARD_GAP / 2) as f32 / free as f32).clamp(lo, 1.0 - lo), a, b);
+                    self.place_panes(&v);
+                }
+                if done {
+                    self.focus_back(false);
+                }
+            }
+            Command::SplitEven => {
+                self.split_ratio = (0.5, 0, 0);
+                let v = self.visible_tabs();
+                self.place_panes(&v);
+                self.focus_back(false);
+            }
+            Command::SplitKeepSidebar => {
+                self.split_keep = true;
+                self.peek = false;
+                let v = self.visible_tabs();
+                self.update_split_fold(&v);
+                self.schedule_push();
+            }
             Command::SplitRemove { tab } => {
                 self.split.retain(|t| *t != tab);
                 if self.split.len() < 2 {
@@ -4494,7 +4636,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
                     }
                 }
-                if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width {
+                if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width || before.split_fold != self.settings.split_fold {
+                    let v = self.visible_tabs();
+                    self.update_split_fold(&v);
                     self.apply_sidebar_width();
                 }
                 if before.bar_top != self.settings.bar_top {
@@ -4678,7 +4822,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
                     eprintln!("[deskway-resize] {px}");
                 }
-                if !self.settings.compact && !self.settings.sidebar_icons && px > 0 {
+                if !self.settings.compact && !self.icons_only() && px > 0 {
                     let px = px.clamp(200, 420);
                     handlers::set_sidebar_width(px);
                     handlers::set_slot_width(px);
@@ -4720,6 +4864,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if name == "dw-top" {
                     self.layout_top();
                     self.apply_top_inset();
+                } else if name == "dw-div" {
+                    let v = self.visible_tabs();
+                    self.place_div(&v);
                 } else if !show {
                     self.pops[i].ctrl.set_visible(0);
                 } else {
@@ -5217,7 +5364,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     eprintln!("[deskway-peek] {on} {center}");
                 }
                 self.peek = on;
-                self.center_bar = on && center && (self.settings.compact || self.settings.sidebar_icons || self.settings.bar_top);
+                self.center_bar = on && center && (self.settings.compact || self.icons_only() || self.settings.bar_top);
                 self.apply_sidebar_width();
                 if self.center_bar {
                     // Thanh lệnh nổi nhận bàn phím ngay (khi mở từ thanh địa chỉ trên trang, bàn phím đang ở nơi khác).
@@ -5240,7 +5387,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         let full = self.settings.sidebar_width.clamp(200, 420);
         let (slot, over) = if self.settings.compact {
             (HOVER_STRIP, if self.peek { full } else { HOVER_STRIP })
-        } else if self.settings.sidebar_icons {
+        } else if self.icons_only() {
             (ICON_STRIP, if self.peek { full } else { ICON_STRIP })
         } else {
             (full, full)
@@ -5264,7 +5411,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         let size = w.size();
         // Thanh bên thu gọn đang bung ra đè lên trang: thanh trên chừa chỗ cho nó, không che.
-        let side = if self.peek && (self.settings.compact || self.settings.sidebar_icons) { handlers::sidebar_width() } else { handlers::slot_width() };
+        let side = if self.peek && (self.settings.compact || self.icons_only()) { handlers::sidebar_width() } else { handlers::slot_width() };
         let x = if self.settings.sidebar_right { 0 } else { side };
         top.ctrl.set_bounds(Some(&Rect { x, y: 0, width: (size.width - side).max(100), height: TOP_BAR_H }));
         // Gọi hiện lại một lớp nổi đang hiện làm nó giành bàn phím (ô gõ đang mở bị mất chữ): chỉ hiện khi đang ẩn.
@@ -5489,6 +5636,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         if !self.temp_ctx {
             let v = self.visible_tabs();
             self.place_corners(&v);
+            self.place_div(&v);
         }
         let host = self.active_host();
         // Thẻ hỏi quyền thuộc về tab của nó: chỉ hiện khi tab đó đang mở trước mặt (kể cả trong chia màn hình).
@@ -5520,6 +5668,8 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             panel: self.panel_open,
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
+            split_fold: self.split_fold,
+            split_div: self.visible_tabs().len() == 2,
             detached: self.detached.keys().copied().collect(),
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
@@ -5589,16 +5739,40 @@ mod pane_tests {
 
     #[test]
     fn panes_fill_card_area() {
-        let one = pane_rects(1, 0, 1000, 700, false);
+        let one = pane_rects(1, 0, 1000, 700, false, 0.5);
         assert_eq!((one[0].x, one[0].y, one[0].width, one[0].height), (0, 8, 992, 684));
-        let cols = pane_rects(3, 0, 1000, 700, false);
+        let cols = pane_rects(3, 0, 1000, 700, false, 0.5);
         assert_eq!(cols.len(), 3);
         assert_eq!(cols[2].x + cols[2].width, 992);
-        let rows = pane_rects(2, 1, 1000, 700, true);
+        let rows = pane_rects(2, 1, 1000, 700, true, 0.5);
         assert_eq!((rows[0].x, rows[1].y + rows[1].height), (8, 692));
-        let grid = pane_rects(4, 2, 1000, 700, false);
+        let grid = pane_rects(4, 2, 1000, 700, false, 0.5);
         assert_eq!((grid[3].x + grid[3].width, grid[3].y + grid[3].height), (992, 692));
-        assert_eq!(pane_rects(2, 2, 1000, 700, false)[1].y, 8);
+        assert_eq!(pane_rects(2, 2, 1000, 700, false, 0.5)[1].y, 8);
+    }
+
+    #[test]
+    fn two_panes_follow_ratio() {
+        let r = pane_rects(2, 0, 1408, 700, false, 0.6);
+        assert_eq!((r[0].width, r[1].x - r[0].x - r[0].width, r[1].x + r[1].width), (835, CARD_GAP, 1400));
+        // Kéo sát mép: trang nhỏ vẫn còn đủ MIN_PANE; cửa sổ quá nhỏ thì chia đôi.
+        assert_eq!(pane_rects(2, 0, 1408, 700, false, 0.02)[0].width, MIN_PANE);
+        assert_eq!(pane_rects(2, 0, 1408, 700, false, 0.99)[1].width, MIN_PANE);
+        let t = pane_rects(2, 0, 316, 700, false, 0.9);
+        assert_eq!((t[0].width, t[1].width), (150, 150));
+        let v = pane_rects(2, 1, 1000, 708, false, 0.3);
+        assert!(v[0].height < v[1].height && v[1].y + v[1].height == 700);
+    }
+
+    #[test]
+    fn narrow_split_width() {
+        // Màn hình 1400 (máy 125%): thanh bên đầy đủ thì mỗi trang 560, chỉ còn cột biểu tượng thì 662.
+        assert_eq!(pane_width(2, 0, 1400, 264), Some(560));
+        assert_eq!(pane_width(2, 0, 1400, ICON_STRIP), Some(662));
+        assert!(pane_width(2, 0, 1920, 264).unwrap() > NARROW_PANE);
+        assert_eq!(pane_width(2, 1, 1400, 264), None);
+        assert_eq!(pane_width(4, 2, 1400, 264), Some(560));
+        assert_eq!(pane_width(1, 0, 900, 264), None);
     }
 }
 

@@ -578,14 +578,16 @@ function render() {
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
   // Như Zen: thanh bên thu gọn hiện thoáng khi đổi không gian, để thấy mình đang ở đâu.
   // Đổi tab bằng phím (Ctrl+Tab, Ctrl+số) cũng hiện thoáng, như Zen ở chế độ thu gọn.
-  const tabMoved = render.activeSeen != null && S.active != null && render.activeSeen !== S.active;
+  // (Bấm qua lại giữa hai trang đang chia thì không: thanh bên sẽ nháy đè lên trang.)
+  const tabMoved = render.activeSeen != null && S.active != null && render.activeSeen !== S.active && !(S.splitFold && (S.split || []).includes(S.active));
+  if (hover && !folded()) hover = false;
   render.activeSeen = S.active;
   if (folded() && ((render.space != null && render.space !== S.space.id) || tabMoved) && !hover && !barMode) {
     flashSidebar(1400);
   }
   document.body.classList.toggle("right", !!st.sidebar_right);
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
-  document.body.classList.toggle("icons", !st.compact && !!st.sidebar_icons && !barMode && !hover && !flashT);
+  document.body.classList.toggle("icons", !st.compact && (!!st.sidebar_icons || !!S.splitFold) && !barMode && !hover && !flashT);
   document.body.classList.toggle("floating", folded() && (!!barMode || hover || !!flashT) && !document.body.classList.contains("centerbar"));
   if ($("#app").dataset.color !== S.space.color && render.space != null && render.space !== S.space.id) slideSpace();
   render.space = S.space.id;
@@ -598,6 +600,9 @@ function render() {
   const chrome = getComputedStyle(document.body).backgroundColor;
   if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
   applyBarPlace();
+  splitDivSync();
+  const cb2 = $('.foot [data-act="compact"]');
+  if (cb2) cb2.title = S.splitFold ? "Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)" : "Thu gọn thanh bên (Ctrl+Shift+S)";
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
@@ -827,15 +832,19 @@ document.addEventListener("click", (e) => {
 
 let hover = false, leaveT = 0, flashT = 0;
 // Thu gọn (khe 8 px) hoặc chỉ còn biểu tượng: cả hai đều hiện đầy đủ đè lên trang khi rê chuột vào.
-const folded = () => !!(S && S.settings && (S.settings.compact || S.settings.sidebar_icons));
-document.documentElement.addEventListener("mouseenter", () => {
+// splitFold: thanh bên tự thu còn cột biểu tượng khi hai trang chia cột quá hẹp (Deskway quyết định).
+const folded = () => !!(S && S.settings && (S.settings.compact || S.settings.sidebar_icons || S.splitFold));
+function peekIn(e) {
   clearTimeout(leaveT);
+  // Cột biểu tượng có sẵn nút thu nhỏ và đóng cửa sổ: chuột ở đó thì đừng bung thanh bên, kẻo nút chạy mất dưới tay.
+  if (e.target.closest && e.target.closest(".icons .wc")) return;
   if (!folded() || hover || document.body.classList.contains("centerbar")) return;
   hover = true;
   clearTimeout(flashT); flashT = 0;
   send({ cmd: "peek", on: true });
   render();
-});
+}
+document.documentElement.addEventListener("mouseover", peekIn); // không dùng mouseenter: nó không cho biết chuột vào đúng nút nào
 document.documentElement.addEventListener("mouseleave", () => {
   if (!folded() || !hover) return;
   clearTimeout(leaveT);
@@ -2165,7 +2174,7 @@ function popSync(p) {
   const de = p.doc.documentElement;
   if (de.dataset.theme !== document.documentElement.dataset.theme) de.dataset.theme = document.documentElement.dataset.theme || "";
   const bg = document.body.classList.contains("centerbar") ? "" : document.body.style.backgroundColor;
-  if (p.name === "dw-top" && p.doc.body && p.doc.body.style.backgroundColor !== bg) p.doc.body.style.backgroundColor = bg;
+  if ((p.name === "dw-top" || p.name === "dw-div") && p.doc.body && p.doc.body.style.backgroundColor !== bg) p.doc.body.style.backgroundColor = bg;
   const color = $("#app") && $("#app").dataset.color;
   if (p.doc.body && p.doc.body.dataset.color !== color) p.doc.body.dataset.color = color || "";
 }
@@ -2235,6 +2244,30 @@ function applyBarPlace() {
       if (wcIn) unpark("wc", wc); else { park("wc", wc); POPS["dw-top"].doc.querySelector(".tb-wc").appendChild(wc); }
     }
   }
+}
+
+// Vách giữa hai trang đang chia: một cửa sổ con mảnh nằm đúng khe giữa (Deskway đặt chỗ). Kéo để đổi tỉ lệ,
+// bấm đúp để hai trang bằng nhau.
+function splitDivSync() {
+  const p0 = POPS["dw-div"];
+  if (!native || !S.splitDiv) { if (p0 && p0.shown) popShow("dw-div", null); return; }
+  const p = popOpen("dw-div");
+  if (!p) return;
+  if (!p.ready) { p.onready = () => render(); return; }
+  if (!p.doc.querySelector(".vach")) {
+    p.doc.body.innerHTML = `<div class="vach" title="Kéo để đổi độ rộng, bấm đúp để hai trang bằng nhau"><i></i></div>`;
+    const v = p.doc.querySelector(".vach");
+    let on = false, raf = 0, at = null;
+    const go = (done) => { raf = 0; if (at) send({ cmd: "split_ratio", x: Math.round(at[0]), y: Math.round(at[1]), done: !!done }); };
+    v.addEventListener("pointerdown", (e) => { if (e.button) return; on = true; at = null; v.setPointerCapture(e.pointerId); v.classList.add("on"); });
+    v.addEventListener("pointermove", (e) => { if (!on) return; at = [e.screenX, e.screenY]; if (!raf) raf = p.win.requestAnimationFrame(() => go()); });
+    const end = () => { if (!on) return; on = false; v.classList.remove("on"); if (raf) p.win.cancelAnimationFrame(raf); go(true); at = null; };
+    v.addEventListener("pointerup", end);
+    v.addEventListener("pointercancel", end);
+    v.addEventListener("dblclick", () => { at = null; send({ cmd: "split_even" }); });
+  }
+  p.doc.querySelector(".vach").classList.toggle("ngang", S.splitMode === 1);
+  if (!p.shown) popShow("dw-div", {});
 }
 
 // Chỗ trống giữa các phần của thanh trên: kéo cửa sổ ở đó (nút và ô địa chỉ vẫn bấm được).

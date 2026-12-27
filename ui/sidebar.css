@@ -524,7 +524,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 /* Thanh bên chỉ còn biểu tượng (64 px). Rê chuột vào thì hiện đầy đủ đè lên trang, như thu gọn. */
 .icons .app { padding-left: 8px; padding-right: 8px; }
 .icons .top { justify-content: center; }
-.icons .top .nav button, .icons .wc,
+.icons .top .nav, .icons .wc .max,
 .icons .bar-host, .icons #bar-input, .icons .shield, .icons .exts, .icons .cards,
 .icons .space-head, .icons .new-tab span, .icons .tab .title, .icons .tab .zz, .icons .tab .x, .icons .tab .snd,
 .icons .island-head .name, .icons .island-head .count, .icons .foot > .ico { display: none !important; }
@@ -999,8 +999,33 @@ body.centerbar .bar input { font-size: 17px; }
 @keyframes undo-in { from { opacity: 0; transform: translateY(6px); } }
 .icons .undo, .compact .undo { display: none; }
 
+/* Vách giữa hai trang chia: khe trống như cũ, rê chuột vào mới hiện vạch để kéo. */
+body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
+.vach { position: fixed; inset: 0; display: grid; place-items: center; cursor: col-resize; touch-action: none; }
+.vach i { width: 4px; height: 44px; border-radius: 2px; background: var(--fg-faint); opacity: 0; transition: opacity .14s var(--ease), height .18s var(--ease); }
+.vach:hover i { opacity: .75; }
+.vach.on i { opacity: 1; height: 72px; background: var(--accent); }
+.vach.ngang { cursor: row-resize; }
+.vach.ngang i { width: 44px; height: 4px; }
+.vach.ngang.on i { width: 72px; height: 4px; }
 @media (max-width: 230px) { .undo { font-size: 12.5px; padding: 0 4px 0 10px; gap: 4px; } .undo button { padding: 0 8px; } }
 /* Biểu tượng đóng gói sẵn đã có nền và màu riêng: không cần tấm trắng lót ở giao diện tối. */
 :root:not([data-theme="light"]) :is(.pin, .pn, .tab .fav, .dsheet .tt .fav, .mp-row .fav, .sug) img[src^="icons/"]:not(.shot) { background: none; box-shadow: none; }
 .pn img[src^="icons/"], .pin img[src^="icons/"] { width: 22px; height: 22px; border-radius: 0; }
 
+/* Cột biểu tượng (60 px), giờ hiện cả khi chia màn hình hẹp: mọi biểu tượng thẳng một cột. Chấm nhiệt độ về góc,
+   đảo tab là vạch màu sát mép trái, hai trang đang chia chung một nền. */
+.icons .tab .tdot { position: absolute; right: 5px; top: 5px; width: 5px; height: 5px; margin: 0; }
+.icons .tab.split::after { display: none; }
+.icons .tab.split:not(.active) { background: var(--card); }
+.icons .island { position: relative; }
+.icons .island-head { justify-content: center; padding: 0; height: 22px; }
+.icons .island-head .chev, .icons .island-head .feed { display: none; }
+.icons .island-head:hover .isl-add { display: none; }
+.icons .island .tabs, .icons .sub-islands { margin-left: 0; padding: 0; border-left: 0; }
+.icons .island:not(.collapsed)::before { content: ""; position: absolute; left: -5px; top: 24px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--c); }
+.icons .tab.active.t-hot { box-shadow: var(--hi); }
+:root:not([data-theme="light"]) .icons .tab.active.t-hot { box-shadow: inset 0 0 0 1px var(--line); }
+/* Cột biểu tượng vẫn phải có nút thu nhỏ và đóng cửa sổ. */
+.icons .top .wc { gap: 0; }
+.icons .top .wc .ico { width: 22px; height: 26px; }
