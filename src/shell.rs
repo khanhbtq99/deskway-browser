@@ -3243,6 +3243,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         if done {
             self.download_cbs.remove(&d.id);
         }
+        // File đã chọn "Bỏ" khi chưa có tên: không để lại một dòng trống trong danh sách.
+        if d.state == "canceled" && d.name.is_empty() && d.path.is_empty() {
+            self.downloads.retain(|x| x.id != d.id);
+            return self.schedule_push();
+        }
         match self.downloads.iter_mut().find(|x| x.id == d.id) {
             Some(x) => *x = d,
             None => self.downloads.insert(0, d),

@@ -131,7 +131,7 @@ Check "exe giả dạng pdf: hỏi, gợi ý bỏ" ($c.high -and $c.name -eq "ho
 Check "exe giả dạng pdf: chưa có file nào trong Tải xuống" (-not (Test-Path "$dl/hoa-don.pdf.exe"))
 Shot "an-toan-5-the-file.jpg"
 Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Probe
-Check "bỏ file: không còn thẻ, không còn file" (@($st.file_cards).Count -eq 0 -and -not (Test-Path "$dl/hoa-don*")) "trạng thái: $(@($st.dl | ForEach-Object { $_.name + '=' + $_.state }) -join ',')"
+Check "bỏ file: không còn thẻ, không còn file" (@($st.file_cards).Count -eq 0 -and -not (Test-Path "$dl/hoa-don*") -and @($st.dl | Where-Object { -not $_.name }).Count -eq 0) "trạng thái: $(@($st.dl | ForEach-Object { $_.name + '=' + $_.state }) -join ',')"
 "  File tạm còn lại trong Tải xuống: $(@(Get-ChildItem $dl -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
 Get-File "cai-dat.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
 Check "chương trình thường: hỏi nhẹ" ($c -and -not $c.high) "$($c.why)"
