@@ -1875,7 +1875,7 @@ impl Shell {
             let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].0 == k) {
                 Some(i) => i,
                 None => {
-                    let Some(btn) = label_button_create(None, Some(&cs(""))) else { continue };
+                    let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(k)), Some(&cs(""))) else { continue };
                     let png1 = corner_png(rgb, k, CORNER_R as u32);
                     let png2 = corner_png(rgb, k, 2 * CORNER_R as u32);
                     if let Some(img) = image_create() {

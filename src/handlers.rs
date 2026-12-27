@@ -1131,6 +1131,19 @@ wrap_panel_delegate! {
 
 // Nút quanh khung xem nhanh (như Glance của Zen): 1 đóng, 2 mở thành tab, 3 chia đôi.
 // Nút 0 là lớp nền mờ phủ trang phía sau: bấm ra ngoài thì đóng.
+// Góc bo khung trang: chỉ là hình, bấm vào không làm gì (CEF cần một delegate mới tạo được nút).
+wrap_button_delegate! {
+    pub struct CornerButton {
+        _corner: u8,
+    }
+
+    impl ViewDelegate {}
+
+    impl ButtonDelegate {
+        fn on_button_pressed(&self, _button: Option<&mut Button>) {}
+    }
+}
+
 wrap_button_delegate! {
     pub struct GlanceButton {
         action: i32,
