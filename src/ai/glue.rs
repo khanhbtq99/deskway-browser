@@ -18,8 +18,8 @@ const WIDTH: i32 = 372;
 const GAP: i32 = 8;
 
 /// Bảng AI là một khung bình thường nằm cạnh khung nội dung trong bố cục cửa sổ, giống một ô chia màn hình.
-/// Đừng đổi lại thành lớp nổi (overlay): lớp nổi AI đang mở mà thêm không gian mới thì libcef văng (cả Windows và Linux),
-/// và trang bị xếp rộng rồi hẹp liên tục nên chữ nhảy dòng, cú bấm rơi nhầm chỗ.
+/// Đừng đổi lại thành lớp nổi (overlay): bố cục khi đó không biết có bảng, nên mỗi lượt xếp trang bị kéo rộng hết
+/// rồi mới thu lại (đo trên Windows: 752 và 372 px, lặp mãi), chữ nhảy dòng và cú bấm rơi nhầm chỗ.
 pub struct AiPanel {
     view: BrowserView,
     holder: Panel,
