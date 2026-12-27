@@ -9,6 +9,8 @@ pub const FILES: &[(&str, &str)] = &[
     ("settings.js", include_str!("../ui/settings.js")),
     ("library.html", include_str!("../ui/library.html")),
     ("library.js", include_str!("../ui/library.js")),
+    ("blocked.html", include_str!("../ui/blocked.html")),
+    ("safety.js", include_str!("../ui/safety.js")),
     ("fonts.css", include_str!("../ui/fonts.css")),
 ];
 

@@ -579,7 +579,8 @@ function render() {
   if (!barMode) {
     const host = prettyUrl(S.activeUrl);
     $("#bar-host").textContent = host || "Tìm hoặc nhập địa chỉ";
-    $("#bar-ico").innerHTML = S.activeUrl.startsWith("https://")
+    $("#bar-ico").style.color = S.danger ? "var(--danger)" : "";
+    $("#bar-ico").innerHTML = S.danger ? WARN_ICON : S.activeUrl.startsWith("https://")
       ? ICON.lock
       : '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
   }
@@ -673,6 +674,7 @@ function render() {
 function renderCards() {
   let h = "";
   for (const p of S.prompts || []) {
+    if (p.kind === "file") { h += fileCard(p); continue; }
     if (p.kind === "genpw") {
       h += `<div class="card"><div class="t">Dùng mật khẩu mạnh cho ${esc(p.origin)}?</div>
         <div class="d">Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.</div>
@@ -714,13 +716,14 @@ function fmtBytes(n) {
 
 function renderDownloads() {
   const list = S.downloads || [];
-  const st = { running: "Đang tải", paused: "Tạm dừng", done: "Xong", canceled: "Đã huỷ", failed: "Lỗi" };
+  const st = { running: "Đang tải", paused: "Tạm dừng", held: "Chờ bạn chọn giữ hay bỏ", done: "Xong", canceled: "Đã huỷ", failed: "Lỗi" };
   $("#panel-head-title").textContent = "Tải xuống";
   $("#panel-body").innerHTML = (list.length ? list.map((d) => `<div class="dl">
       <div class="n" title="${esc(d.path)}">${esc(d.name || d.path.split(/[\\/]/).pop())}</div>
       <div class="m">${st[d.state] || d.state} · ${fmtBytes(d.received)}${d.total > 0 ? " / " + fmtBytes(d.total) : ""}${d.state === "running" && d.speed > 0 ? " · " + fmtBytes(d.speed) + "/s" : ""}</div>
       ${d.state === "running" ? `<div class="bar"><i style="width:${Math.max(2, d.percent)}%"></i></div>` : ""}
       <div class="row">${d.state === "done" ? `<button class="btn" data-dl="open" data-id="${d.id}">Mở</button><button class="btn" data-dl="show" data-id="${d.id}">Mở thư mục</button>` : ""}
+      ${d.state === "held" ? `<button class="btn" data-dl="keep" data-id="${d.id}">Giữ file</button><button class="btn" data-dl="discard" data-id="${d.id}">Bỏ file</button>` : ""}
       ${d.state === "running" ? `<button class="btn" data-dl="cancel" data-id="${d.id}">Huỷ</button>` : ""}</div></div>`).join("")
     : `<div class="stat">Chưa có gì.</div>`) + (list.some((d) => d.state !== "running") ? `<button class="link-btn" data-dl="clear">Xoá danh sách đã xong</button>` : "");
 }

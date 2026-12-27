@@ -1,0 +1,165 @@
+# Tên miền giả đã được cơ quan chức năng hoặc báo chí Việt Nam nêu tên.
+# Nguồn: DevVoid-echoi/PhishFinder, data/blacklist_manual.txt, bản ngày 22/12/2026 (ghi chú nguồn từng dòng xem ở đó).
+# MIT License, Copyright (c) 2026 DevVoid-echo.
+#
+# Copyright (c) 2026 DevVoid-echo
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+558-558-559.com
+acbvnx.com
+amazonl4.com
+amazou2.com
+amzzcbe-vn.com
+baogiaothong.net
+baovietin.top
+baovietn.vip
+baovietvay.top
+baovietvc.top
+bcavn.cc
+bcavneid.com
+cct-giaohangtietkiem.com
+cham-soc-the-truc-tuyen.com.vn
+chamsockhachhang-uudaithetructuyen-thang8.online
+chamsocthekhachhang-tructuyen-thang8.com.vn
+chinhphu2025.com
+congthuedientutructuyen.com
+congthuegov.com
+congtygiaohangtietkiemvn.com
+crnikjhek.top
+ctygiaohangtietkiemm1.com
+dangkythuedientu.vn
+dautuphattrienvnfic.com
+dichvuconghanhchinh.com
+dichvuconghs.com
+dienmayxanh389.com
+doitacchienluoc.com
+dulieucutru.org
+giaohangtietkiem247.com
+giaohangtietkiem247.top
+govvn.com
+gplxgov.com.vn
+gplxgov.org.vn
+gplxgovn.vn
+hangtietkiem.com
+hcmphattrien.com
+hethongnoibo.bio.link
+hethongtikicareers24.com
+hethongtikicareers24h.com
+hhkkd3.com
+hhlpa.com
+hotro0nline28.com
+hotrokhachhang-tructuyenthe.com
+khaithuedientugov.com
+kpd63519s.com
+kyaj11.com
+lazada68.com
+mall2024tn.com
+mallsvipshop.top
+mbbkh-canhan.com
+mmbonline01.com
+muacard.online
+nganhangsaison.org
+nhanvienghtk.com
+nuk36952s.com
+nzx65821s.com
+pddgov.cc
+sdfsshop1.com
+sendotv.shop
+sendovn.shop
+shop-worldwide-amz.top
+shopeesopp.com
+sjfku11.com
+sjfku88.com
+sp61889p.com
+sp6708p.com
+taichinh-vietcombank24h.online
+taichinheximbak.com
+tcgplxgov.vn
+tdke03.com
+thongtincutru.org
+thuhoibotaichinh.com
+tikicareers.vip
+tikijaj3.com
+tikimuasam24h.com
+tikinew.club
+tikivn84.com
+tiktokshopseller-vn.com
+tinchap-techcombank.store
+tinchapluong-techcombank.xyz
+tindung-techcombank.online
+tindung-vietcombank.biz
+tindung-vietcombank.info
+tindung-vietcombank.online
+tindung-vietcombank247.online
+tindung-vpbank.online
+tindung24h-vietcombank.online
+tindungnganhang-vietcombank247.online
+tindungnganhang-vietcombank365.online
+tindungtechcombank.online
+tindungtechcombank247.online
+tracuugplx.vn
+tracuugplxgov.vn
+tuyendungapple.com
+vay-vietcombank.biz
+vaynganhang-techcombank.xyz
+vaytheoluong-techcombank360.online
+vaytheoluong-vietcombank.online
+vaytheoluong-vietcombank24h.biz
+vaytheoluong-vietcombank360.online
+vaytheoluongtechcombank.online
+vaytien-sacombank.xyz
+vaytien-techcombank.online
+vaytienvietcombank.online
+vaytieudungnhanh-vietcombank.online
+vaytinchap-tpbank-hanoi.xyz
+vaytinchap-tpbank.xyz
+vaytindung-techcombank.online
+vayvon-techcombank.biz
+vayvonnganhang-techcombank24h.online
+vayvonnganhang-vietcombank24h.online
+vdbank.com.vn
+vietcombank-hotrovaykhachhang.online
+vietcombank-hotrovayvon.online
+vietcombank-priority.com
+vietcombanker.com
+vietgcv.cc
+vn-cb.xyz
+vn-co.top
+vn-eg.xyz
+vn-ic.top
+vn-kr.xyz
+vn-lt.xyz
+vn-sc.top
+vn-scb.top
+vn-scb.xyz
+vn-ty.info
+vn-ty.top
+vn-ul.top
+vn-vp.xyz
+vn-zl.xyz
+vn-zt.xyz
+vnagov.com
+vnpttechnology.weebly.com
+vnsehotro.com
+vnsendotv.vip
+vnttiktok.cc
+vnviettel.com
+vssidgov.com
+vtp-vandon.online
+youtubercash.com

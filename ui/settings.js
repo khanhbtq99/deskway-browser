@@ -16,6 +16,7 @@ const NAV = [
   ["general", "Chung", '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
   ["memory", "Tab và bộ nhớ", '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>'],
   ["adblock", "Chặn quảng cáo", '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>'],
+  ["safety", "An toàn", '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>'],
   ["passwords", "Mật khẩu", '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
   ["import", "Nhập dữ liệu", '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
   ["panels", "Bảng web bên cạnh", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'],
@@ -244,7 +245,7 @@ function render() {
   const main = $("#main");
   const scroll = main.scrollTop;
   const focus = document.activeElement && document.activeElement.id;
-  main.innerHTML = general() + memory() + adblock() + passwords() + importSec() + panels() + extensions() + update() + keys();
+  main.innerHTML = general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys();
   main.scrollTop = scroll;
   if (focus && focus !== "q" && $("#" + focus)) $("#" + focus).focus();
   $("#ver").textContent = S.update && S.update.version ? "Deskway " + S.update.version : "";
@@ -372,7 +373,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"] }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

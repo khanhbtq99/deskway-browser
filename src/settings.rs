@@ -91,6 +91,12 @@ pub struct Settings {
     pub search_suggestions: bool,
     /// Thanh địa chỉ nằm trên trang như trình duyệt thường (false: trong thanh bên, như Zen).
     pub bar_top: bool,
+    /// Cảnh báo trước khi vào trang lừa đảo, mã độc (so khớp trên máy).
+    pub safe_browsing: bool,
+    /// Hỏi trước khi giữ file chạy được, lối tắt, ổ đĩa ảo...
+    pub safe_downloads: bool,
+    /// Tên miền người dùng chọn "Không cảnh báo trang này nữa".
+    pub safe_sites: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -150,6 +156,9 @@ impl Default for Settings {
             close_on_back: true,
             search_suggestions: true,
             bar_top: false,
+            safe_browsing: true,
+            safe_downloads: true,
+            safe_sites: vec![],
         }
     }
 }

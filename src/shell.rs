@@ -185,6 +185,12 @@ pub fn is_ui_page(url: &str, sidebar_url: &str) -> bool {
     path == sidebar_url || path == format!("{base}settings.html") || path == format!("{base}library.html")
 }
 
+fn apply_safety(s: &crate::settings::Settings) {
+    crate::safety::set_enabled(s.safe_browsing);
+    crate::safety::set_downloads(s.safe_downloads);
+    crate::safety::set_always_ok(s.safe_sites.iter().cloned());
+}
+
 pub fn newtab_url() -> String {
     ui_url().replace("sidebar.html", "newtab.html")
 }
@@ -611,6 +617,7 @@ pub fn start() {
     let profile = profile();
     let settings = crate::settings_global().clone();
     crate::blocker::set_enabled(settings.adblock);
+    apply_safety(&settings);
     crate::blocker::set_allowlist(settings.allow_sites.clone());
     crate::blocker::load_in_background(profile.clone(), settings.lists.clone());
     let start_w = if settings.compact { HOVER_STRIP } else if settings.sidebar_icons { ICON_STRIP } else { settings.sidebar_width };
@@ -2767,7 +2774,13 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     pub fn on_url(&mut self, browser_id: i32, url: String) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Trang cảnh báo: thanh địa chỉ, phiên lưu giữ địa chỉ trang bị chặn, không phải file của Deskway.
+        let blocked = crate::safety::original_of(&url);
         if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if blocked.is_some() {
+                t.favicon.clear();
+            }
+            let url = blocked.unwrap_or(url);
             // Không lưu địa chỉ file của trang tab mới.
             t.url = if url == newtab_url() { String::new() } else { url };
         }
@@ -2783,7 +2796,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             visit = Some(t.url.clone());
         }
         if let Some(url) = visit {
-            if self.session.profile_of(tab) != "private" {
+            if self.session.profile_of(tab) != "private" && crate::safety::block(&url).is_none() {
                 self.session.record_visit(&url, &title);
             }
         }
@@ -3188,11 +3201,31 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     // ---------------- Tải xuống ----------------
 
-    pub fn on_download(&mut self, d: Download, cb: Option<DownloadItemCallback>) {
+    /// Đóng khung xem nhanh nếu trình duyệt này là khung đó.
+    pub fn close_peek_of(&mut self, browser: i32) -> bool {
+        let is = self.peek_view.as_ref().and_then(|(v, _, _)| v.browser()).is_some_and(|b| b.identifier() == browser);
+        if is {
+            self.close_peek();
+        }
+        is
+    }
+
+    /// "Không cảnh báo trang này nữa" trên trang cảnh báo.
+    pub fn safe_site(&mut self, site: String) {
+        if !self.settings.safe_sites.contains(&site) {
+            self.settings.safe_sites.push(site);
+            crate::set_settings_global(self.settings.clone());
+            apply_safety(&self.settings);
+            self.schedule_save();
+        }
+    }
+
+    pub fn on_download(&mut self, mut d: Download, cb: Option<DownloadItemCallback>) {
+        crate::guard::mark(&mut d);
         if let Some(cb) = cb {
             self.download_cbs.insert(d.id, cb);
         }
-        let done = d.state != "running" && d.state != "paused";
+        let done = d.state != "running" && d.state != "paused" && d.state != "held";
         if done {
             self.download_cbs.remove(&d.id);
         }
@@ -3405,6 +3438,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     fn peek_current_url(&self) -> Option<String> {
         let (view, _, first) = self.peek_view.as_ref()?;
         let now = view.browser().and_then(|b| b.main_frame()).map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
+        let now = crate::safety::original_of(&now).unwrap_or(now);
         Some(if now.is_empty() || now == "about:blank" { first.clone() } else { now })
     }
 
@@ -4331,6 +4365,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let before = self.settings.clone();
                 self.settings.patch(&patch);
                 crate::blocker::set_enabled(self.settings.adblock);
+                apply_safety(&self.settings);
                 if before.launch_on_login != self.settings.launch_on_login {
                     if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
@@ -4993,8 +5028,24 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     cb.cancel();
                 }
             }
+            Command::DownloadKeep { id } => {
+                crate::guard::keep(id);
+                if let Some(d) = self.downloads.iter_mut().find(|d| d.id == id && d.state == "held") {
+                    d.state = "running".into();
+                }
+                self.schedule_push();
+            }
+            Command::DownloadDiscard { id } => {
+                crate::guard::discard(id);
+                if let Some(cb) = self.download_cbs.remove(&id) {
+                    cb.cancel();
+                }
+                self.downloads.retain(|d| d.id != id);
+                self.schedule_push();
+            }
+            Command::SafetyUpdate => crate::safety::update_now(),
             Command::DownloadsClear => {
-                self.downloads.retain(|d| d.state == "running" || d.state == "paused");
+                self.downloads.retain(|d| matches!(d.state.as_str(), "running" | "paused" | "held"));
                 self.schedule_push();
             }
             Command::PeekClose => self.close_peek(),
@@ -5343,7 +5394,8 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         let x = Extra {
             downloads: serde_json::to_value(&self.downloads).unwrap_or_default(),
             prompts: serde_json::Value::Array({
-                let mut v = prompts;
+                let mut v = crate::guard::cards();
+                v.extend(prompts);
                 if let Some((url, user, _, update)) = &self.pending_login {
                     v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }

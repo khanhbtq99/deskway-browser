@@ -6,6 +6,7 @@ pub mod blocker;
 mod cold;
 pub mod default_browser;
 pub mod feed;
+pub mod guard;
 pub mod hello;
 pub mod update;
 pub mod handlers;
@@ -17,6 +18,7 @@ pub mod snss;
 pub mod vault;
 pub mod protocol;
 pub mod safefile;
+pub mod safety;
 pub mod settings;
 pub mod share;
 pub mod shell;
@@ -159,6 +161,7 @@ pub fn run(sandbox_info: *mut u8) {
     let s = settings::Settings::load(&profile);
     set_settings_global(s);
     shell::install_ui();
+    safety::start(profile.clone());
 
     let user_data = profile.join("User Data");
     // Người dùng đã chọn xoá dữ liệu trang ở trang Thư viện: xoá trước khi Chromium mở các file này.
