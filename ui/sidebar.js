@@ -179,7 +179,9 @@ function fav(t, size = 16) {
   if ((!t.url || /newtab\.html/.test(t.url)) && !t.icon && !t.favicon) return `<svg class="nt-ico" viewBox="0 0 24 24" style="width:${size}px;height:${size}px"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`;
   if (t.icon) return `<span class="emo" style="font-size:${size - 2}px">${esc(t.icon)}</span>`;
   if (!t.favicon && t.url) { const k = favFor(t.url); if (k) t = Object.assign({}, t, { favicon: k }); }
-  const letter = esc((t.title || t.url || "?").replace(/^https?:\/\/(www\.)?/, "").charAt(0).toUpperCase());
+  // Chữ thay biểu tượng: lấy chữ đầu của tên trang (vnexpress.net -> V), không lấy chữ đầu tiêu đề ("Báo VnExpress" -> B).
+  const host = /^https?:/.test(t.url || "") ? hostOf(t.url).replace(/^www\./, "") : "";
+  const letter = esc((host || t.title || t.url || "?").charAt(0).toUpperCase());
   if (t.favicon) {
     return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'fallback',textContent:'${letter}'}))">`;
   }
@@ -261,7 +263,7 @@ function renderMem() {
   const here = live.reduce((a, t) => a + MEM.tabs[t.id].mb, 0);
   const other = Math.max(0, (MEM.total || 0) - here);
   el.hidden = false;
-  el.innerHTML = `<div class="ml"><span>RAM của tab <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
+  el.innerHTML = `<div class="ml"><span><span class="lbl">RAM của tab </span><b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
     <span class="mi">${asleep ? `${ICON.snow}${asleep} tab ngủ` : ""}</span></div>
     <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}</div>`;
   el.title = "Bấm để xem từng tab giữ bao nhiêu RAM";
@@ -1031,6 +1033,9 @@ $("#bar").addEventListener("mousedown", (e) => {
 $("#bar-input").addEventListener("input", () => {
   const q = $("#bar-input").value;
   if (barMode === "find") { lastFind = q; send({ cmd: "find", text: q, forward: true, next: false }); return; }
+  // Đang gõ chữ khác địa chỉ trang: biểu tượng kính lúp (ổ khoá chỉ đúng với trang đang mở).
+  $("#bar-ico").innerHTML = q && q !== S.activeUrl && q !== prettyUrl(S.activeUrl) ? '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
+    : (S.activeUrl.startsWith("https://") ? ICON.lock : '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>');
   sugItems = buildSuggestions([]);
   sugSel = 0;
   renderSuggest();
@@ -2159,7 +2164,10 @@ function popsForDesk() {
 function popFit(name, el) {
   const p = POPS[name];
   if (!p || !p.ready) return;
-  if (deskOpen || (S && S.peek) || document.body.classList.contains("centerbar")) { if (p.shown) popShow(name, null); return; }
+  // Menu nổi đang mở (ví dụ menu tiện ích ở thanh trên): tạm ẩn thẻ xin quyền và Boost để menu không che, cắt chúng;
+  // menu đóng thì hiện lại.
+  const menuUp = name !== "dw-menu" && POPS["dw-menu"] && POPS["dw-menu"].shown;
+  if (deskOpen || (S && S.peek) || document.body.classList.contains("centerbar") || menuUp) { if (p.shown) popShow(name, null); return; }
   if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h < 8) { if (p.shown) popShow(name, null); return; }
@@ -2199,9 +2207,10 @@ function menuFloat(e) {
   const rel = pop && pop.name === "dw-top" ? "top" : "side";
   const x = e.dwRight ? Math.max(0, e.clientX - r.width) : e.clientX;
   popShow("dw-menu", { rel, x: Math.round(x), y: Math.round(e.clientY), w: Math.ceil(r.width), h: Math.ceil(r.height) });
+  popsForDesk();
   return true;
 }
-new MutationObserver(() => { if (menu.hidden && POPS["dw-menu"] && POPS["dw-menu"].shown) popShow("dw-menu", null); }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
+new MutationObserver(() => { if (menu.hidden && POPS["dw-menu"] && POPS["dw-menu"].shown) { popShow("dw-menu", null); popsForDesk(); } }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
 
 // ---------------- Quản lý mọi không gian: thu xa hơn mặt bàn ----------------
 // Mỗi không gian một khung: ảnh đã lưu của các tab (không đánh thức tab nào), số tab, RAM đang giữ.

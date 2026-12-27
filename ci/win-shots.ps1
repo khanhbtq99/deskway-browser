@@ -207,6 +207,26 @@ Cmd '{"cmd":"settings","patch":{"sidebar_width":200}}'; Start-Sleep 2
 Shot "12-thanh-ben-hep.jpg"
 Cmd '{"cmd":"settings","patch":{"sidebar_width":264}}'; Start-Sleep 1
 
+# Menu chuột phải trên tab, sáng và tối.
+$ctx = 'ui:(()=>{const t=document.querySelectorAll(".tab")[2];const r=t.getBoundingClientRect();t.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+40,clientY:r.top+10}))})()'
+Cmd $ctx; Start-Sleep 2
+Shot "13-menu-chuot-phai-sang.jpg"
+Cmd 'ui:menu.hidden=true'; Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+Cmd $ctx; Start-Sleep 2
+Shot "13b-menu-chuot-phai-toi.jpg"
+Cmd 'ui:menu.hidden=true'; Start-Sleep 1
+# Cài đặt ở giao diện tối.
+Cmd '{"cmd":"open_settings"}'; Start-Sleep 3
+Shot "5b-cai-dat-toi.jpg"
+# Bảng tải về (dữ liệu mẫu).
+Cmd 'ui:S.downloads=[{id:1,name:"Deskway-Setup.exe",state:"running",received:52428800,total:142606336,speed:4194304,percent:37,path:""},{id:2,name:"bao-cao-thang-12.pdf",state:"done",received:1048576,total:1048576,path:"C:\\Users\\x\\Downloads\\bao-cao-thang-12.pdf"},{id:3,name:"anh-ha-noi.zip",state:"failed",received:0,total:30000000,path:""}];panelMode="downloads";$("#panel").hidden=false;renderDownloads()'; Start-Sleep 2
+Shot "14-tai-ve-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
+Cmd 'ui:renderDownloads()'; Start-Sleep 1
+Shot "14b-tai-ve-sang.jpg"
+Cmd 'ui:$("#panel").hidden=true'; Start-Sleep 1
+
 $st = Probe; "RAM theo tab: $($st.mem_entries) tab, tổng $($st.mem_total) MB"
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force

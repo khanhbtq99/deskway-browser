@@ -944,3 +944,11 @@ body.bar-top .top .nav { gap: 0; }
 .boost .bst-dark { display: flex; align-items: center; gap: 8px; color: var(--fg-dim); margin-left: 0; }
 .boost .hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .menu .exrow .exmain > span:last-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Thanh bên hẹp (dưới 230 px): bảng RAM một dòng, hàng nút dưới cùng không chen chúc. */
+@media (max-width: 230px) {
+  .mem .lbl { display: none; }
+  .mem .ml { white-space: nowrap; }
+  .foot { gap: 0; }
+  .foot .ico { width: 24px; }
+}

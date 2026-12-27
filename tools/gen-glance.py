@@ -45,12 +45,10 @@ def glyph(draw, w, kind, fg, sc):
         draw.line([c + 2.2 * sc, c - t, c + t, c - t], fill=fg, width=lw)
         draw.line([c + t, c - t, c + t, c - 2.2 * sc], fill=fg, width=lw)
     else:
-        # hai cột: khung bo góc chia đôi, nửa phải tô nhạt
-        b = 6.4 * sc
-        draw.rounded_rectangle([c - b, c - b * 0.82, c + b, c + b * 0.82], radius=2.6 * sc, outline=fg, width=lw)
-        draw.line([c, c - b * 0.82, c, c + b * 0.82], fill=fg, width=lw)
-        r, g, bl, _ = fg
-        draw.rounded_rectangle([c + lw / 2, c - b * 0.82 + lw / 2, c + b - lw / 2, c + b * 0.82 - lw / 2], radius=1.6 * sc, fill=(r, g, bl, 70))
+        # một khung chia đôi bằng vạch giữa (hai cột), nét mảnh như hai nút kia
+        bw, bh = 6.6 * sc, 5.6 * sc
+        draw.rounded_rectangle([c - bw, c - bh, c + bw, c + bh], radius=2.2 * sc, outline=fg, width=lw)
+        draw.line([c, c - bh, c, c + bh], fill=fg, width=lw)
 
 def render(kind, theme, state, scale):
     bg, line, fg, fg_hot, bg_hot, bg_down = THEMES[theme]

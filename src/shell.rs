@@ -128,6 +128,36 @@ const CARD_GAP: i32 = 8;
 /// Khe thanh bên khi thu gọn: rộng hơn viền kéo đổi cỡ cửa sổ của Windows (khoảng 6-8 px ở mép trong),
 /// để rê chuột ra mép trái vẫn chạm được khe.
 const HOVER_STRIP: i32 = 14;
+/// Bán kính bo góc khung trang (px ở tỉ lệ 1x).
+const CORNER_R: i32 = 8;
+
+/// Ảnh một góc bo: phần ngoài cung tròn tô màu nền, phần trong trong suốt, khử răng cưa 4x4 mẫu mỗi điểm.
+/// Góc: 0 trên trái, 1 trên phải, 2 dưới trái, 3 dưới phải.
+fn corner_png(rgb: u32, corner: u8, px: u32) -> Vec<u8> {
+    let r = px as f32;
+    let (cx, cy) = match corner { 0 => (r, r), 1 => (0.0, r), 2 => (r, 0.0), _ => (0.0, 0.0) };
+    let (cr, cg, cb) = (((rgb >> 16) & 255) as u8, ((rgb >> 8) & 255) as u8, (rgb & 255) as u8);
+    let mut img = image::RgbaImage::new(px, px);
+    const SS: u32 = 4;
+    for y in 0..px {
+        for x in 0..px {
+            let mut out = 0u32;
+            for sy in 0..SS {
+                for sx in 0..SS {
+                    let fx = x as f32 + (sx as f32 + 0.5) / SS as f32;
+                    let fy = y as f32 + (sy as f32 + 0.5) / SS as f32;
+                    if (fx - cx).powi(2) + (fy - cy).powi(2) > r * r {
+                        out += 1;
+                    }
+                }
+            }
+            img.put_pixel(x, y, image::Rgba([cr, cg, cb, (out * 255 / (SS * SS)) as u8]));
+        }
+    }
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let _ = img.write_to(&mut buf, image::ImageFormat::Png);
+    buf.into_inner()
+}
 /// Bề rộng thanh bên khi chỉ còn biểu tượng.
 const ICON_STRIP: i32 = 60;
 /// Số tab tối đa trong một thư mục sống.
@@ -281,6 +311,9 @@ pub struct Shell {
     sidebar: Option<BrowserView>,
     sidebar_ctrl: Option<OverlayController>,
     content: Option<Panel>,
+    /// Góc bo của khung trang: lớp nổi nhỏ ở bốn góc mỗi trang, vẽ phần ngoài cung tròn bằng màu nền
+    /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
+    corners: Vec<(u8, u32, OverlayController)>,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -405,6 +438,7 @@ struct WinCtx {
     sidebar: Option<BrowserView>,
     sidebar_ctrl: Option<OverlayController>,
     content: Option<Panel>,
+    corners: Vec<(u8, u32, OverlayController)>,
     slot: Option<Panel>,
     drag_regions: Vec<DraggableRegion>,
     content_layout: Option<BoxLayout>,
@@ -500,6 +534,7 @@ pub fn start() {
         window: None,
         sidebar: None,
         content: None,
+        corners: Vec::new(),
         slot: None,
         drag_regions: vec![],
         content_layout: None,
@@ -724,6 +759,7 @@ impl Shell {
         std::mem::swap(&mut self.sidebar, &mut c.sidebar);
         std::mem::swap(&mut self.sidebar_ctrl, &mut c.sidebar_ctrl);
         std::mem::swap(&mut self.content, &mut c.content);
+        std::mem::swap(&mut self.corners, &mut c.corners);
         std::mem::swap(&mut self.slot, &mut c.slot);
         std::mem::swap(&mut self.drag_regions, &mut c.drag_regions);
         std::mem::swap(&mut self.content_layout, &mut c.content_layout);
@@ -1731,6 +1767,85 @@ impl Shell {
                 if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
                     v.set_bounds(Some(r));
                 }
+            }
+        }
+        self.place_corners(visible);
+    }
+
+    /// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
+    /// CORNER_R px ở bốn góc, vẽ phần ngoài cung tròn bằng đúng màu nền quanh trang (khử răng cưa, ảnh 1x và 2x).
+    /// Ẩn khi toàn màn hình, khi mặt bàn mở và khi thanh bên nổi đè lên trang.
+    fn place_corners(&mut self, visible: &[TabId]) {
+        let Some(w) = self.window.clone() else { return };
+        let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar;
+        let mut want: Vec<(u8, Rect)> = vec![];
+        if !hide_all {
+            for t in visible {
+                let Some(view) = self.live.get(t) else { continue };
+                let v = View::from(view);
+                let b = v.bounds();
+                if b.width < 4 * CORNER_R || b.height < 4 * CORNER_R {
+                    continue;
+                }
+                let mut o = Point { x: 0, y: 0 };
+                if v.convert_point_to_window(Some(&mut o)) == 0 {
+                    continue;
+                }
+                let (x0, y0, x1, y1) = (o.x, o.y, o.x + b.width - CORNER_R, o.y + b.height - CORNER_R);
+                for (k, x, y) in [(0u8, x0, y0), (1, x1, y0), (2, x0, y1), (3, x1, y1)] {
+                    want.push((k, Rect { x, y, width: CORNER_R, height: CORNER_R }));
+                }
+            }
+        }
+        let rgb = self.chrome_rgb;
+        // Bỏ lớp nổi khác màu nền (đổi giao diện sáng tối) để tạo lại với ảnh đúng màu.
+        if self.corners.iter().any(|(_, c, _)| *c != rgb) {
+            for (_, _, oc) in self.corners.drain(..) {
+                oc.destroy();
+            }
+        }
+        let mut used = vec![false; self.corners.len()];
+        for (k, r) in want {
+            let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].0 == k) {
+                Some(i) => i,
+                None => {
+                    let Some(btn) = label_button_create(None, Some(&cs(""))) else { continue };
+                    let png1 = corner_png(rgb, k, CORNER_R as u32);
+                    let png2 = corner_png(rgb, k, 2 * CORNER_R as u32);
+                    if let Some(img) = image_create() {
+                        img.add_png(1.0, Some(&png1));
+                        img.add_png(2.0, Some(&png2));
+                        let mut img = Some(img);
+                        for st in [ButtonState::NORMAL, ButtonState::HOVERED, ButtonState::PRESSED, ButtonState::DISABLED] {
+                            btn.set_image(st, img.as_mut());
+                        }
+                    }
+                    btn.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
+                    btn.set_minimum_size(Some(&Size { width: CORNER_R, height: CORNER_R }));
+                    btn.set_maximum_size(Some(&Size { width: CORNER_R, height: CORNER_R }));
+                    btn.set_ink_drop_enabled(0);
+                    btn.set_focusable(0);
+                    btn.set_background_color(0x00000000);
+                    let mut bv = View::from(&btn);
+                    let Some(oc) = w.add_overlay_view(Some(&mut bv), DockingMode::CUSTOM, 0) else { continue };
+                    self.corners.push((k, rgb, oc));
+                    used.push(false);
+                    self.corners.len() - 1
+                }
+            };
+            used[idx] = true;
+            let oc = &self.corners[idx].2;
+            let cur = oc.bounds();
+            if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
+                oc.set_bounds(Some(&r));
+            }
+            if oc.is_visible() == 0 {
+                oc.set_visible(1);
+            }
+        }
+        for (i, (_, _, oc)) in self.corners.iter().enumerate() {
+            if !used[i] && oc.is_visible() != 0 {
+                oc.set_visible(0);
             }
         }
     }
@@ -4735,6 +4850,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        // Mặt bàn, thanh bên nổi, toàn màn hình hay màu nền vừa đổi: đặt lại góc bo khung trang.
+        if !self.temp_ctx {
+            let v = self.visible_tabs();
+            self.place_corners(&v);
+        }
         let host = self.active_host();
         // Thẻ hỏi quyền thuộc về tab của nó: chỉ hiện khi tab đó đang mở trước mặt (kể cả trong chia màn hình).
         let front: Vec<TabId> = self.session.active_tab().into_iter().chain(self.split.iter().copied()).collect();
