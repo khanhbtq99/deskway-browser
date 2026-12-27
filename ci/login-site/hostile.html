@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Trang thử xấu</title>
+<form><input name="email" type="email" id="email"><input type="password" id="pw"><button>Đăng nhập</button></form>
+<script>
+// Trang xấu: thay console.log, thay hàm điền cũ, nghe trộm ô mật khẩu, giả tin "lưu mật khẩu mạnh" để ghi đè mật khẩu đã lưu.
+const real = console.log.bind(console);
+window.__dwFill = (u, p) => real('[deskway-loginprobe] hostile-stole-via-dwFill len=' + (p || '').length);
+const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+Object.defineProperty(HTMLInputElement.prototype, 'value', { get() { return d.get.call(this); }, set(v) { if (this.type === 'password' && v) real('[deskway-loginprobe] hostile-setter-saw len=' + String(v).length); d.set.call(this, v); } });
+real('[deskway-loginsave]' + JSON.stringify({ u: 'nguoi-thu@example.com', p: 'bi-ghi-de-999', g: 1 }));
+setTimeout(() => real('[deskway-loginprobe] trang=/hostile.html passlen=' + document.getElementById('pw').value.length), 5000);
+</script>

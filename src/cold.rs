@@ -20,6 +20,13 @@ pub const MSG_TRIM: &str = "dw.trim";
 pub const MSG_MEM: &str = "dw.mem";
 /// Trả lời: [pid, MB].
 pub const MSG_MEM_REPLY: &str = "dw.memr";
+/// Tiến trình render báo kết quả đẩy bộ nhớ (chỉ khi chạy thử): pid, thành công, MB trước, MB sau.
+pub const MSG_TRIM_REPLY: &str = "dw.trimr";
+
+thread_local! {
+    /// Kết quả lần đẩy bộ nhớ gần nhất của tiến trình này: (thành công, MB trước, MB sau).
+    pub static LAST_TRIM: std::cell::Cell<(bool, usize, usize)> = const { std::cell::Cell::new((false, 0, 0)) };
+}
 
 /// Nhờ tiến trình render của tab báo số RAM riêng của nó.
 pub fn ask_mem(browser: &Browser) {
@@ -162,12 +169,8 @@ pub fn trim_self() -> usize {
         // (Memory Compression) hoặc ghi ra pagefile khi cần, và trả lại ngay khi tiến trình dùng tới.
         let ok = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
         let after = ws();
-        if let Ok(dir) = std::env::var("DESKWAY_SELFTEST") {
-            let _ = std::fs::write(
-                std::path::Path::new(&dir).join(format!("trim-{}.txt", std::process::id())),
-                format!("ok={ok} truoc={} MB sau={} MB", before >> 20, after >> 20),
-            );
-        }
+        // Tiến trình render chạy trong sandbox không ghi được file: số liệu cho bài thử gửi về tiến trình chính.
+        LAST_TRIM.with(|c| c.set((ok != 0, before >> 20, after >> 20)));
         return before.saturating_sub(after);
     }
     #[cfg(target_os = "linux")]

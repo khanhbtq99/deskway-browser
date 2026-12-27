@@ -159,11 +159,13 @@ impl Settings {
         profile.join("settings.json")
     }
 
+    /// File hỏng không bị lặng lẽ thay bằng mặc định rồi ghi đè: xem safefile (để riêng, khôi phục bản sao lưu).
     pub fn load(profile: &Path) -> Settings {
-        std::fs::read_to_string(Self::path(profile))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        crate::safefile::load(&Self::path(profile), "Cài đặt", |b| {
+            serde_json::from_slice::<Settings>(b.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(b)).ok()
+        })
+        .value()
+        .unwrap_or_default()
     }
 
     pub fn save(&self, profile: &Path) {
@@ -222,13 +224,9 @@ pub fn profile_dir() -> PathBuf {
         .join("Deskway")
 }
 
+/// Ghi an toàn có sao lưu xoay vòng và fsync (xem safefile).
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)
+    crate::safefile::write(path, bytes)
 }
 
 /// Từ khoá tìm trên một trang như @youtube của Zen, Firefox: (các tên gọi, địa chỉ tìm, tên hiển thị).

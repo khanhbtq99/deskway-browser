@@ -148,6 +148,8 @@ pub enum Command {
     LoginSave { save: bool, #[serde(default)] never: bool },
     /// Trả lời thẻ "Dùng mật khẩu mạnh?".
     GenPassword { use_it: bool },
+    /// Người dùng bấm Điền (hay Không) trên thẻ điền mật khẩu đã lưu.
+    LoginFill { fill: bool },
     /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.
     SleepSpace { space: SpaceId, #[serde(default)] others: bool },
     /// Không gian kế tiếp / trước đó (Ctrl+Alt+→/←, vuốt ngang).

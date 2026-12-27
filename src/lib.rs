@@ -1,0 +1,243 @@
+//! Deskway: trình duyệt nhẹ, tab dọc, đảo tab, chặn quảng cáo sẵn.
+//! Vỏ viết bằng Rust, nhân Chromium qua CEF (Chromium Embedded Framework).
+
+pub mod app;
+pub mod blocker;
+mod cold;
+pub mod default_browser;
+pub mod feed;
+pub mod hello;
+pub mod update;
+pub mod handlers;
+pub mod import;
+pub mod instance;
+pub mod keys;
+pub mod model;
+pub mod snss;
+pub mod vault;
+pub mod protocol;
+pub mod safefile;
+pub mod settings;
+pub mod share;
+pub mod shell;
+pub mod tasks;
+pub mod ui;
+
+use cef::*;
+use std::sync::{OnceLock, RwLock};
+
+/// Thời điểm bắt đầu chạy, để đo thời gian khởi động.
+pub static START: OnceLock<std::time::Instant> = OnceLock::new();
+static SETTINGS: OnceLock<RwLock<settings::Settings>> = OnceLock::new();
+
+/// Cài đặt dùng chung (đọc được từ mọi luồng).
+pub fn settings_global() -> settings::Settings {
+    SETTINGS
+        .get_or_init(|| RwLock::new(settings::Settings::default()))
+        .read()
+        .unwrap()
+        .clone()
+}
+
+pub fn set_settings_global(s: settings::Settings) {
+    let lock = SETTINGS.get_or_init(|| RwLock::new(settings::Settings::default()));
+    *lock.write().unwrap() = s;
+}
+
+/// Bấm "Khởi động lại để cập nhật": sau khi CEF tắt hẳn thì thay file và mở lại.
+pub static FINISHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static RESTART_AFTER_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Lệnh cho người phát hành, chạy trước khi khởi động Chromium.
+fn release_tools() -> bool {
+    let a: Vec<String> = std::env::args().collect();
+    match a.get(1).map(|s| s.as_str()) {
+        Some("--update-keygen") => {
+            // Bản Windows không có cửa sổ dòng lệnh riêng: ghi ra file cạnh chỗ đang đứng, và in nếu được.
+            #[cfg(windows)]
+            unsafe {
+                windows_sys::Win32::System::Console::AttachConsole(windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS);
+            }
+            // Không ghi khoá bí mật vào bên trong một thư mục mã nguồn git (dễ commit nhầm).
+            let cwd = std::env::current_dir().unwrap_or_default();
+            if cwd.ancestors().any(|d| d.join(".git").exists()) {
+                println!("Không tạo khoá ở đây: {} nằm trong một repo git. Chạy lệnh này ở thư mục khác (ví dụ Desktop).", cwd.display());
+                return true;
+            }
+            let (sk, pk) = update::keygen();
+            let text = format!(
+                "Khoá bí mật, dán vào secret DESKWAY_UPDATE_KEY của repo deskway rồi xoá file này:\n{sk}\n\nKhoá công khai, dán vào biến DESKWAY_UPDATE_PUBKEY:\n{pk}\n"
+            );
+            let file = std::path::Path::new("deskway-update-keys.txt");
+            match std::fs::write(file, &text) {
+                Ok(()) => println!("Đã ghi khoá vào {}", std::fs::canonicalize(file).unwrap_or(file.to_path_buf()).display()),
+                Err(_) => println!("{text}"),
+            }
+            true
+        }
+        Some("--version") => {
+            #[cfg(windows)]
+            unsafe {
+                windows_sys::Win32::System::Console::AttachConsole(windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS);
+            }
+            println!("Deskway {}", update::VERSION);
+            let _ = std::fs::write("deskway-version.txt", update::VERSION);
+            // Cho CI kiểm tra trước khi phát hành: bản này có địa chỉ cập nhật và khoá kiểm chữ ký không.
+            let _ = std::fs::write("deskway-build.json", update::build_info().to_string());
+            true
+        }
+        Some("--ext-list") => {
+            // Cho CI thử: đọc tiện ích của một thư mục hồ sơ Chromium (bật/tắt, ghim) như thanh tiện ích, ghi ra file.
+            if let (Some(dir), Some(out)) = (a.get(2), a.get(3)) {
+                let l = import::installed_extensions(std::path::Path::new(dir));
+                let _ = std::fs::write(out, serde_json::to_string(&l).unwrap_or_default());
+            }
+            true
+        }
+        Some("--register-browser") => {
+            // Cho CI thử: đăng ký với Windows rồi ghi kết quả.
+            let r = default_browser::register();
+            let _ = std::fs::write("deskway-register.txt", format!("{r:?} registered={}", default_browser::registered()));
+            true
+        }
+        Some("--update-sign") => {
+            let (Some(dir), Some(ver)) = (a.get(2), a.get(3)) else {
+                eprintln!("dùng: deskway --update-sign <thư mục> <phiên bản> [ghi chú] [địa chỉ file]");
+                std::process::exit(2);
+            };
+            let key = std::env::var("DESKWAY_UPDATE_KEY").unwrap_or_default();
+            let notes = a.get(4).map(|s| s.as_str()).unwrap_or("");
+            let base = a.get(5).map(|s| s.as_str()).unwrap_or("");
+            match update::sign_dir(std::path::Path::new(dir), ver, notes, base, &key) {
+                Ok(()) => println!("Đã ký {dir} phiên bản {ver}"),
+                Err(e) => {
+                    eprintln!("Lỗi: {e}");
+                    std::process::exit(1);
+                }
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Chạy Deskway. `sandbox_info`: con trỏ sandbox Windows do bootstrap.exe của CEF đưa (rỗng nếu không có sandbox).
+pub fn run(sandbox_info: *mut u8) {
+    let _ = START.set(std::time::Instant::now());
+    // Nhớ đường dẫn file chạy ngay từ đầu: lúc cập nhật, file này bị đổi tên sang .old.
+    let exe_path = std::env::current_exe().ok();
+    if release_tools() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let _loader = {
+        let loader = library_loader::LibraryLoader::new(&std::env::current_exe().unwrap(), false);
+        assert!(loader.load());
+        loader
+    };
+    let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
+
+    let args = cef::args::Args::new();
+    let Some(cmd_line) = args.as_cmd_line() else {
+        eprintln!("Không đọc được dòng lệnh");
+        return;
+    };
+    let is_browser = cmd_line.has_switch(Some(&CefString::from("type"))) != 1;
+
+    let mut app = app::DeskwayApp::new();
+    // Tiến trình con (render, GPU, mạng...) dừng ở đây.
+    let code = execute_process(Some(args.as_main_args()), Some(&mut app), sandbox_info);
+    if !is_browser {
+        std::process::exit(code.max(0));
+    }
+
+    // Xoá file cũ còn lại từ lần cập nhật trước.
+    update::cleanup(&update::install_dir());
+    let profile = settings::profile_dir();
+    let _ = std::fs::create_dir_all(&profile);
+    shell::set_profile(profile.clone());
+    let s = settings::Settings::load(&profile);
+    set_settings_global(s);
+    shell::install_ui();
+
+    let user_data = profile.join("User Data");
+    // Người dùng đã chọn xoá dữ liệu trang ở trang Thư viện: xoá trước khi Chromium mở các file này.
+    if profile.join("clear-site-data").exists() {
+        for d in ["Local Storage", "IndexedDB", "Service Worker", "Session Storage", "File System", "WebStorage", "blob_storage", "shared_proto_db"] {
+            let _ = std::fs::remove_dir_all(user_data.join("Default").join(d));
+        }
+        let _ = std::fs::remove_file(profile.join("clear-site-data"));
+    }
+    let settings = Settings {
+        // Sandbox Chromium: bật khi chạy qua bootstrap.exe (có sandbox_info); bản chạy thẳng file exe (Linux, thử) thì tắt.
+        no_sandbox: sandbox_info.is_null() as i32,
+        root_cache_path: CefString::from(user_data.to_string_lossy().as_ref()),
+        cache_path: CefString::from(user_data.join("Default").to_string_lossy().as_ref()),
+        persist_session_cookies: 1,
+        locale: CefString::from("vi"),
+        accept_language_list: CefString::from("vi-VN,vi,en-US,en"),
+        background_color: 0xFF1E1E22,
+        log_severity: LogSeverity::WARNING,
+        log_file: CefString::from(profile.join("deskway.log").to_string_lossy().as_ref()),
+        ..Default::default()
+    };
+    if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox_info) != 1 {
+        // Thường là do một Deskway khác đang chạy cùng hồ sơ: nó đã nhận lệnh mở. Nó kẹt không có cửa sổ
+        // thì dọn nó và mở lại, để người dùng không phải End task.
+        instance::rescue_if_stuck(exe_path.as_deref());
+        return;
+    }
+    run_message_loop();
+    // Tắt CEF có thể kẹt (còn trình duyệt chưa đóng): quá 8 giây thì thôi chờ, vẫn cập nhật và thoát.
+    let exe2 = exe_path.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        finish(exe2);
+    });
+    if handlers::browser_count() <= 0 {
+        shutdown();
+    }
+    finish(exe_path);
+}
+
+/// Việc cuối khi tắt: thay file nếu có bản cập nhật đã tải, mở lại nếu cần, rồi thoát. Chỉ chạy một lần.
+fn finish(exe_path: Option<std::path::PathBuf>) {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // Luồng kia đang làm: chờ nó xong (nó sẽ thoát tiến trình).
+        loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
+    }
+    FINISHING.store(true, std::sync::atomic::Ordering::SeqCst);
+    // Có bản cập nhật đã tải xong: thay file lúc tắt, như Chrome.
+    let install = update::install_dir();
+    if update::pending(&install).is_some() {
+        match update::apply(&install) {
+            Ok(v) => eprintln!("Đã cập nhật lên {v}"),
+            Err(e) => eprintln!("Cập nhật lỗi, giữ bản cũ: {e}"),
+        }
+    }
+    if RESTART_AFTER_EXIT.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Some(exe) = exe_path {
+            if let Err(e) = std::process::Command::new(&exe).spawn() {
+                eprintln!("Không mở lại được {}: {e}", exe.display());
+            }
+        }
+    }
+    std::process::exit(0);
+}
+
+
+/// Lối vào cho bootstrap.exe của CEF (sandbox Windows, CEF M138+): Deskway.exe là bootstrap.exe đổi tên,
+/// nạp Deskway.dll (thư viện này) và gọi hàm này với thông tin sandbox.
+#[cfg(windows)]
+#[no_mangle]
+pub extern "C" fn RunWinMain(
+    _instance: *mut std::ffi::c_void,
+    _cmd_line: *const u16,
+    _show: i32,
+    sandbox_info: *mut std::ffi::c_void,
+    _version_info: *mut std::ffi::c_void,
+) -> i32 {
+    run(sandbox_info as *mut u8);
+    0
+}

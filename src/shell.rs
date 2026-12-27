@@ -131,6 +131,37 @@ const HOVER_STRIP: i32 = 14;
 /// Bán kính bo góc khung trang (px ở tỉ lệ 1x).
 const CORNER_R: i32 = 8;
 
+/// Mã điền một lần (không để lại hàm trên trang). `new_pw`: điền mật khẩu mới vào các ô mật khẩu (trang đăng ký).
+fn fill_js(user: &str, pass: &str, new_pw: bool) -> String {
+    let u = serde_json::to_string(user).unwrap_or_default();
+    let p = serde_json::to_string(pass).unwrap_or_default();
+    format!("(()=>{{const U={u},P={p},NEW={new_pw};const vis=e=>e&&!e.disabled&&e.offsetParent!==null&&e.getClientRects().length>0;\
+const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');const set=(e,v)=>{{if(!e)return;d.set.call(e,v);\
+e.dispatchEvent(new Event('input',{{bubbles:true}}));e.dispatchEvent(new Event('change',{{bubbles:true}}));}};\
+const pw=[...document.querySelectorAll('input[type=password]')].filter(vis);\
+if(NEW){{for(const e of pw){{if((e.getAttribute('autocomplete')||'').includes('current-password'))continue;set(e,P);}}return;}}\
+const box=pw.filter(e=>!(e.getAttribute('autocomplete')||'').includes('new-password'))[0];\
+const users=[...document.querySelectorAll('input[autocomplete~=username],input[type=email],input[name*=user i],input[name*=login i],input[name*=email i],input[id*=user i],input[id*=email i]')].filter(e=>vis(e)&&e.type!=='password'&&e.type!=='hidden');\
+let user=null;if(box){{const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type));\
+user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||users[0];if(!box.value)set(box,P);}}else user=users[0];\
+if(U&&user&&!user.value)set(user,U);}})();")
+}
+
+/// Mật khẩu mạnh 17 ký tự từ bộ sinh số ngẫu nhiên của hệ điều hành (trước đây trang tự tạo bằng JavaScript).
+fn strong_password() -> String {
+    use rand_core::RngCore;
+    const A: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    const S: &[u8] = b"!@#$%&*-_?";
+    let mut r = [0u32; 18];
+    for x in r.iter_mut() {
+        *x = rand_core::OsRng.next_u32();
+    }
+    let mut p: String = (0..15).map(|i| A[(r[i] % A.len() as u32) as usize] as char).collect();
+    p.insert(8, S[(r[16] % S.len() as u32) as usize] as char);
+    p.push(char::from(b'0' + (r[17] % 10) as u8));
+    p
+}
+
 /// Ảnh một góc bo: phần ngoài cung tròn tô màu nền, phần trong trong suốt, khử răng cưa 4x4 mẫu mỗi điểm.
 /// Góc: 0 trên trái, 1 trên phải, 2 dưới trái, 3 dưới phải.
 fn corner_png(rgb: u32, corner: u8, px: u32) -> Vec<u8> {
@@ -314,6 +345,9 @@ pub struct Shell {
     /// Góc bo của khung trang: lớp nổi nhỏ ở bốn góc mỗi trang, vẽ phần ngoài cung tròn bằng màu nền
     /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
     corners: Vec<(u8, u32, OverlayController)>,
+    /// Khung bo tròn có bóng và lớp làm tối do trang vẽ dưới thanh lệnh nổi (lần đặt gần nhất).
+    bar_halo: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
+    halo_tabs: std::cell::RefCell<Vec<TabId>>,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -390,6 +424,10 @@ pub struct Shell {
     pending_login: Option<(String, String, String, bool)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
     pending_gen: Option<(i32, String)>,
+    /// Trang có ô đăng nhập và có mật khẩu đã lưu: chờ người dùng bấm Điền (trình duyệt, địa chỉ khung chính, tên).
+    pending_fill: Option<(i32, String, String)>,
+    /// Mật khẩu mạnh Deskway vừa tạo cho một trang (tên miền, mật khẩu): chỉ đúng mật khẩu này mới được lưu không hỏi.
+    gen_pass: Option<(String, String)>,
     /// Trang đã lưu mật khẩu mạnh trong lần chạy này: không gợi ý lại.
     gen_done: std::collections::HashSet<String>,
     /// Tab đang hiện ở lần vẽ trước (để biết tab nào vừa bị rời đi).
@@ -512,11 +550,11 @@ pub fn start() {
     }
 
     let mut session = if settings.restore_session {
-        std::fs::read_to_string(profile.join("session.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Session>(&t).ok())
-            .filter(|s| !s.spaces.is_empty())
-            .unwrap_or_default()
+        crate::safefile::load(&profile.join("session.json"), "Phiên tab (session.json)", |b| {
+            serde_json::from_slice::<Session>(b).ok().filter(|s| !s.spaces.is_empty())
+        })
+        .value()
+        .unwrap_or_default()
     } else {
         Session::new()
     };
@@ -535,6 +573,8 @@ pub fn start() {
         sidebar: None,
         content: None,
         corners: Vec::new(),
+        bar_halo: std::cell::Cell::new(None),
+        halo_tabs: std::cell::RefCell::new(Vec::new()),
         slot: None,
         drag_regions: vec![],
         content_layout: None,
@@ -585,6 +625,8 @@ pub fn start() {
         peek_extra: Vec::new(),
         pending_login: None,
         pending_gen: None,
+        pending_fill: None,
+        gen_pass: None,
         gen_done: Default::default(),
         prev_visible: Vec::new(),
         pip: Default::default(),
@@ -1301,23 +1343,36 @@ impl Shell {
         if !self.settings.autofill_passwords {
             return;
         }
-        let found = self.vault().find(&url).first().map(|l| (l.username.clone(), l.password.clone()));
-        let Some((user, pass)) = found else { return };
         let Some(tab) = self.by_browser.get(&browser).copied() else { return };
-        let Some(b) = self.browser(tab) else { return };
-        let Some(f) = b.main_frame() else { return };
-        // Chỉ điền nếu khung chính vẫn là trang đó (trang có thể đã chuyển đi).
+        // Không gian riêng tư: không điền, không gợi ý.
+        if self.session.profile_of(tab) == "private" {
+            return;
+        }
+        let found = self.vault().find(&url).first().map(|l| l.username.clone());
+        let Some(user) = found else { return };
+        // Không điền ngay: hỏi trên thẻ của Deskway, người dùng bấm Điền mới điền.
+        self.pending_fill = Some((browser, url, user));
+        self.schedule_push();
+        // Bài thử tự động (không có người bấm): giả lập bấm Điền.
+        if std::env::var_os("DESKWAY_SELFTEST_PRESS_FILL").is_some() {
+            self.do_login_fill();
+        }
+    }
+
+    /// Điền mật khẩu đã lưu sau khi người dùng bấm Điền trên thẻ của Deskway. Mã điền chạy một lần, không để
+    /// lại hàm nào trên trang; chỉ điền vào khung chính khi nó vẫn đúng là trang đã hỏi.
+    fn do_login_fill(&mut self) {
+        let Some((browser, url, user)) = self.pending_fill.take() else { return };
+        let pass = self.vault().find(&url).iter().find(|l| l.username == user).map(|l| l.password.clone());
+        let Some(pass) = pass else { return };
+        let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) else { return };
         if crate::vault::norm_host(&crate::tasks::s(&f.url())) != crate::vault::norm_host(&url) {
             return;
         }
-        let js = format!(
-            "window.__dwFill&&window.__dwFill({},{});",
-            serde_json::to_string(&user).unwrap_or_default(),
-            serde_json::to_string(&pass).unwrap_or_default()
-        );
+        let js = fill_js(&user, &pass, false);
         f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://passwords")), 0);
         if std::env::var("DESKWAY_SELFTEST").is_ok() {
-            eprintln!("[deskway-login] đã điền cho {}", crate::vault::norm_host(&url));
+            eprintln!("[deskway-login] đã điền cho {} sau khi bấm Điền", crate::vault::norm_host(&url));
         }
     }
 
@@ -1334,14 +1389,25 @@ impl Shell {
         self.schedule_push();
     }
 
-    pub fn on_login_submit(&mut self, url: String, user: String, pass: String, generated: bool) {
+    pub fn on_login_submit(&mut self, browser: i32, url: String, user: String, pass: String) {
         if !self.settings.offer_save_passwords {
             return;
         }
+        // Không gian riêng tư: không hỏi lưu mật khẩu.
+        if let Some(tab) = self.by_browser.get(&browser).copied() {
+            if self.session.profile_of(tab) == "private" {
+                return;
+            }
+        }
         let host = crate::vault::norm_host(&url);
+        // Lưu không hỏi chỉ khi đúng là mật khẩu Deskway vừa tạo cho đúng trang này (trang không tự nhận được).
+        let generated = self.gen_pass.as_ref().map(|(h, p)| *h == host && *p == pass).unwrap_or(false);
         if generated && !host.is_empty() {
-            // Mật khẩu do Deskway tạo: lưu luôn như Chrome, không hỏi.
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-loginsave] lưu mật khẩu mạnh Deskway đã tạo cho {host}");
+            }
             self.pending_gen = None;
+            self.gen_pass = None;
             self.gen_done.insert(host.clone());
             self.pending_login = Some((url, user, pass, false));
             self.handle(Command::LoginSave { save: true, never: false });
@@ -3410,6 +3476,14 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.show_active();
             }
             Command::Go { text, new_tab } => {
+                // Địa chỉ nội bộ gõ thẳng: mở trang của Deskway, không đem đi tìm kiếm.
+                match text.trim().trim_end_matches('/').to_ascii_lowercase().as_str() {
+                    SETTINGS_URL => return self.handle(Command::OpenSettings),
+                    LIBRARY_URL => return self.handle(Command::OpenLibrary { section: "history".into() }),
+                    "deskway://desk" => return self.ui_call("openDesk()"),
+                    "deskway://spaces" => return self.ui_call("openOverview()"),
+                    _ => {}
+                }
                 let u = to_url(&text, &self.settings);
                 if u.is_empty() {
                     return;
@@ -4472,13 +4546,23 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
+            Command::LoginFill { fill } => {
+                if fill {
+                    self.do_login_fill();
+                } else {
+                    self.pending_fill = None;
+                }
+                self.schedule_push();
+            }
             Command::GenPassword { use_it } => {
                 if let Some((browser, url)) = self.pending_gen.take() {
                     if use_it {
                         if let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) {
                             // Chỉ điền khi khung chính vẫn là trang đó.
                             if crate::vault::norm_host(&crate::tasks::s(&f.url())) == crate::vault::norm_host(&url) {
-                                f.execute_java_script(Some(&cs("window.__dwGenFill&&window.__dwGenFill();")), Some(&cs("deskway://passwords")), 0);
+                                let pass = strong_password();
+                                f.execute_java_script(Some(&cs(&fill_js("", &pass, true))), Some(&cs("deskway://passwords")), 0);
+                                self.gen_pass = Some((crate::vault::norm_host(&url), pass));
                                 self.ui_call("__dw.toast('Đã điền mật khẩu mạnh. Bấm đăng ký là Deskway lưu lại')");
                             }
                         }
@@ -4777,6 +4861,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             // Mặt bàn: trang thanh bên phủ cả cửa sổ; các trang web vẫn nằm nguyên bên dưới, không tải lại.
             ctrl.set_bounds(Some(&Rect { x: 0, y: 0, width: size.width, height: size.height }));
             if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
+            self.set_bar_halo(None);
             return;
         }
         if self.center_bar {
@@ -4789,11 +4874,73 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             let y = (size.height / 7).clamp(40, 140);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
             if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
+            self.set_bar_halo(Some(Rect { x, y, width, height }));
             return;
         }
+        self.set_bar_halo(None);
         let x = if self.settings.sidebar_right { size.width - handlers::sidebar_width() } else { 0 };
         ctrl.set_bounds(Some(&Rect { x, y: 0, width: handlers::sidebar_width(), height: size.height }));
         if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
+    }
+
+    /// Thanh lệnh nổi là một lớp nổi góc vuông, không vẽ được bóng hay góc bo ra ngoài nó (Windows).
+    /// Trang đang xem vẽ thay: một lớp làm tối nhẹ và một khung bo tròn có bóng cùng màu với thanh lệnh,
+    /// rộng hơn thanh lệnh 8 px mỗi phía; thanh lệnh nằm gọn trong khung đó nên nhìn ra là một bảng bo tròn nổi hẳn.
+    fn set_bar_halo(&self, r: Option<Rect>) {
+        let key = r.as_ref().map(|r| (r.x, r.y, r.width, r.height));
+        if self.bar_halo.get() == key {
+            return;
+        }
+        self.bar_halo.set(key);
+        const OFF: &str = "(()=>{const s=document.getElementById('__dwBarScrim');if(s)s.remove();})();";
+        let dark = {
+            let c = self.chrome_rgb;
+            ((c >> 16) & 255) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114 < 128_000
+        };
+        let (bg, ring, scrim) = if dark { ("#24262c", "rgba(235,238,245,.10)", "rgba(0,0,0,.42)") } else { ("#ffffff", "rgba(20,24,40,.10)", "rgba(16,20,32,.26)") };
+        let mut tabs: Vec<TabId> = self.visible_tabs();
+        // Tắt: gỡ ở mọi trang đã vẽ (người dùng có thể đã chuyển tab khi thanh lệnh còn mở).
+        if r.is_none() {
+            for t in self.halo_tabs.borrow_mut().drain(..) {
+                if !tabs.contains(&t) {
+                    tabs.push(t);
+                }
+            }
+        } else {
+            let mut ht = self.halo_tabs.borrow_mut();
+            for t in &tabs {
+                if !ht.contains(t) {
+                    ht.push(*t);
+                }
+            }
+        }
+        for t in tabs {
+            let Some(b) = self.browser(t) else { continue };
+            let Some(f) = b.main_frame() else { continue };
+            let js = match &r {
+                None => OFF.to_string(),
+                Some(r) => {
+                    let Some(view) = self.live.get(&t) else { continue };
+                    let mut o = Point { x: 0, y: 0 };
+                    if View::from(view).convert_point_to_window(Some(&mut o)) == 0 {
+                        continue;
+                    }
+                    let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+                    const M: i32 = 8;
+                    let (x, y) = (((r.x - M - o.x) as f64) / z, ((r.y - M - o.y) as f64) / z);
+                    let (w, h) = (((r.width + 2 * M) as f64) / z, ((r.height + 2 * M) as f64) / z);
+                    let rad = 18.0 / z;
+                    format!(
+                        "(()=>{{let s=document.getElementById('__dwBarScrim');if(!s){{s=document.createElement('div');s.id='__dwBarScrim';\
+Object.assign(s.style,{{position:'fixed',inset:'0',background:'{scrim}',zIndex:'2147483646',pointerEvents:'none',opacity:'0',transition:'opacity .12s ease-out'}});\
+const h=document.createElement('div');h.id='__dwBarHalo';s.appendChild(h);(document.documentElement||document.body).appendChild(s);requestAnimationFrame(()=>{{s.style.opacity='1';}});}}\
+Object.assign(s.firstChild.style,{{position:'fixed',left:'{x:.1}px',top:'{y:.1}px',width:'{w:.1}px',height:'{h:.1}px',borderRadius:'{rad:.1}px',background:'{bg}',\
+boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,.18)'}});}})();"
+                    )
+                }
+            };
+            f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://bar")), 0);
+        }
     }
 
     fn active_host(&self) -> String {
@@ -4850,6 +4997,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
+        if self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.is_loading() == 0).unwrap_or(false) {
+            for n in crate::safefile::take_notices() {
+                self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&n).unwrap_or_default()));
+            }
+        }
         // Mặt bàn, thanh bên nổi, toàn màn hình hay màu nền vừa đổi: đặt lại góc bo khung trang.
         if !self.temp_ctx {
             let v = self.visible_tabs();
@@ -4873,6 +5026,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 if let Some((_, url)) = &self.pending_gen {
                     v.push(serde_json::json!({"kind": "genpw", "origin": crate::vault::norm_host(url)}));
+                }
+                if let Some((b, url, user)) = &self.pending_fill {
+                    if self.by_browser.get(b).map(|t| front.contains(t)).unwrap_or(false) {
+                        v.push(serde_json::json!({"kind": "fill", "origin": crate::vault::norm_host(url), "user": user}));
+                    }
                 }
                 v
             }),

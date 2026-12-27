@@ -35,7 +35,8 @@ pub fn window_destroyed() {
 }
 
 /// Tìm ô đăng nhập trên trang (cả khi trang vẽ ô muộn bằng JavaScript) rồi báo cho Deskway một lần.
-/// Deskway tự lấy địa chỉ khung chính để tìm mật khẩu, rồi gọi __dwFill(tên, mật khẩu).
+/// Deskway tự lấy địa chỉ khung chính để tìm mật khẩu và chỉ điền khi người dùng bấm Điền trên thẻ của Deskway
+/// (không qua hàm nào trang thay được).
 /// Xem nhanh bằng Alt+bấm hoặc Ctrl+bấm (Shift+bấm đi đường mở cửa sổ mới của Chromium).
 const GLANCE_JS: &str = "(()=>{if(window.__dwGk)return;window.__dwGk='KEY';document.addEventListener('click',e=>{if(e.button!==0||e.shiftKey)return;\
 const m=window.__dwGk==='alt'?(e.altKey&&!e.ctrlKey):(e.ctrlKey&&!e.altKey);if(!m)return;const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;\
@@ -48,11 +49,7 @@ const users=()=>[...document.querySelectorAll('input[autocomplete~=username],inp
 const check=()=>{if(!askedNew)for(const t of pw())askNew(t,false);if(sent)return;if(pw().length||users().length){sent=true;console.log('[deskway-login]');}};\
 const set=(e,v)=>{if(!e||e.value)return;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);\
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};\
-window.__dwFill=(u,p)=>{const ps=pw().filter(e=>!(e.getAttribute('autocomplete')||'').includes('new-password'));const box=ps[0];let user=null;\
-if(box){const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type));\
-user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||users()[0];set(box,p);}\
-else user=users()[0];if(u)set(user,u);};\
-let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>window.__dwGen&&e.value===window.__dwGen)||pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value,g:window.__dwGen===box.value?1:0}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;console.log('[deskway-newpw]');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);window.__dwGenFill=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';const s='!@#$%&*-_?';const r=new Uint32Array(18);crypto.getRandomValues(r);let p='';for(let i=0;i<16;i++)p+=a[r[i]%a.length];p=p.slice(0,8)+s[r[16]%s.length]+p.slice(8,15)+String(r[17]%10);window.__dwGen=p;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');for(const e of pw()){if((e.getAttribute('autocomplete')||'').includes('current-password'))continue;d.set.call(e,p);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}};document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
+let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;console.log('[deskway-newpw]');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
 mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});\
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
@@ -179,6 +176,15 @@ wrap_client! {
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(msg) = message else { return 0 };
+            if source_process == ProcessId::RENDERER && s(&msg.name()) == crate::cold::MSG_TRIM_REPLY {
+                if let (Ok(dir), Some(a)) = (std::env::var("DESKWAY_SELFTEST"), msg.argument_list()) {
+                    let _ = std::fs::write(
+                        std::path::Path::new(&dir).join(format!("trim-{}.txt", a.int(0))),
+                        format!("ok={} truoc={} MB sau={} MB", a.int(1) != 0, a.int(2), a.int(3)),
+                    );
+                }
+                return 1;
+            }
             if source_process != ProcessId::RENDERER || s(&msg.name()) != crate::cold::MSG_MEM_REPLY {
                 return 0;
             }
@@ -586,9 +592,8 @@ wrap_display_handler! {
                         if let (Some(url), Ok(v)) = (b.main_frame().map(|f| s(&f.url())), serde_json::from_str::<serde_json::Value>(rest)) {
                             let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect::<String>();
                             let p = v.get("p").and_then(|x| x.as_str()).unwrap_or("").chars().take(500).collect::<String>();
-                            let generated = v.get("g").and_then(|x| x.as_i64()) == Some(1);
                             if !p.is_empty() && crate::vault::can_fill(&url) {
-                                defer(move |sh| sh.on_login_submit(url, u, p, generated));
+                                defer(move |sh| sh.on_login_submit(id, url, u, p));
                             }
                         }
                         return 1;

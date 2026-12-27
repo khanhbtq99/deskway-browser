@@ -952,3 +952,9 @@ body.bar-top .top .nav { gap: 0; }
   .foot { gap: 0; }
   .foot .ico { width: 24px; }
 }
+
+/* Thanh lệnh nổi: trang phía sau vẽ khung bo tròn có bóng và làm tối (lớp nổi không có bóng được), nên khung
+   thanh lệnh không viền; ô gõ to hơn. */
+body.centerbar #app { box-shadow: none !important; }
+body.centerbar .bar { height: 50px; font-size: 17px; border-radius: 12px; }
+body.centerbar .bar input { font-size: 17px; }

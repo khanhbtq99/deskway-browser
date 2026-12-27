@@ -112,6 +112,25 @@ Cmd '{"cmd":"settings","patch":{"compact":true}}'; Start-Sleep 3; Away
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha noi"); Start-Sleep 3
 Shot "6-thanh-lenh-noi.jpg"
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+# Thanh lệnh nổi trên trang trắng (Cài đặt) với địa chỉ nội bộ, rồi giao diện tối.
+Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; Away
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1.5
+Shot "6b-thanh-lenh-noi-cai-dat.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("github"); Start-Sleep 2.5
+Shot "6c-thanh-lenh-noi-toi.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 1
+[W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+[System.Windows.Forms.SendKeys]::SendWait("^l"); Start-Sleep 1
+[System.Windows.Forms.SendKeys]::SendWait("thoi tiet"); Start-Sleep 2.5
+Shot "6d-thanh-lenh-noi-toi-trang-nhieu-hinh.jpg"
+[System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2
 Cmd '{"cmd":"settings","patch":{"compact":false}}'; Start-Sleep 2
 # Boost nổi ra ngoài thanh bên.
 Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2; Away

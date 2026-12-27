@@ -56,27 +56,24 @@ pub struct Vault {
 }
 
 impl Vault {
+    /// Kho không giải mã hay không đọc được (kể cả DPAPI lỗi): file được để riêng, không bị ghi đè; khôi phục
+    /// từ bản sao lưu nếu có (xem safefile), và báo người dùng.
     pub fn open(profile: &Path) -> Vault {
         let path = profile.join("passwords.bin");
-        let logins = std::fs::read(&path)
-            .ok()
-            .and_then(|b| unprotect(&b, profile))
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let logins = crate::safefile::load(&path, "Kho mật khẩu", |b| {
+            unprotect(b, profile).and_then(|b| serde_json::from_slice::<Vec<Login>>(&b).ok())
+        })
+        .value()
+        .unwrap_or_default();
         Vault { path, logins }
     }
 
+    /// Không xoá file khi kho rỗng (trước đây xoá): ghi kho rỗng đã mã hoá, bản cũ còn trong bản sao lưu.
     pub fn save(&self) -> Result<(), String> {
-        if self.logins.is_empty() {
-            let _ = std::fs::remove_file(&self.path);
-            return Ok(());
-        }
         let profile = self.path.parent().unwrap_or(Path::new("."));
         let data = serde_json::to_vec(&self.logins).map_err(|e| e.to_string())?;
         let enc = protect(&data, profile)?;
-        let tmp = self.path.with_extension("tmp");
-        std::fs::write(&tmp, enc).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+        crate::safefile::write(&self.path, &enc).map_err(|e| e.to_string())
     }
 
     /// Thêm từ CSV; trùng tên miền và tên đăng nhập thì thay bằng bản mới. Trả về (đã thêm, đã thay, bỏ qua).
@@ -286,6 +283,37 @@ fn unprotect(data: &[u8], profile: &Path) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn broken_vault_is_kept_and_not_overwritten() {
+        let d = std::env::temp_dir().join(format!("dw-vault-broken-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut v = Vault::open(&d);
+        v.logins.push(Login { url: "https://a.example/".into(), username: "an".into(), password: "bi-mat-1".into(), note: String::new() });
+        v.save().unwrap();
+        // Giải mã không được (như DPAPI lỗi hay file bị cắt): kho mở rỗng, file cũ để riêng.
+        for junk in [&b""[..], &b"\x01\x02\x03"[..]] {
+            std::fs::write(d.join("passwords.bin"), junk).unwrap();
+            std::fs::remove_file(crate::safefile::backup_path(&d.join("passwords.bin"), 1)).ok();
+            let v2 = Vault::open(&d);
+            assert!(v2.logins.is_empty());
+            v2.save().unwrap();
+            let kept = std::fs::read_dir(&d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("passwords.bin.broken-")).count();
+            assert!(kept >= 1);
+        }
+        // Có bản sao lưu tốt: khôi phục được.
+        let d2 = d.join("b");
+        std::fs::create_dir_all(&d2).unwrap();
+        std::fs::copy(d.join("passwords.key"), d2.join("passwords.key")).ok();
+        let mut v = Vault::open(&d2);
+        v.logins.push(Login { url: "https://a.example/".into(), username: "an".into(), password: "bi-mat-1".into(), note: String::new() });
+        v.save().unwrap();
+        std::fs::copy(d2.join("passwords.bin"), crate::safefile::backup_path(&d2.join("passwords.bin"), 1)).unwrap();
+        std::fs::write(d2.join("passwords.bin"), b"hong").unwrap();
+        assert_eq!(Vault::open(&d2).logins.len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     const OPERA: &str = "name,url,username,password,note\r\n\
         github.com,https://github.com/session,an,\"p,a\"\"ss\",\r\n\

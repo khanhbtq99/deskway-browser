@@ -5,6 +5,16 @@ edition = "2021"
 description = "Trình duyệt nhẹ, tab dọc, đảo tab, chặn quảng cáo sẵn. Vỏ Rust trên nhân Chromium (CEF)."
 license = "MIT"
 
+[lib]
+# Deskway.dll cho bootstrap.exe của CEF (sandbox Windows); bản chạy thẳng dùng cùng thư viện.
+name = "deskway_core"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "deskway"
+path = "src/main.rs"
+
 [features]
 default = []
 # Chỉ để kiểm tra biên dịch khi không có thư viện CEF (không chạy được).

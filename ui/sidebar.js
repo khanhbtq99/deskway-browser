@@ -679,6 +679,13 @@ function renderCards() {
         <button class="btn" data-act="genpw-no">Không</button></div></div>`;
       continue;
     }
+    if (p.kind === "fill") {
+      h += `<div class="card"><div class="t">Điền mật khẩu đã lưu cho ${esc(p.origin)}?</div>
+        ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
+        <div class="row"><button class="btn primary" data-act="login-fill">Điền</button>
+        <button class="btn" data-act="login-fill-no">Không</button></div></div>`;
+      continue;
+    }
     if (p.kind === "login") {
       h += `<div class="card"><div class="t">${p.update ? "Cập nhật" : "Lưu"} mật khẩu cho ${esc(p.origin)}?</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
@@ -715,8 +722,21 @@ function renderDownloads() {
     : `<div class="stat">Chưa có gì.</div>`) + (list.some((d) => d.state !== "running") ? `<button class="link-btn" data-dl="clear">Xoá danh sách đã xong</button>` : "");
 }
 
+// Trang nội bộ của Deskway: gõ địa chỉ hay tên đều mở đúng trang, hiện tên dễ đọc thay cho địa chỉ.
+const INTERNAL = [
+  ["deskway://settings", "Cài đặt", "cai dat settings", () => send({ cmd: "open_settings" })],
+  ["deskway://library", "Thư viện (lịch sử, dấu trang)", "thu vien library lich su history", () => send({ cmd: "open_library", section: "history" })],
+  ["deskway://desk", "Mặt bàn", "mat ban desk", () => openDesk()],
+  ["deskway://spaces", "Mọi không gian", "moi khong gian spaces workspaces", () => openOverview()],
+];
+function internalOf(q) {
+  const t = (q || "").trim().toLowerCase().replace(/\/+$/, "");
+  return INTERNAL.find(([u]) => t === u);
+}
 function prettyUrl(u) {
   if (!u) return "";
+  const inn = INTERNAL.find(([x]) => u === x || u.startsWith(x + "?") || u.startsWith(x + "#"));
+  if (inn) return inn[1];
   if (u.startsWith("file:") && u.includes("newtab.html")) return "";
   try { const x = new URL(u); return x.protocol.startsWith("http") ? x.host.replace(/^www\./, "") + (x.pathname !== "/" ? x.pathname : "") : u; }
   catch { return u; }
@@ -939,7 +959,10 @@ function buildSuggestions(list) {
       for (const [names, label] of hit) out.push({ type: "kw", title: label, kw: names[0] });
     }
   }
-  if (q) out.push({ type: "go", title: q, url: "" });
+  // Địa chỉ nội bộ (deskway://...): mở trang đó, không tìm kiếm.
+  const inn = internalOf(q) || (q.toLowerCase().startsWith("deskway://") ? INTERNAL.find(([u]) => u.startsWith(q.toLowerCase().replace(/\/+$/, ""))) : null);
+  if (inn) { out.push({ type: "action", title: inn[1], run: inn[3], internal: inn[0] }); }
+  else if (q) out.push({ type: "go", title: q, url: "" });
   if (q.length >= 2 && barMode !== "find") {
     const f = fold(q).replace(/^>\s*/, "");
     const words = f.split(/\s+/).filter(Boolean);
@@ -992,6 +1015,7 @@ function renderSuggest() {
       return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg><span class="t">= ${esc(s.title)}</span><span class="k">Enter để chép</span></div>`;
     }
     if (s.type === "action") {
+      if (s.internal) return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">Mở ${esc(s.title)}<br><span class="u">${esc(s.internal)}</span></span><span class="k">Enter</span></div>`;
       return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${esc(s.title)}</span><span class="k">Lệnh</span></div>`;
     }
     if (s.type === "search") {
@@ -1174,6 +1198,8 @@ function doAct(a) {
     case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
     case "genpw-yes": return send({ cmd: "gen_password", use_it: true });
     case "genpw-no": return send({ cmd: "gen_password", use_it: false });
+    case "login-fill": return send({ cmd: "login_fill", fill: true });
+    case "login-fill-no": return send({ cmd: "login_fill", fill: false });
     case "login-save": return send({ cmd: "login_save", save: true });
     case "login-no": return send({ cmd: "login_save", save: false });
     case "login-never": return send({ cmd: "login_save", save: false, never: true });

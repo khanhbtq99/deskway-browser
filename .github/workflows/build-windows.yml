@@ -109,6 +109,14 @@ jobs:
           } elseif ($engine -eq "official") {
             export-cef-dir --force $cef
           } else { throw "ci/engine.txt không hợp lệ: $engine" }
+          # Sandbox Windows (CEF M138+): cần bootstrap.exe của CEF và Deskway dạng DLL; in ra để kiểm.
+          "Tệp .exe trong nhân: $((Get-ChildItem $cef -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', ')"
+          if ($engine -eq "vetra") {
+            $inc = Join-Path $env:RUNNER_TEMP "cef-inc"; New-Item -ItemType Directory -Force $inc | Out-Null
+            tar -xjf $f -C $inc --wildcards "*/include/*" 2>$null
+            $hits = Get-ChildItem $inc -Recurse -Filter *.h | Select-String -Pattern "RunWinMain|RunConsoleMain|cef_version_info_t" -List
+            foreach ($x in $hits) { "SANDBOX-H $($x.Path)"; Get-Content $x.Path | Where-Object { $_ -notmatch '^\s*//' -and $_.Trim() } | Select-Object -First 80 }
+          }
           "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
           "DESKWAY_ENGINE=$engine" | Out-File -FilePath $env:GITHUB_ENV -Append
           "Nhân: $engine"
@@ -125,12 +133,27 @@ jobs:
         run: |
           $out = "dist/Deskway"
           New-Item -ItemType Directory -Force $out | Out-Null
-          Copy-Item target/release/deskway.exe $out/Deskway.exe
+          # Sandbox Chromium (CEF M138+): Deskway.exe là bootstrap.exe của CEF (mang biểu tượng, tên Deskway),
+          # nạp Deskway.dll (mã Deskway) và bật sandbox cho các tiến trình con. Không có bootstrap.exe thì chạy thẳng, không sandbox.
+          $boot = Join-Path $env:CEF_PATH "bootstrap.exe"
+          if (Test-Path $boot) {
+            Copy-Item $boot $out/Deskway.exe
+            Copy-Item target/release/deskway_core.dll $out/Deskway.dll
+            ./ci/copy-exe-resources.ps1 -From target/release/deskway.exe -To $out/Deskway.exe
+            "Sandbox: Deskway.exe (bootstrap của CEF) + Deskway.dll"
+          } else {
+            Copy-Item target/release/deskway.exe $out/Deskway.exe
+            "::warning::Nhân không có bootstrap.exe: bản này chạy không có sandbox"
+          }
           # Thư viện và tài nguyên Chromium phải nằm cạnh file chạy.
           Get-ChildItem $env:CEF_PATH -File | Where-Object { $_.Extension -in ".dll",".pak",".dat",".bin",".json" } | Copy-Item -Destination $out
           Copy-Item -Recurse -Force (Join-Path $env:CEF_PATH "locales") $out
           Compress-Archive -Path $out -DestinationPath dist/Deskway-windows-x64.zip -Force
           Get-ChildItem dist -Recurse | Measure-Object -Property Length -Sum | % { "Tổng: {0:N0} MB" -f ($_.Sum / 1MB) }
+
+      - name: Sandbox Chromium cho từng tiến trình con
+        shell: pwsh
+        run: ./ci/win-sandbox.ps1 -Dir dist/Deskway
 
       - name: Kiểm tra số phiên bản trong file chạy
         shell: pwsh
@@ -349,6 +372,7 @@ jobs:
           path: |
             ${{ runner.temp }}/dumps/*
             target/release/deskway.pdb
+            target/release/deskway_core.pdb
           if-no-files-found: ignore
           retention-days: 7
 

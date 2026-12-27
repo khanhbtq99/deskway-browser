@@ -173,6 +173,16 @@ wrap_render_process_handler! {
             let bytes = crate::cold::trim_self();
             if std::env::var("DESKWAY_SELFTEST").is_ok() {
                 eprintln!("[deskway-cold] trim pid {} {} MB vùng nhớ trong {} ms", std::process::id(), bytes >> 20, t.elapsed().as_millis());
+                let (ok, before, after) = crate::cold::LAST_TRIM.with(|c| c.get());
+                if let (Some(frame), Some(mut r)) = (frame, process_message_create(Some(&CefString::from(crate::cold::MSG_TRIM_REPLY)))) {
+                    if let Some(a) = r.argument_list() {
+                        a.set_int(0, std::process::id() as i32);
+                        a.set_int(1, ok as i32);
+                        a.set_int(2, before as i32);
+                        a.set_int(3, after as i32);
+                    }
+                    frame.send_process_message(ProcessId::BROWSER, Some(&mut r));
+                }
             }
             1
         }

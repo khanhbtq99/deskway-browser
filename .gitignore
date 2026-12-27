@@ -1,3 +1,9 @@
 /target
 /dist
+/dist-linux
 *.tmp
+*.old-*
+selftest/
+# Khoá ký bản cập nhật: không bao giờ đưa vào repo.
+deskway-update-keys.txt
+*.key
