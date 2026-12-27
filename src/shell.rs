@@ -117,6 +117,7 @@ pub fn install_ui() -> String {
         }
     }
     let _ = std::fs::create_dir_all(dir.join("fonts"));
+    let _ = std::fs::create_dir_all(dir.join("icons"));
     for (name, body) in crate::ui::FONTS {
         let path = dir.join(name);
         if std::fs::read(&path).map(|b| b != *body).unwrap_or(true) {

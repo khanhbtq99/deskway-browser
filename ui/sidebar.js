@@ -170,10 +170,24 @@ function favSave() {
   if (keys.length > 1500) for (const k of keys.slice(0, keys.length - 1500)) delete FAVS[k];
   try { localStorage.setItem("dw.fav", JSON.stringify(FAVS)); } catch (e) {}
 }
+// Biểu tượng đóng gói sẵn của các trang nhắn tin hay ghim ở đầu thanh bên: có ngay từ lần mở đầu, không chờ mạng
+// (trang chưa đăng nhập hay chặn favicon.ico thì ô bị trống).
+const FAV_KIT = { "messenger.com": "messenger", "chat.zalo.me": "zalo", "web.telegram.org": "telegram" };
 function favFor(url) {
   const h = hostOf(url || ""); if (!h) return "";
+  if (FAV_KIT[h]) return `icons/${FAV_KIT[h]}.png`;
   return FAVS[h] || FAVS[baseDomain(h)] || "";
 }
+
+// Biểu tượng tải hỏng: nhớ lại để các lần vẽ sau dùng chữ cái luôn, không nháy qua lại giữa ô trống và chữ.
+const FAV_BAD = new Set();
+window.addEventListener("online", () => FAV_BAD.clear());
+document.addEventListener("error", (e) => {
+  const im = e.target;
+  if (!im || im.tagName !== "IMG" || !im.dataset || im.dataset.l == null) return;
+  FAV_BAD.add(im.getAttribute("src"));
+  im.replaceWith(Object.assign(im.ownerDocument.createElement("span"), { className: "fallback", textContent: im.dataset.l }));
+}, true);
 
 function fav(t, size = 16) {
   if ((!t.url || /newtab\.html/.test(t.url)) && !t.icon && !t.favicon) return `<svg class="nt-ico" viewBox="0 0 24 24" style="width:${size}px;height:${size}px"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg>`;
@@ -182,8 +196,8 @@ function fav(t, size = 16) {
   // Chữ thay biểu tượng: lấy chữ đầu của tên trang (vnexpress.net -> V), không lấy chữ đầu tiêu đề ("Báo VnExpress" -> B).
   const host = /^https?:/.test(t.url || "") ? hostOf(t.url).replace(/^www\./, "") : "";
   const letter = esc((host || t.title || t.url || "?").charAt(0).toUpperCase());
-  if (t.favicon) {
-    return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'fallback',textContent:'${letter}'}))">`;
+  if (t.favicon && !FAV_BAD.has(t.favicon)) {
+    return `<img src="${esc(t.favicon)}" width="${size}" height="${size}" alt="" data-l="${letter}">`;
   }
   return `<span class="fallback">${letter}</span>`;
 }

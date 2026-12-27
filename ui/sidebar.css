@@ -978,3 +978,7 @@ body.centerbar .bar input { font-size: 17px; }
 .card.perm .x:hover { background: var(--hover); color: var(--fg); }
 .card.perm .x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .card .row.wrap { flex-wrap: wrap; row-gap: 6px; }
+/* Biểu tượng đóng gói sẵn đã có nền và màu riêng: không cần tấm trắng lót ở giao diện tối. */
+:root:not([data-theme="light"]) :is(.pin, .pn, .tab .fav, .dsheet .tt .fav, .mp-row .fav, .sug) img[src^="icons/"]:not(.shot) { background: none; box-shadow: none; }
+.pn img[src^="icons/"], .pin img[src^="icons/"] { width: 22px; height: 22px; border-radius: 0; }
+
