@@ -531,7 +531,8 @@ function render() {
   pendingRender = false;
   const st = S.settings || {};
   // Khung xem nhanh che trang: thẻ nổi của trang tạm ẩn.
-  if (!!S.peek !== render.peek) { render.peek = !!S.peek; popsForDesk(); }
+  const cb = document.body.classList.contains("centerbar");
+  if (!!S.peek !== render.peek || cb !== render.cb) { render.peek = !!S.peek; render.cb = cb; popsForDesk(); }
   if (topOn) requestAnimationFrame(topDragSync);
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
@@ -772,6 +773,7 @@ function topFloatOn() {
   unpark("bar", $(".bar-wrap"));
   document.body.classList.add("centerbar");
   send({ cmd: "peek", on: true, center: true });
+  popsForDesk();
 }
 function topFloatOff() {
   if (!topFloatOn.on) return;
@@ -792,6 +794,7 @@ function openBar(mode) {
     document.body.classList.toggle("centerbar", center);
     document.body.classList.toggle("floating", !center);
     send({ cmd: "peek", on: true, center });
+    if (center) popsForDesk();
   }
   const bar = $("#bar"), input = $("#bar-input");
   bar.classList.add("focus");
@@ -2117,7 +2120,7 @@ function popsForDesk() {
 function popFit(name, el) {
   const p = POPS[name];
   if (!p || !p.ready) return;
-  if (deskOpen || (S && S.peek)) { if (p.shown) popShow(name, null); return; }
+  if (deskOpen || (S && S.peek) || document.body.classList.contains("centerbar")) { if (p.shown) popShow(name, null); return; }
   if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h < 8) { if (p.shown) popShow(name, null); return; }

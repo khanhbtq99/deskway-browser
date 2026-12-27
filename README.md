@@ -171,6 +171,16 @@ cargo test --release --features dox
 
 Hồ sơ người dùng nằm ở `%LOCALAPPDATA%\Deskway` (phiên tab `session.json`, cài đặt `settings.json`, danh sách lọc `adblock\`, dữ liệu Chromium `User Data\`). Đặt biến `DESKWAY_PROFILE` để dùng thư mục khác. Biến `DESKWAY_CHROMIUM_FLAGS` thêm cờ Chromium tuỳ ý.
 
+## Nhân Chromium và video MP4
+
+CEF chính thức không có bộ giải mã H.264 và AAC (lý do bản quyền), nên video MP4 (Facebook, TikTok) không phát. Từ bản 0.2.10x, Deskway dùng bản CEF dựng sẵn có các bộ giải mã này của [vetra-browser/cef-builds](https://github.com/vetra-browser/cef-builds), cùng phiên bản CEF 158.0.7 (Chromium 158.0.8127.108), bản Windows x64 "minimal":
+
+- Ghim đúng một file: tag `158.0.7+g8900448+chromium-158.0.8127.108-r2`, SHA-256 `5c3465bce753e882a1aa8f79066d2b85043c5c488b189e6f0f4ae119f077c3d8`. Mỗi lần dựng, CI kiểm SHA-256 và chứng nhận nguồn gốc (`gh attestation verify`, commit dựng `787db3476705596fd5750305feab36b98f9d546b`, workflow `build-platform.yml` trên máy GitHub). Không bao giờ lấy bản "mới nhất".
+- Khác CEF chính thức: cờ dựng `proprietary_codecs=true` (còn lại trùng mặc định của CEF) và một bản vá 8 file trong `media/` của Chromium. H.264 (và HEVC nếu máy có) giải bằng bộ giải mã phần cứng của Windows qua card đồ hoạ; AAC giải bằng Media Foundation của Windows. Không có bộ giải mã H.264/AAC phần mềm: máy không có giải mã H.264 phần cứng sẽ không phát được video MP4; Web Audio không giải được AAC.
+- Giấy phép: Chromium và CEF theo giấy phép BSD; FFmpeg đi kèm dựng kiểu "Chromium" (LGPL 2.1, không có bộ giải mã có bằng sáng chế); bộ giải mã H.264/AAC là của Windows. Danh sách đầy đủ trong `CREDITS.html` của CEF.
+- Chọn nhân ở `ci/engine.txt`: `vetra` hoặc `official`. Đổi về `official` rồi phát hành là máy người dùng tự cập nhật về nhân chính thức; hai nhân cùng phiên bản nên hồ sơ (tab, cookie, đăng nhập) dùng chung, đã thử đổi qua lại hai chiều.
+- Dự phòng nếu nguồn này ngừng cập nhật: tự dựng theo đúng công thức công khai của họ trên máy GitHub miễn phí.
+
 ## Đã kiểm tra và chưa kiểm tra
 
 Đã kiểm tra (ngày 23 và 24/12/2026):
