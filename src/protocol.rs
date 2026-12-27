@@ -99,6 +99,10 @@ pub enum Command {
     ExtensionList,
     /// Mở trang popup của tiện ích (thay cho biểu tượng trên thanh công cụ).
     ExtensionPopup { id: String },
+    /// Ghim hoặc bỏ ghim tiện ích trên thanh.
+    ExtPin { id: String, on: bool },
+    /// Mở trang của một tiện ích trong chrome://extensions (bật, tắt, quyền).
+    ExtPage { id: String },
     WebStore,
     Zoom { dir: i32 },
     /// Tìm trình duyệt khác trên máy để nhập dữ liệu.

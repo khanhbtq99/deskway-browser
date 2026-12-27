@@ -901,3 +901,45 @@ body.bar-top .top .nav { gap: 0; }
 .dtop > * { white-space: nowrap; flex: none; }
 .dtop .dn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .dtop .dm + .dsp + .dm, .dtop .dsp + .dm { display: none; } }
+
+/* Menu tiện ích (nút mảnh ghép): mỗi dòng là biểu tượng, tên, nút ghim. */
+.menu .mhead { padding: 6px 8px 2px; font-size: 11px; color: var(--fg-faint); }
+.menu .exrow { display: flex; align-items: center; gap: 2px; }
+.menu .exrow .exmain { flex: 1; min-width: 0; }
+.menu .exrow.off .exmain { color: var(--fg-faint); }
+.menu .exrow.off .exi { filter: grayscale(1); opacity: .55; }
+.menu .exi { width: 16px; height: 16px; flex: none; border-radius: 4px; display: grid; place-items: center; font-size: 10px; background: var(--card); }
+.menu img.exi { background: none; }
+.menu .expin { width: 32px; flex: none; justify-content: center; padding: 0; }
+.menu .expin svg { width: 15px; height: 15px; fill: none; stroke: var(--fg-faint); stroke-width: 1.6; stroke-linejoin: round; }
+.menu .expin svg.on { fill: var(--accent); stroke: var(--accent); }
+
+/* ---- Chỉnh giao diện đợt Dec 27: bớt ô vuông nặng, điều khiển cùng một kiểu ---- */
+/* Tab đang ngủ sâu (phủ băng): không đóng khung nữa, chỉ chữ nhạt và bông tuyết, như tab thường. */
+.tab.t-frozen { background: transparent; box-shadow: none; }
+.tab.t-frozen:hover { background: var(--hover); }
+.tab.t-frozen.active { background: var(--raised); }
+/* Ô tab ghim: thấp hơn, nền nhẹ, không viền khi rê. */
+.pin, .pn { height: 42px; border-radius: 10px; }
+.pin:hover, .pn:hover { background: var(--hover); box-shadow: none; }
+/* Nút "Tab mới" trong danh sách: chữ nhạt hơn tab thật để khỏi lẫn với tab tên "Tab mới". */
+.new-tab { color: var(--fg-faint); font-size: 13px; }
+.new-tab svg { opacity: .8; }
+/* Nhóm nút chọn (phông của Boost): một khối như ô chọn trong Cài đặt, thay cho bốn nút rời. */
+.boost .bst-fonts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--card); margin: 10px 0; }
+.boost .bst-fonts .btn { flex: 1; height: 28px; padding: 0 6px; border-radius: 7px; background: transparent; box-shadow: none; color: var(--fg-dim); font-size: 12px; }
+.boost .bst-fonts .btn:hover { background: var(--hover); color: var(--fg); }
+.boost .bst-fonts .btn.primary { background: var(--raised); color: var(--fg); box-shadow: var(--hi), 0 0 0 1px var(--line); }
+/* Thanh trượt: rãnh mảnh, nút tròn, màu nhấn của Deskway (thay cho thanh trượt mặc định của Windows). */
+.boost input[type="range"] { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; }
+.boost input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+.boost input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--raised); box-shadow: 0 0 0 1.5px var(--accent), var(--hi); }
+.boost input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accsoft); }
+/* Ô đánh dấu trong thẻ nổi: công tắc nhỏ như Cài đặt. */
+.card input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 26px; height: 16px; border-radius: 8px; background: var(--line); position: relative; cursor: pointer; transition: background .15s var(--ease); }
+.card input[type="checkbox"]::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s var(--ease); }
+.card input[type="checkbox"]:checked { background: var(--accent); }
+.card input[type="checkbox"]:checked::after { transform: translateX(10px); }
+.card input[type="checkbox"]:focus-visible, .btn:focus-visible, .menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.boost .bst-dark { display: flex; align-items: center; gap: 8px; color: var(--fg-dim); margin-left: 0; }
+.boost .hue:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

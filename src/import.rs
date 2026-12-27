@@ -505,6 +505,50 @@ pub struct Installed {
     /// Biểu tượng (file:// tới ảnh trong thư mục tiện ích), rỗng nếu không có.
     #[serde(default)]
     pub icon: String,
+    /// Đang bật (theo trạng thái Chromium lưu trong Preferences/Secure Preferences).
+    #[serde(default)]
+    pub enabled: bool,
+    /// Được ghim lên thanh (Deskway tự giữ danh sách; lần đầu lấy theo danh sách ghim của Chromium).
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+/// Trạng thái tiện ích Chromium lưu trong hồ sơ: (id -> đang bật), danh sách ghim.
+/// Chromium giữ `extensions.settings` trong Secure Preferences (bản mới) hoặc Preferences (bản cũ);
+/// thư mục Extensions có thể còn bản cũ của tiện ích đã gỡ, nên chỉ tính id có trong settings.
+pub fn extension_states(profile: &Path) -> Option<(std::collections::HashMap<String, bool>, Vec<String>)> {
+    let mut states = std::collections::HashMap::new();
+    let mut pinned: Vec<String> = vec![];
+    let mut found = false;
+    for f in ["Secure Preferences", "Preferences"] {
+        let Ok(t) = std::fs::read_to_string(profile.join(f)) else { continue };
+        let Ok(j) = serde_json::from_str::<Value>(&t) else { continue };
+        if let Some(obj) = j["extensions"]["settings"].as_object() {
+            found = true;
+            for (id, v) in obj {
+                if id.len() != 32 || states.contains_key(id) {
+                    continue;
+                }
+                // Tiện ích bị tắt: state = 0 (bản cũ) hoặc có lý do tắt (disable_reasons là số khác 0 hoặc mảng khác rỗng).
+                let reasons = &v["disable_reasons"];
+                let off_reason = reasons.as_u64().map(|n| n != 0).unwrap_or(false) || reasons.as_array().map(|a| !a.is_empty()).unwrap_or(false);
+                let off_state = v["state"].as_i64() == Some(0);
+                // Mục còn lại sau khi gỡ (chưa dọn) không có manifest/đường dẫn: coi là không cài.
+                if v["path"].is_null() && v["manifest"].is_null() && v["location"].is_null() {
+                    continue;
+                }
+                states.insert(id.clone(), !(off_reason || off_state));
+            }
+        }
+        if let Some(a) = j["extensions"]["pinned_extensions"].as_array() {
+            for x in a.iter().filter_map(|x| x.as_str()) {
+                if !pinned.iter().any(|p| p == x) {
+                    pinned.push(x.to_string());
+                }
+            }
+        }
+    }
+    found.then_some((states, pinned))
 }
 
 /// Tiện ích đã cài trong một hồ sơ Chromium (dùng cho chính Deskway).
@@ -545,9 +589,20 @@ pub fn installed_extensions(profile: &Path) -> Vec<Installed> {
             .and_then(|p| url::Url::from_file_path(&p).ok())
             .map(|u| u.to_string())
             .unwrap_or_default();
-        out.push(Installed { id, name, popup, icon });
+        out.push(Installed { id, name, popup, icon, enabled: true, pinned: false });
     }
     out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    // Bật hay tắt, có thật sự còn cài, ghim hay không: theo Preferences của Chromium (nếu đọc được).
+    if let Some((states, pins)) = extension_states(profile) {
+        out.retain_mut(|e| match states.get(&e.id) {
+            Some(on) => {
+                e.enabled = *on;
+                e.pinned = pins.iter().any(|p| *p == e.id);
+                true
+            }
+            None => false,
+        });
+    }
     out
 }
 
@@ -808,6 +863,32 @@ pub fn zen_spaces(v: &Value) -> Vec<ISpace> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extension_state_from_preferences() {
+        let dir = std::env::temp_dir().join(format!("dw-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ids = ["a".repeat(32), "b".repeat(32), "c".repeat(32), "d".repeat(32)];
+        for (i, id) in ids.iter().enumerate() {
+            let v = dir.join("Extensions").join(id).join("1.0");
+            std::fs::create_dir_all(&v).unwrap();
+            std::fs::write(v.join("manifest.json"), format!(r#"{{"name":"Ext {i}"}}"#)).unwrap();
+        }
+        // a: đang tắt (disable_reasons), b: bật chưa ghim, c: bật và ghim, d: thư mục sót lại sau khi gỡ.
+        let sp = format!(
+            r#"{{"extensions":{{"settings":{{"{a}":{{"location":1,"disable_reasons":[1]}},"{b}":{{"location":1,"state":1}},"{c}":{{"location":1}}}}}}}}"#,
+            a = ids[0], b = ids[1], c = ids[2]
+        );
+        std::fs::write(dir.join("Secure Preferences"), sp).unwrap();
+        std::fs::write(dir.join("Preferences"), format!(r#"{{"extensions":{{"pinned_extensions":["{}"]}}}}"#, ids[2])).unwrap();
+        let l = installed_extensions(&dir);
+        let get = |id: &str| l.iter().find(|e| e.id == id).map(|e| (e.enabled, e.pinned));
+        assert_eq!(get(&ids[0]), Some((false, false)));
+        assert_eq!(get(&ids[1]), Some((true, false)));
+        assert_eq!(get(&ids[2]), Some((true, true)));
+        assert_eq!(get(&ids[3]), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use serde_json::json;
 
     fn tmp(name: &str) -> PathBuf {

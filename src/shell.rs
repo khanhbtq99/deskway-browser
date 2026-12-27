@@ -86,6 +86,8 @@ macro_rules! glance_png {
             include_bytes!(concat!("../assets/glance/", $k, "-", $t, "@2x.png")) as &[u8],
             include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-hover@1x.png")) as &[u8],
             include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-hover@2x.png")) as &[u8],
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-press@1x.png")) as &[u8],
+            include_bytes!(concat!("../assets/glance/", $k, "-", $t, "-press@2x.png")) as &[u8],
         ]
     };
 }
@@ -2834,7 +2836,7 @@ impl Shell {
         self.peek_view = Some((view, ctrl, url));
         // Cột nút bên phải khung: đóng, mở thành tab, chia đôi.
         if let Some(bar) = panel_create(None) {
-            bar.set_to_box_layout(Some(&BoxLayoutSettings { horizontal: 0, between_child_spacing: 6, cross_axis_alignment: AxisAlignment::STRETCH, ..Default::default() }));
+            bar.set_to_box_layout(Some(&BoxLayoutSettings { horizontal: 0, between_child_spacing: 0, cross_axis_alignment: AxisAlignment::STRETCH, ..Default::default() }));
             let dark = {
                 let c = self.chrome_rgb;
                 let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
@@ -2847,7 +2849,7 @@ impl Shell {
             // Nút vẽ sẵn thành ảnh (nền bo góc, viền mảnh, nét rõ) cho sáng và tối: nền của nút chữ không hiện
             // trên lớp nổi, chỉ còn nét mảnh đen trên trang đang làm tối (khó thấy).
             let _ = (bgc, fg, hover);
-            let pngs: [(i32, &str, [&[u8]; 4], [&[u8]; 4]); 3] = [
+            let pngs: [(i32, &str, [&[u8]; 6], [&[u8]; 6]); 3] = [
                 (1, "Đóng (Esc)", glance_png!("close", "light"), glance_png!("close", "dark")),
                 (2, "Mở thành tab (Ctrl+O)", glance_png!("open", "light"), glance_png!("open", "dark")),
                 (3, "Chia đôi với tab đang xem", glance_png!("split", "light"), glance_png!("split", "dark")),
@@ -2863,12 +2865,13 @@ impl Shell {
                         }
                         i
                     };
-                    let (mut normal, mut hot) = (img(set[0], set[1]), img(set[2], set[3]));
+                    // Ba nút liền thành một thanh dọc bo tròn hai đầu (vẽ bởi tools/gen-glance.py), có ảnh riêng khi rê và khi bấm.
+                    let (mut normal, mut hot, mut down) = (img(set[0], set[1]), img(set[2], set[3]), img(set[4], set[5]));
                     b.set_image(ButtonState::NORMAL, normal.as_mut());
                     b.set_image(ButtonState::HOVERED, hot.as_mut());
-                    b.set_image(ButtonState::PRESSED, hot.as_mut());
+                    b.set_image(ButtonState::PRESSED, down.as_mut());
                     b.set_horizontal_alignment(HorizontalAlignment::CENTER);
-                    b.set_minimum_size(Some(&Size { width: 40, height: 40 }));
+                    b.set_minimum_size(Some(&Size { width: 36, height: 36 }));
                     b.set_ink_drop_enabled(0);
                     b.set_tooltip_text(Some(&cs(tip)));
                     let mut bv = View::from(&b);
@@ -2922,6 +2925,20 @@ impl Shell {
         Some(if now.is_empty() || now == "about:blank" { first.clone() } else { now })
     }
 
+    /// Gửi danh sách tiện ích cho thanh bên: thanh chỉ hiện tiện ích đang bật và được ghim,
+    /// mọi tiện ích khác nằm trong menu của nút mảnh ghép.
+    fn push_extensions(&mut self) {
+        let dir = profile().join("User Data").join("Default");
+        let mut list = crate::import::installed_extensions(&dir);
+        if let Some(pins) = &self.settings.ext_pins {
+            for e in &mut list {
+                e.pinned = pins.iter().any(|p| *p == e.id);
+            }
+        }
+        let v = serde_json::to_value(list).unwrap_or_default();
+        self.ui_call(&format!("__dw.extensions({v})"));
+    }
+
     fn layout_peek(&self) {
         if self.temp_ctx {
             return;
@@ -2937,7 +2954,7 @@ impl Shell {
         ctrl.set_bounds(Some(&r));
         ctrl.set_visible(1);
         if let Some(bar) = self.peek_extra.first() {
-            bar.set_bounds(Some(&Rect { x: r.x + r.width + 8, y: r.y, width: 40, height: 3 * 40 + 12 }));
+            bar.set_bounds(Some(&Rect { x: r.x + r.width + 10, y: r.y + 4, width: 36, height: 3 * 36 }));
             bar.set_visible(1);
         }
     }
@@ -3906,12 +3923,21 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Extensions => handlers::open_chrome_window("chrome://extensions"),
             Command::WebStore => handlers::open_chrome_window("https://chromewebstore.google.com/"),
-            Command::ExtensionList => {
+            Command::ExtensionList => self.push_extensions(),
+            Command::ExtPin { id, on } => {
                 let dir = profile().join("User Data").join("Default");
-                let list = crate::import::installed_extensions(&dir);
-                let v = serde_json::to_value(list).unwrap_or_default();
-                self.ui_call(&format!("__dw.extensions({v})"));
+                let mut pins = self.settings.ext_pins.clone().unwrap_or_else(|| {
+                    crate::import::extension_states(&dir).map(|(_, p)| p).unwrap_or_default()
+                });
+                pins.retain(|p| *p != id);
+                if on {
+                    pins.push(id);
+                }
+                self.settings.ext_pins = Some(pins);
+                self.settings.save(&profile());
+                self.push_extensions();
             }
+            Command::ExtPage { id } => handlers::open_chrome_window(&format!("chrome://extensions/?id={id}")),
             Command::ExtensionPopup { id } => {
                 let dir = profile().join("User Data").join("Default");
                 if let Some(e) = crate::import::installed_extensions(&dir).into_iter().find(|e| e.id == id) {

@@ -303,7 +303,7 @@ foreach ($u in $pages) {
       [W]::GetWindowRect($h, [ref]$r) | Out-Null
       $bx = $st.peek_bar[0]; $by = $st.peek_bar[1]
       $tries21++
-      Click ($r.L + $bx + 20) ($r.T + $by + 20 + $btn * 46)
+      Click ($r.L + $bx + 18) ($r.T + $by + 18 + $btn * 36)
       Start-Sleep 2.5
       Alive "nút $btn của khung xem nhanh ($u)"
       if ($p.HasExited) { break }

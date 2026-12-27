@@ -70,6 +70,8 @@ pub struct Settings {
     pub sidebar_icons: bool,
     /// Liên kết từ tab ghim ra trang khác mở bằng Glance (như Zen).
     pub pinned_glance: bool,
+    /// Tiện ích ghim lên thanh. None là chưa chỉnh lần nào: theo danh sách ghim của Chromium.
+    pub ext_pins: Option<Vec<String>>,
     /// Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ riêng (Little Zen).
     pub little_window: bool,
     /// CSS riêng cho giao diện Deskway (thanh bên), như mod giao diện của Zen.
@@ -137,6 +139,7 @@ impl Default for Settings {
             sidebar_right: false,
             sidebar_icons: false,
             pinned_glance: true,
+            ext_pins: None,
             little_window: false,
             ui_css: String::new(),
             external_space: 0,

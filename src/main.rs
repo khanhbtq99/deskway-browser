@@ -80,6 +80,14 @@ fn release_tools() -> bool {
             let _ = std::fs::write("deskway-build.json", update::build_info().to_string());
             true
         }
+        Some("--ext-list") => {
+            // Cho CI thử: đọc tiện ích của một thư mục hồ sơ Chromium (bật/tắt, ghim) như thanh tiện ích, ghi ra file.
+            if let (Some(dir), Some(out)) = (a.get(2), a.get(3)) {
+                let l = import::installed_extensions(std::path::Path::new(dir));
+                let _ = std::fs::write(out, serde_json::to_string(&l).unwrap_or_default());
+            }
+            true
+        }
         Some("--register-browser") => {
             // Cho CI thử: đăng ký với Windows rồi ghi kết quả.
             let r = default_browser::register();

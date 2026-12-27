@@ -724,8 +724,25 @@ function prettyUrl(u) {
 
 function renderExts() {
   const el = $("#exts");
-  el.innerHTML = extList.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
-    + (extList.length ? `<button class="ext more" data-ext-manage title="Quản lý tiện ích"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+  // Thanh chỉ hiện tiện ích đang bật và được ghim (như Chrome); mọi tiện ích khác nằm trong menu của nút mảnh ghép.
+  const shown = extList.filter((e) => e.enabled !== false && e.pinned);
+  el.innerHTML = shown.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
+    + (extList.length ? `<button class="ext more" data-ext-manage title="Tiện ích"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+}
+// Menu của nút mảnh ghép: tiện ích đang bật (bấm để mở, ghim hay bỏ ghim), tiện ích đang tắt (mở trang để bật).
+function extMenuHtml() {
+  const pinSvg = (on) => `<svg class="pin${on ? " on" : ""}" viewBox="0 0 24 24"><path d="M14 4l6 6-3 1-3 3 1 4-2 2-4-4-4 4-1-1 4-4-4-4 2-2 4 1 3-3z"/></svg>`;
+  const icon = (e) => e.icon ? `<img class="exi" src="${esc(e.icon)}" alt="">` : `<span class="exi fallback">${esc((e.name || "?")[0])}</span>`;
+  const on = extList.filter((e) => e.enabled !== false), off = extList.filter((e) => e.enabled === false);
+  return [
+    on.length ? `<div class="mhead">Đang bật</div>` : "",
+    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" title="${e.pinned ? "Bỏ ghim khỏi thanh" : "Ghim lên thanh"}">${pinSvg(e.pinned)}</button></div>`),
+    off.length ? `<div class="mhead">Đang tắt</div>` : "",
+    ...off.map((e) => `<div class="exrow off"><button class="exmain" data-m="extpage:${esc(e.id)}" title="Mở trang tiện ích để bật">${icon(e)}<span>${esc(e.name)}</span></button></div>`),
+    "<hr>",
+    item("extmanage", "Quản lý tiện ích"),
+    item("webstore", "Cửa hàng Chrome"),
+  ].join("");
 }
 function askExts() { send({ cmd: "extension_list" }); }
 setInterval(askExts, 15000);
@@ -734,7 +751,12 @@ setTimeout(askExts, 1500);
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ext-popup]");
   if (b) send({ cmd: "extension_popup", id: b.dataset.extPopup });
-  if (e.target.closest("[data-ext-manage]")) send({ cmd: "extensions" });
+  const m = e.target.closest("[data-ext-manage]");
+  if (m) {
+    // Mở menu ngay dưới nút (dùng chung đường hiện menu với chuột phải, chạy được cả ở thanh trên).
+    const r = m.getBoundingClientRect();
+    m.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 4, view: m.ownerDocument.defaultView }));
+  }
 });
 
 // ---------------- Thu gọn kiểu Zen: rê chuột ra mép trái để hiện thanh bên ----------------
@@ -1186,8 +1208,11 @@ document.addEventListener("contextmenu", (e) => {
   const head = e.target.closest("[data-island-head]");
   const sp = e.target.closest("[data-space]");
   const onBar = e.target.closest(".bar-wrap, .topbar");
+  const extBtn = e.target.closest("[data-ext-manage]");
   let html = "";
-  if (onBar && !tabEl) {
+  if (extBtn) {
+    html = extMenuHtml();
+  } else if (onBar && !tabEl) {
     const top = !!S.settings.bar_top;
     html = [
       item("barcopy", "Chép địa chỉ trang", "Ctrl+Shift+C"),
@@ -1334,6 +1359,13 @@ document.addEventListener("mousedown", (e) => {
 menu.addEventListener("click", (e) => {
   const el = e.target.closest("[data-m]");
   if (!el) return;
+  // Ghim hay bỏ ghim tiện ích: menu vẫn mở để chỉnh tiếp nhiều tiện ích.
+  if (el.dataset.m.startsWith("extpin:")) {
+    const [, a, b] = el.dataset.m.split(":");
+    extList = extList.map((x) => x.id === a ? { ...x, pinned: b === "true" } : x);
+    renderExts(); menu.innerHTML = extMenuHtml();
+    return send({ cmd: "ext_pin", id: a, on: b === "true" });
+  }
   menu.hidden = true;
   const [k, a, b] = el.dataset.m.split(":");
   const id = +a;
@@ -1343,6 +1375,11 @@ menu.addEventListener("click", (e) => {
     case "barcopy": if (S.activeUrl) __dw.copy(S.activeUrl); return;
     case "newwin": return send({ cmd: "new_window" });
     case "quit": return send({ cmd: "quit" });
+    case "extpop": return send({ cmd: "extension_popup", id: a });
+    case "extpin": extList = extList.map((x) => x.id === a ? { ...x, pinned: b === "true" } : x); renderExts(); return send({ cmd: "ext_pin", id: a, on: b === "true" });
+    case "extpage": return send({ cmd: "ext_page", id: a });
+    case "extmanage": return send({ cmd: "extensions" });
+    case "webstore": return send({ cmd: "web_store" });
     case "pin": return send({ cmd: "pin", tab: id, on: b === "true" });
     case "share": return send({ cmd: "share", tab: id, on: b === "true" });
     case "pinreset": return send({ cmd: "pin_url", tab: id, reset: true });
