@@ -322,6 +322,8 @@ jobs:
       - name: Thử tự cập nhật thật (từ 0.2.115, mất mạng, mất điện, file bị sửa, bản mới hỏng)
         # Chạy Deskway thật như người dùng, với máy chủ cập nhật trên chính máy này. Không qua thì không phát hành.
         if: ${{ env.HAS_KEY == 'true' && inputs.quick != true }}
+        # Ở main thì hỏng là chặn phát hành; ở nhánh thử thì chạy tiếp các bài sau.
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
         timeout-minutes: 45
         shell: pwsh
         env:
