@@ -482,6 +482,8 @@ pub struct Shell {
     /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
     corners: Vec<(u8, u32, OverlayController)>,
     corners_dead: Vec<OverlayController>,
+    corner_build_pending: bool,
+    corner_build_now: bool,
     /// Khung bo tròn có bóng và lớp làm tối do trang vẽ dưới thanh lệnh nổi (lần đặt gần nhất).
     bar_halo: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
     halo_tabs: std::cell::RefCell<Vec<TabId>>,
@@ -738,6 +740,8 @@ pub fn start() {
         content: None,
         corners: Vec::new(),
         corners_dead: Vec::new(),
+        corner_build_pending: false,
+        corner_build_now: false,
         bar_halo: std::cell::Cell::new(None),
         halo_tabs: std::cell::RefCell::new(Vec::new()),
         slot: None,
@@ -2099,11 +2103,25 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 /// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
     /// CORNER_R px ở bốn góc, vẽ phần ngoài cung tròn bằng đúng màu nền quanh trang (khử răng cưa, ảnh 1x và 2x).
     /// Ẩn khi toàn màn hình, khi mặt bàn mở và khi thanh bên nổi đè lên trang.
-    /// Gỡ các góc bo đã thay (ngoài lúc xếp bố cục).
-    fn reap_corners(&mut self) {
-        for oc in self.corners_dead.drain(..) {
-            oc.destroy();
+    /// Thêm hay gỡ lớp nổi góc bo chỉ ở một lượt riêng của vòng sự kiện, không bao giờ giữa lúc Chromium đang
+    /// xếp bố cục (on_layout_changed): cả AddChildView lẫn RemoveChildView lúc đó đều làm Chromium dừng hẳn.
+    fn schedule_corner_build(&mut self) {
+        if self.corner_build_pending {
+            return;
         }
+        self.corner_build_pending = true;
+        post_ui(|| {
+            defer(|sh| {
+                sh.corner_build_pending = false;
+                for oc in sh.corners_dead.drain(..) {
+                    oc.destroy();
+                }
+                sh.corner_build_now = true;
+                let v = sh.visible_tabs();
+                sh.place_corners(&v);
+                sh.corner_build_now = false;
+            })
+        });
     }
 
     fn place_corners(&mut self, visible: &[TabId]) {
@@ -2136,13 +2154,17 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 }
                 self.corners_dead.push(oc);
             }
-            post_ui(|| defer(|sh| sh.reap_corners()));
+            self.schedule_corner_build();
         }
         let mut used = vec![false; self.corners.len()];
         for (k, r) in want {
             let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].0 == k) {
                 Some(i) => i,
                 None => {
+                    if !self.corner_build_now {
+                        self.schedule_corner_build();
+                        continue;
+                    }
                     let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(k)), Some(&cs(""))) else { continue };
                     let png1 = corner_png(rgb, k, CORNER_R as u32);
                     let png2 = corner_png(rgb, k, 2 * CORNER_R as u32);

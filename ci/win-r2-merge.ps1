@@ -80,8 +80,8 @@ if ($okAll) { $st = Probe; Check "về không gian thường, Deskway còn chạ
 # ---------- 2. Hai cửa sổ cùng lúc ----------
 if (-not $script:p.HasExited) {
   Cmd '{"cmd":"new_window"}'; Start-Sleep 5
-  $st = Until { param($s) $s.windows -ge 2 }
-  Check "mở cửa sổ thứ hai" ($st.windows -ge 2) "(windows=$($st.windows))"
+  $st = Until { param($s) $s.test.windows -ge 2 }
+  Check "mở cửa sổ thứ hai" ($st.test.windows -ge 2) "(windows=$($st.test.windows))"
   Open "$ok/cua-so-2"; Start-Sleep 3; Shot "ghep-2-hai-cua-so.jpg"
   Check "hai cửa sổ: Deskway còn chạy" (Alive "hai cửa sổ")
 }
