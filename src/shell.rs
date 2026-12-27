@@ -32,7 +32,19 @@ fn cursor_dip() -> Option<Point> {
 fn esc_down() -> bool {
     #[cfg(windows)]
     unsafe {
-        return windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x1B) < 0;
+        // Bit cao: đang giữ; bit thấp: vừa bấm kể từ lần hỏi trước (bấm nhả rất nhanh vẫn bắt được).
+        return windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x1B) as u16 & 0x8001 != 0;
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// Nút chuột vẫn đang giữ: kết thúc kéo mà chưa nhả chuột là kéo bị huỷ (Esc), không phải thả.
+fn mouse_held() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+        return GetAsyncKeyState(0x01) < 0 || GetAsyncKeyState(0x02) < 0;
     }
     #[allow(unreachable_code)]
     false
@@ -4047,6 +4059,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::TabDragStart { tab } => {
                 handlers::TAB_DRAGGING.store(true, std::sync::atomic::Ordering::Relaxed);
+                // Xoá dấu "vừa bấm Esc" còn sót từ trước khi bắt đầu kéo.
+                let _ = esc_down();
                 let running = self.tab_drag.is_some();
                 self.tab_drag = Some((tab, false, None));
                 if !running {
@@ -4054,7 +4068,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::TabDragEnd { tab, inside } => {
-                let esc = self.tab_drag.as_ref().map(|(_, e, _)| *e).unwrap_or(false) || esc_down();
+                let esc = self.tab_drag.as_ref().map(|(_, e, _)| *e).unwrap_or(false) || esc_down() || mouse_held();
                 self.tab_drag = None;
                 handlers::TAB_DRAGGING.store(false, std::sync::atomic::Ordering::Relaxed);
                 if let Some((oc, _, _)) = self.drag_preview.take() {
