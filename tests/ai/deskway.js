@@ -60,7 +60,14 @@ async function go(h, p) { const n = hits.length; cmd({ cmd: 'new', url: U(h, p) 
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m || ''} được ${JSON.stringify(a)}, cần ${JSON.stringify(b)}`); };
 const ok = (v, m) => { if (!v) throw new Error(m); };
 const bodies = () => fake.bodies.join('\n');
-async function test(name, f) { fake.errors = []; let e = null; try { await f(); if (fake.errors.length) throw new Error(fake.errors.join(' | ')); } catch (x) { e = x; bad++; cmd(`ai:document.getElementById('stop').click()`); await sleep(1500); } console.log(`${e ? 'HỎNG' : 'ĐẠT '} ${name}${e ? ': ' + e.message.slice(0, 1200) : ''}`); }
+const chi = process.env.AI_BAI ? new RegExp(process.env.AI_BAI) : null;
+async function test(name, f) { if (chi && !chi.test(name)) return; fake.errors = []; let e = null; try { await f(); if (fake.errors.length) throw new Error(fake.errors.join(' | ')); } catch (x) { e = x; bad++; cmd(`ai:document.getElementById('stop').click()`); await sleep(1500); } console.log(`${e ? 'HỎNG' : 'ĐẠT '} ${name}${e ? ': ' + e.message.slice(0, 1200) : ''}`); if (e) trace(); }
+// Bài hỏng: in AI đã gọi gì và Deskway trả gì, từng bước.
+function trace() {
+  for (const x of fake.errors) console.log('    lỗi máy chủ giả: ' + String(x).slice(0, 700).replace(/\n/g, ' ⏎ '));
+  let l = []; try { l = JSON.parse(fake.bodies.at(-1)).messages.slice(1); } catch (e) { /* chưa gọi lần nào */ }
+  for (const m of l) console.log('    ' + (m.role === 'assistant' ? 'AI  ' + JSON.stringify((m.tool_calls || []).map(t => [t.function.name, t.function.arguments])) : m.role + ' ' + String(m.content).slice(0, 900).replace(/\n/g, ' ⏎ ')));
+}
 
 (async () => {
   port = await listen((q, r) => serve(q, r, port, hits)); mport = await listen((q, r) => fake.handle(q, r));
