@@ -481,6 +481,7 @@ pub struct Shell {
     /// Góc bo của khung trang: lớp nổi nhỏ ở bốn góc mỗi trang, vẽ phần ngoài cung tròn bằng màu nền
     /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
     corners: Vec<(u8, u32, OverlayController)>,
+    corners_dead: Vec<OverlayController>,
     /// Khung bo tròn có bóng và lớp làm tối do trang vẽ dưới thanh lệnh nổi (lần đặt gần nhất).
     bar_halo: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
     halo_tabs: std::cell::RefCell<Vec<TabId>>,
@@ -736,6 +737,7 @@ pub fn start() {
         sidebar: None,
         content: None,
         corners: Vec::new(),
+        corners_dead: Vec::new(),
         bar_halo: std::cell::Cell::new(None),
         halo_tabs: std::cell::RefCell::new(Vec::new()),
         slot: None,
@@ -2097,6 +2099,13 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 /// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
     /// CORNER_R px ở bốn góc, vẽ phần ngoài cung tròn bằng đúng màu nền quanh trang (khử răng cưa, ảnh 1x và 2x).
     /// Ẩn khi toàn màn hình, khi mặt bàn mở và khi thanh bên nổi đè lên trang.
+    /// Gỡ các góc bo đã thay (ngoài lúc xếp bố cục).
+    fn reap_corners(&mut self) {
+        for oc in self.corners_dead.drain(..) {
+            oc.destroy();
+        }
+    }
+
     fn place_corners(&mut self, visible: &[TabId]) {
         let Some(w) = self.window.clone() else { return };
         let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar;
@@ -2118,10 +2127,16 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         let rgb = self.chrome_rgb;
         // Bỏ lớp nổi khác màu nền (đổi giao diện sáng tối) để tạo lại với ảnh đúng màu.
+        // Hàm này có thể chạy giữa lúc Chromium đang xếp bố cục (on_layout_changed); gỡ lớp nổi lúc đó
+        // làm Chromium dừng hẳn (CHECK trong View::DoRemoveChildView). Nên chỉ ẩn, gỡ ở lượt sau.
         if self.corners.iter().any(|(_, c, _)| *c != rgb) {
             for (_, _, oc) in self.corners.drain(..) {
-                oc.destroy();
+                if oc.is_visible() != 0 {
+                    oc.set_visible(0);
+                }
+                self.corners_dead.push(oc);
             }
+            post_ui(|| defer(|sh| sh.reap_corners()));
         }
         let mut used = vec![false; self.corners.len()];
         for (k, r) in want {

@@ -101,6 +101,22 @@ foreach ($lay in @(@{ name = "thanh bên thu lại"; patch = '{"compact":true,"b
   Check "Deskway còn chạy ($($lay.name))" (Alive "thẻ file $($lay.name)")
 }
 
+# ---------- 4. Đổi nền sáng tối nhiều lần (góc bo được vẽ lại), cả khi đang chia màn hình và trong không gian riêng tư ----------
+Start-Dw "nen" "$ok/" $null; Start-Sleep 9
+$script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null
+$ok4 = $true
+foreach ($i in 1..3) { Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 1; if (-not (Alive "đổi nền lượt $i")) { $ok4 = $false; break } }
+Check "đổi nền sáng tối 3 lần" $ok4
+if ($ok4) {
+  $st = Probe; $a = (Act $st).id; Open "$ok/chia"; Start-Sleep 2; Cmd ('{"cmd":"split","tab":' + $a + '}'); Start-Sleep 2
+  Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2; Shot "ghep-5-nen-sang-chia.jpg"; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+  Check "đổi nền khi đang chia màn hình" (Alive "đổi nền khi chia")
+}
+if (-not $script:p.HasExited) {
+  Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 2; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+  Check "đổi nền trong không gian riêng tư" (Alive "đổi nền trong không gian riêng tư")
+}
+
 "GHÉP tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
