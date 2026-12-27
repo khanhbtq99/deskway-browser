@@ -201,6 +201,9 @@ fn fall_back(install: &Path, why: &str, st: &mut Steps) -> bool {
 fn health(install: &Path, exe: &Path, version: &str) -> Result<(), String> {
     let out = update_dir(install).join("health.txt");
     let _ = std::fs::remove_file(&out);
+    // Nhân ghi debug.log vào thư mục cài khi nạp không được: đọc lấy lý do rồi dọn, trừ khi file có sẵn từ trước.
+    let debug = install.join("debug.log");
+    let had_debug = debug.exists();
     // Bản hỏng thì Windows không hiện hộp lỗi, chỉ báo mã lỗi về đây.
     let quiet = os::quiet_errors(None);
     let spawned = Command::new(exe).arg("--update-health").arg(&out).current_dir(install).spawn();
@@ -219,6 +222,12 @@ fn health(install: &Path, exe: &Path, version: &str) -> Result<(), String> {
     };
     let got = std::fs::read_to_string(&out).unwrap_or_default();
     let _ = std::fs::remove_file(&out);
+    if !had_debug {
+        if let Ok(b) = std::fs::read(&debug) {
+            log(install, String::from_utf8_lossy(&b).trim());
+            let _ = std::fs::remove_file(&debug);
+        }
+    }
     if got.trim() == version {
         Ok(())
     } else {

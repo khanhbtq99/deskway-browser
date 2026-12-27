@@ -56,7 +56,7 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 Type: filesandordirs; Name: "{app}\.update"
 
 [Files]
-Source: "{#Src}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Src}\*"; DestDir: "{app}"; Excludes: "\manifest.json,\manifest.json.sig,\.update"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\Deskway"; Filename: "{app}\Deskway.exe"; WorkingDir: "{app}"
