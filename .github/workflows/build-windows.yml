@@ -353,6 +353,13 @@ jobs:
         shell: pwsh
         run: ./ci/win-mp4.ps1 -Dir dist/Deskway -OfficialCef (Join-Path $env:RUNNER_TEMP "cef-official")
 
+      - name: Cảnh báo trang lừa đảo và file nguy hiểm (chỉ ở nhánh thử)
+        if: ${{ github.ref_name == 'r2/safety' || github.ref_name == 'shots' }}
+        continue-on-error: true
+        timeout-minutes: 14
+        shell: pwsh
+        run: ./ci/win-safety.ps1 -Dir dist/Deskway
+
       - name: PDF và mức phóng to (chỉ ở nhánh thử)
         if: github.ref_name == 'shots'
         continue-on-error: true

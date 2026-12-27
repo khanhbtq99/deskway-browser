@@ -1805,6 +1805,8 @@ impl Shell {
         v["mem_entries"] = serde_json::json!(self.mem.len());
         v["desk"] = serde_json::json!(self.desk);
         // Chỗ cột nút xem nhanh (toạ độ trong cửa sổ), để bài thử bấm chuột thật vào từng nút.
+        v["file_cards"] = serde_json::json!(crate::guard::cards());
+        v["dl"] = serde_json::to_value(&self.downloads).unwrap_or_default();
         v["peek_open"] = serde_json::json!(self.peek_view.is_some());
         if let Some(c) = self.peek_extra.first() {
             let b = c.bounds();
