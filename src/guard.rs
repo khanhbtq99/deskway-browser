@@ -2,7 +2,7 @@
 
 use crate::safety::{self, Action, Risk, Why};
 use crate::shell::defer;
-use crate::tasks::{post_ui, s};
+use crate::tasks::{post_ui, post_ui_delayed, s};
 use cef::*;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -48,10 +48,13 @@ fn act(b: &Browser, a: Action) {
         Action::Back => {
             let id = b.identifier();
             let tab = b.clone();
-            defer(move |sh| {
-                if !sh.close_peek_of(id) {
-                    load(&tab, crate::shell::newtab_url());
-                }
+            // Không đóng khung xem nhanh ngay trong lúc nó đang xử lý lượt điều hướng này: libcef sẽ sập.
+            post_ui_delayed(30, move || {
+                defer(move |sh| {
+                    if !sh.close_peek_of(id) {
+                        load(&tab, crate::shell::newtab_url());
+                    }
+                })
             });
         }
         Action::Go(url) => {

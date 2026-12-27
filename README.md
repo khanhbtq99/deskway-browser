@@ -171,6 +171,19 @@ cargo test --release --features dox
 
 Hồ sơ người dùng nằm ở `%LOCALAPPDATA%\Deskway` (phiên tab `session.json`, cài đặt `settings.json`, danh sách lọc `adblock\`, dữ liệu Chromium `User Data\`). Đặt biến `DESKWAY_PROFILE` để dùng thư mục khác. Biến `DESKWAY_CHROMIUM_FLAGS` thêm cờ Chromium tuỳ ý.
 
+## Cảnh báo trang lừa đảo và file nguy hiểm
+
+`src/safety.rs` (danh sách, so khớp, phân loại file), `src/guard.rs` (nối với CEF), `ui/blocked.html`, `ui/safety.js`.
+
+- So khớp trên máy. Deskway chỉ tải danh sách về, không gửi địa chỉ đang xem cho ai.
+- Danh sách quốc tế: [HaGeZi Threat Intelligence Feeds, bản medium](https://github.com/hagezi/dns-blocklists) (GPL-3.0), tải mỗi ngày từ nơi phát hành, không đóng gói trong Deskway.
+- Trang giả ở Việt Nam: `assets/vn-scam.txt`, lấy từ [PhishFinder](https://github.com/DevVoid-echoi/PhishFinder) (MIT, giấy phép ở đầu file), làm mới mỗi ngày.
+- Địa chỉ nhái ngân hàng, bưu chính, cơ quan nhà nước: luật trong `lookalike()`. Đổi luật thì chạy lại `real_safety` để đếm cảnh báo nhầm.
+- Danh sách thiếu, hỏng hay quá cũ: vẫn duyệt web, Cài đặt › An toàn hiện lần cập nhật cuối và lỗi.
+- Xem thử trang cảnh báo: mở `canh-bao-thu.deskway.test`.
+- Thử trên Windows: `ci/win-safety.ps1`, chỉ dùng trang giả lập `*.localhost`.
+- Chưa phủ: cửa sổ kiểu Chrome dùng cho Cửa hàng Chrome và tiện ích.
+
 ## Nhân Chromium và video MP4
 
 CEF chính thức không có bộ giải mã H.264 và AAC (lý do bản quyền), nên video MP4 (Facebook, TikTok) không phát. Từ bản 0.2.10x, Deskway dùng bản CEF dựng sẵn có các bộ giải mã này của [vetra-browser/cef-builds](https://github.com/vetra-browser/cef-builds), cùng phiên bản CEF 158.0.7 (Chromium 158.0.8127.108), bản Windows x64 "minimal":

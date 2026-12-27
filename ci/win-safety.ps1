@@ -22,6 +22,7 @@ $ok = "http://trang.localhost:$port"; $bad = "http://xau.localhost:$port"
 $dl = Join-Path $env:USERPROFILE "Downloads"
 Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
 $script:sai = 0
+. (Join-Path $PSScriptRoot "win-dumps.ps1"); Enable-DwDumps
 
 function Start-Dw($name, $url, $listUrl) {
   Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
@@ -110,10 +111,6 @@ Open "http://vietcombank-xacthuc.localhost:$port/"; $st = Until $warned; Check "
 Cmd "page:document.getElementById('always').click();document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -like "TRANG viet*" }
 Check "không cảnh báo nữa: vào được và nhớ trong cài đặt" ((Act $st).title -like "TRANG viet*" -and @($st.settings.safe_sites) -contains "vietcombank-xacthuc.localhost") (@($st.settings.safe_sites) -join ',')
 
-# Quay lại khi không có trang trước: tab về trang tab mới, khung xem nhanh thì đóng.
-Open "$bad/khong-co-truoc"; $st = Until $warned; Cmd "page:document.getElementById('back').click()"; $st = Until { param($s) -not (Act $s).url }
-Check "Quay lại khi không có trang trước: về tab mới" (-not (Act $st).url) (Act $st).title
-
 # ---------- 2. File tải về (chạy lại từ đầu, một cửa sổ; mỗi file một tab như bấm liên kết mở tab mới) ----------
 Start-Dw "file" "$ok/" "http://127.0.0.1:$port/list.txt"; Start-Sleep 9
 $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null
@@ -122,7 +119,12 @@ Cmd ('{"cmd":"glance","url":"' + $bad + '/xem-nhanh-2"}'); Start-Sleep 2; $st = 
 if ($st.peek_open) { $b = $st.peek_bar; [S]::SetForegroundWindow($h) | Out-Null; $r = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   [S]::SetCursorPos([int]($v[0] + 200), [int]($r.Bottom - 80)) | Out-Null; [S]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [S]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500
   [System.Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2 }
-Check "xem nhanh: bàn phím bấm Quay lại thì đóng khung" (-not (Probe).peek_open)
+$st = Probe; Check "xem nhanh: bàn phím bấm Quay lại thì đóng khung" ($st -and -not $st.peek_open -and -not $script:p.HasExited)
+if ($script:p.HasExited) { Show-DwCrash "xem nhanh" }
+# Quay lại khi không có trang trước: tab về trang tab mới, khung xem nhanh thì đóng.
+Open "$bad/khong-co-truoc"; $st = Until $warned; Cmd "page:document.getElementById('back').click()"; $st = Until { param($s) -not (Act $s).url }
+Check "Quay lại khi không có trang trước: về tab mới" (-not (Act $st).url) (Act $st).title
+
 function Get-File($n) { Open "$ok/tai/$n"; Start-Sleep 2 }
 Get-File "hoa-don.pdf.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
 Check "exe giả dạng pdf: hỏi, gợi ý bỏ" ($c.high -and $c.name -eq "hoa-don.pdf.exe" -and $c.why -like "*giả dạng*") "$($c.why)"
@@ -143,6 +145,7 @@ Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Prob
 Cmd '{"cmd":"settings","patch":{"safe_downloads":false}}'; Start-Sleep 1; Get-File "chay.bat"; $st = Probe; Check "tắt hỏi file: tải thẳng" ((Test-Path "$dl/chay.bat") -and @($st.file_cards).Count -eq 0)
 Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; Cmd "page:document.getElementById('safety').scrollIntoView({behavior:'instant'})"; Start-Sleep 1; Shot "an-toan-6-cai-dat.jpg"
 Check "Deskway còn chạy" (-not $script:p.HasExited)
+if ($script:p.HasExited) { Show-DwCrash "tải file" }
 Remove-Item "$dl/cai-dat.exe", "$dl/bao-cao.zip", "$dl/chay.bat" -ErrorAction SilentlyContinue
 
 # ---------- 3. Danh sách hỏng, không tải được ----------
