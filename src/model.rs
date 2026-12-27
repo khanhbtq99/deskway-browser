@@ -1202,10 +1202,13 @@ pub fn host_of(url: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Tên của trang trống (đồng hồ, ô tìm kiếm). Khác chữ trên nút "Tab mới" để hai dòng cạnh nhau không trùng tên.
+pub const BLANK_TITLE: &str = "Trang bắt đầu";
+
 fn title_from_url(url: &str) -> String {
     let h = host_of(url);
     if h.is_empty() {
-        "Tab mới".into()
+        BLANK_TITLE.into()
     } else {
         h
     }

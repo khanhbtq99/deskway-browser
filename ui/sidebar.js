@@ -188,6 +188,10 @@ function fav(t, size = 16) {
   return `<span class="fallback">${letter}</span>`;
 }
 
+// Trang trống có tên riêng, khác chữ trên nút "Tab mới" ngay phía trên nó (phiên cũ còn lưu tên "Tab mới").
+const isBlank = (t) => !t.url || /newtab\.html/.test(t.url);
+const tabName = (t) => t.label || (isBlank(t) ? "Trang bắt đầu" : t.title || hostOf(t.url) || t.url);
+
 function tabRow(t, ctx) {
   if (!t) return "";
   const active = S.active === t.id;
@@ -196,9 +200,9 @@ function tabRow(t, ctx) {
   const temp = tempsOn() ? tempOf(t) : "";
   const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
   const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw"].filter(Boolean).join(" ");
-  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(t.title)}\n${esc(t.url)}">
+  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
-    <span class="title">${esc(t.label || t.title || "Tab mới")}</span>
+    <span class="title">${esc(tabName(t))}</span>
     ${t.muted ? `<span class="snd" data-mute="${t.id}" title="Đã tắt tiếng, bấm để bật">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="Đang phát âm thanh, bấm để tắt tiếng">${ICON.sound}</span>` : ""}
     ${t.sleeping ? `<span class="zz ice" title="Đang ngủ, không giữ RAM. Bấm vào là mở lại">${ICON.snow}</span>` : temp ? `<i class="tdot" title="${esc(tempText(t, temp))}"></i>` : ""}
     <button class="x" data-close="${t.id}" title="Đóng (Ctrl+W)">${ICON.close}</button>
@@ -283,7 +287,7 @@ function renderMemPop() {
     const right = t.sleeping ? `<span class="mp-ice" title="Đang ngủ">${ICON.snow}</span>`
       : front(t.id) ? `<span class="mp-on" title="Tab đang mở">${ICON.eye || "●"}</span>`
       : `<button class="mp-sleep" data-sleep="${t.id}" title="Cho tab này ngủ, trả RAM cho máy">${ICON.snow}</button>`;
-    return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(t.label || t.title || t.url)}<small>${esc(t.sleeping ? "không giữ RAM" : agoText(t))}</small></span>
+    return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(tabName(t))}<small>${esc(t.sleeping ? (t.savedMb ? `đỡ ${t.savedMb} MB` : "không giữ RAM") : agoText(t))}</small></span>
       <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || "đang đọc")}</b>${right}</div>`;
   };
   const can = live.filter((t) => !front(t.id)).length;
@@ -395,10 +399,10 @@ function deskSheet(t) {
   const mb = memText(t.id);
   const badge = !temp ? "" : t.sleeping ? `<span class="tb ice">${ICON.snow}ngủ</span>` : mb ? `<span class="tb ${temp === "hot" ? "hot" : ""}">${mb}</span>` : "";
   const shot = THUMBS[t.id] ? `<img class="shot" src="${imgSrc(THUMBS[t.id])}" alt="">`
-    : `<span class="ph"><span class="phf">${fav(t, 28)}</span><span>${esc(hostName(t.url) || "Tab mới")}</span></span>`;
+    : `<span class="ph"><span class="phf">${fav(t, 28)}</span><span>${esc(hostName(t.url) || tabName(t))}</span></span>`;
   return `<div class="dsheet ${active ? "on" : ""} ${temp ? "t-" + temp : ""}" data-desk-tab="${t.id}" draggable="true" title="${esc(t.title)}\n${esc(t.url)}">
     <div class="th">${shot}${t.sleeping ? '<i class="frost"></i>' : ""}${badge}</div>
-    <div class="tt"><span class="fav">${fav(t)}</span><span class="n">${esc(t.label || t.title || "Tab mới")}</span>
+    <div class="tt"><span class="fav">${fav(t)}</span><span class="n">${esc(tabName(t))}</span>
     <button class="dx" data-desk-close="${t.id}" title="Đóng tab">${ICON.close}</button></div></div>`;
 }
 function renderDesk() {
@@ -1978,6 +1982,7 @@ const demo = (() => {
         { kind: "tab", tab: T("Shopee Việt Nam", "https://shopee.vn/", { sleeping: true }) },
         { kind: "island", id: 51, name: "Rust", color: "green", collapsed: false, tabs: [rs, rs2] },
         { kind: "tab", tab: T("Google Dịch", "https://translate.google.com/") },
+        { kind: "tab", tab: T("Tab mới", "") },
       ],
     },
     active: vne.id, activeUrl: vne.url, canBack: true, canForward: false, loading: false, split: null,
@@ -2305,7 +2310,7 @@ function ovTile(t, sp) {
   if (!priv && !(t.id in THUMBS) && !ovAsked.has(t.id)) { ovAsked.add(t.id); deskWant.add(t.id); send({ cmd: "thumb", tab: t.id }); }
   const pic = !priv && THUMBS[t.id] ? `<img class="shot" alt="" src="${esc(imgSrc(THUMBS[t.id]))}">` : `<span class="ph">${fav(t, 22)}</span>`;
   return `<div class="ovt ${t.sleeping ? "zz" : ""}" draggable="true" data-ov-tab="${t.id}" data-ov-from="${sp.id}" title="${esc(t.title)}\n${esc(t.url)}">
-    <div class="th">${pic}${t.sleeping ? `<i class="ice">${ICON.snow}</i>` : ""}</div><span class="tt">${esc(t.label || t.title || hostName(t.url) || "Tab mới")}</span></div>`;
+    <div class="th">${pic}${t.sleeping ? `<i class="ice">${ICON.snow}</i>` : ""}</div><span class="tt">${esc(tabName(t))}</span></div>`;
 }
 function ovPanel(sp) {
   const cur = OV.active === sp.id;
