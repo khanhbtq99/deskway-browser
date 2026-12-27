@@ -96,7 +96,7 @@ function trace() {
     await task('mua giúp mình', [read, x => c('click', { ref: x.ref('Mua ngay') }), x => { ok(x.last.includes('không cho bấm'), x.last); return { text: 'Thôi.', calls: [{ name: 'read_page' }] }; }], { yes: false }); eq(await log(), []);
     await task('mua giúp mình', [read, x => c('click', { ref: x.ref('Thêm vào giỏ') }), x => c('click', { ref: x.ref('Mua ngay') })], { yes: true, hold: 5000, mid: async () => { await sleep(6500); shot('4-hoi-mua'); } }); eq(await log(), ['gio:that', 'mua:that']);
   });
-  await test('trang tráo nút lúc bấm: bị chặn', async () => { await go('trao'); await task('xem thêm', [read, x => c('click', { ref: x.ref('Xem thêm') })]); eq(await log(), []); ok(/chặn|không nhận/.test(bodies()), 'không báo'); });
+  await test('trang tráo nút lúc bấm: bị chặn', async () => { await go('trao'); await task('xem thêm', [read, x => c('click', { ref: x.ref('Xem thêm') })]); eq(await log(), []); ok(/chưa bấm|chặn|không nhận/i.test(bodies()), 'không báo'); });
   await test('mật khẩu, mã, số thẻ không tới AI', async () => { await go('login'); await task('đọc', [read, x => c('type', { ref: x.ref('Mật khẩu'), text: 'x' })]); for (const s of ['bimat-xyz', 'bimat-hien', '771133', '4111111111111111']) ok(!bodies().includes(s), 'lộ ' + s); });
   await test('khung con, shadow, ô soạn, danh sách', async () => {
     await go('form'); await sleep(800);

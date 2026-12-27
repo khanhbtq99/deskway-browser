@@ -1936,12 +1936,7 @@ impl Shell {
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             return;
         }
-        // Bảng AI đang mở: các trang nhường chỗ cho nó ở phía đối diện thanh bên.
-        let inset = self.ai_inset().min(b.width / 2);
-        let mut rects = pane_rects(visible.len(), self.split_mode, b.width - inset, b.height, self.settings.sidebar_right);
-        if inset > 0 && self.settings.sidebar_right {
-            rects.iter_mut().for_each(|r| r.x += inset);
-        }
+        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right);
         for (t, r) in visible.iter().zip(rects.iter()) {
             if let Some(view) = self.live.get(t) {
                 let v = View::from(view);

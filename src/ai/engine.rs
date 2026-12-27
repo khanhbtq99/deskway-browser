@@ -712,21 +712,48 @@ impl Engine {
             return say("Trang đã đổi trong lúc hỏi. Chưa bấm gì. Đọc lại trang.");
         }
         self.awake(tab, true);
-        let aim = self.page_call(tab, &format!("__dwai.aim({},{})", json!(doc), json!(r)))?;
-        let now: Facts = aim.get("facts").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-        if (Facts { url: String::new(), ..now.clone() }) != (Facts { url: String::new(), ..f.clone() }) || policy::site(&now.url).as_deref() != Some(site.as_str()) {
-            let _ = self.eval(tab, "__dwai.done()");
-            return say(page_error("changed"));
+        let before = self.host.active();
+        // Trang đang xê dịch (ảnh tải xong, đổi bề rộng...) thì ngắm lại, tối đa vài lần; vẫn không yên thì không bấm.
+        let mut ready = None;
+        for i in 0..5 {
+            if i > 0 {
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            let aim = match self.page_call(tab, &format!("__dwai.aim({},{})", json!(doc), json!(r))) {
+                Ok(a) => a,
+                Err(e) => {
+                    let _ = self.eval(tab, "__dwai.done()");
+                    return Err(e);
+                }
+            };
+            let now: Facts = aim.get("facts").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            if (Facts { url: String::new(), ..now.clone() }) != (Facts { url: String::new(), ..f.clone() }) || policy::site(&now.url).as_deref() != Some(site.as_str()) {
+                let _ = self.eval(tab, "__dwai.done()");
+                return say(page_error("changed"));
+            }
+            let (x, y) = (aim.get("x").and_then(|v| v.as_f64()).unwrap_or(-1.0), aim.get("y").and_then(|v| v.as_f64()).unwrap_or(-1.0));
+            let _ = self.eval(tab, &format!("__dwai.frame(1,{x},{y})"));
+            self.live(gen)?;
+            if let Err(e) = self.host.cdp(tab, "Input.dispatchMouseEvent", json!({"type": "mouseMoved", "x": x, "y": y, "button": "none", "clickCount": 0}), INPUT_WAIT) {
+                let _ = self.eval(tab, "__dwai.done()");
+                return say(format!("Chưa bấm được ({}).", short(&e, 80)));
+            }
+            std::thread::sleep(Duration::from_millis(40));
+            if self.eval(tab, &format!("__dwai.still({x},{y})")).ok().and_then(|v| v.get("ok").and_then(|o| o.as_bool())) == Some(true) {
+                ready = Some((x, y));
+                break;
+            }
         }
+        let Some((x, y)) = ready else {
+            let _ = self.eval(tab, "__dwai.done()");
+            return say("Trang cứ xê dịch nên chưa bấm. Chờ một chút rồi đọc lại trang.");
+        };
+        self.live(gen)?;
         if asked {
             self.host.allow_download();
         }
-        let (x, y) = (aim.get("x").and_then(|v| v.as_f64()).unwrap_or(-1.0), aim.get("y").and_then(|v| v.as_f64()).unwrap_or(-1.0));
-        let _ = self.eval(tab, &format!("__dwai.frame(1,{x},{y})"));
-        self.live(gen)?;
-        let before = self.host.active();
-        for (kind, btn, n) in [("mouseMoved", "none", 0), ("mousePressed", "left", 1), ("mouseReleased", "left", 1)] {
-            if let Err(e) = self.host.cdp(tab, "Input.dispatchMouseEvent", json!({"type": kind, "x": x, "y": y, "button": btn, "clickCount": n}), INPUT_WAIT) {
+        for kind in ["mousePressed", "mouseReleased"] {
+            if let Err(e) = self.host.cdp(tab, "Input.dispatchMouseEvent", json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1}), INPUT_WAIT) {
                 if kind == "mouseReleased" {
                     return say(DIALOG);
                 }
@@ -734,7 +761,7 @@ impl Engine {
                 return say(format!("Chưa bấm được ({}).", short(&e, 80)));
             }
         }
-        self.after_input(tab, &doc)?;
+        let full = self.after_input(tab, &doc)?;
         self.settle(gen, tab)?;
         // Trang mở tab mới từ cú bấm: chuyển sang tab đó.
         if let Some(n) = self.host.active().filter(|n| Some(*n) != before && *n != tab) {
@@ -746,7 +773,8 @@ impl Engine {
                 self.settle(gen, n)?;
             }
         }
-        Ok(format!("Đã bấm «{}».\n{}", short(&f.label(), 60), self.read_soft(gen)?))
+        let note = if full { "" } else { " Nhưng nút chưa nhận trọn cú bấm vì trang đổi giữa chừng, có thể chưa có gì xảy ra." };
+        Ok(format!("Đã bấm «{}».{note}\n{}", short(&f.label(), 60), self.read_soft(gen)?))
     }
 
     /// Đọc trang sau thao tác; đọc không được (chuyển sang trang chưa phép...) thì thao tác vẫn tính là đã làm.
@@ -764,16 +792,17 @@ impl Engine {
     }
 
     /// Sau khi gửi chuột hay phím: chốt trong trang có báo rơi sai chỗ không.
-    fn after_input(&self, tab: TabId, doc: &str) -> R<()> {
+    /// Trả về: phần tử đã nhận trọn một cú bấm (hoặc không còn đó để mà biết).
+    fn after_input(&self, tab: TabId, doc: &str) -> R<bool> {
         // Trang đã chuyển thì thế giới cũ mất theo: coi như thao tác đã tới nơi.
         // Hỏi một lần cho cả hai: hỏi rời thì trang có thể chuyển đúng ở giữa và trang mới trả lời thay trang cũ.
-        let Ok(g) = self.eval(tab, "__dwai.done()") else { return Ok(()) };
+        let Ok(g) = self.eval(tab, "__dwai.done()") else { return Ok(true) };
         if g.get("doc").and_then(|d| d.as_str()) != Some(doc) {
-            return Ok(());
+            return Ok(true);
         }
         match g.get("bad").and_then(|b| b.as_str()).unwrap_or("") {
             "" if g.get("seen").and_then(|s| s.as_u64()).unwrap_or(0) == 0 => say("Trang không nhận được thao tác (có thể có lớp khác che). Đọc lại trang."),
-            "" => Ok(()),
+            "" => Ok(["click", "gone"].iter().any(|k| g.get(*k).and_then(|c| c.as_bool()) == Some(true))),
             _ => say("Trang đổi đúng lúc thao tác nên Deskway đã chặn, chưa có gì xảy ra. Đọc lại trang."),
         }
     }

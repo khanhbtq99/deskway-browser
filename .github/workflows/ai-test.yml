@@ -41,6 +41,13 @@ jobs:
           Xvfb :99 -screen 0 1400x800x24 >/dev/null 2>&1 &
           sleep 2
           DISPLAY=:99 LD_LIBRARY_PATH=$PWD/dist-linux DESKWAY_CHROMIUM_FLAGS="--disable-gpu --disable-dev-shm-usage" node tests/ai/deskway.js dist-linux/deskway ai-out
+      - name: Việc thường ngày khi bảng AI mở
+        if: always()
+        timeout-minutes: 20
+        run: |
+          Xvfb :98 -screen 0 1400x800x24 >/dev/null 2>&1 &
+          sleep 2
+          DISPLAY=:98 AI_VONG=1 LD_LIBRARY_PATH=$PWD/dist-linux DESKWAY_CHROMIUM_FLAGS="--disable-gpu --disable-dev-shm-usage" node tests/ai/do.js vang dist-linux/deskway
   windows:
     runs-on: windows-latest
     steps:
@@ -66,25 +73,27 @@ jobs:
         timeout-minutes: 15
         run: node tests/ai/deskway.js dist/Deskway/Deskway.exe ai-out
 
-  # Tìm nguyên nhân văng và đo RAM. "goc" là Deskway ở fix-update, chưa có mã AI: cũng văng ở đó thì lỗi không do AI.
+  # Làm việc thường ngày khi bảng AI mở. "cu" là mã AI trước khi sửa (931aa3a), chạy cùng bài để biết bài có bắt được lỗi không
+  # và lấy ngăn xếp lúc văng. "cu" văng là đúng như chờ đợi, không làm hỏng lượt chạy.
   windows-do:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    continue-on-error: ${{ matrix.ban == 'cu' }}
     strategy:
       fail-fast: false
       matrix:
-        ban: [ai, goc]
+        ban: [ai, cu]
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Lấy mã gốc
-        if: matrix.ban == 'goc'
+      - name: Lấy mã AI cũ
+        if: matrix.ban == 'cu'
         shell: bash
         run: |
-          git rm -rq --cached src ui assets examples addon-ai && rm -rf src ui assets examples addon-ai
-          git checkout 62ed61d -- src ui assets Cargo.toml Cargo.lock build.rs
-          test ! -e src/ai && echo "Mã gốc 62ed61d, không có phần AI"
+          git rm -rq --cached src ui assets addon-ai && rm -rf ./src ./ui ./assets ./addon-ai
+          git checkout 931aa3a -- src ui assets addon-ai Cargo.toml Cargo.lock build.rs
+          grep -c add_overlay_view src/ai/glue.rs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Tải CEF chính thức
@@ -102,11 +111,11 @@ jobs:
           Copy-Item target/release/deskway_core.dll $out/Deskway.dll
           Get-ChildItem $env:CEF_PATH -File | Where-Object { $_.Extension -in ".dll",".pak",".dat",".bin",".json" } | Copy-Item -Destination $out
           Copy-Item -Recurse -Force (Join-Path $env:CEF_PATH "locales") $out
-      - name: Văng khi mở không gian riêng tư
-        timeout-minutes: 25
+      - name: Việc thường ngày khi bảng AI mở
+        timeout-minutes: 45
         env:
-          AI_CANH: ${{ matrix.ban == 'goc' && 'AB' || '' }}
-          AI_VONG: ${{ matrix.ban == 'goc' && '4' || '2' }}
+          AI_CANH: ${{ matrix.ban == 'cu' && 'DHIW' || '' }}
+          AI_VONG: ${{ matrix.ban == 'cu' && '1' || '2' }}
         run: node tests/ai/do.js vang dist/Deskway/Deskway.exe
       - name: RAM nhiều lượt
         if: always() && matrix.ban == 'ai'

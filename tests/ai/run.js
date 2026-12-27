@@ -122,7 +122,7 @@ const T = {
   }],
   6: ['trang tráo nút đúng lúc rê chuột: bị chặn', async () => {
     const t = await fresh(U('trao.test'));
-    await task('xem thêm', [read, x => c('click', { ref: x.ref('Xem thêm') }), x => { ok(/chặn|không nhận/.test(x.last), x.last); return { text: 'ok' }; }]);
+    await task('xem thêm', [read, x => c('click', { ref: x.ref('Xem thêm') }), x => { ok(/chưa bấm|chặn|không nhận/i.test(x.last), x.last); return { text: 'ok' }; }]);
     eq(await logOf(t), []);
   }],
   7: ['mật khẩu, mã, số thẻ: không đọc, không gõ', async () => {
@@ -220,6 +220,15 @@ const T = {
     await task('đọc', [read, () => { openTab(U('notes.test')); return read(); }, x => { ok(x.last.includes('Cửa hàng thử') || x.last.includes('đang xem tab khác'), x.last); return { text: 'ok' }; }], { delay: 200, answers: { hidden: true } }); eq(kinds(), ['hidden']); eq(active, t);
     const d = await fresh(U('treo.test')); const wc = tabs.get(d).w.webContents; await wc.debugger.sendCommand('Page.enable'); let open = false; wc.debugger.on('message', (e, m) => { if (m === 'Page.javascriptDialogOpening') open = true; });
     await task('xem', [read, x => c('click', { ref: x.ref('Xem thêm') }), x => { ok(/hộp thoại/.test(x.last), x.last); return { text: 'ok' }; }], { ms: 30000 }); ok(open, 'không có hộp thoại'); await wc.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: true });
+  }],
+  22: ['trang nhảy chỗ lúc bấm: không bao giờ bấm nhầm nút trong khung con', async () => {
+    for (const m of ['', 're', 'xuong', 'lien', 'lien', 'lien', 'lien']) {
+      const t = await fresh(U('rung.test', '/?m=' + m)); await sleep(150); let r = '';
+      await task('xem thêm', [read, x => c('click', { ref: x.ref('Xem thêm') }), x => { r = x.last; return { text: 'ok' }; }]);
+      const l = await logOf(t); ok(!l.includes('nham'), m + ' bấm nhầm: ' + l);
+      if (!m || m === 're') eq(l, ['dung:that'], m); else if (!l.length) ok(/chưa bấm|chặn|chưa nhận trọn|không nhận/.test(r), m + ' không báo: ' + r);
+      eq(await js(t, `getComputedStyle(document.querySelector('iframe')).pointerEvents+document.adoptedStyleSheets.length`), 'auto0', 'còn sót lớp chắn');
+    }
   }],
   21: ['lời gọi hỏng, công cụ lạ, mã cũ, trang dài', async () => {
     await fresh(U('shop.test')); let old;

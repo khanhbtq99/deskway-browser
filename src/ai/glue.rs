@@ -7,6 +7,7 @@ use super::*;
 use crate::ai::engine::{Engine, Host, TabInfo};
 use crate::ai::{pack, policy, store};
 use serde_json::{json, Value};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -16,9 +17,15 @@ pub const AI_URL: &str = "deskway://ai";
 const WIDTH: i32 = 372;
 const GAP: i32 = 8;
 
+/// Bảng AI là một khung bình thường nằm cạnh khung nội dung trong bố cục cửa sổ, giống một ô chia màn hình.
+/// Đừng đổi lại thành lớp nổi (overlay): lớp nổi AI đang mở mà thêm không gian mới thì libcef văng (cả Windows và Linux),
+/// và trang bị xếp rộng rồi hẹp liên tục nên chữ nhảy dòng, cú bấm rơi nhầm chỗ.
 pub struct AiPanel {
     view: BrowserView,
-    ctrl: OverlayController,
+    holder: Panel,
+    window: Window,
+    /// Khung đang nằm bên trái (thanh bên ở bên phải).
+    left: Cell<bool>,
     win: u32,
     engine: Arc<Engine>,
 }
@@ -43,6 +50,24 @@ pub fn panel_url() -> String {
 /// Trang bảng AI: chỉ có một đường ống lệnh riêng, không gửi được lệnh của thanh bên.
 pub fn is_panel(url: &str, sidebar_url: &str) -> bool {
     !sidebar_url.is_empty() && url.split(['?', '#']).next().unwrap_or("") == sidebar_url.replace("ui/sidebar.html", "ai/pack/panel.html")
+}
+
+wrap_panel_delegate! {
+    struct AiHolder {}
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: WIDTH + GAP, height: 100 }
+        }
+        fn minimum_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: WIDTH + GAP, height: 100 }
+        }
+        fn on_layout_changed(&self, _view: Option<&mut View>, _new_bounds: Option<&Rect>) {
+            defer(|sh| sh.ai_layout());
+        }
+    }
+
+    impl PanelDelegate {}
 }
 
 // ---------------- DevTools trong tiến trình ----------------
@@ -192,35 +217,37 @@ impl Shell {
         }
     }
 
-    /// Chỗ các trang phải chừa cho bảng AI ở cửa sổ đang dùng.
-    pub(super) fn ai_inset(&self) -> i32 {
-        self.ai.as_ref().filter(|a| a.win == self.cur_win && !self.desk).map(|_| WIDTH + GAP).unwrap_or(0)
-    }
-
+    /// Đặt bảng AI vào khung của nó, và khung ở phía đối diện thanh bên. Chỉ đụng tới khi có gì đổi.
     pub(super) fn ai_layout(&self) {
-        let (Some(a), Some(w)) = (&self.ai, &self.window) else { return };
-        if a.win != self.cur_win {
-            return;
+        let Some(a) = &self.ai else { return };
+        let right = self.settings.sidebar_right;
+        if a.left.get() != right {
+            a.left.set(right);
+            a.window.reorder_child_view(Some(&mut View::from(&a.holder)), if right { 0 } else { -1 });
+            a.window.invalidate_layout();
+            a.window.layout();
         }
-        let s = w.size();
-        let show = !self.desk && w.is_fullscreen() == 0;
-        if show {
-            let x = if self.settings.sidebar_right { GAP } else { s.width - WIDTH - GAP };
-            a.ctrl.set_bounds(Some(&Rect { x, y: top_inset(), width: WIDTH, height: (s.height - top_inset() - GAP).max(200) }));
-        }
-        // Gọi hiện lại một lớp đang hiện làm nó giành bàn phím: chỉ gọi khi đổi.
-        if (a.ctrl.is_visible() != 0) != show {
-            a.ctrl.set_visible(show as i32);
+        let b = a.holder.bounds();
+        let want = Rect { x: if right { GAP } else { 0 }, y: top_inset(), width: (b.width - GAP).max(1), height: (b.height - top_inset() - GAP).max(1) };
+        let v = View::from(&a.view);
+        let cur = v.bounds();
+        if (cur.x, cur.y, cur.width, cur.height) != (want.x, want.y, want.width, want.height) {
+            v.set_bounds(Some(&want));
         }
     }
 
     pub(super) fn ai_theme(&self) {
         let c = self.chrome_rgb;
         let (r, g, b) = ((c >> 16) & 255, (c >> 8) & 255, c & 255);
+        if let Some(a) = &self.ai {
+            a.holder.set_background_color(0xFF000000 | c);
+        }
         self.ai_emit(&json!({"t": "theme", "dark": r * 299 + g * 587 + b * 114 < 128_000, "bg": format!("rgb({r},{g},{b})")}));
     }
 
-    fn ai_relayout(&mut self) {
+    fn ai_relayout(&mut self, w: &Window) {
+        w.invalidate_layout();
+        w.layout();
         self.ai_layout();
         let v = self.visible_tabs();
         self.layout_split(&v);
@@ -245,11 +272,13 @@ impl Shell {
         let mut client = handlers::ai_client();
         let Some(view) = browser_view_create(Some(&mut client), Some(&cs(&panel_url())), Some(&settings), None, None, Some(&mut delegate)) else { return };
         view.set_prefer_accelerators(1);
-        let mut v = View::from(&view);
-        let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
+        let Some(holder) = panel_create(Some(&mut AiHolder::new())) else { return };
+        holder.set_background_color(0xFF000000 | self.chrome_rgb);
+        holder.add_child_view(Some(&mut View::from(&view)));
+        w.add_child_view(Some(&mut View::from(&holder)));
         let engine = Engine::new(Arc::new(CefHost), profile());
-        self.ai = Some(AiPanel { view: view.clone(), ctrl, win: self.cur_win, engine });
-        self.ai_relayout();
+        self.ai = Some(AiPanel { view: view.clone(), holder, window: w.clone(), left: Cell::new(false), win: self.cur_win, engine });
+        self.ai_relayout(&w);
         view.request_focus();
     }
 
@@ -257,13 +286,17 @@ impl Shell {
         let Some(a) = self.ai.take() else { return };
         // Dừng việc đang làm; luồng phụ bỏ viền trên trang rồi hết.
         a.engine.handle(json!({"cmd": "stop"}));
-        if let Some(h) = a.view.browser().and_then(|b| b.host()) {
-            h.close_browser(1);
-        }
-        a.ctrl.destroy();
-        self.ai_relayout();
+        // Trả bàn phím về trang trước, rồi mới gỡ khung và huỷ trình duyệt của bảng theo đúng thứ tự như tab ngủ.
         if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
             v.request_focus();
+        }
+        a.view.set_visible(0);
+        a.holder.remove_child_view(Some(&mut View::from(&a.view)));
+        a.window.remove_child_view(Some(&mut View::from(&a.holder)));
+        self.ai_relayout(&a.window);
+        match a.view.browser() {
+            Some(_) => handlers::bury(a.view),
+            None => drop(a.view), // trình duyệt chưa kịp tạo
         }
     }
 

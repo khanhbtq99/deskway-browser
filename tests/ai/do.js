@@ -1,5 +1,5 @@
 // Hai bài đo riêng cho Deskway thật, mỗi cảnh một tiến trình và một hồ sơ mới nên cảnh này hỏng không kéo cảnh khác:
-//   node tests/ai/do.js vang <Deskway>  : tìm xem mở không gian riêng tư làm Deskway văng khi nào (không có AI, AI đóng, AI mở).
+//   node tests/ai/do.js vang <Deskway>  : làm đủ việc thường ngày khi bảng AI mở, đóng, chưa cài; báo bước nào làm Deskway văng.
 //   node tests/ai/do.js ram  <Deskway>  : RAM chưa có gói AI / đã cài mà đóng / đang mở, nhiều lượt xen kẽ, cùng một thời điểm sau khi mở.
 'use strict';
 const { spawn, spawnSync } = require('child_process');
@@ -14,15 +14,15 @@ const hits = [], fake = new Fake(); let port, mport;
 
 async function open() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dw-do-')), st = path.join(profile, 'st'), err = path.join(profile, 'stderr.txt'); fs.mkdirSync(st);
-  const fd = fs.openSync(err, 'w'), n = hits.length;
-  const p = spawn(exe, [], { cwd: path.dirname(exe), stdio: ['ignore', fd, fd], env: { ...process.env, DESKWAY_PROFILE: profile, DESKWAY_SELFTEST: st, DESKWAY_SELFTEST_WAIT: '5400', DESKWAY_SELFTEST_URLS: U('shop'), DESKWAY_AI_DEV: path.join(ROOT, 'addon-ai') } });
+  fs.writeFileSync(err, ''); const fd = fs.openSync(err, 'a'), n = hits.length;
+  const p = spawn(win ? 'pwsh' : exe, win ? ['-NoProfile', '-File', path.join(__dirname, 'mo.ps1'), exe, err] : [], { cwd: path.dirname(exe), stdio: win ? 'ignore' : ['ignore', fd, fd], env: { ...process.env, DESKWAY_PROFILE: profile, DESKWAY_SELFTEST: st, DESKWAY_SELFTEST_WAIT: '5400', DESKWAY_SELFTEST_URLS: U('shop'), DESKWAY_AI_DEV: path.join(ROOT, 'addon-ai') } });
   const d = { p, profile, code: null, cmd: v => fs.appendFileSync(path.join(st, 'cmds.jsonl'), (typeof v === 'string' ? v : JSON.stringify(v)) + '\n'), err: () => fs.readFileSync(err, 'utf8') };
   p.on('exit', (c, s) => { d.code = c === null ? s : c; });
   if (!(await until(() => hits.length > n || d.code !== null, 60000))) throw new Error('Deskway không mở được trang');
   await sleep(5000);
   return d;
 }
-async function close(d) { if (d.code === null) { d.cmd({ cmd: 'quit' }); await until(() => d.code !== null, 12000); if (d.code === null) d.p.kill('SIGKILL'); } await new Promise(r => setTimeout(r, 1500)); }
+async function close(d) { if (d.code === null) { d.cmd({ cmd: 'quit' }); await until(() => d.code !== null, 12000); if (d.code === null) { if (win) spawnSync('taskkill', ['/F', '/T', '/IM', path.basename(exe)]); else d.p.kill('SIGKILL'); } } await new Promise(r => setTimeout(r, 1500)); }
 const U = (h, p = '/') => `http://${h}.localhost:${port}${p}`;
 async function ai(d, on) {
   d.cmd({ cmd: 'ai', op: 'install' }); if (!(await until(() => fs.existsSync(path.join(d.profile, 'ai/pack/panel.html')), 15000))) throw new Error('không cài được gói AI');
@@ -48,9 +48,29 @@ const CANH = {
   'F bảng AI mở, nhiều tab và trang cài đặt trước đó': [async d => { await ai(d, true); await task(d); await many(d); }, [...priv.slice(0, 2), ['giao việc trong không gian riêng tư', task]]],
   'G bảng AI mở, không gian thường mới, đổi màu nền': [d => ai(d, true), [['thêm không gian', d => d.cmd({ cmd: 'space_add', name: 'Mới', icon: 'work', color: 'green' })], ['mở tab', d => d.cmd({ cmd: 'new', url: U('shop') })], ['nền sáng', d => d.cmd({ cmd: 'settings', patch: { theme: 'light' } })], ['nền tối', d => d.cmd({ cmd: 'settings', patch: { theme: 'dark' } })]]],
 };
+const C = (what, ...cmds) => [what, async d => { for (const c of cmds) { d.cmd(c); await sleep(1200); } }];
+const S = patch => ({ cmd: 'settings', patch }), T1 = { cmd: 'ai', op: 'toggle' };
+// Bề rộng trang phải đứng yên khi bảng AI mở: nhảy qua lại thì chữ nhảy dòng và cú bấm rơi nhầm chỗ.
+const rong = [['bề rộng trang đứng yên 4 giây', async d => {
+  d.cmd({ cmd: 'new', url: U('form') }); await sleep(3000);
+  d.cmd(`page:window.RS=[innerWidth];addEventListener('resize',()=>RS.push(innerWidth))`); await sleep(4000);
+  const n = hits.length; d.cmd(`page:fetch('/__log?'+RS.join(','))`); const h = await until(() => hits.slice(n).find(x => x.includes('/__log?')), 6000);
+  const l = h ? h.split('?')[1].split(',') : []; if (!h || l.length > 1) d.sai = `trang đổi bề rộng ${l.length - 1} lần: ${l.slice(0, 12).join(', ')}`;
+  return h ? `trang rộng ${l[0]}` : 'không đọc được';
+}]];
+Object.assign(CANH, {
+  'H bảng AI mở, trang tab mới': [d => ai(d, true), [C('mở trang tab mới', { cmd: 'new' }), C('mở thêm hai trang tab mới', { cmd: 'new' }, { cmd: 'new' })]],
+  'I bảng AI mở, chỉ đổi màu nền': [d => ai(d, true), [C('nền sáng', S({ theme: 'light' })), C('nền tối', S({ theme: 'dark' }))]],
+  'J bảng AI mở, xem nhanh và mặt bàn': [d => ai(d, true), [['xem nhanh', d => d.cmd({ cmd: 'glance', url: U('form') })], C('đóng xem nhanh', { cmd: 'peek_close' }), C('mặt bàn', { cmd: 'desk', on: true }, { cmd: 'desk', on: false })]],
+  'K bảng AI mở, đổi bố cục': [d => ai(d, true), [C('thanh bên sang phải rồi về trái', S({ sidebar_right: true }), S({ sidebar_right: false })), C('thu gọn', S({ compact: true }), S({ compact: false })), C('chỉ biểu tượng', S({ sidebar_icons: true }), S({ sidebar_icons: false })), C('thanh địa chỉ trên trang', S({ bar_top: true }), S({ bar_top: false }))]],
+  'L đóng mở bảng AI nhiều lần': [d => ai(d, true), [C('đóng mở sáu lần', T1, T1, T1, T1, T1, T1), ['đóng khi AI đang làm', async d => { fake.delay = 2500; const t = task(d); await sleep(1500); d.cmd(T1); await sleep(4000); fake.delay = 0; await t; }], C('mở lại', T1), ['giao việc', task]]],
+  'M bảng AI mở, cửa sổ thứ hai và xoá không gian': [d => ai(d, true), [C('mở cửa sổ thứ hai', { cmd: 'new_window' }), C('đóng cửa sổ thứ hai', { cmd: 'close_window', win: 1 }), C('bảng AI trong lúc đó', T1, T1), C('xoá không gian riêng tư', { cmd: 'space_private' }, { cmd: 'space_switch', space: 1 }), ['giao việc', task]]],
+  'W bảng AI mở, bề rộng trang': [d => ai(d, true), rong],
+  'V bảng AI đóng, bề rộng trang': [null, rong],
+});
 const twice = d => (d.err().match(/Observers can only be added once/g) || []).length;
 async function vang() {
-  const only = process.env.AI_CANH ? process.env.AI_CANH.split('') : null, vong = +(process.env.AI_VONG || 2); let bad = 0;
+  const only = process.env.AI_CANH ? process.env.AI_CANH.split('') : null, vong = +(process.env.AI_VONG || 2); let bad = 0; const shown = new Set();
   if (win) spawnSync('pwsh', ['-NoProfile', '-Command', `. ./ci/win-dumps.ps1; Enable-DwDumps`], { cwd: ROOT, stdio: 'inherit' });
   for (let v = 1; v <= vong; v++) for (const [name, [pre, steps]] of Object.entries(CANH)) {
     if (only && !only.includes(name[0])) continue;
@@ -59,12 +79,14 @@ async function vang() {
       d = await open(); if (pre) await pre(d);
       const base = twice(d); let seen = base; const notes = base ? [`chuẩn bị: ${base} lần báo observer`] : [];
       if (d.code !== null) dead = 'lúc chuẩn bị';
-      for (const [what, f] of steps) { if (dead) break; await f(d); await sleep(2500); const n = twice(d); if (n > seen) notes.push(`${what}: báo observer`); seen = n; if (d.code !== null) dead = what; }
-      console.log(`${dead ? 'VĂNG' : 'ỔN  '} lượt ${v} ${name}${dead ? `: sau bước «${dead}», mã ${d.code}` : ''}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
+      for (const [what, f] of steps) { if (dead) break; const g = await f(d); if (typeof g === 'string') notes.push(g); await sleep(2500); const n = twice(d); if (n > seen) notes.push(`${what}: báo observer`); seen = n; if (d.code !== null) dead = what; }
+      if (!dead) { d.cmd({ cmd: 'quit' }); await until(() => d.code !== null, 12000); if (d.code !== 0) { dead = 'thoát'; } }
+      if (d.sai) bad++;
+      console.log(`${dead ? 'VĂNG' : d.sai ? 'SAI ' : 'ỔN  '} lượt ${v} ${name}${dead ? `: sau bước «${dead}», mã ${d.code}` : ''}${d.sai ? ': ' + d.sai : ''}${notes.length ? ' [' + notes.join('; ') + ']' : ''}`);
     } catch (e) { bad++; console.log(`HỎNG lượt ${v} ${name}: ${e.message}`); }
     if (dead) {
       bad++; console.log(d.err().split('\n').slice(-14).map(l => '    ' + l.slice(0, 300)).join('\n'));
-      if (win) spawnSync('pwsh', ['-NoProfile', '-Command', `. ./ci/win-dumps.ps1; Show-DwCrash '${name[0]}${v}'`], { cwd: ROOT, stdio: 'inherit' });
+      if (win && !shown.has(name[0])) shown.add(name[0]), spawnSync('pwsh', ['-NoProfile', '-Command', `. ./ci/win-dumps.ps1; Show-DwCrash '${name[0]}${v}'`], { cwd: ROOT, stdio: 'inherit' });
     }
     if (d) await close(d);
   }

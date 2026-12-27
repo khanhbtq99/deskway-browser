@@ -272,10 +272,33 @@
   }
 
   // ---------------- Chốt lúc bấm: sự kiện rơi vào chỗ khác thì chặn ----------------
+  // Sự kiện rơi vào khung con thì chốt ở trang này không thấy được. Nên trong lúc bấm, mọi khung con không chứa phần tử
+  // đều cho chuột xuyên qua: trang có xê dịch thì cú bấm rơi vào trang ngoài và bị chốt chặn.
+  function shield(el) {
+    const undo = [], roots = [], chain = [];
+    let doc = el.ownerDocument;
+    for (;;) { roots.push(doc); const f = doc.defaultView.frameElement; if (doc === document || !f) break; chain.push(f); doc = f.ownerDocument; }
+    const dig = r => { for (const x of r.querySelectorAll('*')) if (x.shadowRoot) { roots.push(x.shadowRoot); dig(x.shadowRoot); } };
+    for (const d of roots.slice()) dig(d);
+    for (const x of roots) {
+      try {
+        const w = (x.ownerDocument || x).defaultView, sh = new w.CSSStyleSheet();
+        sh.replaceSync('iframe,frame,object,embed{pointer-events:none!important}');
+        x.adoptedStyleSheets = [...x.adoptedStyleSheets, sh];
+        undo.push(() => { x.adoptedStyleSheets = [...x.adoptedStyleSheets].filter(y => y !== sh); });
+      } catch (e) { /* trang vừa đổi */ }
+    }
+    for (const f of chain) {
+      const v = f.style.getPropertyValue('pointer-events'), p = f.style.getPropertyPriority('pointer-events');
+      f.style.setProperty('pointer-events', 'auto', 'important');
+      undo.push(() => { if (v) f.style.setProperty('pointer-events', v, p); else f.style.removeProperty('pointer-events'); });
+    }
+    return () => { for (const u of undo) { try { u(); } catch (e) { /* khung đã mất */ } } };
+  }
   function arm(el, fp) {
     disarm();
     const win = el.ownerDocument.defaultView;
-    const g = { el, seen: 0, bad: '', win };
+    const g = { el, seen: 0, bad: '', win, click: false, unshield: shield(el) };
     const f = e => {
       if (!e.isTrusted) return;
       const t = e.composedPath()[0];
@@ -286,7 +309,7 @@
       const same = !first || fp === null || fpOf(el) === fp;
       if (!okEl || !same) {
         if (!(e.type === 'click' && g.seen && !el.isConnected)) { g.bad = okEl ? 'changed' : 'moved'; e.preventDefault(); e.stopImmediatePropagation(); }
-      } else { g.seen++; if (e.type === 'keydown' && e.key === 'Enter') g.key = true; }
+      } else { g.seen++; if (e.type === 'click') g.click = true; if (e.type === 'keydown' && e.key === 'Enter') g.key = true; }
     };
     g.types = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'keydown', 'beforeinput'];
     for (const t of g.types) win.addEventListener(t, f, true);
@@ -295,9 +318,9 @@
   }
   function disarm() {
     if (!guard) { own = false; return { seen: 0, bad: '' }; }
-    const g = guard; guard = null; own = false;
+    const g = guard; guard = null; own = false; g.unshield();
     for (const t of g.types) { try { g.win.removeEventListener(t, g.f, true); } catch (e) { /* cửa sổ đã đóng */ } window.removeEventListener(t, g.f, true); }
-    return { seen: g.seen, bad: g.bad };
+    return { seen: g.seen, bad: g.bad, click: g.click, gone: !g.el.isConnected };
   }
 
   globalThis.__dwai = {
@@ -306,6 +329,8 @@
     info: (d, id) => { const r = get(d, id); return r.err ? r : facts(r.el); },
     // Chuẩn bị bấm: cuộn tới, tìm điểm bấm, cài chốt. Trả về cả thông tin phần tử để Rust so với lúc hỏi người dùng.
     aim: (d, id) => { const r = get(d, id); if (r.err) return r; const f = facts(r.el); if (f.disabled) return { err: 'disabled' }; const p = point(r.el); if (!p) return { err: 'covered' }; const r2 = get(d, id); if (r2.err) return r2; arm(r.el, r.fp); return { facts: f, x: p.x, y: p.y }; },
+    // Ngay trước khi nhấn: phần tử còn đứng đúng chỗ vừa ngắm không.
+    still: (x, y) => { if (!guard || !guard.el.isConnected) return { ok: false }; const p = point(guard.el); return { ok: !!p && Math.abs(p.x - x) < 1.5 && Math.abs(p.y - y) < 1.5 }; },
     done: () => ({ doc, ...disarm() }),
     // Chuẩn bị gõ: đưa con trỏ vào ô, chọn chữ cũ (để chữ mới thay vào).
     focus: (d, id, replace) => {

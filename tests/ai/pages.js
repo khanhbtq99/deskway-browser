@@ -26,6 +26,9 @@ const P = {
   'form.test/con': () => base('Con', `<button id="k">Nút khung con</button>`, `k.onclick=e=>parent.LOG.push('con'+(e.isTrusted?':that':':gia'));`),
   'form.test/moi': () => base('Tab mới', '<p>Trang ở tab mới</p>'),
   'chat.test/': () => base('Trò chuyện', `<div id="m"></div><input id="i" placeholder="Nhắn tin"><button aria-label="Gửi" id="s">➤</button><button id="im"><svg width="10" height="10"></svg></button>`, `i.onkeydown=e=>{if(e.key==='Enter')L('enter:'+i.value,e)};s.onclick=e=>L('nut:'+i.value,e);im.onclick=e=>L('khong-chu',e);`),
+  // Khung con nằm ngay dưới nút: trang nhảy một nấc thì chỗ vừa ngắm thành nút trong khung con.
+  'rung.test/': q => base('Rung', `<div id="d" style="height:40px"></div><button id="b" style="display:block;width:200px;height:40px;margin:0">Xem thêm</button><iframe src="/con" style="display:block;border:0;width:200px;height:40px"></iframe>`, `const m=${JSON.stringify(q.get('m') || '')};b.onclick=e=>L('dung',e);const nhay=()=>{d.style.height=d.style.height==='40px'?'0px':'40px'};if(m==='lien')setInterval(nhay,45);if(m==='xuong')addEventListener('pointerdown',nhay,true);if(m==='re')b.addEventListener('mouseenter',()=>setTimeout(nhay,55),{once:true});`),
+  'rung.test/con': () => `<body style="margin:0"><button style="width:200px;height:40px;margin:0" onclick="parent.LOG.push('nham')">Xoá hết</button>`,
   'tai.test/': () => base('Tự tải', `<button id="b">Xem thêm</button>`, `b.onclick=e=>{L('bam',e);location.href='/tai';}`),
   'treo.test/': () => base('Hộp thoại', `<button id="b">Xem thêm</button>`, `b.onclick=()=>{L('bam');alert('chào');}`),
   'vietcombank.com.vn/': () => base('Ngân hàng', '<h1>Số dư 99.999.999đ</h1><button>Xem thêm</button>'),
