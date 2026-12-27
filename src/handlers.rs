@@ -54,6 +54,23 @@ mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
 
+const DCL_JS: &str = "(()=>{const f=()=>console.debug('[deskway-dcl]');if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f,{once:true});else f();})();";
+
+/// Thu gọn khung quảng cáo đã chặn: báo Deskway các class, id trên trang (Deskway trả CSS ẩn theo bộ lọc chung),
+/// và thu khung quảng cáo đã trống (không chữ, không ảnh, chỉ còn khoảng trắng chừa chỗ) để tin bài nằm lên trên.
+/// Chỉ đọc tên class, id; không đọc nội dung trang. Ngừng theo dõi sau 40 giây để không tốn máy.
+const COSM_JS: &str = "(()=>{if(window.__dwCosm)return;window.__dwCosm=1;const sc=new Set(),si=new Set();let t=0,n=0;\
+const scan=()=>{t=0;const c=[],i=[];for(const e of document.querySelectorAll('[class],[id]')){if(e.id&&!si.has(e.id)&&e.id.length<80){si.add(e.id);i.push(e.id);}\
+for(const k of e.classList){if(!sc.has(k)&&k.length<80){sc.add(k);c.push(k);}}}\
+if(c.length||i.length)console.debug('[deskway-cosm]'+JSON.stringify({c:c.slice(0,4000),i:i.slice(0,1500)}));collapse();};\
+const AD=/(^|[-_ ])(ads?|adv|advert\\w*|qc|quangcao|banner[-_]?ads?|sponsor\\w*|dfp|gpt)([-_ ]|$|\\d)/i;\
+const empty=(e)=>{if(e.innerText&&e.innerText.trim().length>2)return false;for(const m of e.querySelectorAll('img,video,canvas,svg,picture')){const r=m.getBoundingClientRect();if(r.width>20&&r.height>20&&(m.tagName!=='IMG'||m.naturalWidth>1))return false;}return true;};\
+const collapse=()=>{for(const e of document.querySelectorAll('div,aside,section,ins,figure')){const id=(e.id||'')+' '+(typeof e.className==='string'?e.className:'');\
+if(!AD.test(id)||e.__dwC)continue;const r=e.getBoundingClientRect();if(r.height<24||r.height>900)continue;if(empty(e)){e.__dwC=1;e.style.setProperty('display','none','important');}}};\
+const go=()=>{scan();setTimeout(scan,2500);setTimeout(scan,7000);const o=new MutationObserver(()=>{if(!t&&n<40){n++;t=setTimeout(scan,900);}});\
+o.observe(document.documentElement,{childList:true,subtree:true});setTimeout(()=>o.disconnect(),40000);};\
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go,{once:true});else go();})();";
+
 const MEDIA_JS: &str = "(()=>{if(window.__dwMedia)return;window.__dwMedia=1;const id=Math.random().toString(36).slice(2,8);let last=false;\
 const check=()=>{const on=[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted&&m.volume>0);\
 if(on!==last){last=on;console.log('[deskway-media]'+id+':'+(on?1:0));}};\
@@ -155,9 +172,11 @@ wrap_client! {
         permission: PermissionHandler,
         find: FindHandler,
         menu: ContextMenuHandler,
+        drag: DragHandler,
     }
 
     impl Client {
+        fn drag_handler(&self) -> Option<DragHandler> { Some(self.drag.clone()) }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> { Some(self.menu.clone()) }
         fn display_handler(&self) -> Option<DisplayHandler> { Some(self.display.clone()) }
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
@@ -208,7 +227,28 @@ pub fn tab_client() -> Client {
         TabPermission::new(),
         TabFind::new(),
         TabMenu::new(),
+        TabDrag::new(),
     )
+}
+
+/// Đang kéo một tab từ thanh bên (kéo vào trang để chia màn hình): trang không được nhận cú thả.
+pub static TAB_DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+wrap_drag_handler! {
+    struct TabDrag;
+
+    impl DragHandler {
+        // Tab kéo từ thanh bên đi qua trang: từ chối cho trang nhận (không mở địa chỉ của tab, không đưa gì cho trang).
+        // Deskway tự xem con trỏ ở đâu để chia màn hình (shell::drag_tick).
+        fn on_drag_enter(
+            &self,
+            _browser: Option<&mut Browser>,
+            _drag_data: Option<&mut DragData>,
+            _mask: DragOperationsMask,
+        ) -> ::std::os::raw::c_int {
+            TAB_DRAGGING.load(std::sync::atomic::Ordering::Relaxed) as i32
+        }
+    }
 }
 
 // ---------------- Menu chuột phải trên trang ----------------
@@ -555,6 +595,26 @@ wrap_display_handler! {
                 let id = b.identifier();
                 {
                     let m = opt(message);
+                    if m == "[deskway-dcl]" {
+                        defer(move |sh| sh.on_main_dcl(id));
+                        return 1;
+                    }
+                    if let Some(rest) = m.strip_prefix("[deskway-cosm]") {
+                        // Trang báo class, id của nó: trả CSS ẩn khung quảng cáo theo bộ lọc chung (chỉ khung chính).
+                        #[derive(serde::Deserialize)]
+                        struct Cosm { #[serde(default)] c: Vec<String>, #[serde(default)] i: Vec<String> }
+                        if let (Ok(v), Some(f)) = (serde_json::from_str::<Cosm>(rest), b.main_frame()) {
+                            let url = s(&f.url());
+                            if let Some(css) = crate::blocker::generic_css(&url, &v.c[..v.c.len().min(4000)], &v.i[..v.i.len().min(1500)]) {
+                                let js = format!(
+                                    "(()=>{{try{{const s=new CSSStyleSheet();s.replaceSync({css});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}catch(e){{}}}})();",
+                                    css = serde_json::to_string(&css).unwrap_or_default()
+                                );
+                                f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://adblock-gen")), 0);
+                            }
+                        }
+                        return 1;
+                    }
                     if m.starts_with("[deskway-frozencheck]") {
                         eprintln!("[deskway-cold] browser {id}: {m}");
                         return 1;
@@ -741,6 +801,13 @@ wrap_load_handler! {
     struct TabLoad;
 
     impl LoadHandler {
+        fn on_load_end(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: ::std::os::raw::c_int) {
+            let (Some(b), Some(f)) = (browser, frame) else { return };
+            if f.is_main() == 0 { return; }
+            let bid = b.identifier();
+            defer(move |sh| sh.on_main_loaded(bid));
+        }
+
         fn on_loading_state_change(
             &self,
             browser: Option<&mut Browser>,
@@ -765,9 +832,15 @@ wrap_load_handler! {
                 f.execute_java_script(Some(&CefString::from(GLANCE_JS.replace("KEY", &gk).as_str())), Some(&CefString::from("deskway://glance")), 0);
             }
             let bid = b.identifier();
-            defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); });
+            defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); sh.on_main_load_start(bid); });
+            // Nội dung chính đã dựng xong (DOMContentLoaded): báo Deskway, để dừng vòng quay "đang tải"
+            // dù trang còn tải phụ mãi (quảng cáo bị chặn, kết nối giữ lâu).
+            f.execute_java_script(Some(&CefString::from(DCL_JS)), Some(&CefString::from("deskway://loading")), 0);
             reset_blocked(b.identifier());
             let url = s(&f.url());
+            if crate::blocker::enabled() && (url.starts_with("http://") || url.starts_with("https://")) && !crate::blocker::is_allowed_site(&crate::model::host_of(&url)) {
+                f.execute_java_script(Some(&CefString::from(COSM_JS)), Some(&CefString::from("deskway://adblock-gen")), 0);
+            }
             if let Some(css) = crate::blocker::cosmetic_css(&url) {
                 // Dùng adoptedStyleSheets để không vướng chính sách CSP của trang.
                 let js = format!(

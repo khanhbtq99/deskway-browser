@@ -971,3 +971,10 @@ body.centerbar .bar input { font-size: 17px; }
 .zoom .zr[disabled] { opacity: .45; cursor: default; }
 .zoom button:focus-visible { outline: 2px solid var(--accent, #6b8afd); outline-offset: 1px; }
 .bar.focus .zoom { display: none; }
+
+/* Thẻ xin quyền: nút × ở góc để hỏi lại sau; ba nút xuống dòng khi hẹp. */
+.card.perm { position: relative; padding-right: 30px; }
+.card.perm .x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--fg-faint); padding: 3px; cursor: pointer; }
+.card.perm .x:hover { background: var(--hover); color: var(--fg); }
+.card.perm .x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.card .row.wrap { flex-wrap: wrap; row-gap: 6px; }

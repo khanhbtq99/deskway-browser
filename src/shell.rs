@@ -15,6 +15,61 @@ use std::sync::OnceLock;
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
 
+/// Vị trí con trỏ chuột trên màn hình, đơn vị DIP như bounds_in_screen của CEF.
+fn cursor_dip() -> Option<Point> {
+    #[cfg(windows)]
+    {
+        let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+        if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) } == 0 {
+            return None;
+        }
+        return Some(display_convert_screen_point_from_pixels(Some(&Point { x: p.x, y: p.y })));
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+fn esc_down() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        return windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(0x1B) < 0;
+    }
+    #[allow(unreachable_code)]
+    false
+}
+
+/// Ảnh khung xem trước khi kéo tab vào trang: nền xanh nhạt trong suốt, viền xanh, góc bo.
+fn drop_preview_png(w: u32, h: u32) -> Vec<u8> {
+    let (r, g, b) = (0x4c, 0x7d, 0xff);
+    let rad = 12.0f32;
+    let mut img = image::RgbaImage::new(w.max(1), h.max(1));
+    let (fw, fh) = (w as f32, h as f32);
+    for y in 0..h {
+        for x in 0..w {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let cx = px.clamp(rad, fw - rad);
+            let cy = py.clamp(rad, fh - rad);
+            let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+            let inside = (rad - d + 0.5).clamp(0.0, 1.0);
+            if inside <= 0.0 {
+                continue;
+            }
+            let edge = px.min(py).min(fw - px).min(fh - py);
+            let border = d > rad - 2.5 || edge < 2.5;
+            let a = if border { 220.0 } else { 46.0 } * inside;
+            img.put_pixel(x, y, image::Rgba([r, g, b, a as u8]));
+        }
+    }
+    let mut out = Vec::new();
+    let _ = image::DynamicImage::ImageRgba8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png);
+    out
+}
+
+/// Địa chỉ trỏ tới file PDF (theo đuôi tên file).
+fn is_pdf_url(url: &str) -> bool {
+    url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase().ends_with(".pdf")
+}
+
 /// Các mức phóng to như Chrome, tính bằng phần trăm.
 const ZOOM_STEPS: [u32; 17] = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
 
@@ -468,6 +523,13 @@ pub struct Shell {
     /// Mức phóng to của trang đang mở trước mặt đã báo cho thanh bên (phần trăm), để thấy khi nó đổi.
     last_zoom: Option<u32>,
     zoom_tab: Option<TabId>,
+    /// Đang kéo một tab từ thanh bên: (tab, đã bấm Esc, vùng thả hiện tại: cạnh 0 trái 1 phải 2 trên 3 dưới).
+    tab_drag: Option<(TabId, bool, Option<(u8, Rect)>)>,
+    /// Tab có khung chính đã tải xong (không hiện vòng quay "đang tải" nữa) và số lần mở địa chỉ mới của tab.
+    loaded_ui: HashSet<TabId>,
+    nav_gen: HashMap<TabId, u32>,
+    /// Khung xem trước vùng trang sẽ chiếm khi thả tab (lớp nổi ảnh PNG trong suốt) và cỡ ảnh đang dùng.
+    drag_preview: Option<(OverlayController, i32, i32)>,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
     panels: HashMap<usize, (BrowserView, OverlayController)>,
     panel_open: Option<usize>,
@@ -659,6 +721,10 @@ pub fn start() {
         chrome_rgb: 0xFF1E1E22,
         last_zoom: None,
         zoom_tab: None,
+        tab_drag: None,
+        loaded_ui: HashSet::new(),
+        nav_gen: HashMap::new(),
+        drag_preview: None,
         panels: HashMap::new(),
         panel_open: None,
         wins: Vec::new(),
@@ -2510,8 +2576,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let cands = self.session.sleep_candidates(idle, &visible, now());
         let mut changed = false;
         for t in cands {
-            // Tab đang phát nhạc, video thì để thức, như Chrome.
-            if self.session.tabs.get(&t).map(|x| x.audible).unwrap_or(false) {
+            // Tab đang phát nhạc, video thì để thức, như Chrome. Tab PDF chỉ cho lạnh (đóng băng, giữ trang đang
+            // đọc và chữ đang điền trong biểu mẫu), không cho ngủ hẳn: ngủ là tải lại từ trang 1.
+            if self.session.tabs.get(&t).map(|x| x.audible || is_pdf_url(&x.url)).unwrap_or(false) {
                 continue;
             }
             if self.live.contains_key(&t) {
@@ -2536,6 +2603,124 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.session.active_tab().and_then(|t| self.browser(t))
     }
 
+    /// Đang kéo tab từ thanh bên: theo con trỏ, hiện khung xem trước vùng trang sẽ chiếm.
+    pub fn drag_tick(&mut self) {
+        let Some(esc) = self.tab_drag.as_ref().map(|(_, e, _)| *e) else { return };
+        post_ui_delayed(30, || defer(|sh| sh.drag_tick()));
+        let esc = esc || esc_down();
+        let zone = if esc { None } else { self.drag_zone() };
+        if let Some(d) = self.tab_drag.as_mut() {
+            d.1 = esc;
+            d.2 = zone.clone();
+        }
+        self.show_drop_preview(zone.map(|(_, r)| r));
+    }
+
+    /// Vùng thả: cạnh gần con trỏ nhất của khung trang (trái, phải: cột; trên, dưới: hàng) và nửa khung trang đó,
+    /// toạ độ cửa sổ. None khi con trỏ không ở trên trang, hoặc đang xem mặt bàn hay xem nhanh.
+    fn drag_zone(&self) -> Option<(u8, Rect)> {
+        if self.desk || self.peek || self.temp_ctx {
+            return None;
+        }
+        let p = cursor_dip()?;
+        let w = self.window.clone()?;
+        let ct = self.content.clone()?;
+        let cb = View::from(&ct).bounds_in_screen();
+        if p.x < cb.x || p.y < cb.y || p.x >= cb.x + cb.width || p.y >= cb.y + cb.height || cb.width < 80 || cb.height < 80 {
+            return None;
+        }
+        // Thanh bên nổi (thu gọn) đè lên trang: con trỏ trên thanh bên thì không phải thả vào trang.
+        if let Some(sb) = self.sidebar.as_ref() {
+            let sr = View::from(sb).bounds_in_screen();
+            if View::from(sb).is_drawn() != 0 && p.x >= sr.x && p.x < sr.x + sr.width && p.y >= sr.y && p.y < sr.y + sr.height {
+                return None;
+            }
+        }
+        let c = w.client_area_bounds_in_screen();
+        let (x, y) = (p.x - cb.x, p.y - cb.y);
+        let d = [x, cb.width - x, y, cb.height - y];
+        let edge = (0..4u8).min_by_key(|i| d[*i as usize]).unwrap_or(1);
+        let (ox, oy, ww, hh) = (cb.x - c.x, cb.y - c.y, cb.width, cb.height);
+        const M: i32 = 8;
+        let r = match edge {
+            0 => Rect { x: ox + M, y: oy + M, width: ww / 2 - M, height: hh - 2 * M },
+            1 => Rect { x: ox + ww / 2, y: oy + M, width: ww - ww / 2 - M, height: hh - 2 * M },
+            2 => Rect { x: ox + M, y: oy + M, width: ww - 2 * M, height: hh / 2 - M },
+            _ => Rect { x: ox + M, y: oy + hh / 2, width: ww - 2 * M, height: hh - hh / 2 - M },
+        };
+        Some((edge, r))
+    }
+
+    fn show_drop_preview(&mut self, r: Option<Rect>) {
+        let Some(r) = r else {
+            if let Some((oc, _, _)) = &self.drag_preview {
+                if oc.is_visible() != 0 {
+                    oc.set_visible(0);
+                }
+            }
+            return;
+        };
+        let Some(w) = self.window.clone() else { return };
+        let fresh = !matches!(&self.drag_preview, Some((_, pw, ph)) if *pw == r.width && *ph == r.height);
+        if fresh {
+            if let Some((oc, _, _)) = self.drag_preview.take() {
+                oc.destroy();
+            }
+            let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(9)), Some(&cs(""))) else { return };
+            let png = drop_preview_png(r.width.max(1) as u32, r.height.max(1) as u32);
+            if let Some(img) = image_create() {
+                img.add_png(1.0, Some(&png));
+                let mut img = Some(img);
+                for st in [ButtonState::NORMAL, ButtonState::HOVERED, ButtonState::PRESSED, ButtonState::DISABLED] {
+                    btn.set_image(st, img.as_mut());
+                }
+            }
+            btn.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
+            btn.set_minimum_size(Some(&Size { width: r.width, height: r.height }));
+            btn.set_maximum_size(Some(&Size { width: r.width, height: r.height }));
+            btn.set_ink_drop_enabled(0);
+            btn.set_focusable(0);
+            btn.set_background_color(0x00000000);
+            let mut bv = View::from(&btn);
+            let Some(oc) = w.add_overlay_view(Some(&mut bv), DockingMode::CUSTOM, 0) else { return };
+            self.drag_preview = Some((oc, r.width, r.height));
+        }
+        if let Some((oc, _, _)) = &self.drag_preview {
+            oc.set_bounds(Some(&r));
+            if oc.is_visible() == 0 {
+                oc.set_visible(1);
+            }
+        }
+    }
+
+    /// Thả tab vào cạnh của trang: chia màn hình (cột hay hàng), hoặc thêm một ô nếu đang chia (tối đa 4).
+    fn drop_tab_split(&mut self, tab: TabId, edge: u8) {
+        if !self.session.tabs.contains_key(&tab) {
+            return;
+        }
+        let Some(active) = self.session.active_tab() else { return };
+        let front = edge == 0 || edge == 2;
+        if !self.split.is_empty() && self.split.contains(&active) {
+            self.split.retain(|t| *t != tab);
+            if self.split.len() >= 4 {
+                self.ui_call("__dw.toast&&__dw.toast('Chia màn hình tối đa 4 trang')");
+                return;
+            }
+            if front { self.split.insert(0, tab) } else { self.split.push(tab) }
+            self.split_mode = if self.split.len() >= 3 { 2 } else if edge < 2 { 0 } else { 1 };
+        } else {
+            if active == tab {
+                return;
+            }
+            self.split = if front { vec![tab, active] } else { vec![active, tab] };
+            self.split_mode = if edge < 2 { 0 } else { 1 };
+        }
+        self.session.activate(tab);
+        self.show_active();
+        self.schedule_push();
+        self.schedule_save();
+    }
+
     /// Trang nhận phóng to: khung xem nhanh nếu đang mở, không thì tab đang chọn (ô đang chọn khi chia màn hình).
     fn zoom_target(&self) -> Option<Browser> {
         self.peek_view.as_ref().and_then(|(v, _, _)| v.browser()).or_else(|| self.active_browser())
@@ -2545,7 +2730,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     fn zoom_now(&self) -> Option<u32> {
         let b = self.zoom_target()?;
         let url = b.main_frame().map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
-        if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file:")) || is_ui_page(&url, &ui_url()) {
+        // Trang PDF: trình xem PDF có ô phóng to riêng, không hiện thêm chip để khỏi có hai con số.
+        if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file:")) || is_ui_page(&url, &ui_url()) || is_pdf_url(&url) {
             return None;
         }
         Some(zoom_pct(b.host()?.zoom_level()))
@@ -2781,8 +2967,52 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
     }
 
+    /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
+    pub fn on_main_load_start(&mut self, browser_id: i32) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        self.loaded_ui.remove(&tab);
+        *self.nav_gen.entry(tab).or_insert(0) += 1;
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            t.loading = true;
+        }
+        self.schedule_push();
+    }
+
+    /// Khung chính đã tải xong (sự kiện load): dừng vòng quay dù trang còn tải phụ.
+    pub fn on_main_loaded(&mut self, browser_id: i32) {
+        if let Some(tab) = self.tab_of(browser_id) {
+            self.mark_loaded(tab);
+        }
+    }
+
+    /// Nội dung chính đã dựng (DOMContentLoaded): chờ thêm 5 giây cho ảnh chính, rồi coi như đã tải xong,
+    /// trừ khi trang đã sang địa chỉ khác trong lúc đó.
+    pub fn on_main_dcl(&mut self, browser_id: i32) {
+        let Some(tab) = self.tab_of(browser_id) else { return };
+        let g = self.nav_gen.get(&tab).copied().unwrap_or(0);
+        post_ui_delayed(5000, move || defer(move |sh| {
+            if sh.nav_gen.get(&tab).copied().unwrap_or(0) == g {
+                sh.mark_loaded(tab);
+            }
+        }));
+    }
+
+    fn mark_loaded(&mut self, tab: TabId) {
+        if !self.loaded_ui.insert(tab) {
+            return;
+        }
+        if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if t.loading {
+                t.loading = false;
+                self.schedule_push();
+            }
+        }
+    }
+
     pub fn on_loading(&mut self, browser_id: i32, loading: bool, back: bool, fwd: bool) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Khung chính đã xong: Chromium còn báo "đang tải" vì tài nguyên phụ thì không hiện vòng quay nữa.
+        let loading = loading && !self.loaded_ui.contains(&tab);
         if !loading && self.session.active_tab() == Some(tab) {
             self.snap_when_idle();
         }
@@ -3777,6 +4007,27 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let j = ((i as i32 + by) % n + n) % n;
                     self.split.swap(i, j as usize);
                     self.show_active();
+                }
+            }
+            Command::TabDragStart { tab } => {
+                handlers::TAB_DRAGGING.store(true, std::sync::atomic::Ordering::Relaxed);
+                let running = self.tab_drag.is_some();
+                self.tab_drag = Some((tab, false, None));
+                if !running {
+                    post_ui_delayed(30, || defer(|sh| sh.drag_tick()));
+                }
+            }
+            Command::TabDragEnd { tab, inside } => {
+                let esc = self.tab_drag.as_ref().map(|(_, e, _)| *e).unwrap_or(false) || esc_down();
+                self.tab_drag = None;
+                handlers::TAB_DRAGGING.store(false, std::sync::atomic::Ordering::Relaxed);
+                if let Some((oc, _, _)) = self.drag_preview.take() {
+                    oc.destroy();
+                }
+                if !inside && !esc {
+                    if let Some((edge, _)) = self.drag_zone() {
+                        self.drop_tab_split(tab, edge);
+                    }
                 }
             }
             Command::SplitRemove { tab } => {

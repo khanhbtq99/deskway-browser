@@ -151,6 +151,30 @@ pub fn cosmetic_css(url: &str) -> Option<String> {
     Some(css)
 }
 
+/// Lọc thẩm mỹ chung (EasyList "##.ad-banner"...): trang báo các class và id nó có, trả về CSS ẩn những khung
+/// trùng bộ lọc chung. Không có bước này thì khung quảng cáo đã chặn còn để lại khoảng trống lớn.
+pub fn generic_css(url: &str, classes: &[String], ids: &[String]) -> Option<String> {
+    let st = state();
+    if !st.enabled.load(Ordering::Relaxed) || is_allowed_site(&crate::model::host_of(url)) {
+        return None;
+    }
+    let eng = st.engine.read().unwrap();
+    let res = eng.url_cosmetic_resources(url);
+    if res.generichide {
+        return None;
+    }
+    let mut sel: Vec<String> = eng
+        .hidden_class_id_selectors(classes.iter(), ids.iter(), &res.exceptions)
+        .into_iter()
+        .filter(|s| !s.contains('`') && !s.contains("</") && !s.contains('{') && !s.contains('}'))
+        .collect();
+    if sel.is_empty() {
+        return None;
+    }
+    sel.sort_unstable();
+    Some(sel.chunks(100).map(|c| format!("{}{{display:none!important}}\n", c.join(","))).collect())
+}
+
 // ---------------- Tải và lưu danh sách ----------------
 
 pub fn lists_dir(profile: &Path) -> PathBuf {
@@ -254,6 +278,18 @@ mod tests {
         ));
         assert!(!should_block("https://vnexpress.net/style.css", "https://vnexpress.net/", "stylesheet"));
         assert!(!should_block("https://doubleclick.net/", "https://vnexpress.net/", "document"));
+    }
+
+    #[test]
+    fn generic_hiding_by_class_and_id() {
+        let mut set = FilterSet::new(false);
+        set.add_filter_list("##.ad-banner\n###top-ads\nexample.org#@#.ad-banner\n".to_string(), ParseOptions::default());
+        let eng = Engine::new_with_filter_set(set);
+        let ex = eng.url_cosmetic_resources("https://vnexpress.net/").exceptions;
+        let sel = eng.hidden_class_id_selectors(["ad-banner", "title"], ["top-ads", "main"], &ex);
+        assert!(sel.contains(&".ad-banner".to_string()) && sel.contains(&"#top-ads".to_string()) && sel.len() == 2, "{sel:?}");
+        let ex = eng.url_cosmetic_resources("https://example.org/").exceptions;
+        assert!(!eng.hidden_class_id_selectors(["ad-banner"], Vec::<String>::new(), &ex).contains(&".ad-banner".to_string()));
     }
 
     #[test]

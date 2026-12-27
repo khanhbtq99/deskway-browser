@@ -695,10 +695,12 @@ function renderCards() {
         <button class="btn" data-act="login-never">Không bao giờ</button></div></div>`;
       continue;
     }
-    h += `<div class="card"><div class="t">${esc(p.origin)} muốn dùng ${esc(p.perms.join(", "))}</div>
-      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1">Cho phép</button>
-      <button class="btn" data-perm="${p.id}" data-allow="0">Chặn</button>
-      <label><input type="checkbox" id="perm-rem-${p.id}" checked>Nhớ cho trang này</label></div></div>`;
+    // Không ghi nhớ sẵn: "Cho phép lần này" chỉ cho lần này; "Luôn cho phép" mới ghi nhớ. Nút × để hỏi lại sau.
+    h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="Để sau (lần tới trang hỏi lại)" aria-label="Để sau">${ICON.close}</button>
+      <div class="t">${esc(p.origin)} muốn dùng ${esc(p.perms.join(", "))}</div>
+      <div class="row wrap"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0">Cho phép lần này</button>
+      <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">Luôn cho phép</button>
+      <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="Trang này sẽ không hỏi lại">Chặn</button></div></div>`;
   }
   $("#cards").innerHTML = h;
 }
@@ -1170,8 +1172,7 @@ document.addEventListener("click", (e) => {
   const perm = e.target.closest("[data-perm]");
   if (perm) {
     const id = +perm.dataset.perm;
-    const rem = document.getElementById("perm-rem-" + id);
-    send({ cmd: "permission", id, allow: perm.dataset.allow === "1", remember: !!(rem && rem.checked) });
+    send({ cmd: "permission", id, allow: perm.dataset.allow === "1", remember: perm.dataset.remember === "1" });
     return;
   }
   const dl = e.target.closest("[data-dl]");
@@ -1667,8 +1668,11 @@ document.addEventListener("dragstart", (e) => {
   el.classList.add("dragging");
   e.dataTransfer.effectAllowed = "move";
   e.dataTransfer.setData("text/plain", String(dragTab));
+  // Kéo ra trang để chia màn hình: Deskway theo con trỏ và vẽ khung xem trước trên trang.
+  if (native) send({ cmd: "tab_drag_start", tab: dragTab });
 });
-document.addEventListener("dragend", () => {
+document.addEventListener("dragend", (e) => {
+  if (dragTab != null && native) send({ cmd: "tab_drag_end", tab: dragTab, inside: !!(e.dataTransfer && e.dataTransfer.dropEffect !== "none") });
   dragTab = null;
   clearDrop();
   if (pendingRender) render();
@@ -1687,6 +1691,8 @@ document.addEventListener("drop", (e) => {
   if (t.swap != null) { send({ cmd: "split_swap", a: dragTab, b: t.swap }); clearDrop(); return; }
   if (t.space != null) send({ cmd: "move", tab: dragTab, space: t.space, target: { to: "list", index: 0 } });
   else send({ cmd: "move", tab: dragTab, space: S.space.id, target: t.target });
+  // Kéo một trang đang chia màn hình về danh sách tab: đưa trang đó ra khỏi nhóm chia (như Zen).
+  if (S.split && S.split.includes(dragTab)) send({ cmd: "split_remove", tab: dragTab });
   if (t.target?.to === "pinned") send({ cmd: "pin", tab: dragTab, on: true });
   clearDrop();
 });

@@ -65,6 +65,13 @@ pub enum Command {
     SplitMove { tab: TabId, by: i32 },
     /// Kéo tab `a` thả lên trang chia `b`: đổi chỗ, hoặc thay `b` nếu `a` chưa ở màn hình chia.
     SplitSwap { a: TabId, b: TabId },
+    /// Thanh bên bắt đầu và kết thúc kéo một tab (kéo vào trang để chia màn hình).
+    TabDragStart { tab: TabId },
+    TabDragEnd {
+        tab: TabId,
+        #[serde(default)]
+        inside: bool,
+    },
     Sleep { tab: TabId },
     KeepAwake { tab: TabId, on: bool },
     Duplicate { tab: TabId },

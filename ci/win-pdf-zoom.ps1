@@ -11,6 +11,8 @@ public static class P {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public struct RECT { public int L, T, R, B; }
 }
 "@
 [P]::SetProcessDPIAware() | Out-Null
@@ -73,6 +75,41 @@ if ($pdfTab) {
   [P]::SetCursorPos(700, 400); [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
   Key 0xBB -ctrl; Start-Sleep 2; "ZOOM ở tab PDF sau Ctrl+=: $((Probe).zoom)"
   Shot "pdf-3-phong-to.jpg"
+}
+# Kéo tab từ thanh bên vào trang để chia màn hình (chuột thật).
+function SelRect($sel) {
+  $js = 'ui:(()=>{const e=document.querySelector(' + (ConvertTo-Json $sel -Compress) + ');const r=e&&e.getClientRects().length?e.getBoundingClientRect():null;send({cmd:"test_note",key:"rect",value:r?JSON.stringify([r.x,r.y,r.width,r.height]):"none"})})()'
+  Cmd 'ui:send({cmd:"test_note",key:"rect",value:""})'
+  Cmd $js; Start-Sleep 0.4
+  $v = (Probe).test_notes.rect
+  if (-not $v -or $v -eq "none") { return $null }
+  return ($v | ConvertFrom-Json)
+}
+function DragTo($sel, $tx, $ty, [switch]$esc) {
+  $a = SelRect $sel; if (-not $a) { "  (không thấy $sel)"; return }
+  $r = New-Object P+RECT; [P]::GetWindowRect($h, [ref]$r) | Out-Null
+  $sx = [int]($r.L + $a[0] + $a[2] / 2); $sy = [int]($r.T + $a[1] + $a[3] / 2)
+  [P]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
+  [P]::SetCursorPos($sx, $sy); Start-Sleep -Milliseconds 200
+  [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
+  for ($i = 1; $i -le 30; $i++) { [P]::SetCursorPos([int]($sx + ($tx - $sx) * $i / 30), [int]($sy + ($ty - $sy) * $i / 30)); Start-Sleep -Milliseconds 40 }
+  Start-Sleep -Milliseconds 500
+  if ($esc) { Key 0x1B; Start-Sleep -Milliseconds 300 } else { Shot "keo-tab-xem-truoc.jpg" }
+  [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+}
+$r = New-Object P+RECT; [P]::GetWindowRect($h, [ref]$r) | Out-Null
+if ($pageTab -and $pdfTab) {
+  Cmd ('{"cmd":"activate","tab":' + $pageTab + '}'); Start-Sleep 2
+  DragTo ('[data-tab="' + $pdfTab + '"]') ($r.R - 80) ([int](($r.T + $r.B) / 2))
+  $st = Probe; "KÉO-CHIA thả vào cạnh phải: chia = $($st.split -join ',') kiểu $($st.splitMode); mong đợi $pageTab,$pdfTab cột"
+  Shot "keo-tab-chia-doi.jpg"
+  if ($fileTab) {
+    DragTo ('[data-tab="' + $fileTab + '"]') ($r.R - 300) ($r.B - 40) -esc
+    $st = Probe; "KÉO-CHIA bấm Esc giữa chừng: chia = $($st.split -join ',') (không đổi là đúng)"
+  }
+  DragTo ('[data-tab="' + $pdfTab + '"]') 120 ($r.B - 120)
+  $st = Probe; "KÉO-CHIA kéo trang chia về danh sách tab: chia = $($st.split -join ',') (rỗng là đúng)"
+  $u = Probe; "KÉO-CHIA trang thường còn mở đúng địa chỉ: $(($u.space.items | ForEach-Object { if ($_.kind -eq 'tab') { $_.tab.url } }) -join ' ; ')"
 }
 "PDF Deskway còn chạy: $(-not $p.HasExited)"
 Get-Content (Join-Path $out "stderr.txt") -ErrorAction SilentlyContinue | Select-String -Pattern "pdf|PDF|plugin" | Select-Object -First 8 | ForEach-Object { "PDF log: $($_.Line)" }
