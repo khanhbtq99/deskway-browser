@@ -755,7 +755,9 @@ document.addEventListener("click", (e) => {
   if (m) {
     // Mở menu ngay dưới nút (dùng chung đường hiện menu với chuột phải, chạy được cả ở thanh trên).
     const r = m.getBoundingClientRect();
-    m.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 4, view: m.ownerDocument.defaultView }));
+    const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right, clientY: r.bottom + 4, view: m.ownerDocument.defaultView });
+    ev.dwRight = true; // menu canh mép phải theo nút (nút nằm sát mép phải ở thanh trên)
+    m.dispatchEvent(ev);
   }
 });
 
@@ -1332,7 +1334,7 @@ document.addEventListener("contextmenu", (e) => {
   if (HOME.menu) { unpark("menu", menu); popShow("dw-menu", null); }
   const r = menu.getBoundingClientRect();
   // Menu nằm gọn trong thanh bên (thanh bên là một khung riêng, phần tràn ra sẽ bị cắt).
-  menu.style.left = Math.max(6, Math.min(e.clientX, innerWidth - r.width - 6)) + "px";
+  menu.style.left = Math.max(6, Math.min(e.dwRight ? e.clientX - r.width : e.clientX, innerWidth - r.width - 6)) + "px";
   menu.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + "px";
 });
 function item(m, label, key = "", cls = "") {
@@ -2195,7 +2197,8 @@ function menuFloat(e) {
   const doc = e.target.ownerDocument;
   const pop = Object.values(POPS).find((x) => x.doc === doc);
   const rel = pop && pop.name === "dw-top" ? "top" : "side";
-  popShow("dw-menu", { rel, x: Math.round(e.clientX), y: Math.round(e.clientY), w: Math.ceil(r.width), h: Math.ceil(r.height) });
+  const x = e.dwRight ? Math.max(0, e.clientX - r.width) : e.clientX;
+  popShow("dw-menu", { rel, x: Math.round(x), y: Math.round(e.clientY), w: Math.ceil(r.width), h: Math.ceil(r.height) });
   return true;
 }
 new MutationObserver(() => { if (menu.hidden && POPS["dw-menu"] && POPS["dw-menu"].shown) popShow("dw-menu", null); }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });

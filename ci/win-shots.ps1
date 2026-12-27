@@ -120,7 +120,7 @@ $st = Probe; "Cửa sổ con: $(($st.pops | ForEach-Object { $_.name + '=' + $_.
 Shot "7-boost-noi.jpg"
 Cmd 'ui:closeBoost()'; Start-Sleep 1
 # Thanh tiện ích: một tiện ích tắt, một bật chưa ghim, một bật và ghim; chỉ tiện ích ghim hiện trên thanh.
-$extJs = 'ui:__dw.extensions([{id:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",name:"Khoá mật khẩu",enabled:false,pinned:true,icon:""},{id:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",name:"Google Drive",enabled:true,pinned:false,icon:""},{id:"cccccccccccccccccccccccccccccccc",name:"uBlock Origin Lite",enabled:true,pinned:true,icon:""}]);extList=extList;askExts=()=>{}'
+$extJs = 'ui:if(!window.__dwExtReal){window.__dwExtReal=__dw.extensions;__dw.extensions=()=>{}};__dwExtReal([{id:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",name:"Khoá mật khẩu",enabled:false,pinned:true,icon:""},{id:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",name:"Google Drive",enabled:true,pinned:false,icon:""},{id:"cccccccccccccccccccccccccccccccc",name:"uBlock Origin Lite",enabled:true,pinned:true,icon:""}]);renderExts()'
 Cmd $extJs; Start-Sleep 1
 Cmd 'ui:$("[data-ext-manage]").click()'; Start-Sleep 2
 Shot "7b-tien-ich-menu.jpg"
@@ -132,7 +132,9 @@ Shot "8-xem-nhanh-sang.jpg"
 # Rê chuột lên nút giữa (mở thành tab) để thấy trạng thái rê.
 $st = Probe
 if ($st.peek_bar) { $r = New-Object W+RECT; [W]::GetWindowRect($h, [ref]$r) | Out-Null; [W]::SetCursorPos(($r.L + $st.peek_bar[0] + 18), ($r.T + $st.peek_bar[1] + 54)) | Out-Null; Start-Sleep 1; Shot "8c-xem-nhanh-re-chuot.jpg"; Away }
+Cmd '{"cmd":"peek_close"}'; Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2
+Cmd ('{"cmd":"glance","url":"https://vi.wikipedia.org/wiki/H%E1%BB%93_G%C6%B0%C6%A1m"}'); Start-Sleep 4
 Shot "8b-xem-nhanh-toi.jpg"
 Cmd '{"cmd":"peek_close"}'; Start-Sleep 1
 Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1

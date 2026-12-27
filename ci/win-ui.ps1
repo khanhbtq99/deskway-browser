@@ -428,7 +428,7 @@ if ($p.HasExited) {
 } else { "Mở cửa hàng từ thanh lệnh: Deskway vẫn chạy" }
 Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force
-# Thanh tiện ích: đọc trạng thái thật Chromium ghi cho tiện ích vừa cài (bật, chưa ghim), rồi bản sao hồ sơ
+# Thanh tiện ích: đọc trạng thái thật Chromium ghi cho tiện ích vừa cài (Chromium tự ghim), rồi bản sao hồ sơ
 # đánh dấu tắt và ghim để chắc thanh chỉ hiện tiện ích đang bật và được ghim.
 $defp = Join-Path $show "User Data\Default"
 $ub = "ddkjiahejlhfcafbddmgiahcphecmpfh"
@@ -442,21 +442,13 @@ if (Test-Path (Join-Path $defp "Extensions\$ub")) {
     if ($e) { "EXT-PREFS $f : state=$($e.state) disable_reasons=$($e.disable_reasons | ConvertTo-Json -Compress) location=$($e.location)" }
     if ($j.extensions.pinned_extensions) { "EXT-PREFS $f : pinned=$($j.extensions.pinned_extensions -join ',')" }
   }
-  $cp = Join-Path $env:RUNNER_TEMP "ext-copy"; Remove-Item $cp -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory $cp | Out-Null
-  Copy-Item (Join-Path $defp "Extensions") $cp -Recurse
-  foreach ($case in @(@{n = "tắt"; dis = $true; pin = $false }, @{n = "bật và ghim"; dis = $false; pin = $true })) {
-    foreach ($f in "Secure Preferences", "Preferences") {
-      $src = Join-Path $defp $f
-      if (-not (Test-Path $src)) { continue }
-      $j = Get-Content $src -Raw | ConvertFrom-Json
-      $e = $j.extensions.settings.$ub
-      if ($e) { if ($case.dis) { $e | Add-Member -Force NotePropertyName disable_reasons -NotePropertyValue @(1) } else { $e | Add-Member -Force NotePropertyName disable_reasons -NotePropertyValue @() } }
-      if ($f -eq "Preferences") { if (-not $j.extensions) { $j | Add-Member -Force extensions ([pscustomobject]@{}) }; $j.extensions | Add-Member -Force NotePropertyName pinned_extensions -NotePropertyValue $(if ($case.pin) { @($ub) } else { @() }) }
-      $j | ConvertTo-Json -Depth 64 -Compress | Out-File -Encoding utf8 (Join-Path $cp $f)
-    }
-    $o2 = Join-Path $env:RUNNER_TEMP "ext-list-2.json"
+  $cp = Join-Path $env:RUNNER_TEMP "ext-copy"
+  foreach ($case in "tat", "bat-khong-ghim", "bat-ghim") {
+    python (Join-Path $PSScriptRoot "ext-state-copy.py") $defp $cp $ub $case | Out-Null
+    $o2 = Join-Path $env:RUNNER_TEMP "ext-list-2.json"; Remove-Item $o2 -ErrorAction SilentlyContinue
     Start-Process -Wait -NoNewWindow -FilePath $exe -ArgumentList @("--ext-list", "`"$cp`"", "`"$o2`"")
-    "EXT-BẢN-SAO ($($case.n)): $(Get-Content $o2 -Raw -ErrorAction SilentlyContinue)"
+    $l = Get-Content $o2 -Raw -ErrorAction SilentlyContinue | ConvertFrom-Json
+    "EXT-BẢN-SAO $case : bật=$($l[0].enabled) ghim=$($l[0].pinned) -> hiện trên thanh: $($l[0].enabled -and $l[0].pinned)"
   }
 }
 "--- deskway.log ảnh giới thiệu"; Get-Content (Join-Path $show "deskway.log") -Tail 20 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }

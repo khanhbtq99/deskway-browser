@@ -2871,7 +2871,10 @@ impl Shell {
                     b.set_image(ButtonState::HOVERED, hot.as_mut());
                     b.set_image(ButtonState::PRESSED, down.as_mut());
                     b.set_horizontal_alignment(HorizontalAlignment::CENTER);
+                    // Bỏ phần đệm mặc định của nút chữ: không thì ảnh 36 px bị ép nhỏ và cắt mất (nút thứ ba trước bị cắt).
+                    b.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
                     b.set_minimum_size(Some(&Size { width: 36, height: 36 }));
+                    b.set_maximum_size(Some(&Size { width: 36, height: 36 }));
                     b.set_ink_drop_enabled(0);
                     b.set_tooltip_text(Some(&cs(tip)));
                     let mut bv = View::from(&b);
@@ -2930,9 +2933,9 @@ impl Shell {
     fn push_extensions(&mut self) {
         let dir = profile().join("User Data").join("Default");
         let mut list = crate::import::installed_extensions(&dir);
-        if let Some(pins) = &self.settings.ext_pins {
-            for e in &mut list {
-                e.pinned = pins.iter().any(|p| *p == e.id);
+        for e in &mut list {
+            if let Some(on) = self.settings.ext_pins.get(&e.id) {
+                e.pinned = *on;
             }
         }
         let v = serde_json::to_value(list).unwrap_or_default();
@@ -3925,15 +3928,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::WebStore => handlers::open_chrome_window("https://chromewebstore.google.com/"),
             Command::ExtensionList => self.push_extensions(),
             Command::ExtPin { id, on } => {
-                let dir = profile().join("User Data").join("Default");
-                let mut pins = self.settings.ext_pins.clone().unwrap_or_else(|| {
-                    crate::import::extension_states(&dir).map(|(_, p)| p).unwrap_or_default()
-                });
-                pins.retain(|p| *p != id);
-                if on {
-                    pins.push(id);
-                }
-                self.settings.ext_pins = Some(pins);
+                self.settings.ext_pins.insert(id, on);
                 self.settings.save(&profile());
                 self.push_extensions();
             }
