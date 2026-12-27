@@ -18,7 +18,9 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/el" --no-audit --no-fund electron@45.8.2 && node "$RUNNER_TEMP/el/node_modules/electron/install.js"
       - name: Bảng AI và lõi thật, trang độc, ba kiểu API
         timeout-minutes: 10
-        run: ELECTRON="$RUNNER_TEMP/el/node_modules/electron/dist/electron" bash tests/ai/run.sh | tee ai.txt; ! grep -q HỎNG ai.txt && grep -q "KIỂM-AI hỏng: 0" ai.txt
+        run: |
+          ELECTRON="$RUNNER_TEMP/el/node_modules/electron/dist/electron" bash tests/ai/run.sh | tee ai.txt
+          ! grep -q HỎNG ai.txt && grep -q "KIỂM-AI hỏng: 0" ai.txt
   linux:
     runs-on: ubuntu-24.04
     steps:
