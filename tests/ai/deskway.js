@@ -35,9 +35,10 @@ function ram() {
   return { mb: Math.round(kb / 1024), n };
 }
 async function measure(name) {
-  await sleep(9000);
-  const l = []; for (let i = 0; i < 5; i++) { l.push(ram()); await sleep(1200); }
+  await sleep(+process.env.AI_NGHI || 9000);
+  const l = []; for (let i = 0; i < 5; i++) { l.push(ram()); await sleep(+process.env.AI_NGHI ? 50 : 1200); }
   l.sort((a, b) => a.mb - b.mb); const m = l[2];
+  if (!m.n && !process.env.AI_NGHI) { console.log('HỎNG đo RAM: không thấy tiến trình ' + exe); bad++; }
   console.log(`RAM ${name}: ${m.mb} MB, ${m.n} tiến trình${m.ws ? `, tập làm việc ${m.ws} MB` : ''} (các lần đo ${l.map(x => x.mb).join(', ')})`);
   return m;
 }
