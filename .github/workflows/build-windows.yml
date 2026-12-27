@@ -190,7 +190,7 @@ jobs:
           $ver = $env:DESKWAY_BUILD_VERSION
           $notes = ($env:NOTES -split "`n")[0]
           $base = "https://github.com/khanhbtq99/deskway-releases/releases/download/v$ver"
-          Start-Process -Wait -NoNewWindow -FilePath dist/Deskway/Deskway.exe -ArgumentList @("--update-sign", "dist/Deskway", $ver, "`"$notes`"", $base)
+          Start-Process -Wait -NoNewWindow -FilePath dist/Deskway/Deskway.exe -ArgumentList @("--update-sign", (Resolve-Path dist/Deskway).Path, $ver, "`"$notes`"", $base)
           if (-not (Test-Path dist/Deskway/manifest.json)) { throw "Không ký được bản cập nhật" }
           Get-Content dist/Deskway/manifest.json -TotalCount 14
 

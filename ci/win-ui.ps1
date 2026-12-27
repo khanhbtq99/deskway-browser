@@ -24,7 +24,10 @@ public static class W {
 $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 $out = Join-Path $env:RUNNER_TEMP "win-ui"; New-Item -ItemType Directory -Force $out | Out-Null
 # Đăng ký trình duyệt với Windows (như bấm "Đặt làm mặc định") và kiểm tra khoá đăng ký, lối tắt menu Start.
-Push-Location $out; Start-Process -Wait -FilePath $exe -ArgumentList "--register-browser"; "Đăng ký: $(Get-Content deskway-register.txt -ErrorAction SilentlyContinue)"; Pop-Location
+# Deskway.exe (bootstrap của CEF) chạy trong thư mục của nó, nên file kết quả nằm cạnh Deskway.exe.
+$exeDir = Split-Path -Parent (Resolve-Path $exe).Path
+Start-Process -Wait -WorkingDirectory $exeDir -FilePath $exe -ArgumentList "--register-browser"
+"Đăng ký: $(Get-Content (Join-Path $exeDir deskway-register.txt) -ErrorAction SilentlyContinue)"; Remove-Item (Join-Path $exeDir deskway-register.txt) -ErrorAction SilentlyContinue
 "Khoá RegisteredApplications: $((Get-ItemProperty HKCU:\Software\RegisteredApplications -ErrorAction SilentlyContinue).Deskway)"
 "Lệnh mở liên kết: $((Get-ItemProperty 'HKCU:\Software\Classes\DeskwayURL\shell\open\command' -ErrorAction SilentlyContinue).'(default)')"
 "Lối tắt menu Start: $(Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Deskway.lnk'))"
