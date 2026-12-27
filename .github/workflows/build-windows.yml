@@ -360,6 +360,13 @@ jobs:
         shell: pwsh
         run: ./ci/win-pdf-zoom.ps1 -Dir dist/Deskway
 
+      - name: Báo Việt Nam còn khoảng trống quảng cáo không (chỉ ở nhánh thử)
+        if: github.ref_name == 'shots'
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: pwsh
+        run: ./ci/win-news.ps1 -Dir dist/Deskway
+
       - name: Tiện ích Chrome điều khiển tab Deskway tới đâu (chỉ ở nhánh thử)
         if: github.ref_name == 'shots'
         continue-on-error: true

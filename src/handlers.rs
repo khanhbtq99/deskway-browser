@@ -838,7 +838,8 @@ wrap_load_handler! {
             f.execute_java_script(Some(&CefString::from(DCL_JS)), Some(&CefString::from("deskway://loading")), 0);
             reset_blocked(b.identifier());
             let url = s(&f.url());
-            if crate::blocker::enabled() && (url.starts_with("http://") || url.starts_with("https://")) && !crate::blocker::is_allowed_site(&crate::model::host_of(&url)) {
+            // DESKWAY_COSM_OFF: chỉ để chụp ảnh "trước" khi so sánh trong bài thử.
+            if crate::blocker::enabled() && (url.starts_with("http://") || url.starts_with("https://")) && !crate::blocker::is_allowed_site(&crate::model::host_of(&url)) && std::env::var_os("DESKWAY_COSM_OFF").is_none() {
                 f.execute_java_script(Some(&CefString::from(COSM_JS)), Some(&CefString::from("deskway://adblock-gen")), 0);
             }
             if let Some(css) = crate::blocker::cosmetic_css(&url) {

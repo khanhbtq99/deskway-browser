@@ -85,7 +85,7 @@ function SelRect($sel) {
   if (-not $v -or $v -eq "none") { return $null }
   return ($v | ConvertFrom-Json)
 }
-function DragTo($sel, $tx, $ty, [switch]$esc) {
+function DragTo($sel, $tx, $ty, [switch]$esc, $shot = "keo-tab-xem-truoc.jpg") {
   $a = SelRect $sel; if (-not $a) { "  (không thấy $sel)"; return }
   $r = New-Object P+RECT; [P]::GetWindowRect($h, [ref]$r) | Out-Null
   $sx = [int]($r.L + $a[0] + $a[2] / 2); $sy = [int]($r.T + $a[1] + $a[3] / 2)
@@ -94,7 +94,7 @@ function DragTo($sel, $tx, $ty, [switch]$esc) {
   [P]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
   for ($i = 1; $i -le 30; $i++) { [P]::SetCursorPos([int]($sx + ($tx - $sx) * $i / 30), [int]($sy + ($ty - $sy) * $i / 30)); Start-Sleep -Milliseconds 40 }
   Start-Sleep -Milliseconds 500
-  if ($esc) { Key 0x1B; Start-Sleep -Milliseconds 300 } else { Shot "keo-tab-xem-truoc.jpg" }
+  if ($esc) { Shot $shot; Key 0x1B; Start-Sleep -Milliseconds 300 } else { Shot $shot }
   [P]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
 }
 $r = New-Object P+RECT; [P]::GetWindowRect($h, [ref]$r) | Out-Null
@@ -104,10 +104,10 @@ if ($pageTab -and $pdfTab) {
   $st = Probe; "KÉO-CHIA thả vào cạnh phải: chia = $($st.split -join ',') kiểu $($st.splitMode); mong đợi $pageTab,$pdfTab cột"
   Shot "keo-tab-chia-doi.jpg"
   if ($fileTab) {
-    DragTo ('[data-tab="' + $fileTab + '"]') ($r.R - 300) ($r.B - 40) -esc
+    DragTo ('[data-tab="' + $fileTab + '"]') ($r.R - 300) ($r.B - 40) -esc -shot "keo-tab-xem-truoc-hang-duoi.jpg"
     $st = Probe; "KÉO-CHIA bấm Esc giữa chừng: chia = $($st.split -join ',') (không đổi là đúng)"
   }
-  DragTo ('[data-tab="' + $pdfTab + '"]') 120 ($r.B - 120)
+  DragTo ('[data-tab="' + $pdfTab + '"]') 120 ($r.B - 120) -shot "keo-tab-ve-danh-sach.jpg"
   $st = Probe; "KÉO-CHIA kéo trang chia về danh sách tab: chia = $($st.split -join ',') (rỗng là đúng)"
   $u = Probe; "KÉO-CHIA trang thường còn mở đúng địa chỉ: $(($u.space.items | ForEach-Object { if ($_.kind -eq 'tab') { $_.tab.url } }) -join ' ; ')"
 }
