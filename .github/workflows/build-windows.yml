@@ -387,6 +387,13 @@ jobs:
         shell: pwsh
         run: ./ci/win-safety.ps1 -Dir dist/Deskway
 
+      - name: Bản ghép đợt 2 (không gian riêng tư, hai cửa sổ, thẻ hỏi file ở hai kiểu bố cục)
+        if: github.ref_name == 'shots'
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: pwsh
+        run: ./ci/win-r2-merge.ps1 -Dir dist/Deskway
+
       - name: PDF và mức phóng to (chỉ ở nhánh thử)
         if: github.ref_name == 'shots'
         continue-on-error: true
