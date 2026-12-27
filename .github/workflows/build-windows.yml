@@ -155,6 +155,13 @@ jobs:
         shell: pwsh
         run: ./ci/win-sandbox.ps1 -Dir dist/Deskway
 
+      - name: Thẻ xin quyền, Dọn, dải RAM, chia màn hình hẹp (chỉ ở nhánh thử)
+        if: github.ref_name == 'r2/ui' || github.ref_name == 'shots'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: ./ci/win-r2-ui.ps1 -Dir dist/Deskway
+
       - name: Kiểm tra số phiên bản trong file chạy
         shell: pwsh
         run: |

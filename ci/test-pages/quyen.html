@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>cho</title>
+<style>body{margin:0;font:18px sans-serif}button{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f4f1ea;font-size:22px}</style>
+<button id=b>Bấm để xin quyền</button>
+<script>
+const kind=location.search.slice(1)||"geolocation";
+const show=()=>navigator.permissions.query({name:kind}).then(p=>{document.title=kind+"="+p.state;});
+setInterval(show,300);show();
+b.onclick=()=>{ if(kind==="notifications")Notification.requestPermission(); else navigator.geolocation.getCurrentPosition(()=>{},()=>{}); };
+</script>
