@@ -40,7 +40,7 @@ url = "2"
 # Tên miền đăng ký được và chữ trong tên miền quốc tế, cho cảnh báo trang giả (đã có sẵn trong cây phụ thuộc).
 addr = { version = "0.15", default-features = false, features = ["psl"] }
 idna = "1"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "std"] }
 # Tự cập nhật: băm file và kiểm chữ ký bản cập nhật.
 sha2 = "0.10"
