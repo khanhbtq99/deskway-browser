@@ -70,8 +70,32 @@ function Open-App($dir, $log) {
 }
 function Wait-File($f, $sec) { for ($i = 0; $i -lt $sec * 2 -and -not (Test-Path $f); $i++) { Start-Sleep -Milliseconds 500 }; Test-Path $f }
 function Wait-Idle($sec) { for ($i = 0; $i -lt $sec * 2; $i++) { if (-not (Get-Process Deskway, deskway-update -ErrorAction SilentlyContinue)) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+# Mở bản đã phát hành (không sửa được nữa) và đợi nó tự lên bản mới. Bản đó có lỗi tự tắt lúc mở (thỉnh thoảng);
+# nếu nó tắt trước khi kịp kiểm tra bản mới thì mở lại như người dùng, tối đa 3 lần, và ghi rõ là đã phải mở lại.
+# Bản mới đã chạy mà không báo gì, hay bản cũ còn sống mà kẹt, thì vẫn là hỏng.
+function Update-Released($dir) {
+  $oldCheck = Join-Path $script:log "check-$($OldTag.TrimStart('v')).json"
+  $newCheck = Join-Path $script:log "check-$ver.json"
+  for ($n = 1; $n -le 3; $n++) {
+    $p = Open-App $dir $script:log; $null = $p.Handle  # giữ handle để còn đọc được mã thoát
+    $t = [Diagnostics.Stopwatch]::StartNew(); $died = $false
+    while ($t.Elapsed.TotalSeconds -lt 180) {
+      if (Test-Path $newCheck) { if ($n -gt 1) { Say "LƯU Ý: phải mở $OldTag $n lần mới cập nhật được" }; return }
+      if ($p.HasExited -and -not (Test-Path $oldCheck)) { $died = $true; break }
+      Start-Sleep -Milliseconds 500
+    }
+    if (-not $died) { break }
+    $code = if ($null -eq $p.ExitCode) { "?" } else { "0x{0:X8}" -f $p.ExitCode }
+    Say "LƯU Ý: $OldTag tự tắt sau $([int]$t.Elapsed.TotalSeconds) giây (mã $code), trước khi kiểm tra bản mới"
+    Get-WinEvent -FilterHashtable @{ LogName = "Application"; Id = 1000 } -MaxEvents 1 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host (($_.Message -split "`n" | Select-Object -First 9) -join " | ") }
+    Stop-Dw
+  }
+  $alive = @(Get-Process Deskway -ErrorAction SilentlyContinue).Count
+  $file = "$dir\Deskway.dll"; $same = (Test-Path $file) -and (Get-FileHash $file).Hash -eq $new["deskway.dll"]
+  throw "bản mới không tự mở lại sau khi cập nhật (bản cũ đã kiểm tra xong: $(Test-Path $oldCheck); Deskway.dll đã là bản mới: $same; tiến trình Deskway còn sống: $alive)"
+}
 function Show-Logs($dir, $log) {
-  foreach ($f in @(Get-ChildItem $log -File -ErrorAction SilentlyContinue) + @(Get-Item "$dir\.update\update.log", "$dir\.update\journal.json", "$dir\.update\failed.json", "$prof\deskway.log" -ErrorAction SilentlyContinue)) { Write-Host "--- $($f.Name)"; Get-Content $f.FullName -Tail 25 | Write-Host }
+  foreach ($f in @(Get-ChildItem $log -File -ErrorAction SilentlyContinue) + @(Get-Item "$dir\.update\update.log", "$dir\.update\journal.json", "$dir\.update\failed.json", "$prof\deskway.log", "$work\server.log" -ErrorAction SilentlyContinue)) { Write-Host "--- $($f.Name)"; Get-Content $f.FullName -Tail 25 | Write-Host }
 }
 function Case($name, [scriptblock]$body) {
   $t = [Diagnostics.Stopwatch]::StartNew()
@@ -117,8 +141,7 @@ Case "từ $OldTag thật lên $ver" {
   # Bản cũ chỉ cho đổi địa chỉ qua settings.json; khoá ký vẫn là khoá thật.
   [IO.File]::WriteAllText("$prof\settings.json", "{`"update_url`":`"$feedUrl`"}")
   Start-Srv (Join-Path $work "feed")
-  Open-App $app $log | Out-Null
-  Assert (Wait-File "$log\check-$ver.json" 240) "bản mới không tự mở lại sau khi cập nhật"
+  Update-Released $app
   Assert (Wait-Idle 40) "Deskway không tắt sau bài thử"
   $v = App-Version $app; Assert ($v -eq $ver) "file chạy đang là $v"
   # Lần kiểm tra đầu của bản mới xoá file thừa mà bộ cập nhật cũ không biết xoá.
@@ -140,8 +163,7 @@ Case "từ $OldTag giải nén từ zip, đường dẫn có dấu cách, lên $
   Say "đã giải nén: $(App-Version $dir)"
   [IO.File]::WriteAllText("$prof\settings.json", "{`"update_url`":`"$feedUrl`"}")
   Start-Srv (Join-Path $work "feed")
-  Open-App $dir $log | Out-Null
-  Assert (Wait-File "$log\check-$ver.json" 240) "bản mới không tự mở lại sau khi cập nhật"
+  Update-Released $dir
   Assert (Wait-Idle 40) "Deskway không tắt sau bài thử"
   $v = App-Version $dir; Assert ($v -eq $ver) "file chạy đang là $v"
   Same (Snap $dir) $new "sau khi lên từ zip $OldTag"
