@@ -1,14 +1,15 @@
 # Tự cập nhật trên Windows thật, với Deskway thật (Chromium thật), như người dùng.
 # Hỏng một bài là chặn phát hành, vì mọi máy đã cài đều lấy bản này.
 #
-#  1. Bộ cài của bản 0.2.115 đang phát hành, để nguyên, tự lên bản mới (bộ cập nhật cũ).
+#  1. Bản 0.2.115 đang phát hành, để nguyên, tự lên bản mới (bộ cập nhật cũ): cài bằng bộ cài, và giải nén từ
+#     file zip vào một thư mục thường có dấu cách và dấu tiếng Việt.
 #  2. Bản dựng lại với phiên bản 0.0.1 (bộ cập nhật mới) tự lên bản mới, mạng đứt liên tục.
 #  3. Mất điện giữa lúc thay file, rồi Windows chạy lệnh RunOnce.
 #  4. File đã tải bị sửa trên đĩa.
 #  5. Bản mới không nạp được Deskway.dll, và bản mới tắt ngang lúc mở: quay lại bản cũ.
 #
 # Cần: dist/Deskway (bản mới, đã đóng gói), dist/Deskway-Setup.exe, DESKWAY_UPDATE_KEY, PUBKEY, PUBKEY_SPARE.
-param([string]$Dist = "dist", [string]$OldTag = "v0.2.115", [string]$OldSha = "")
+param([string]$Dist = "dist", [string]$OldTag = "v0.2.115", [string]$OldSha = "", [string]$OldZipSha = "")
 $ErrorActionPreference = "Stop"
 $ver = $env:DESKWAY_BUILD_VERSION
 $root = (Resolve-Path $Dist).Path
@@ -127,6 +128,26 @@ Case "từ $OldTag thật lên $ver" {
   Assert ($u.DisplayVersion -eq $ver) "mục gỡ cài đặt còn báo $($u.DisplayVersion)"
 }
 
+# Người dùng giải nén file zip ở chỗ bất kỳ, không qua bộ cài.
+$dir = Join-Path $work "Ứng dụng của tôi\Trình duyệt mới\Deskway"
+Case "từ $OldTag giải nén từ zip, đường dẫn có dấu cách, lên $ver" {
+  $zip = Join-Path $work "old.zip"
+  Invoke-WebRequest "https://github.com/khanhbtq99/deskway-releases/releases/download/$OldTag/Deskway-windows-x64.zip" -OutFile $zip
+  $h = (Get-FileHash $zip).Hash
+  Assert (-not $OldZipSha -or $h -eq $OldZipSha) "file zip $OldTag khác mã băm đã ghim: $h"
+  Expand-Archive $zip -DestinationPath (Split-Path $dir) -Force
+  Assert (Test-Path "$dir\Deskway.exe") "zip không có Deskway\Deskway.exe"
+  Say "đã giải nén: $(App-Version $dir)"
+  [IO.File]::WriteAllText("$prof\settings.json", "{`"update_url`":`"$feedUrl`"}")
+  Start-Srv (Join-Path $work "feed")
+  Open-App $dir $log | Out-Null
+  Assert (Wait-File "$log\check-$ver.json" 240) "bản mới không tự mở lại sau khi cập nhật"
+  Assert (Wait-Idle 40) "Deskway không tắt sau bài thử"
+  $v = App-Version $dir; Assert ($v -eq $ver) "file chạy đang là $v"
+  Same (Snap $dir) $new "sau khi lên từ zip $OldTag"
+  Assert-Installed $dir
+}
+
 # ---------- Bản cũ dùng bộ cập nhật mới: dựng lại với phiên bản 0.0.1 ----------
 $env:DESKWAY_BUILD_VERSION = "0.0.1"; $env:DESKWAY_UPDATE_URL = $feedUrl; $env:DESKWAY_UPDATE_PUBKEY = $env:PUBKEY; $env:DESKWAY_UPDATE_PUBKEY_SPARE = $env:PUBKEY_SPARE
 $ErrorActionPreference = "Continue"; cargo build --release --locked; $code = $LASTEXITCODE; $ErrorActionPreference = "Stop"
@@ -140,7 +161,8 @@ Set-Content "$base/locales/am.pak" "file ban cu"      # có trong removed-files.
 Set-Content "$base/cua-toi.txt" "nguoi dung dat vao"  # không có trong bản kê nào: phải còn
 $old = Snap $base
 $after = $new.Clone(); $after["cua-toi.txt"] = $old["cua-toi.txt"]
-$dir = Join-Path $work "app"
+# Mọi bài sau cũng chạy trong đường dẫn có dấu cách và dấu tiếng Việt.
+$dir = Join-Path $work "Thư mục của tôi\Deskway thử"
 function Fresh { Stop-Dw; Copy-Dir $base $dir }
 
 # ---------- 2. Cập nhật thường, mạng đứt liên tục ----------

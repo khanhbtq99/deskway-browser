@@ -66,8 +66,8 @@ fn release_tools() -> bool {
             }
             // Deskway.exe trên Windows luôn đứng ở thư mục cài, nên ghi khoá vào thư mục người dùng cho dễ tìm
             // (không phải Desktop hay Documents, vì OneDrive có thể tự đẩy hai chỗ đó lên mạng).
-            // --spare: khoá dự phòng, khoá bí mật cất ngoài GitHub.
-            let spare = a.iter().any(|x| x == "--spare");
+            let main = a.iter().any(|x| x == "--main");
+            let spare = update::keygen_makes_spare(a.iter().any(|x| x == "--spare"), main);
             let cwd = dirs::home_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
             // Không ghi khoá bí mật vào bên trong một thư mục mã nguồn git (dễ commit nhầm).
             if cwd.ancestors().any(|d| d.join(".git").exists()) {
@@ -75,11 +75,7 @@ fn release_tools() -> bool {
                 return true;
             }
             let (sk, pk) = update::keygen();
-            let text = if spare {
-                format!("KHOÁ DỰ PHÒNG CỦA DESKWAY\n\nKhoá bí mật: cất ở nơi không phải GitHub (USB, trình quản lý mật khẩu), không dán vào đâu cả.\n{sk}\n\nKhoá công khai: dán vào biến (Variables, không phải Secrets) DESKWAY_UPDATE_PUBKEY_SPARE của repo.\n{pk}\n\nCất xong khoá bí mật thì xoá file này.\n")
-            } else {
-                format!("KHOÁ CHÍNH CỦA DESKWAY\n\nKhoá bí mật, dán vào secret DESKWAY_UPDATE_KEY của repo rồi xoá file này:\n{sk}\n\nKhoá công khai, dán vào biến DESKWAY_UPDATE_PUBKEY:\n{pk}\n")
-            };
+            let text = update::keygen_text(spare, &sk, &pk);
             let file = cwd.join(if spare { "deskway-update-keys-spare.txt" } else { "deskway-update-keys.txt" });
             if file.exists() {
                 println!("Đã có {}. Cất hoặc xoá file đó rồi chạy lại, để không ghi đè một khoá đang dùng.", file.display());

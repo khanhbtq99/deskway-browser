@@ -38,7 +38,8 @@ def tree(d):
 class World:
     def __init__(self, name, mode="ok"):
         self.dir = ROOT / name
-        self.inst, rel = self.dir / "app", self.dir / "rel"
+        # Đường dẫn có dấu cách và dấu tiếng Việt, như khi người dùng tự giải nén ở đâu đó.
+        self.inst, rel = self.dir / "Thư mục của tôi/Deskway mới", self.dir / "rel"
         self.log = self.dir / "log.txt"
         for d, v, m in ((self.inst, "9.0.0", "ok"), (rel, "9.0.1", mode)):
             (d / "locales").mkdir(parents=True)

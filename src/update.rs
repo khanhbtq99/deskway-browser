@@ -12,7 +12,7 @@
 
 #[path = "update_core.rs"]
 pub mod core;
-pub use self::core::{installed_manifest, keygen, newer, pending, read_removed, sign_dir, take_last, Ready, VERSION};
+pub use self::core::{installed_manifest, keygen, keygen_text, newer, pending, read_removed, sign_dir, take_last, Ready, VERSION};
 use self::core::*;
 
 use std::io::{Read, Write};
@@ -43,6 +43,11 @@ pub fn feed_for(user: &str, channel: &str) -> String {
         // Bản dựng để thử trỏ vào máy chủ riêng: kênh thử nằm ở thư mục con beta.
         format!("{}/beta", DEFAULT_FEED.trim_end_matches('/'))
     }
+}
+
+/// Bản đã có khoá chính thì `--update-keygen` tạo khoá dự phòng; muốn thay khoá chính phải ghi rõ `--main`.
+pub fn keygen_makes_spare(spare: bool, main: bool) -> bool {
+    spare || (!main && PUBKEY.is_some())
 }
 
 fn current_feed() -> String {

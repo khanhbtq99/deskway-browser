@@ -272,8 +272,13 @@ mod os {
     }
 
     pub fn arm_recovery(me: &Path) {
+        let cmd = format!("\"{}\" recover", me.display());
+        // Windows bỏ qua lệnh RunOnce dài hơn 260 ký tự. Lúc đó còn đường thứ hai: Deskway tự sửa khi được mở.
+        if cmd.encode_utf16().count() > 260 {
+            return;
+        }
         if let Ok((k, _)) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_ONCE) {
-            let _ = k.set_value(NAME, &format!("\"{}\" recover", me.display()));
+            let _ = k.set_value(NAME, &cmd);
         }
     }
 

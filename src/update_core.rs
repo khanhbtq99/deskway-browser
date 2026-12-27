@@ -761,12 +761,21 @@ pub fn helper_copy(install: &Path) -> Result<PathBuf, String> {
     }
     let src = install.join(HELPER);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    if std::fs::copy(&src, &copy).is_ok() {
+    // Đọc rồi ghi thay vì chép nguyên: bản giải nén từ zip có thể mang dấu "tải từ mạng" của Windows, chép nguyên
+    // thì lệnh tự sửa lúc đăng nhập sẽ dừng ở hộp hỏi thay vì chạy.
+    let body = std::fs::read(&src).map_err(|e| format!("không đọc được {HELPER}: {e}"))?;
+    let put = |to: &Path| -> std::io::Result<()> {
+        std::fs::write(to, &body)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(to, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+        Ok(())
+    };
+    if put(&copy).is_ok() {
         return Ok(copy);
     }
     // Bản sao trước còn đang chạy thì không ghi đè được: dùng tên khác.
     let other = dir.join(format!("{}-{HELPER}", std::process::id()));
-    std::fs::copy(&src, &other).map_err(|e| format!("không chép được {HELPER}: {e}"))?;
+    put(&other).map_err(|e| format!("không chép được {HELPER}: {e}"))?;
     Ok(other)
 }
 
@@ -846,6 +855,16 @@ pub fn asset_name(path: &str) -> String {
 pub fn keygen() -> (String, String) {
     let key = SigningKey::generate(&mut rand_core::OsRng);
     (hex(&key.to_bytes()), hex(key.verifying_key().as_bytes()))
+}
+
+/// Lời dặn đi kèm cặp khoá mới. Phải nói rõ dán vào đâu: dán nhầm khoá dự phòng lên khoá chính thì các máy
+/// đã cài không nhận bản mới nữa.
+pub fn keygen_text(spare: bool, sk: &str, pk: &str) -> String {
+    if spare {
+        format!("KHOÁ DỰ PHÒNG CỦA DESKWAY\n\n1. Khoá công khai: tạo biến mới (Variables) tên DESKWAY_UPDATE_PUBKEY_SPARE trong repo rồi dán vào:\n{pk}\n\n2. Khoá bí mật: cất vào USB hoặc trình quản lý mật khẩu, không đưa lên GitHub:\n{sk}\n\n3. Cất xong thì xoá file này.\n\nKhông sửa DESKWAY_UPDATE_KEY và DESKWAY_UPDATE_PUBKEY: đó là khoá chính đang dùng. Khoá dự phòng chỉ dùng khi khoá chính mất hoặc lộ.\n")
+    } else {
+        format!("KHOÁ CHÍNH CỦA DESKWAY\n\nChỉ dùng khi repo chưa có khoá nào. Repo đã có khoá mà dán đè thì các máy đã cài không nhận bản mới nữa.\n\nKhoá bí mật, dán vào secret DESKWAY_UPDATE_KEY rồi xoá file này:\n{sk}\n\nKhoá công khai, dán vào biến DESKWAY_UPDATE_PUBKEY:\n{pk}\n")
+    }
 }
 
 /// Viết manifest.json và chữ ký vào thư mục. `removed`: các file bản trước có mà bản này bỏ.
@@ -1107,6 +1126,44 @@ mod tests {
         let w = world("spare2");
         let mut st = Steps::default();
         assert!(apply(&w.inst, "Deskway.exe", "9.0.0", &[lost], &mut st).is_err());
+    }
+
+    #[test]
+    fn spare_key_can_be_added_later() {
+        // Chưa có khoá dự phòng: chỉ tin khoá chính, vẫn cập nhật bình thường.
+        assert_eq!(non_empty(Some("")), None);
+        let (main_sk, main_pk) = keygen();
+        let (spare_sk, spare_pk) = keygen();
+        let inst = tmp("later");
+        put(&inst, &[("Deskway.dll", b"1")]);
+        let step = |v: &str, from: &str, body: &[u8], sk: &str, keys: &[String]| {
+            let rel = tmp(&format!("later-{v}"));
+            put(&rel, &[("Deskway.dll", body)]);
+            sign_dir(&rel, v, "", "", &[], sk).unwrap();
+            let _ = std::fs::remove_dir_all(update_dir(&inst).join("staging"));
+            stage(&inst, &rel, v);
+            let r = apply(&inst, "Deskway.dll", from, keys, &mut Steps::default());
+            if r.is_ok() {
+                commit(&inst).unwrap();
+            }
+            r
+        };
+        let only_main = [main_pk.clone()];
+        step("9.0.1", "9.0.0", b"2", &main_sk, &only_main).unwrap();
+        // Bản ký bằng khoá dự phòng chưa được tin.
+        assert!(step("9.0.2", "9.0.1", b"3", &spare_sk, &only_main).is_err());
+        // Bản sau có thêm khoá dự phòng, vẫn ký bằng khoá chính; từ đó khoá nào ký cũng được.
+        step("9.0.2", "9.0.1", b"3", &main_sk, &only_main).unwrap();
+        step("9.0.3", "9.0.2", b"4", &spare_sk, &[main_pk, spare_pk]).unwrap();
+        assert_eq!(std::fs::read(inst.join("Deskway.dll")).unwrap(), b"4");
+    }
+
+    #[test]
+    fn keygen_text_says_where_each_half_goes() {
+        let t = keygen_text(true, "BIMAT", "CONGKHAI");
+        assert!(t.contains("BIMAT") && t.contains("CONGKHAI") && t.contains("Không sửa DESKWAY_UPDATE_KEY"));
+        assert!(!t.contains("dán vào secret"));
+        assert!(keygen_text(false, "a", "b").contains("Chỉ dùng khi repo chưa có khoá nào"));
     }
 
     #[test]

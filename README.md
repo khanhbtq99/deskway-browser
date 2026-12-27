@@ -149,10 +149,10 @@ Giới hạn: phần mềm độc hại đã chạy được bằng tài khoản
 |---|---|---|
 | `DESKWAY_UPDATE_KEY` | Secret | Khoá bí mật chính, ký mọi bản |
 | `DESKWAY_UPDATE_PUBKEY` | Variable | Khoá công khai chính |
-| `DESKWAY_UPDATE_PUBKEY_SPARE` | Variable | Khoá công khai dự phòng. Khoá bí mật của nó cất ngoài GitHub |
+| `DESKWAY_UPDATE_PUBKEY_SPARE` | Variable | Khoá công khai dự phòng, có thể để trống và thêm sau. Khoá bí mật của nó cất ngoài GitHub |
 | `RELEASES_TOKEN` | Secret | Fine-grained token chỉ cho `deskway-releases`, quyền Contents: Read and write |
 
-Tạo khoá trong PowerShell: `& "$env:LOCALAPPDATA\Programs\Deskway\Deskway.exe" --update-keygen` (khoá chính) hoặc thêm `--spare` (khoá dự phòng). Khoá ghi vào thư mục người dùng (`%USERPROFILE%`).
+Tạo khoá trong PowerShell: `& "$env:LOCALAPPDATA\Programs\Deskway\Deskway.exe" --update-keygen`. Bản phát hành đã có khoá chính nên lệnh này tạo khoá dự phòng; chỉ khi muốn tạo khoá chính mới thì thêm `--main`. Khoá ghi vào thư mục người dùng (`%USERPROFILE%`).
 
 Khoá chính bị mất hoặc lộ:
 
