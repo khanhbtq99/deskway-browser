@@ -73,6 +73,7 @@ foreach ($t in TabsOf $st) {
 Start-Sleep 8; Away
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 Shot "1-dang-duyet-sang.jpg"
+"GÓC-BO $(Get-Content (Join-Path $out corners.txt) -ErrorAction SilentlyContinue)"
 
 # Mặt bàn: ghé từng tab một lúc để có ảnh, rồi mở mặt bàn.
 foreach ($t in TabsOf $st) { if (-not $t.sleeping) { Cmd ('{"cmd":"activate","tab":' + $t.id + '}'); Start-Sleep 5 } }

@@ -1914,6 +1914,20 @@ impl Shell {
                 oc.set_visible(0);
             }
         }
+        if let Ok(dir) = std::env::var("DESKWAY_SELFTEST") {
+            let list: Vec<String> = self
+                .corners
+                .iter()
+                .map(|(k, _, oc)| {
+                    let b = oc.bounds();
+                    format!("{k}:{},{} {}x{} hien={}", b.x, b.y, b.width, b.height, oc.is_visible())
+                })
+                .collect();
+            let _ = std::fs::write(
+                std::path::Path::new(&dir).join("corners.txt"),
+                format!("an_het={hide_all} tab_hien={} lop={} mau={:06x} | {}", visible.len(), self.corners.len(), rgb, list.join(" ; ")),
+            );
+        }
     }
 
     pub fn on_bounds(&mut self) {
