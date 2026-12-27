@@ -62,3 +62,19 @@ Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 "SANDBOX tổng: $renderers tiến trình render, $bad tiến trình render chạy không sandbox"
 if ($renderers -eq 0 -or $bad -gt 0) { Write-Host "::error::Tiến trình render không chạy trong sandbox"; exit 1 }
+
+# Thử thêm: sandbox cho dịch vụ mạng (Chromium có sẵn, mặc định tắt trong nhân này). Chỉ đo, không chặn.
+$env:DESKWAY_CHROMIUM_FLAGS = "--enable-features=NetworkServiceSandbox"
+$env:DESKWAY_SELFTEST_URLS = "https://vnexpress.net/"
+$p = Start-Process -PassThru -FilePath $exe
+Start-Sleep 25
+foreach ($x in (Get-CimInstance Win32_Process -Filter "Name='Deskway.exe'")) {
+  if ($x.CommandLine -match 'NetworkService') { "SANDBOX-MANG dịch vụ mạng (pid $($x.ProcessId)): $([Tok]::Info([int]$x.ProcessId))" }
+}
+$titles = Get-ChildItem $env:DESKWAY_SELFTEST -Filter "*.json" -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.Name }
+"SANDBOX-MANG file thử: $($titles -join ', ')"
+if (Test-Path $log) { Get-Content $log -Tail 30 | Where-Object { $_ -match "network|Network|FATAL|ERROR" } | Select-Object -First 8 | ForEach-Object { "SANDBOX-MANG log: $_" } }
+Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
+$env:DESKWAY_CHROMIUM_FLAGS = ""
+exit 0

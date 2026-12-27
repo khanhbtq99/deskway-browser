@@ -153,11 +153,11 @@ jobs:
       - name: Kiểm tra số phiên bản trong file chạy
         shell: pwsh
         run: |
-          Start-Process -Wait -NoNewWindow -WorkingDirectory dist -FilePath dist/Deskway/Deskway.exe -ArgumentList "--version"
-          $v = Get-Content dist/deskway-version.txt
+          Start-Process -Wait -NoNewWindow -WorkingDirectory dist/Deskway -FilePath dist/Deskway/Deskway.exe -ArgumentList "--version"
+          $v = Get-Content dist/Deskway/deskway-version.txt
           "Deskway.exe báo phiên bản: $v"
           if ($v -ne $env:DESKWAY_BUILD_VERSION) { throw "Phiên bản trong file chạy ($v) khác bản build ($env:DESKWAY_BUILD_VERSION)" }
-          Remove-Item dist/deskway-version.txt
+          Remove-Item dist/Deskway/deskway-version.txt
 
       - name: Kiểm tra địa chỉ cập nhật và khoá trong file chạy
         # 0.1.20–0.1.25 phát hành mà không có địa chỉ cập nhật, nên không bản nào tự cập nhật được.
@@ -166,14 +166,14 @@ jobs:
         env:
           WANT_PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
         run: |
-          $b = Get-Content dist/deskway-build.json | ConvertFrom-Json
+          $b = Get-Content dist/Deskway/deskway-build.json | ConvertFrom-Json
           "Phiên bản: $($b.version)"
           "Địa chỉ cập nhật: $($b.feed)"
           "Có khoá kiểm chữ ký: $($b.pubkey.Length -eq 64)"
           if ($b.feed -ne "https://github.com/khanhbtq99/deskway-releases/releases/latest/download") { throw "Địa chỉ cập nhật sai hoặc rỗng: '$($b.feed)'" }
           if ($env:WANT_PUBKEY -and $b.pubkey -ne $env:WANT_PUBKEY.Trim()) { throw "Khoá công khai trong file chạy khác biến DESKWAY_UPDATE_PUBKEY" }
           if ("${{ github.ref }}" -eq "refs/heads/main" -and $b.pubkey -notmatch '^[0-9a-f]{64}$') { throw "Bản phát hành phải có khoá kiểm chữ ký" }
-          Remove-Item dist/deskway-build.json
+          Remove-Item dist/Deskway/deskway-build.json
 
       - uses: actions/upload-artifact@v4
         with:
