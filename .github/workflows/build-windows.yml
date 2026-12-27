@@ -242,6 +242,8 @@ jobs:
           if ($env:WANT_PUBKEY -and $b.pubkey -ne $env:WANT_PUBKEY.Trim()) { throw "Khoá công khai trong file chạy khác biến DESKWAY_UPDATE_PUBKEY" }
           if ("${{ github.ref }}" -eq "refs/heads/main" -and $b.pubkey -notmatch '^[0-9a-f]{64}$') { throw "Bản phát hành phải có khoá kiểm chữ ký" }
           Remove-Item dist/Deskway/deskway-build.json
+          # Lần chạy thử ở trên tạo thư mục làm việc của bộ cập nhật; không đưa nó vào bản ký.
+          Remove-Item -Recurse -Force dist/Deskway/.update -ErrorAction SilentlyContinue
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

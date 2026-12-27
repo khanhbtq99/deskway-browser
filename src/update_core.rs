@@ -878,6 +878,10 @@ pub fn sign_dir(dir: &Path, version: &str, notes: &str, base_url: &str, removed:
         if let Ok(rd) = std::fs::read_dir(dir) {
             for e in rd.flatten() {
                 let p = e.path();
+                // `.update` là chỗ làm việc của bộ cập nhật (khoá, bản tải dở), không phải một phần của bản phát hành.
+                if p.is_dir() && dir == root && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(".update")) {
+                    continue;
+                }
                 if p.is_dir() {
                     collect(root, &p, out);
                 } else if let Ok(rel) = p.strip_prefix(root) {
@@ -956,6 +960,16 @@ mod tests {
         let mut t = Tree::new();
         walk(dir, dir, &mut t);
         t
+    }
+
+    #[test]
+    fn sign_dir_skips_update_workdir() {
+        let d = tmp("sign-skip");
+        put(&d, &[("Deskway.exe", b"x"), (".update/download.lock", b"")]);
+        let (sk, _pk) = keygen();
+        sign_dir(&d, "1.2.3", "", "", &[], &sk).unwrap();
+        let m = std::fs::read_to_string(d.join("manifest.json")).unwrap();
+        assert!(m.contains("Deskway.exe") && !m.contains(".update"));
     }
 
     const OLD: &[(&str, &[u8])] = &[("Deskway.exe", b"exe 1"), ("Deskway.dll", b"dll 1"), ("libcef.dll", b"cef 1"), ("icudtl.dat", b"same"), ("locales/vi.pak", b"vi"), ("locales/am.pak", b"am"), ("locales/ar.pak", b"ar")];
