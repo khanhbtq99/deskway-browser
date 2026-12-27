@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      quick:
+        description: "Chỉ dựng và chạy các phép thử nhanh (bỏ bài thử dài)"
+        type: boolean
+        default: false
 
 env:
   # Mỗi lần build là một phiên bản mới: 0.1.<số lần chạy>. Dùng chung cho mọi job.
@@ -228,7 +233,7 @@ jobs:
           }
 
       - name: Ảnh giới thiệu (chỉ ở nhánh shots)
-        if: github.ref == 'refs/heads/shots'
+        if: ${{ (github.ref == 'refs/heads/shots') && inputs.quick != true }}
         continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
@@ -238,7 +243,7 @@ jobs:
         # Dựng một bản cũ 0.0.1 trỏ vào máy chủ thử trên chính máy này, chạy nó như người dùng:
         # nó tự kiểm tra, tải đúng file khác, khởi động lại để cài. Bản mới mở lên phải báo đúng
         # phiên bản và kiểm tra được địa chỉ cập nhật chính thức. Không qua thì không phát hành.
-        if: ${{ env.HAS_KEY == 'true' }}
+        if: ${{ env.HAS_KEY == 'true' && inputs.quick != true }}
         timeout-minutes: 25
         shell: pwsh
         env:
@@ -300,7 +305,7 @@ jobs:
           $env:DESKWAY_UPDATE_KEY = $key
 
       - name: Thử cài đè và gỡ cài đặt
-        if: ${{ env.HAS_KEY == 'true' }}
+        if: ${{ (env.HAS_KEY == 'true') && inputs.quick != true }}
         timeout-minutes: 8
         shell: pwsh
         run: |
@@ -328,22 +333,32 @@ jobs:
           if (-not $kept) { throw "Gỡ cài đặt đã xoá dữ liệu người dùng" }
 
       - name: Thử giao diện trên Windows (phím tắt, chuột phải, kéo thanh bên)
+        if: ${{ inputs.quick != true }}
         continue-on-error: true
         timeout-minutes: 34
         shell: pwsh
         run: ./ci/win-ui.ps1 -Dir dist/Deskway
 
       - name: Đóng mở lại liên tục (nút X, Alt+F4, Thoát Deskway)
+        if: ${{ inputs.quick != true }}
         # Lỗi 0.2.69: còn tiến trình mà không lên cửa sổ. Chặn phát hành nếu lặp lại.
         timeout-minutes: 15
         shell: pwsh
         run: ./ci/win-reopen.ps1 -Dir dist/Deskway
 
       - name: Thử phát MP4 và so nhân với bản chính thức
+        if: ${{ inputs.quick != true }}
         continue-on-error: true
         timeout-minutes: 12
         shell: pwsh
         run: ./ci/win-mp4.ps1 -Dir dist/Deskway -OfficialCef (Join-Path $env:RUNNER_TEMP "cef-official")
+
+      - name: PDF và mức phóng to (chỉ ở nhánh thử)
+        if: github.ref_name == 'shots'
+        continue-on-error: true
+        timeout-minutes: 6
+        shell: pwsh
+        run: ./ci/win-pdf-zoom.ps1 -Dir dist/Deskway
 
       - name: Tiện ích Chrome điều khiển tab Deskway tới đâu (chỉ ở nhánh thử)
         if: github.ref_name == 'shots'
@@ -353,6 +368,7 @@ jobs:
         run: ./ci/win-ext-api.ps1 -Dir dist/Deskway
 
       - name: Đo RAM trên Windows
+        if: ${{ inputs.quick != true }}
         # Chỉ để so sánh, không chặn phát hành.
         continue-on-error: true
         timeout-minutes: 22
@@ -360,7 +376,7 @@ jobs:
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 
       - name: Săn lỗi tắt ngang (chỉ ở nhánh thử)
-        if: github.ref != 'refs/heads/main'
+        if: ${{ (github.ref != 'refs/heads/main') && inputs.quick != true }}
         continue-on-error: true
         timeout-minutes: 30
         shell: pwsh

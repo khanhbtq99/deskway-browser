@@ -36,7 +36,7 @@ pub const SHORTCUTS: &[(&str, &str, i32, &str)] = &[
     ("print", "In trang", acc::PRINT, "Ctrl+P"),
     ("zoom_in", "Phóng to", acc::ZOOM_IN, "Ctrl+="),
     ("zoom_out", "Thu nhỏ", acc::ZOOM_OUT, "Ctrl+-"),
-    ("zoom_reset", "Cỡ chữ gốc", acc::ZOOM_RESET, "Ctrl+0"),
+    ("zoom_reset", "Về cỡ 100%", acc::ZOOM_RESET, "Ctrl+0"),
     ("fullscreen", "Toàn màn hình", acc::FULLSCREEN, "F11"),
     ("devtools", "Công cụ nhà phát triển", acc::DEVTOOLS, "F12"),
 ];

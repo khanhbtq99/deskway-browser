@@ -15,6 +15,18 @@ use std::sync::OnceLock;
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
 
+/// Các mức phóng to như Chrome, tính bằng phần trăm.
+const ZOOM_STEPS: [u32; 17] = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+/// Mức phóng to của Chromium (1,2 mũ mức) ra phần trăm, làm tròn.
+fn zoom_pct(level: f64) -> u32 {
+    (100.0 * 1.2f64.powf(level)).round().clamp(1.0, 1000.0) as u32
+}
+
+fn zoom_level_of(pct: u32) -> f64 {
+    if pct == 100 { 0.0 } else { (pct as f64 / 100.0).ln() / 1.2f64.ln() }
+}
+
 pub fn ui_url() -> String {
     UI_URL.get().cloned().unwrap_or_default()
 }
@@ -453,6 +465,9 @@ pub struct Shell {
     contexts: HashMap<String, RequestContext>,
     /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
     chrome_rgb: u32,
+    /// Mức phóng to của trang đang mở trước mặt đã báo cho thanh bên (phần trăm), để thấy khi nó đổi.
+    last_zoom: Option<u32>,
+    zoom_tab: Option<TabId>,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
     panels: HashMap<usize, (BrowserView, OverlayController)>,
     panel_open: Option<usize>,
@@ -544,6 +559,8 @@ pub fn start() {
     // Thư mục sống: xem nguồn tin sau khi mở được một lúc, rồi 30 phút một lần.
     post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
     post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
+    // Mức phóng to đổi bằng Ctrl+lăn chuột hay chụm hai ngón (nhân tự làm, không qua Deskway): xem mỗi giây.
+    post_ui_delayed(1000, || defer(|sh| sh.zoom_tick()));
     // Chạy thử tự động: bài thử ghi lệnh (như thanh bên gửi) vào cmds.jsonl, Deskway làm theo và ghi trạng thái ra state.json.
     if std::env::var_os("DESKWAY_SELFTEST").is_some() {
         post_ui_delayed(1000, || defer(|sh| sh.test_cmds()));
@@ -640,6 +657,8 @@ pub fn start() {
         mru_cycle: None,
         contexts: HashMap::new(),
         chrome_rgb: 0xFF1E1E22,
+        last_zoom: None,
+        zoom_tab: None,
         panels: HashMap::new(),
         panel_open: None,
         wins: Vec::new(),
@@ -1707,6 +1726,7 @@ impl Shell {
             cold_count: self.cold.len(),
             update: serde_json::Value::Null,
             default_browser: serde_json::Value::Null,
+            zoom: self.zoom_now(),
         };
         let mut v = protocol::snapshot(&self.session, &x);
         v["mem_entries"] = serde_json::json!(self.mem.len());
@@ -2514,6 +2534,36 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     fn active_browser(&self) -> Option<Browser> {
         self.session.active_tab().and_then(|t| self.browser(t))
+    }
+
+    /// Trang nhận phóng to: khung xem nhanh nếu đang mở, không thì tab đang chọn (ô đang chọn khi chia màn hình).
+    fn zoom_target(&self) -> Option<Browser> {
+        self.peek_view.as_ref().and_then(|(v, _, _)| v.browser()).or_else(|| self.active_browser())
+    }
+
+    /// Phần trăm phóng to của trang nhận phóng to; None với trang nội bộ của Deskway (deskway://, trang lỗi).
+    fn zoom_now(&self) -> Option<u32> {
+        let b = self.zoom_target()?;
+        let url = b.main_frame().map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
+        if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("file:")) || is_ui_page(&url, &ui_url()) {
+            return None;
+        }
+        Some(zoom_pct(b.host()?.zoom_level()))
+    }
+
+    /// Thấy mức phóng to đổi mà không qua Deskway (Ctrl+lăn chuột, chụm ngón, đổi tab): báo thanh bên.
+    pub fn zoom_tick(&mut self) {
+        post_ui_delayed(1000, || defer(|sh| sh.zoom_tick()));
+        let z = self.zoom_now();
+        if z != self.last_zoom {
+            let flash = matches!((self.last_zoom, z), (Some(a), Some(b)) if a != b) && self.zoom_tab == self.session.active_tab();
+            self.last_zoom = z;
+            self.schedule_push();
+            if let (true, Some(z)) = (flash, z) {
+                self.ui_call(&format!("__dw.zoomFlash&&__dw.zoomFlash({z})"));
+            }
+        }
+        self.zoom_tab = self.session.active_tab();
     }
 
     // ---------------- Sự kiện từ trình duyệt ----------------
@@ -4152,13 +4202,18 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::Zoom { dir } => {
-                if let Some(h) = self.active_browser().and_then(|b| b.host()) {
-                    let z = h.zoom_level();
-                    h.set_zoom_level(match dir {
-                        0 => 0.0,
-                        d if d > 0 => (z + 0.5).min(5.0),
-                        _ => (z - 0.5).max(-5.0),
-                    });
+                if let Some(h) = self.zoom_target().and_then(|b| b.host()) {
+                    // Các mức như Chrome (25% đến 500%), để số phần trăm tròn.
+                    let pct = zoom_pct(h.zoom_level());
+                    let next = match dir {
+                        0 => 100,
+                        d if d > 0 => ZOOM_STEPS.iter().copied().find(|p| *p > pct).unwrap_or(500),
+                        _ => ZOOM_STEPS.iter().rev().copied().find(|p| *p < pct).unwrap_or(25),
+                    };
+                    h.set_zoom_level(zoom_level_of(next));
+                    self.last_zoom = Some(next);
+                    self.schedule_push();
+                    self.ui_call(&format!("__dw.zoomFlash&&__dw.zoomFlash({next})"));
                 }
             }
             Command::ImportScan => {
@@ -5065,6 +5120,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             cold_count: self.cold.len(),
             update: self.update_state.clone(),
             default_browser: serde_json::json!({ "registered": crate::default_browser::registered(), "is_default": crate::default_browser::is_default() }),
+            zoom: self.zoom_now(),
         };
         let v = protocol::snapshot(&self.session, &x);
         if self.extra_push {

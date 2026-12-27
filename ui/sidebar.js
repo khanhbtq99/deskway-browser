@@ -583,6 +583,7 @@ function render() {
       ? ICON.lock
       : '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>';
   }
+  renderZoom();
   const ab = S.adblock || {};
   const shield = $("#shield");
   if (!st.adblock) { shield.textContent = ""; }
@@ -1051,7 +1052,7 @@ function pickSuggestion(i) {
 }
 
 $("#bar").addEventListener("mousedown", (e) => {
-  if (e.target.id === "shield") return;
+  if (e.target.id === "shield" || e.target.closest("#zoom")) return;
   if (!barMode) { e.preventDefault(); openBar("go"); }
 });
 $("#bar-input").addEventListener("input", () => {
@@ -1085,6 +1086,44 @@ $("#suggest").addEventListener("mousedown", (e) => {
   const el = e.target.closest("[data-sug]");
   if (el) { e.preventDefault(); pickSuggestion(+el.dataset.sug); }
 });
+// Mức phóng to (Khánh: "cần có 1 chỗ để báo người dùng đang zoom bao nhiêu % và reset về 100%").
+// Trang không ở 100%: chip "110%" nằm trong ô địa chỉ. Mỗi lần phóng to thu nhỏ (phím, nút, Ctrl+lăn chuột),
+// chip mở rộng thành − 110% + Về 100% vài giây rồi thu lại; con trỏ đang ở trên thì giữ nguyên.
+const zoomUi = { until: 0, hover: false, t: 0, html: "" };
+function renderZoom() {
+  const el = $("#zoom"); if (!el || !S) return;
+  const z = S.zoom;
+  const open = !!z && (zoomUi.hover || zoomUi.until > Date.now());
+  if (!z || (z === 100 && !open)) { el.hidden = true; zoomUi.html = ""; return; }
+  el.hidden = false;
+  el.classList.toggle("open", open);
+  const html = open
+    ? `<button class="zb" data-zoom="-1" title="Thu nhỏ (Ctrl+-)" aria-label="Thu nhỏ">−</button><span class="zp">${z}%</span><button class="zb" data-zoom="1" title="Phóng to (Ctrl+=)" aria-label="Phóng to">+</button><button class="zr" data-zoom="0" title="Về cỡ gốc (Ctrl+0)" ${z === 100 ? "disabled" : ""}>Về 100%</button>`
+    : `<span class="zp">${z}%</span>`;
+  if (html !== zoomUi.html) { el.innerHTML = html; zoomUi.html = html; }
+  el.title = open ? "" : `Trang đang phóng ${z}%. Bấm để chỉnh hoặc về 100%.`;
+}
+function zoomKeepOpen(ms) {
+  zoomUi.until = Date.now() + ms;
+  clearTimeout(zoomUi.t); zoomUi.t = setTimeout(renderZoom, ms + 30);
+  renderZoom();
+}
+window.__dw.zoomFlash = (z) => {
+  if (S) S.zoom = z;
+  zoomKeepOpen(2500);
+  // Thanh bên đang thu gọn (không thấy ô địa chỉ): báo bằng một dòng nhắc ngắn.
+  if (folded() && !topOn && !document.body.classList.contains("floating")) toast(z === 100 ? "Trang về cỡ 100%" : `Trang đang phóng ${z}% · Ctrl+0 để về 100%`);
+};
+$("#zoom").addEventListener("mousedown", (e) => e.preventDefault());
+$("#zoom").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("[data-zoom]");
+  if (b) { if (!b.disabled) send({ cmd: "zoom", dir: +b.dataset.zoom }); zoomKeepOpen(3000); return; }
+  zoomKeepOpen(4000);
+});
+$("#zoom").addEventListener("mouseenter", () => { zoomUi.hover = true; });
+$("#zoom").addEventListener("mouseleave", () => { zoomUi.hover = false; zoomKeepOpen(1200); });
+
 // Bảng thông tin trang (như Zen): bấm số quảng cáo đã chặn ở thanh lệnh.
 $("#shield").addEventListener("click", () => {
   if (!S || !S.adblock.site) return;

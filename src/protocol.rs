@@ -253,6 +253,8 @@ pub struct Extra<'a> {
     pub cold_count: usize,
     pub update: Value,
     pub default_browser: Value,
+    /// Mức phóng to (phần trăm) của trang đang mở trước mặt; None với trang nội bộ.
+    pub zoom: Option<u32>,
 }
 
 fn tab_json(s: &Session, id: TabId) -> Value {
@@ -343,6 +345,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
             "combo": x.settings.keys.get(*name).cloned().unwrap_or_else(|| def.to_string()),
         })).collect::<Vec<_>>(),
         "maximized": x.maximized,
+        "zoom": x.zoom,
         "adblock": {"total": x.adblock_total, "site": x.site_host, "siteAllowed": x.site_allowed,
                      "page": at.map(|t| t.blocked).unwrap_or(0)},
         "stats": {"tabs": s.tabs.len(), "awake": x.live_count, "cold": x.cold_count},
@@ -469,7 +472,7 @@ mod tests {
         s.tabs.get_mut(&a).unwrap().title = "GitHub - rust-lang".into();
         s.record_visit("https://docs.rs/cef", "cef - Rust");
         let set = Settings::default();
-        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}) };
+        let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: "github.com".into(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}), zoom: None };
         let v = snapshot(&s, &x);
         assert_eq!(v["active"], a);
         assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");
