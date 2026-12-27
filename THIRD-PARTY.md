@@ -19,6 +19,8 @@ Deskway tải các dữ liệu sau từ mạng lúc chạy, không đóng gói s
 | EasyList, EasyPrivacy | easylist.to | GPL 3 hoặc CC BY-SA 3.0 |
 | Danh sách uBlock (filters, privacy, badware) | ublockorigin.github.io/uAssets | GPL 3 |
 | ABPVN | github.com/abpvn/abpvn | theo repo đó |
+| Tên miền lừa đảo và mã độc (HaGeZi TIF) | github.com/hagezi/dns-blocklists | GPL 3 |
+| Trang giả ở Việt Nam (một bản đi kèm trong `assets/vn-scam.txt`) | github.com/DevVoid-echoi/PhishFinder | MIT |
 | Đoạn tài trợ YouTube | sponsor.ajay.app | CC BY-NC-SA 4.0 |
 
 `licenses/RUST.txt` do `tools/licenses.py` gom từ đúng các phiên bản trong Cargo.lock mỗi lần dựng.
