@@ -111,12 +111,7 @@ jobs:
           } else { throw "ci/engine.txt không hợp lệ: $engine" }
           # Sandbox Windows (CEF M138+): cần bootstrap.exe của CEF và Deskway dạng DLL; in ra để kiểm.
           "Tệp .exe trong nhân: $((Get-ChildItem $cef -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join ', ')"
-          if ($engine -eq "vetra") {
-            $inc = Join-Path $env:RUNNER_TEMP "cef-inc"; New-Item -ItemType Directory -Force $inc | Out-Null
-            tar -xjf $f -C $inc --wildcards "*/include/*" 2>$null
-            $hits = Get-ChildItem $inc -Recurse -Filter *.h | Select-String -Pattern "RunWinMain|RunConsoleMain|cef_version_info_t" -List
-            foreach ($x in $hits) { "SANDBOX-H $($x.Path)"; Get-Content $x.Path | Where-Object { $_ -notmatch '^\s*//' -and $_.Trim() } | Select-Object -First 80 }
-          }
+          if (-not (Test-Path (Join-Path $cef "bootstrap.exe"))) { "::warning::Nhân không có bootstrap.exe" }
           "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
           "DESKWAY_ENGINE=$engine" | Out-File -FilePath $env:GITHUB_ENV -Append
           "Nhân: $engine"
