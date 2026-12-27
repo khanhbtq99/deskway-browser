@@ -358,6 +358,22 @@ pub fn asset_name(path: &str) -> String {
     path.replace('/', "--")
 }
 
+/// Ký một khối dữ liệu bằng khoá bí mật (hex), trả về chữ ký hex.
+pub fn sign(body: &[u8], secret_hex: &str) -> Result<String, String> {
+    let sk = unhex(secret_hex).and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok()).ok_or("khoá bí mật không đúng dạng")?;
+    Ok(hex(&SigningKey::from_bytes(&sk).sign(body).to_bytes()))
+}
+
+/// Tải một file và chữ ký `.sig` của nó từ địa chỉ cập nhật (chưa kiểm chữ ký).
+pub fn fetch_signed(feed: &str, name: &str) -> Result<(Vec<u8>, String), String> {
+    if !feed_ok(feed) {
+        return Err("địa chỉ cập nhật phải là https".into());
+    }
+    let body = get(&join_url(feed, name), 4 << 20)?;
+    let sig = String::from_utf8(get(&join_url(feed, &format!("{name}.sig")), 4096)?).map_err(|e| e.to_string())?;
+    Ok((body, sig))
+}
+
 /// `deskway --update-keygen`: in khoá bí mật và khoá công khai mới (hex).
 pub fn keygen() -> (String, String) {
     let key = SigningKey::generate(&mut rand_core::OsRng);

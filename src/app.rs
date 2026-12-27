@@ -234,7 +234,8 @@ wrap_render_process_handler! {
                 return;
             }
             // Chỉ trang thanh bên của mình (file cục bộ) mới được gửi lệnh.
-            if !crate::shell::is_ui_page(&url, &ui) {
+            // Bảng AI cũng có `deskway.send`, nhưng tin của nó đi vào một ống riêng (handlers::AiClient), không phải lệnh của thanh bên.
+            if !crate::shell::is_ui_page(&url, &ui) && !crate::shell::ai::is_panel(&url, &ui) {
                 return;
             }
             let Some(global) = context.global() else { return };
@@ -247,6 +248,15 @@ wrap_render_process_handler! {
             global.set_value_bykey(Some(&CefString::from("deskway")), Some(&mut obj), Default::default());
         }
     }
+}
+
+fn ui_switch() -> String {
+    command_line_get_global().map(|cl| s(&cl.switch_value(Some(&CefString::from(UI_SWITCH))))).unwrap_or_default()
+}
+
+/// Địa chỉ trang đang gọi cầu nối.
+fn here() -> String {
+    v8_context_get_current_context().and_then(|c| c.frame()).map(|f| s(&f.url())).unwrap_or_default()
 }
 
 wrap_v8_handler! {
@@ -266,7 +276,7 @@ wrap_v8_handler! {
                 .filter(|v| v.is_string() != 0)
                 .map(|v| s(&v.string_value()))
                 .unwrap_or_default();
-            if text.is_empty() || text.len() > 64 * 1024 {
+            if text.is_empty() || text.len() > if crate::shell::ai::is_panel(&here(), &ui_switch()) { 9 << 20 } else { 64 * 1024 } {
                 return 1;
             }
             let Some(ctx) = v8_context_get_current_context() else { return 1 };

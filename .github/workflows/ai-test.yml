@@ -1,0 +1,65 @@
+name: AI (thử gói AI rời)
+# Chỉ chạy ở nhánh ai-addon. Không ký, không phát hành: dựng Deskway rồi cho AI giả điều khiển nó trên trang thử.
+on:
+  push:
+    branches: [ai-addon]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  loi:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --features dox
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64
+      - run: npm install --prefix "$RUNNER_TEMP/el" --no-audit --no-fund electron@45.8.2 && node "$RUNNER_TEMP/el/node_modules/electron/install.js"
+      - name: Bảng AI và lõi thật, trang độc, ba kiểu API
+        timeout-minutes: 10
+        run: ELECTRON="$RUNNER_TEMP/el/node_modules/electron/dist/electron" bash tests/ai/run.sh | tee ai.txt; ! grep -q HỎNG ai.txt && grep -q "KIỂM-AI hỏng: 0" ai.txt
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y xvfb imagemagick libnss3 libgbm1 libasound2t64 libxkbcommon0 libgtk-3-0t64 fonts-noto-color-emoji
+      - name: Tải CEF
+        run: |
+          cargo install export-cef-dir --version 158.1.1 --locked
+          export-cef-dir --force "$RUNNER_TEMP/cef"
+          echo "CEF_PATH=$RUNNER_TEMP/cef" >> $GITHUB_ENV
+      - run: cargo build --release
+      - run: mkdir dist-linux && cp -r "$CEF_PATH"/* dist-linux/ && cp target/release/deskway dist-linux/
+      - name: AI trong Deskway thật
+        timeout-minutes: 12
+        run: |
+          Xvfb :99 -screen 0 1400x800x24 >/dev/null 2>&1 &
+          sleep 2
+          DISPLAY=:99 LD_LIBRARY_PATH=$PWD/dist-linux DESKWAY_CHROMIUM_FLAGS="--disable-gpu --disable-dev-shm-usage" node tests/ai/deskway.js dist-linux/deskway ai-out
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Tải CEF chính thức
+        shell: pwsh
+        run: |
+          cargo install export-cef-dir --version 158.1.1 --locked
+          $cef = Join-Path $env:RUNNER_TEMP "cef"; export-cef-dir --force $cef
+          "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - run: cargo build --release
+      - name: Gói (có sandbox như bản phát hành)
+        shell: pwsh
+        run: |
+          $out = "dist/Deskway"; New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item (Join-Path $env:CEF_PATH "bootstrap.exe") $out/Deskway.exe
+          Copy-Item target/release/deskway_core.dll $out/Deskway.dll
+          Get-ChildItem $env:CEF_PATH -File | Where-Object { $_.Extension -in ".dll",".pak",".dat",".bin",".json" } | Copy-Item -Destination $out
+          Copy-Item -Recurse -Force (Join-Path $env:CEF_PATH "locales") $out
+      - name: AI trong Deskway thật
+        timeout-minutes: 15
+        run: node tests/ai/deskway.js dist/Deskway/Deskway.exe ai-out

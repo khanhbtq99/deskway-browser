@@ -459,7 +459,12 @@ wrap_download_handler! {
     struct TabDownload;
 
     impl DownloadHandler {
-        fn can_download(&self, _browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> ::std::os::raw::c_int {
+        fn can_download(&self, browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> ::std::os::raw::c_int {
+            // Tab AI đang điều khiển không được tải file khi người dùng chưa đồng ý.
+            if crate::shell::ai::blocks_download(browser.map(|b| b.identifier()).unwrap_or(-1)) {
+                defer(|sh| sh.ui_call("__dw.toast('Đã chặn trang tự tải file trong lúc AI điều khiển')"));
+                return 0;
+            }
             1
         }
 
@@ -1114,6 +1119,102 @@ wrap_request_handler! {
             1
         }
     }
+}
+
+// ---------------- Bảng AI ----------------
+
+wrap_client! {
+    struct AiClient {
+        life: LifeSpanHandler,
+        request: RequestHandler,
+    }
+
+    impl Client {
+        fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
+
+        fn on_process_message_received(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _source_process: ProcessId,
+            message: Option<&mut ProcessMessage>,
+        ) -> ::std::os::raw::c_int {
+            let (Some(frame), Some(msg)) = (frame, message) else { return 0 };
+            if s(&msg.name()) != crate::app::MSG_CMD {
+                return 0;
+            }
+            // Chỉ nhận từ đúng trang của gói AI, và chỉ vào ống lệnh của AI.
+            if crate::shell::ai::is_panel(&s(&frame.url()), &ui_url()) {
+                let text = msg.argument_list().map(|a| s(&a.string(0))).unwrap_or_default();
+                defer(move |sh| sh.ai_message(text));
+            }
+            1
+        }
+    }
+}
+
+wrap_life_span_handler! {
+    struct AiLife;
+
+    impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            _target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn on_after_created(&self, _browser: Option<&mut Browser>) {
+            BROWSERS.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn do_close(&self, _browser: Option<&mut Browser>) -> ::std::os::raw::c_int {
+            // Bảng AI là lớp nổi: đóng nó không được đóng cả cửa sổ (vỏ tự gỡ lớp nổi).
+            !APP_CLOSING.load(Ordering::SeqCst) as i32
+        }
+
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(b) = browser {
+                tab_browsers().lock().unwrap().remove(&b.identifier());
+            }
+            browser_closed();
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct AiRequest;
+
+    impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            // Bảng AI không bao giờ rời trang của nó.
+            !crate::shell::ai::is_panel(&request.map(|r| s(&r.url())).unwrap_or_default(), &ui_url()) as i32
+        }
+    }
+}
+
+pub fn ai_client() -> Client {
+    AiClient::new(AiLife::new(), AiRequest::new())
 }
 
 // ---------------- Delegate cho các view ----------------

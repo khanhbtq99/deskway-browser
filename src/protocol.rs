@@ -121,6 +121,8 @@ pub enum Command {
     /// Kéo mép thanh bên: đổi độ rộng ngay, chưa lưu (lưu bằng Settings khi thả chuột).
     SidebarResize { px: i32 },
     OpenSettings,
+    /// Bảng AI và trang cài đặt AI (xem ai/glue.rs).
+    Ai { op: String, #[serde(default)] data: Value },
     /// Như nút Clear của Zen: đóng các tab lẻ của không gian đang xem (giữ tab ghim và đảo tab).
     ClearSpace,
     /// Màu nền thanh bên (rgb(...) theo CSS), để khung quanh trang web cùng màu.

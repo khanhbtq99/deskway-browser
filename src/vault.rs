@@ -193,7 +193,7 @@ pub fn parse_csv(text: &str) -> Result<Vec<Login>, String> {
 // ---------------- Mã hoá khi lưu ----------------
 
 #[cfg(windows)]
-fn protect(data: &[u8], _profile: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(data: &[u8], _profile: &Path) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     unsafe {
@@ -211,7 +211,7 @@ fn protect(data: &[u8], _profile: &Path) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(windows)]
-fn unprotect(data: &[u8], _profile: &Path) -> Option<Vec<u8>> {
+pub(crate) fn unprotect(data: &[u8], _profile: &Path) -> Option<Vec<u8>> {
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     let body = data.strip_prefix(b"DWV1")?;
@@ -258,7 +258,7 @@ fn stream(k: &[u8; 32], nonce: &[u8], data: &mut [u8]) {
 }
 
 #[cfg(not(windows))]
-fn protect(data: &[u8], profile: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(data: &[u8], profile: &Path) -> Result<Vec<u8>, String> {
     let k = key(profile).ok_or("không tạo được khoá kho mật khẩu")?;
     let mut nonce = [0u8; 16];
     rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut nonce);
@@ -271,7 +271,7 @@ fn protect(data: &[u8], profile: &Path) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(windows))]
-fn unprotect(data: &[u8], profile: &Path) -> Option<Vec<u8>> {
+pub(crate) fn unprotect(data: &[u8], profile: &Path) -> Option<Vec<u8>> {
     let rest = data.strip_prefix(b"DWV0")?;
     let (nonce, body) = (rest.get(..16)?, rest.get(16..)?);
     let k = key(profile)?;

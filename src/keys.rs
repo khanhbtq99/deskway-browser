@@ -20,6 +20,7 @@ pub const SHORTCUTS: &[(&str, &str, i32, &str)] = &[
     ("private", "Không gian riêng tư", acc::PRIVATE, "Ctrl+Shift+N"),
     ("new_window", "Cửa sổ mới", acc::NEW_WINDOW, "Ctrl+N"),
     ("desk", "Mặt bàn", acc::DESK, "Ctrl+Shift+E"),
+    ("ai", "Bảng AI", acc::AI, "Ctrl+Shift+A"),
     ("split", "Chia đôi màn hình", acc::SPLIT, "Ctrl+Shift+D"),
     ("split_grid", "Chia lưới", acc::SPLIT_GRID, "Ctrl+Alt+G"),
     ("split_cols", "Chia cột", acc::SPLIT_COLS, "Ctrl+Alt+V"),

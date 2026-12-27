@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>AI</title>
+<link rel="stylesheet" href="../../ui/fonts.css">
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <div class="where">
+    <strong id="where">Trợ lý AI</strong>
+    <span id="where2"></span>
+  </div>
+  <button class="ico" id="new" title="Cuộc mới"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="ico" id="set" title="Cài đặt AI"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button class="ico" id="close" title="Đóng (việc đang làm sẽ dừng)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+</header>
+<main id="log" aria-live="polite"></main>
+<footer id="foot">
+  <div class="use" id="use" hidden></div>
+  <div class="box">
+    <textarea id="in" rows="1" placeholder="Nhờ AI làm gì trên trang này" spellcheck="false"></textarea>
+    <button id="go" class="go" title="Gửi (Enter)"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
+  </div>
+  <button id="stop" class="stop" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>Dừng</button>
+</footer>
+<script src="providers.js"></script>
+<script src="agent.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>
