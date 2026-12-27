@@ -183,6 +183,11 @@ pub enum Command {
     DownloadShow { id: u32 },
     DownloadCancel { id: u32 },
     DownloadsClear,
+    /// File tải về đang bị hỏi: giữ hoặc bỏ.
+    DownloadKeep { id: u32 },
+    DownloadDiscard { id: u32 },
+    /// Tải lại danh sách trang lừa đảo ngay.
+    SafetyUpdate,
     PeekClose,
     /// Mở địa chỉ bằng Glance (xem nhanh).
     Glance { url: String },
@@ -384,6 +389,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "peek": x.peek,
         "panel": x.panel,
         "archived": s.archived.len(),
+        "danger": x.settings.safe_browsing && at.map(|t| crate::safety::verdict(&t.url).is_some()).unwrap_or(false),
+        "safety": crate::safety::status(),
     })
 }
 

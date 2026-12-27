@@ -440,6 +440,7 @@ pub fn unique_download_path(name: &str) -> std::path::PathBuf {
     let _ = std::fs::create_dir_all(&dir);
     let clean: String = name
         .chars()
+        .filter(|c| !crate::safety::is_hidden_char(*c))
         .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
         .collect();
     let clean = if clean.trim().is_empty() { "tai-xuong".to_string() } else { clean };
@@ -465,13 +466,18 @@ wrap_download_handler! {
 
         fn on_before_download(
             &self,
-            _browser: Option<&mut Browser>,
-            _download_item: Option<&mut DownloadItem>,
+            browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
             suggested_name: Option<&CefString>,
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback else { return 0 };
-            let path = unique_download_path(&opt(suggested_name));
+            let name = opt(suggested_name);
+            // File chạy được, lối tắt, ổ đĩa ảo...: hỏi ở thanh bên trước, chưa đặt tên thật cho file.
+            if crate::guard::hold_download(browser, download_item, &name, cb) {
+                return 1;
+            }
+            let path = unique_download_path(&name);
             cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
             1
         }
@@ -898,10 +904,14 @@ wrap_request_handler! {
             // trong tab thường thì mở trang đó ở cửa sổ kiểu Chrome, nút "Thêm vào Chrome" mới chạy.
             let Some(b) = browser else { return 0 };
             let Some(frame) = frame else { return 0 };
+            let url = request.map(|r| s(&r.url())).unwrap_or_default();
+            // Trang lừa đảo, mã độc: huỷ trước khi gửi yêu cầu, hiện trang cảnh báo.
+            if crate::guard::on_browse(b, frame, &url) {
+                return 1;
+            }
             if frame.is_main() == 0 {
                 return 0;
             }
-            let url = request.map(|r| s(&r.url())).unwrap_or_default();
             // Trang tab mới: bấm một tab trong "Mở gần đây" thì chuyển sang tab đó, không mở trùng.
             let go = if url.starts_with("file:") && url.contains("newtab.html?go=") { url.split("?go=").nth(1) } else { None };
             if let Some(id) = go.and_then(|v| v.split(['&', '#']).next()).and_then(|v| v.parse::<TabId>().ok()) {

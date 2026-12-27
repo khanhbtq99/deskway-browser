@@ -96,6 +96,12 @@ pub struct Settings {
     pub bar_top: bool,
     /// Đang chia cột mà mỗi trang quá hẹp: thanh bên tạm còn cột biểu tượng, hết chia thì trở lại.
     pub split_fold: bool,
+    /// Cảnh báo trước khi vào trang lừa đảo, mã độc (so khớp trên máy).
+    pub safe_browsing: bool,
+    /// Hỏi trước khi giữ file chạy được, lối tắt, ổ đĩa ảo...
+    pub safe_downloads: bool,
+    /// Tên miền người dùng chọn "Không cảnh báo trang này nữa".
+    pub safe_sites: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -157,6 +163,9 @@ impl Default for Settings {
             search_suggestions: true,
             bar_top: false,
             split_fold: true,
+            safe_browsing: true,
+            safe_downloads: true,
+            safe_sites: vec![],
         }
     }
 }

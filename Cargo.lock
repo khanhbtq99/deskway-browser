@@ -462,10 +462,12 @@ name = "deskway"
 version = "0.1.0"
 dependencies = [
  "adblock",
+ "addr",
  "base64",
  "cef",
  "dirs",
  "ed25519-dalek",
+ "idna",
  "image",
  "libc",
  "lz4_flex",

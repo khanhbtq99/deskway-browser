@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trang bị cảnh báo</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+  /* Trang cảnh báo, kiểu A "Liền khối": nền như trang tab mới, một màu đỏ chỉ dùng cho dấu cảnh báo và vạch
+     cạnh địa chỉ (vạch thẻ 2 px của Deskway). Nút chính là quay lại; đường đi tiếp nằm trong phần chi tiết. */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff; --surf: #ecedf1; --line: rgba(20, 24, 40, .10); --hover: rgba(20, 24, 40, .045);
+    --ink: #16181d; --ink-2: #4d525e; --mute: #676c7a; --acc: #3a63c9; --on-acc: #ffffff; --bad: #b42318;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1d1f24; --surf: #17181c; --line: rgba(235, 238, 245, .09); --hover: rgba(235, 238, 245, .05);
+    --ink: #eceef3; --ink-2: #a8acb8; --mute: #868b98; --acc: #86a6f0; --on-acc: #0d1424; --bad: #f0877f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font: 15px/24px "Inter Variable", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  main { width: min(560px, calc(100vw - 48px)); margin: 0 auto; padding: min(18vh, 144px) 0 48px; }
+  svg { width: 32px; height: 32px; fill: none; stroke: var(--bad); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  h1 { margin: 20px 0 8px; font-size: 26px; line-height: 34px; font-weight: 500; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+  p b { color: var(--ink); font-weight: 500; }
+  .addr { margin: 20px 0 0; padding: 12px 16px; border-left: 2px solid var(--bad); background: var(--surf); border-radius: 0 8px 8px 0;
+    font: 14px/20px "JetBrains Mono Variable", "Cascadia Mono", Consolas, monospace; font-variant-ligatures: none; overflow-wrap: anywhere; max-height: 84px; overflow: hidden; color: var(--mute); }
+  .addr b { color: var(--ink); font-weight: 500; }
+  .acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: 8px; font-weight: 500; text-decoration: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .btn:hover { background: var(--hover); }
+  .btn.main { background: var(--acc); color: var(--on-acc); box-shadow: none; }
+  .btn.main:hover { opacity: .9; }
+  .btn:active { transform: scale(.98); }
+  a:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 8px; }
+  details { margin-top: 32px; border-top: 1px solid var(--line); }
+  summary { padding: 14px 0; color: var(--ink-2); cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid var(--mute); border-bottom: 1.5px solid var(--mute); transform: translateY(-2px) rotate(45deg); }
+  details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+  .more { font-size: 14px; line-height: 22px; }
+  .more label { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; color: var(--ink-2); cursor: pointer; }
+  .more input { accent-color: var(--acc); width: 16px; height: 16px; margin: 0; }
+  [hidden] { display: none !important; }
+  .go { color: var(--bad); text-underline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/></svg>
+  <h1 id="h"></h1>
+  <p id="p"></p>
+  <div class="addr" id="a"></div>
+  <div class="acts">
+    <a class="btn main" id="back" href="blocked.html?act=back">Quay lại</a>
+    <a class="btn" id="real" href="blocked.html?act=real" hidden></a>
+  </div>
+  <details>
+    <summary>Vì sao có cảnh báo này</summary>
+    <div class="more">
+      <p id="w"></p>
+      <label id="keep"><input type="checkbox" id="always">Không cảnh báo trang này nữa</label>
+      <a class="go" id="go" href="blocked.html?act=go">Tôi hiểu rủi ro, vẫn vào trang này</a>
+    </div>
+  </details>
+</main>
+<script>
+  "use strict";
+  const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+  const theme = q.get("t"), dark = matchMedia("(prefers-color-scheme: dark)");
+  const paint = () => { document.documentElement.dataset.theme = theme === "dark" || (theme !== "light" && dark.matches) ? "dark" : "light"; };
+  paint(); dark.addEventListener("change", paint);
+
+  const kind = q.get("k"), name = q.get("n"), real = q.get("o"), site = q.get("d"), url = q.get("u") || "";
+  const care = "Đừng nhập mật khẩu, mã OTP, số thẻ hay tải file từ trang này. Trang chưa được mở.";
+  const T = {
+    list: ["Trang này có thể lừa đảo hoặc chứa mã độc", care,
+      "Tên miền này nằm trong danh sách của HaGeZi, tổng hợp từ nhiều nguồn theo dõi trang lừa đảo và mã độc trên thế giới. Danh sách đôi khi nhầm."],
+    vn: ["Trang này đã bị cảnh báo là lừa đảo", care,
+      "Tên miền này đã được cơ quan chức năng hoặc báo chí Việt Nam nêu là trang giả mạo."],
+    nhai: [`Trang này có thể đang giả ${name}`, `Địa chỉ giống ${name} nhưng không thuộc tên miền của ${name} mà Deskway biết. ${care}`,
+      "Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Nếu nhận được liên kết qua tin nhắn hay cuộc gọi thì càng nên cẩn thận."],
+    gov: ["Trang này có thể đang giả cơ quan nhà nước", `Trang của cơ quan nhà nước có địa chỉ kết thúc bằng .gov.vn, còn trang này thì không. ${care}`,
+      "Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Công an, cơ quan thuế không gửi liên kết để bạn cài ứng dụng hay nhập mã OTP."],
+    thu: ["Đây là trang cảnh báo xem thử", "Khi bạn mở một trang lừa đảo hay chứa mã độc, Deskway dừng lại ở màn hình như thế này.",
+      "Địa chỉ này chỉ dùng để xem thử, không có trang nào ở đó."],
+  }[kind] || ["Trang này có thể gây hại", care, ""];
+  $("h").textContent = T[0]; $("p").textContent = T[1]; $("w").textContent = T[2];
+  document.title = T[0];
+
+  // Địa chỉ: tô đậm tên miền thật, phần dễ đánh lừa để nhạt.
+  let host = ""; try { host = new URL(url).host; } catch (e) {}
+  const shown = url.length > 300 ? url.slice(0, 300) + "…" : url;
+  const at = host && site ? shown.indexOf(host) + host.lastIndexOf(site) : -1;
+  if (at > 0) {
+    const b = document.createElement("b"); b.textContent = shown.slice(at, at + site.length);
+    $("a").append(shown.slice(0, at), b, shown.slice(at + site.length));
+  } else $("a").textContent = shown;
+
+  if (real) { $("real").hidden = false; $("real").textContent = "Mở " + real; }
+  if (kind === "thu") { $("keep").hidden = true; $("go").hidden = true; }
+  $("always").addEventListener("change", (e) => { $("go").href = "blocked.html?act=" + (e.target.checked ? "always" : "go"); });
+  $("back").focus({ focusVisible: false });
+</script>
+</body>
+</html>
