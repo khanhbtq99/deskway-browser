@@ -2273,6 +2273,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let Some(view) = self.live.remove(&tab) else { return };
         view.set_visible(0);
         let browser = view.browser();
+        // Nhớ số RAM tab đang giữ (chia đều nếu chung tiến trình), để dải RAM nói được đã đỡ bao nhiêu.
+        let held = browser.as_ref().and_then(|b| self.mem.get(&b.identifier())).map(|(pid, mb)| mb / self.mem.values().filter(|(p, _)| p == pid).count().max(1) as u32);
+        if let (Some(mb), Some(t)) = (held, self.session.tabs.get_mut(&tab)) {
+            t.slept_mb = mb;
+        }
         match browser.as_ref().and_then(|b| b.host()) {
             Some(_) => {
                 let id = browser.as_ref().map(|b| b.identifier()).unwrap_or(-1);

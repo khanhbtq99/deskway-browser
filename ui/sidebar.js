@@ -280,10 +280,13 @@ function renderMem() {
   const seg = live.map((t) => `<i class="seg-${tempOf(t)}" style="flex:${Math.max(1, MEM.tabs[t.id].mb)}"></i>`).join("");
   const here = live.reduce((a, t) => a + MEM.tabs[t.id].mb, 0);
   const other = Math.max(0, (MEM.total || 0) - here);
+  // Phần RAM các tab đang ngủ từng giữ (đo ngay trước khi cho ngủ): đoạn băng ở cuối dải, không tính vào tổng.
+  const saved = tabs.reduce((a, t) => a + (t.sleeping ? t.savedMb || 0 : 0), 0);
   el.hidden = false;
-  el.innerHTML = `<div class="ml"><span><span class="lbl">RAM của tab </span><b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
-    <span class="mi">${asleep ? `${ICON.snow}${asleep} tab ngủ` : ""}</span></div>
-    <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}</div>`;
+  el.innerHTML = `<div class="ml"><span><span class="lbl">RAM<span class="of"> của tab</span> </span><b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
+    <span class="mi" ${saved ? `title="${asleep} tab đang ngủ, trước khi ngủ giữ khoảng ${saved} MB"` : ""}>${!asleep ? "" : saved ? `${ICON.snow}<span><span class="mn">${asleep} tab <span class="mz">ngủ, </span></span>đỡ ${saved} MB</span>` : `${ICON.snow}${asleep} tab ngủ`}</span></div>
+    <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}${saved ? `<i class="seg-saved" style="flex:${saved}"></i>` : ""}</div>`;
+  el.classList.toggle("has-saved", !!saved);
   el.title = "Bấm để xem từng tab giữ bao nhiêu RAM";
   if ($("#mempop")) renderMemPop();
   if (deskOpen) renderDesk();
@@ -1982,14 +1985,14 @@ const demo = (() => {
   const now = Date.now() / 1000;
   const T = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, lastActive: now - 60 * (extra.ago || 3), ...extra });
   const gh = T("GitHub · rust-lang/rust", "https://github.com/rust-lang/rust");
-  const yt = T("YouTube", "https://www.youtube.com/", { sleeping: true });
+  const yt = T("YouTube", "https://www.youtube.com/", { sleeping: true, savedMb: 212 });
   const mail = T("Hộp thư · Gmail", "https://mail.google.com/");
   const vne = T("VnExpress - Báo tiếng Việt nhiều người xem nhất", "https://vnexpress.net/", { blocked: 37 });
   const a1 = T("Thời tiết Hà Nội cuối tuần", "https://vnexpress.net/thoi-tiet", { ago: 9 });
   const a2 = T("Giá xăng dầu hôm nay", "https://vnexpress.net/kinh-doanh", { ago: 21 });
   const rs = T("Lofi chill mix · YouTube Music", "https://music.youtube.com/watch?v=x", { audible: true });
   const rs2 = T("adblock - Rust", "https://docs.rs/adblock/", { muted: true, ago: 25 });
-  const fb = T("Facebook", "https://www.facebook.com/", { sleeping: true });
+  const fb = T("Facebook", "https://www.facebook.com/", { sleeping: true, savedMb: 158 });
   const st = {
     spaces: [{ id: 1, name: "Cá nhân", icon: "home", color: "violet" }, { id: 2, name: "Công việc", icon: "work", color: "blue" }, { id: 3, name: "Học Rust", icon: "book", color: "green" }],
     space: {

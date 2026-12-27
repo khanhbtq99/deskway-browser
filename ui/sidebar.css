@@ -982,6 +982,13 @@ body.centerbar .bar input { font-size: 17px; }
 .card.perm .x:hover { background: var(--hover); color: var(--fg); }
 .card.perm .x svg { width: 14px; height: 14px; }
 
+/* Dải RAM: đoạn băng vân chéo là phần các tab đang ngủ đã trả lại máy. */
+.seg-saved { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ice) 62%, transparent) 0 2px, color-mix(in srgb, var(--ice) 20%, transparent) 2px 5px); }
+.mem .ml { white-space: nowrap; }
+/* Bề rộng thường: đủ chỗ cho số đã đỡ thì bớt chữ "của tab"; hẹp nữa thì bớt số tab ngủ. */
+@media (max-width: 340px) { .mem.has-saved .lbl .of, .mem .mi .mz { display: none; } }
+@media (max-width: 250px) { .mem .mi .mn { display: none; } }
+
 /* Biểu tượng đóng gói sẵn đã có nền và màu riêng: không cần tấm trắng lót ở giao diện tối. */
 :root:not([data-theme="light"]) :is(.pin, .pn, .tab .fav, .dsheet .tt .fav, .mp-row .fav, .sug) img[src^="icons/"]:not(.shot) { background: none; box-shadow: none; }
 .pn img[src^="icons/"], .pin img[src^="icons/"] { width: 22px; height: 22px; border-radius: 0; }

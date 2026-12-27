@@ -54,6 +54,23 @@ pub struct Tab {
     /// Đang phát âm thanh (không lưu).
     #[serde(skip)]
     pub audible: bool,
+    /// RAM tab giữ ngay trước khi được cho ngủ (MB, 0 là chưa đo): con số "đã đỡ" ở dải RAM.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub slept_mb: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Những gì một lần "Dọn" vừa đóng, đủ để đưa mọi tab về đúng chỗ cũ.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cleared {
+    pub space: SpaceId,
+    /// Thứ tự danh sách của không gian ngay trước khi dọn (cả đảo tab).
+    before: Vec<Item>,
+    active: Option<TabId>,
+    pub tabs: Vec<Tab>,
 }
 
 fn yes() -> bool {
@@ -457,6 +474,7 @@ impl Session {
                 pin_url: String::new(),
                 icon: String::new(),
                 opener,
+                slept_mb: 0,
             },
         );
 
@@ -1066,7 +1084,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None, slept_mb: 0,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }
