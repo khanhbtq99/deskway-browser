@@ -713,13 +713,17 @@ function renderCards() {
         <button class="btn" data-act="login-never">Không bao giờ</button></div></div>`;
       continue;
     }
-    // Không ghi nhớ sẵn: "Cho phép lần này" chỉ cho lần này; "Luôn cho phép" mới ghi nhớ. Nút × để hỏi lại sau.
-    h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="Để sau (lần tới trang hỏi lại)" aria-label="Để sau">${ICON.close}</button>
-      <div class="t">${esc(p.origin)} muốn dùng ${esc(p.perms.join(", "))}</div>
-      <div class="row wrap"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0">Cho phép lần này</button>
+    // Không ghi nhớ sẵn: "Cho phép lần này" hết khi đóng tab; "Luôn cho phép" và "Chặn" mới ghi nhớ. Nút × để hỏi lại sau.
+    const what = p.perms.length > 1 ? p.perms.slice(0, -1).join(", ") + " và " + p.perms[p.perms.length - 1] : p.perms[0];
+    h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="Để sau, lần tới trang hỏi lại" aria-label="Để sau">${ICON.close}</button>
+      <div class="t"><b>${esc(p.origin)}</b> muốn ${what === "thông báo" ? "gửi thông báo" : "dùng " + esc(what)}</div>
+      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="Tới khi đóng tab">Cho phép lần này</button>
       <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">Luôn cho phép</button>
       <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="Trang này sẽ không hỏi lại">Chặn</button></div></div>`;
   }
+  // Chỉ vẽ lại khi thẻ đổi: thanh bên cập nhật liên tục, vẽ lại giữa lúc bấm thì cú bấm bị mất.
+  if (h === renderCards.last) return;
+  renderCards.last = h;
   $("#cards").innerHTML = h;
 }
 
@@ -2275,6 +2279,13 @@ function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
   if (!p.obs) {
     p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
     p.obs.observe(p.doc.body, { childList: true, subtree: true, attributes: true, characterData: true });
+  }
+  // Cửa sổ con mới mở thì CSS có thể về sau thẻ, thẻ đo lúc đó cao hơn thật: cỡ thẻ đổi là đo lại.
+  if (p.sizeEl !== el && p.win.ResizeObserver) {
+    if (p.size) p.size.disconnect();
+    p.sizeEl = el;
+    p.size = new p.win.ResizeObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.size.observe(el);
   }
   popFit(name, el);
 }

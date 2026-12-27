@@ -415,6 +415,34 @@ fn perm_names(bits: u32, media: bool) -> Vec<&'static str> {
     if v.is_empty() { vec!["quyền khác"] } else { v }
 }
 
+/// Bit quyền (cef_permission_request_types_t) sang loại cài đặt trang của Chromium, để trả về "hỏi lại".
+fn content_types(bits: u32) -> Vec<ContentSettingTypes> {
+    use ContentSettingTypes as T;
+    let table: [(u32, T); 19] = [
+        (1, T::AR), (2, T::CAMERA_PAN_TILT_ZOOM), (4, T::MEDIASTREAM_CAMERA), (16, T::CLIPBOARD_READ_WRITE), (128, T::LOCAL_FONTS),
+        (256, T::GEOLOCATION), (2048, T::IDLE_DETECTION), (4096, T::MEDIASTREAM_MIC), (8192, T::MIDI_SYSEX), (16384, T::AUTOMATIC_DOWNLOADS),
+        (32768, T::NOTIFICATIONS), (65536, T::KEYBOARD_LOCK), (131072, T::POINTER_LOCK), (262144, T::PROTECTED_MEDIA_IDENTIFIER),
+        (1 << 20, T::STORAGE_ACCESS), (1 << 21, T::VR), (1 << 23, T::WINDOW_MANAGEMENT), (1 << 28, T::SENSORS), (16777216, T::FILE_SYSTEM_WRITE_GUARD),
+    ];
+    table.into_iter().filter(|(b, _)| bits & b != 0).map(|(_, t)| t).collect()
+}
+
+/// "https://a.vn:8443" của một địa chỉ (cùng dạng với origin trang gửi khi xin quyền, bỏ dấu / cuối).
+fn origin_of(url: &str) -> String {
+    url::Url::parse(url).map(|u| u.origin().ascii_serialization()).unwrap_or_default()
+}
+
+/// Quyền đã cho "lần này", còn hiệu lực khi còn tab đang mở trang đó.
+struct OnceGrant {
+    profile: String,
+    /// Trang ở thanh địa chỉ lúc cho phép.
+    top: String,
+    origin: String,
+    bits: u32,
+    /// Hỏi từ khung xem nhanh: hết khi đóng khung.
+    peek: bool,
+}
+
 pub struct Shell {
     pub session: Session,
     pub settings: Settings,
@@ -496,6 +524,8 @@ pub struct Shell {
     test_notes: HashMap<String, String>,
     /// Không gian vừa xoá ở màn quản lý, để Hoàn tác.
     removed_space: Option<(usize, crate::model::Space, Vec<crate::model::Tab>)>,
+    /// Quyền đã cho "lần này", đang còn hiệu lực.
+    once: Vec<OnceGrant>,
     next_prompt: u64,
     peek_view: Option<(BrowserView, OverlayController, String)>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
@@ -712,6 +742,7 @@ pub fn start() {
         quit_now: false,
         test_notes: HashMap::new(),
         removed_space: None,
+        once: vec![],
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
@@ -801,6 +832,7 @@ impl Shell {
     // ---------------- Dựng cửa sổ ----------------
 
     pub fn on_window_created(&mut self, window: Window) {
+        self.drop_leftover_once("");
         self.build_window(window);
 
         // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
@@ -2227,6 +2259,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         };
         let c = request_context_create_context(Some(&settings), None)?;
         self.contexts.insert(profile.to_string(), c.clone());
+        self.drop_leftover_once(profile);
         Some(c)
     }
 
@@ -3290,9 +3323,25 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             PromptCb::Media(cb) => {
                 if allow { cb.cont(p.perms) } else { cb.cancel() }
             }
-            PromptCb::Prompt(cb) => cb.cont(if allow { PermissionRequestResult::ACCEPT } else { PermissionRequestResult::DENY }),
+            // "Để sau" (nút ×): chỉ đóng thẻ. DENY thì Chromium ghi nhớ là chặn và trang không bao giờ hỏi lại.
+            PromptCb::Prompt(cb) => cb.cont(match (allow, remember) {
+                (true, _) => PermissionRequestResult::ACCEPT,
+                (false, true) => PermissionRequestResult::DENY,
+                (false, false) => PermissionRequestResult::DISMISS,
+            }),
         }
-        if remember {
+        let prof = p.tab.map(|t| self.session.profile_of(t)).unwrap_or_default();
+        if allow && !remember && !p.media {
+            // Chromium ghi nhớ mọi lần ACCEPT; "lần này" thì Deskway thu lại khi không còn tab nào mở trang đó.
+            let top = p.tab.and_then(|t| self.session.tabs.get(&t)).map(|t| origin_of(&t.url)).unwrap_or_default();
+            if prof != "private" {
+                self.settings.once_permissions.push((prof.clone(), p.origin.clone(), p.perms));
+                self.settings.save(&profile());
+            }
+            self.once.push(OnceGrant { profile: prof.clone(), top, origin: p.origin.clone(), bits: p.perms, peek: p.tab.is_none() });
+        }
+        // Không gian riêng tư: không ghi trang nào xuống đĩa (Chromium vẫn nhớ trong phiên đó).
+        if remember && prof != "private" {
             let general = if p.media {
                 (if p.perms & 1 != 0 { 4096 } else { 0 }) | (if p.perms & 2 != 0 { 4 } else { 0 }) | (if p.perms & 12 != 0 { 1 << 31 } else { 0 })
             } else {
@@ -3309,6 +3358,55 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             self.settings.save(&profile());
         }
         self.schedule_push();
+    }
+
+    /// Trả quyền của một trang về "hỏi lại" trong Chromium.
+    fn reset_permission(&mut self, prof: &str, origin: &str, bits: u32) {
+        let ctx = if prof.is_empty() { request_context_get_global_context() } else { self.contexts.get(prof).cloned() };
+        let Some(ctx) = ctx else { return };
+        let o = cs(origin);
+        for t in content_types(bits) {
+            ctx.set_content_setting(Some(&o), Some(&o), t, ContentSettingValues::DEFAULT);
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-perm] hỏi lại {origin} bit {bits}");
+        }
+    }
+
+    /// Thu lại quyền "lần này" khi không còn tab đang chạy nào mở trang đó.
+    fn expire_once(&mut self) {
+        if self.once.is_empty() {
+            return;
+        }
+        let open: HashSet<(String, String)> = self
+            .live
+            .keys()
+            .filter_map(|t| self.session.tabs.get(t))
+            .map(|t| (self.session.profile_of(t.id), origin_of(&t.url)))
+            .collect();
+        let peek = self.peek_view.is_some();
+        let (keep, gone): (Vec<OnceGrant>, Vec<OnceGrant>) =
+            std::mem::take(&mut self.once).into_iter().partition(|g| if g.peek { peek } else { open.contains(&(g.profile.clone(), g.top.clone())) });
+        self.once = keep;
+        if gone.is_empty() {
+            return;
+        }
+        for g in gone {
+            self.reset_permission(&g.profile, &g.origin, g.bits);
+            if let Some(i) = self.settings.once_permissions.iter().position(|(p, o, b)| *p == g.profile && *o == g.origin && *b == g.bits) {
+                self.settings.once_permissions.remove(i);
+            }
+        }
+        self.settings.save(&profile());
+    }
+
+    /// Lần mở trước tắt khi còn quyền "lần này": thu lại trước khi trang nào kịp dùng.
+    fn drop_leftover_once(&mut self, prof: &str) {
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.settings.once_permissions).into_iter().partition(|(p, _, _)| p == prof);
+        self.settings.once_permissions = rest;
+        for (p, o, b) in mine {
+            self.reset_permission(&p, &o, b);
+        }
     }
 
     // ---------------- Xem nhanh (Peek / Glance) ----------------
@@ -4178,7 +4276,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::SitePermForget { origin } => {
-                self.settings.site_permissions.remove(&origin);
+                // Chromium cũng nhớ riêng: phải trả về "hỏi lại" ở đó nữa, không thì "Quên" không có tác dụng.
+                if let Some((a, d)) = self.settings.site_permissions.remove(&origin) {
+                    let profs: Vec<String> = std::iter::once(String::new()).chain(self.contexts.keys().cloned()).collect();
+                    for p in profs {
+                        self.reset_permission(&p, &origin, a | d);
+                    }
+                }
                 crate::set_settings_global(self.settings.clone());
                 self.settings.save(&profile());
                 self.after_change();
@@ -5335,6 +5439,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        self.expire_once();
         // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
         if self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.is_loading() == 0).unwrap_or(false) {
             for n in crate::safefile::take_notices() {
