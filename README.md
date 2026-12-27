@@ -9,7 +9,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 
 ![Chạy thật](docs/10-chay-that.jpg)
 
-## Bản 0.1 có gì
+## Có gì
 
 | Tính năng | Lấy ý từ | Ghi chú |
 |---|---|---|
@@ -27,7 +27,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Ẩn phần tử trên trang | Arc (Boosts, Zap) | Chuột phải tab → "Ẩn phần tử…", bấm vào thứ muốn ẩn. Lần sau mở trang vẫn ẩn; khôi phục trong cài đặt |
 | Tab lạnh | mới | Tab ẩn 30 giây được xả bộ nhớ đệm, đóng băng và nén bộ nhớ; bấm lại chạy tiếp ngay, không tải lại. Xem mục RAM |
 | Tab ngủ | Arc, Opera, Edge | Tab không dùng quá 30 phút (đổi được) bị đóng tiến trình, giữ tiêu đề; bấm vào là tải lại. Tab đang phát nhạc, video thì không ngủ |
-| Tự cập nhật | Chrome | Tải ở nền phần file đã đổi, kiểm chữ ký, cài khi tắt app |
+| Tự cập nhật | Chrome | Tải ở nền phần file đã đổi, kiểm chữ ký, cài khi tắt app. Mất điện giữa chừng hay bản mới không mở được thì tự về bản cũ. Hai kênh: Ổn định và Thử |
 | Bộ cài | | Deskway-Setup.exe cài cho riêng tài khoản Windows (không cần quyền quản trị) vào %LOCALAPPDATA%\Programs\Deskway, có lối tắt menu Start, gỡ được trong Cài đặt của Windows. Dữ liệu ở %LOCALAPPDATA%\Deskway dùng chung với bản giải nén, gỡ thì hỏi trước khi xoá. Vẫn có file zip |
 | Tự lưu trữ tab | Arc | Tuỳ chọn: tab không mở sau 12 giờ đến 30 ngày tự đóng, vẫn tìm lại được ở thanh lệnh |
 | Biểu tượng loa, tắt tiếng tab | Chrome, Arc | Bấm biểu tượng loa ở tab để tắt hoặc bật tiếng |
@@ -128,20 +128,47 @@ Những phần khác giữ RAM thấp: khởi động lười (mở lại 50 tab
 
 Deskway tự kiểm tra bản mới khi mở và mỗi 6 giờ (tắt được trong cài đặt):
 
-1. Đọc `manifest.json` và `manifest.json.sig` từ địa chỉ cập nhật. Chữ ký Ed25519 phải khớp khoá công khai nhúng lúc biên dịch, nên dù chỗ chứa bản cập nhật bị chiếm cũng không đẩy được file lạ vào máy.
-2. So mã SHA-256 từng file, **chỉ tải file đã đổi**. Thư viện Chromium (khoảng 200 MB) chỉ đổi khi nâng CEF; bản thường chỉ tải `Deskway.exe` và vài file nhỏ.
-3. Tải vào `.update/staging`, kiểm lại mã băm.
-4. Khi tắt Deskway, hoặc bấm "Khởi động lại để cập nhật": đổi tên file cũ, đưa file mới vào chỗ, mở lại. Lỗi giữa chừng thì trả lại nguyên như cũ.
+1. Đọc `manifest.json` và `manifest.json.sig` của kênh đang chọn. Chữ ký Ed25519 phải khớp khoá công khai nhúng lúc biên dịch (khoá chính hoặc khoá dự phòng), nên dù chỗ chứa bản cập nhật bị chiếm cũng không đẩy được file lạ vào máy.
+2. So mã SHA-256 từng file, **chỉ tải file đã đổi**. Thư viện Chromium (khoảng 300 MB) chỉ đổi khi nâng CEF; bản thường chỉ tải `Deskway.dll` và vài file nhỏ. Tải thẳng ra đĩa, đứt mạng hay tắt Deskway thì lần sau tải tiếp.
+3. Khi tắt Deskway, hoặc bấm "Khởi động lại để cập nhật": `deskway-update.exe` đợi Deskway tắt, kiểm lại chữ ký, **băm lại mọi file** rồi mới thay. Mỗi bước có ghi nhật ký; file bản mới đã bỏ thì xoá.
+4. Nạp thử bản mới, rồi mở nó. Bản mới không nạp được, tắt ngang hoặc không hiện giao diện thì quay lại bản cũ và không tự cài lại bản đó (bấm Kiểm tra trong Cài đặt để thử lại).
+5. Mất điện lúc đang thay file: Windows chạy `deskway-update.exe recover` ở lần đăng nhập kế tiếp (mục RunOnce, chỉ có trong lúc cập nhật) và trả về đúng bản cũ, kể cả khi `Deskway.exe` đang thiếu.
 
-Bản cập nhật nằm ở repo công khai [khanhbtq99/deskway-releases](https://github.com/khanhbtq99/deskway-releases) (chỉ chứa bản đã build, mã nguồn vẫn riêng tư). Mỗi lần đẩy lên nhánh `main`, GitHub Actions build bản Windows với phiên bản `0.1.<số lần chạy>`, ký `manifest.json` và đăng một bản phát hành mới ở đó. Deskway đọc `https://github.com/khanhbtq99/deskway-releases/releases/latest/download/manifest.json`.
+Giới hạn: phần mềm độc hại đã chạy được bằng tài khoản Windows của người dùng thì sửa thẳng được thư mục cài, chữ ký không chống được chuyện đó.
 
-Cài đặt một lần cho repo mã nguồn (Settings > Secrets and variables > Actions):
+### Kênh thử và kênh ổn định
 
-1. Đổi repo `deskway-releases` sang **Public** (Settings > General > Danger Zone > Change visibility).
-2. Tạo khoá ký: chạy `.\Deskway.exe --update-keygen` trong PowerShell, khoá được ghi vào `deskway-update-keys.txt`. Dán khoá bí mật vào secret `DESKWAY_UPDATE_KEY`, khoá công khai vào variable `DESKWAY_UPDATE_PUBKEY`, rồi xoá file.
-3. Tạo fine-grained token chỉ cho repo `deskway-releases`, quyền **Contents: Read and write**, dán vào secret `RELEASES_TOKEN`.
+- Mỗi lần đẩy lên `main`, sau khi mọi bài thử qua, GitHub Actions đăng một **bản thử** (pre-release) lên [deskway-releases](https://github.com/khanhbtq99/deskway-releases) và trỏ kênh thử vào nó. Chỉ máy chọn Cài đặt > Cập nhật > Kênh cập nhật > **Thử** nhận bản này.
+- Muốn mọi máy nhận: Actions > **Duyệt bản ổn định** > Run workflow (để trống phiên bản là lấy bản thử mới nhất). Workflow kiểm chữ ký, kiểm đủ file rồi chuyển đúng những file đã thử thành bản mới nhất, không dựng lại.
+- Chạy workflow Build bằng tay (kể cả chế độ quick) không bao giờ phát hành.
+- Đã duyệt nhầm một bản lỗi: máy không tự hạ phiên bản, nên đẩy bản sửa lên `main` rồi duyệt bản đó.
 
-Thiếu bước nào thì Actions vẫn build bình thường, chỉ bỏ qua bước ký hoặc bước đăng. Bản build trước khi có khoá công khai sẽ không tự cập nhật (cài đặt ghi "bản này chưa có khoá kiểm chữ ký"), nên sau khi xong ba bước cần tải tay một lần bản mới nhất từ `deskway-releases`.
+### Khoá ký
+
+| Tên trong repo (Settings > Secrets and variables > Actions) | Loại | Là gì |
+|---|---|---|
+| `DESKWAY_UPDATE_KEY` | Secret | Khoá bí mật chính, ký mọi bản |
+| `DESKWAY_UPDATE_PUBKEY` | Variable | Khoá công khai chính |
+| `DESKWAY_UPDATE_PUBKEY_SPARE` | Variable | Khoá công khai dự phòng, có thể để trống và thêm sau. Khoá bí mật của nó cất ngoài GitHub |
+| `RELEASES_TOKEN` | Secret | Fine-grained token chỉ cho `deskway-releases`, quyền Contents: Read and write |
+
+Tạo khoá trong PowerShell: `& "$env:LOCALAPPDATA\Programs\Deskway\Deskway.exe" --update-keygen`. Bản phát hành đã có khoá chính nên lệnh này tạo khoá dự phòng; chỉ khi muốn tạo khoá chính mới thì thêm `--main`. Khoá ghi vào thư mục người dùng (`%USERPROFILE%`).
+
+Khoá chính bị mất hoặc lộ:
+
+1. Đặt khoá bí mật dự phòng làm secret `DESKWAY_UPDATE_KEY`, khoá công khai của nó làm `DESKWAY_UPDATE_PUBKEY`.
+2. Tạo khoá dự phòng mới, đặt vào `DESKWAY_UPDATE_PUBKEY_SPARE`.
+3. Phát hành và duyệt ngay. Máy nào đã có khoá dự phòng thì tự lên bản này, và từ đó không tin khoá cũ nữa.
+
+Máy còn ở bản chưa có khoá dự phòng (tới 0.2.115) chỉ tin khoá chính: khi đổi khoá phải cài lại một lần bằng `Deskway-Setup.exe`.
+
+### Thêm hay bỏ file trong gói
+
+Bỏ một file khỏi gói thì ghi đường dẫn của nó vào `installer/removed-files.txt`, để máy đang có file đó xoá theo.
+
+### Thử phần cập nhật
+
+`tools/update-sim` dựng `deskway-update` thật cùng một Deskway giả, không cần CEF; `ci/update-sim.py` cắt ngang nó ở từng bước. `ci/win-update.ps1` thử với Deskway thật trên Windows, từ bản 0.2.115 đã phát hành.
 
 ## Biên dịch trên Windows
 
@@ -161,7 +188,7 @@ cargo build --release
 .\target\release\deskway.exe
 ```
 
-Để có thư mục gửi đi được, chép `target\release\deskway.exe` cùng mọi file `.dll`, `.pak`, `.dat`, `.bin`, `.json` và thư mục `locales` trong `CEF_PATH` vào cùng một thư mục. File `.github/workflows/build-windows.yml` làm đúng việc này trên GitHub Actions và xuất ra `Deskway-windows-x64.zip`.
+Để có thư mục gửi đi được, chép `target\release\deskway.exe`, `target\release\deskway-update.exe` cùng mọi file `.dll`, `.pak`, `.dat`, `.bin`, `.json` và thư mục `locales` trong `CEF_PATH` vào cùng một thư mục (bản này chạy không có sandbox; gói phát hành dùng `bootstrap.exe` của CEF làm `Deskway.exe` và `deskway_core.dll` làm `Deskway.dll`). File `.github/workflows/build-windows.yml` làm đúng việc này trên GitHub Actions và xuất ra `Deskway-windows-x64.zip`.
 
 Kiểm thử phần không cần CEF (chạy được trên mọi máy):
 
@@ -190,34 +217,24 @@ CEF chính thức không có bộ giải mã H.264 và AAC (lý do bản quyền
 
 - Ghim đúng một file: tag `158.0.7+g8900448+chromium-158.0.8127.108-r2`, SHA-256 `5c3465bce753e882a1aa8f79066d2b85043c5c488b189e6f0f4ae119f077c3d8`. Mỗi lần dựng, CI kiểm SHA-256 và chứng nhận nguồn gốc (`gh attestation verify`, commit dựng `787db3476705596fd5750305feab36b98f9d546b`, workflow `build-platform.yml` trên máy GitHub). Không bao giờ lấy bản "mới nhất".
 - Khác CEF chính thức: cờ dựng `proprietary_codecs=true` (còn lại trùng mặc định của CEF) và một bản vá 8 file trong `media/` của Chromium. H.264 (và HEVC nếu máy có) giải bằng bộ giải mã phần cứng của Windows qua card đồ hoạ; AAC giải bằng Media Foundation của Windows. Không có bộ giải mã H.264/AAC phần mềm: máy không có giải mã H.264 phần cứng sẽ không phát được video MP4; Web Audio không giải được AAC.
-- Giấy phép: Chromium và CEF theo giấy phép BSD; FFmpeg đi kèm dựng kiểu "Chromium" (LGPL 2.1, không có bộ giải mã có bằng sáng chế); bộ giải mã H.264/AAC là của Windows. Danh sách đầy đủ trong `CREDITS.html` của CEF.
+- Giấy phép: Chromium và CEF theo giấy phép BSD; FFmpeg đi kèm dựng kiểu "Chromium" (LGPL 2.1, không có bộ giải mã có bằng sáng chế); bộ giải mã H.264/AAC là của Windows. Danh sách đầy đủ trong `licenses/CREDITS-Chromium.html` của gói cài và `THIRD-PARTY.md`.
 - Chọn nhân ở `ci/engine.txt`: `vetra` hoặc `official`. Đổi về `official` rồi phát hành là máy người dùng tự cập nhật về nhân chính thức; hai nhân cùng phiên bản nên hồ sơ (tab, cookie, đăng nhập) dùng chung, đã thử đổi qua lại hai chiều.
 - Dự phòng nếu nguồn này ngừng cập nhật: tự dựng theo đúng công thức công khai của họ trên máy GitHub miễn phí.
 
 ## Đã kiểm tra và chưa kiểm tra
 
-Đã kiểm tra (ngày 23 và 24/12/2026):
-- Bản Windows biên dịch và đóng gói được trên GitHub Actions (`Deskway-windows-x64.zip`, khoảng 200 MB vì có CEF).
-- Chạy thật trên Linux dưới Xvfb (`ci/linux-run.sh`): 6 trang tải đúng tiêu đề và biểu tượng, chặn 30–44 yêu cầu quảng cáo (VnExpress nhiều nhất), tab ngủ, đảo tab và chia đôi màn hình, Cửa hàng Chrome mở trong cửa sổ kiểu Chrome, thẻ xin quyền hiện trong thanh bên.
-- 20 kiểm thử Rust đạt: đảo tab, đóng tab, ghim, kéo thả, tab ngủ, lưu phiên, lệnh JSON, gợi ý thanh lệnh, đọc dữ liệu Arc/Zen/Chrome mẫu, chặn đúng 7/7 mẫu với 91 nghìn dòng lọc thật.
-- Mô-đun YouTube trên trang YouTube giả lập (`ci/yt-mock`, chạy trong Chromium 146): xoá quảng cáo khỏi `ytInitialPlayerResponse`, khỏi phản hồi `youtubei/v1/player` và khỏi `JSON.parse`; chặn yêu cầu thống kê quảng cáo; tự bấm "Bỏ qua quảng cáo"; ẩn khung quảng cáo; SponsorBlock tua qua đoạn tài trợ 6→14 giây và vẽ vạch màu.
+Mỗi lần đẩy lên `main`, trước khi đăng bản thử:
+- Kiểm thử Rust (mô hình tab, đọc dữ liệu trình duyệt khác, chặn quảng cáo, lưu file an toàn, cập nhật).
+- Bộ cập nhật trên Linux và Windows, cắt ngang ở từng bước.
+- Trên Windows thật: sandbox của từng tiến trình, tự cập nhật từ 0.2.115, cài đè và gỡ, phím tắt và chuột thật, đóng mở lại 12 lần, MP4, RAM.
+- Trên Linux: trang thật, đăng nhập và tự điền, tiện ích, so RAM với Chrome và Zen.
 
-Chưa kiểm tra:
-- YouTube thật: máy chủ GitHub bị YouTube đòi "Đăng nhập để xác nhận bạn không phải là robot" (Chrome gốc trên cùng máy cũng vậy), nên chưa xem được video thật. Cần thử trên máy nhà.
-- Bấm "Thêm vào Chrome" để cài tiện ích và xem tiện ích chạy trong tab Alloy.
-- Đăng nhập Google: Google có thể chặn trình duyệt nhúng.
-- Nhập dữ liệu từ Opera One, Arc, Zen thật trên Windows (đã thử với file mẫu đúng định dạng).
-- Số đo RAM và thời gian khởi động trên Windows so với Arc, Opera One.
+Chưa kiểm tra được trên máy của GitHub (không có card đồ hoạ, không có tài khoản): video H.264 thật, đăng nhập Google, YouTube thật, passkey, in ra máy in.
 
 ## Thiết kế giao diện
 
 Giao diện làm lại theo skill [unslop](https://github.com/heydamir/unslop) của Damir Sokolovsky (giấy phép CC BY 4.0, chép trong `.claude/skills/unslop`): bỏ nền chuyển màu tím, emoji làm biểu tượng, chữ in hoa giãn cách, ánh sáng phát quang; giữ vỏ màu xám than chì và màu mực như Deskmark, màu chỉ dùng cho chấm của đảo tab và trạng thái. Dấu riêng của Deskway là vạch thẻ phân trang 2 px ở mép trái tab đang mở. Phông Inter, Space Grotesk và JetBrains Mono (SIL OFL 1.1) đi kèm trong `ui/fonts`, chỉ phần Latin và tiếng Việt (khoảng 135 KB).
 
-## Việc tiếp theo
+## Giấy phép
 
-1. Làm ba bước cài đặt tự cập nhật ở mục Tự cập nhật.
-2. Chạy bản Windows trên máy thật, sửa lỗi giao diện ở màn hình 125%, đo RAM với 10/30/50 tab so với Arc, Zen, Opera One.
-3. Thử chặn quảng cáo YouTube và SponsorBlock trên YouTube thật.
-4. Đo tab lạnh trên Windows (Memory Compression), thử nén cả tiến trình GPU khi cửa sổ thu nhỏ.
-5. Biểu tượng ứng dụng, trình cài đặt, đặt làm trình duyệt mặc định.
-6. Đồng bộ giữa các máy, chế độ ẩn danh, hình trong hình tự động khi đổi tab (như Arc).
+Mã của Deskway theo giấy phép MIT (`LICENSE`). Phần mềm và dữ liệu của bên thứ ba: `THIRD-PARTY.md`.

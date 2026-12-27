@@ -51,6 +51,10 @@ AskData=Xoá luôn dữ liệu của Deskway (dấu trang, lịch sử, mật kh
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; Flags: unchecked
 
+[InstallDelete]
+; Cài đè: bỏ bản tải dở và nhật ký cập nhật cũ, vì mọi file đều được chép lại từ bộ cài.
+Type: filesandordirs; Name: "{app}\.update"
+
 [Files]
 Source: "{#Src}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 

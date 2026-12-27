@@ -167,21 +167,29 @@ function update() {
   // Bản không tự cập nhật được thì công tắc tắt và khoá, để chữ và công tắc nói cùng một điều.
   const broken = u.status === "off";
   const auto = !!S.settings.auto_update && !broken;
+  const beta = S.settings.update_channel === "beta";
   const line = broken
     ? `Bản này không tự cập nhật được${u.message ? " (" + esc(u.message) + ")" : ""}. Tải bản mới một lần ở trang phát hành, các bản sau sẽ tự cập nhật`
     : {
         idle: auto ? "Tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt, bấm Kiểm tra để xem có bản mới không",
         checking: "Đang kiểm tra bản mới",
-        latest: "Đang dùng bản mới nhất",
+        latest: beta ? "Đang dùng bản thử mới nhất" : "Đang dùng bản mới nhất",
+        ahead: `Bản bạn đang dùng mới hơn bản ổn định (${esc(u.new)}). Deskway giữ nguyên bản này tới khi có bản ổn định mới hơn`,
+        held: `Bản ${esc(u.new)} không chạy được trên máy này nên Deskway đã quay lại bản cũ và sẽ đợi bản kế tiếp. Bấm Kiểm tra để thử lại bản đó`,
         ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
         error: `Không kiểm tra được: ${esc(u.message || "")}`,
       }[u.status] || "";
+  const chan = broken || S.settings.update_url ? "" : row("Kênh cập nhật", beta
+    ? "Nhận bản mới ngay khi dựng xong, trước khi được duyệt. Có thể còn lỗi"
+    : "Chỉ nhận bản đã được duyệt sau khi chạy thử",
+    seg("update_channel", [["stable", "Ổn định"], ["beta", "Thử"]]));
   const swHtml = broken
     ? `<button class="switch" role="switch" aria-checked="false" disabled title="Bản này không tự cập nhật được"></button>`
     : sw("auto_update");
   return sec("update", "Cập nhật", "", `<div class="card">
     ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">Khởi động lại</button>` : `<button class="btn" data-open="update_check">Kiểm tra</button>`)}
     ${row("Tự tải bản mới", auto ? "Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway" : broken ? "Không dùng được ở bản này" : "Đang tắt", swHtml)}
+    ${chan}
     ${u.status === "ready" && u.notes ? row("Có gì mới", esc(u.notes), "") : ""}
   </div>`);
 }
@@ -374,7 +382,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"] }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

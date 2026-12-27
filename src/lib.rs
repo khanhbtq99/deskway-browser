@@ -54,25 +54,37 @@ pub static RESTART_AFTER_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic
 fn release_tools() -> bool {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(|s| s.as_str()) {
+        Some("--update-health") => {
+            // deskway-update.exe gọi sau khi thay file: tới được đây là Deskway.dll và libcef.dll nạp được cùng nhau.
+            let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
+            let ok = a.get(2).map(|f| update::health(std::path::Path::new(f))).unwrap_or(false);
+            std::process::exit(if ok { 0 } else { 1 });
+        }
         Some("--update-keygen") => {
             // Bản Windows không có cửa sổ dòng lệnh riêng: ghi ra file cạnh chỗ đang đứng, và in nếu được.
             #[cfg(windows)]
             unsafe {
                 windows_sys::Win32::System::Console::AttachConsole(windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS);
             }
+            // Deskway.exe trên Windows luôn đứng ở thư mục cài, nên ghi khoá vào thư mục người dùng cho dễ tìm
+            // (không phải Desktop hay Documents, vì OneDrive có thể tự đẩy hai chỗ đó lên mạng).
+            let main = a.iter().any(|x| x == "--main");
+            let spare = update::keygen_makes_spare(a.iter().any(|x| x == "--spare"), main);
+            let cwd = dirs::home_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
             // Không ghi khoá bí mật vào bên trong một thư mục mã nguồn git (dễ commit nhầm).
-            let cwd = std::env::current_dir().unwrap_or_default();
             if cwd.ancestors().any(|d| d.join(".git").exists()) {
                 println!("Không tạo khoá ở đây: {} nằm trong một repo git. Chạy lệnh này ở thư mục khác (ví dụ Desktop).", cwd.display());
                 return true;
             }
             let (sk, pk) = update::keygen();
-            let text = format!(
-                "Khoá bí mật, dán vào secret DESKWAY_UPDATE_KEY của repo deskway rồi xoá file này:\n{sk}\n\nKhoá công khai, dán vào biến DESKWAY_UPDATE_PUBKEY:\n{pk}\n"
-            );
-            let file = std::path::Path::new("deskway-update-keys.txt");
-            match std::fs::write(file, &text) {
-                Ok(()) => println!("Đã ghi khoá vào {}", std::fs::canonicalize(file).unwrap_or(file.to_path_buf()).display()),
+            let text = update::keygen_text(spare, &sk, &pk);
+            let file = cwd.join(if spare { "deskway-update-keys-spare.txt" } else { "deskway-update-keys.txt" });
+            if file.exists() {
+                println!("Đã có {}. Cất hoặc xoá file đó rồi chạy lại, để không ghi đè một khoá đang dùng.", file.display());
+                return true;
+            }
+            match std::fs::write(&file, &text) {
+                Ok(()) => println!("Đã ghi khoá vào {}", file.display()),
                 Err(_) => println!("{text}"),
             }
             true
@@ -104,13 +116,22 @@ fn release_tools() -> bool {
         }
         Some("--update-sign") => {
             let (Some(dir), Some(ver)) = (a.get(2), a.get(3)) else {
-                eprintln!("dùng: deskway --update-sign <thư mục> <phiên bản> [ghi chú] [địa chỉ file]");
+                eprintln!("dùng: deskway --update-sign <thư mục> <phiên bản> [ghi chú] [địa chỉ file] [danh sách file đã bỏ]");
                 std::process::exit(2);
             };
             let key = std::env::var("DESKWAY_UPDATE_KEY").unwrap_or_default();
             let notes = a.get(4).map(|s| s.as_str()).unwrap_or("");
             let base = a.get(5).map(|s| s.as_str()).unwrap_or("");
-            match update::sign_dir(std::path::Path::new(dir), ver, notes, base, &key) {
+            // installer/removed-files.txt: file các bản trước có mà bản này bỏ, để máy người dùng xoá theo.
+            let removed = match a.get(6).map(std::fs::read_to_string) {
+                Some(Ok(t)) => update::read_removed(&t),
+                Some(Err(e)) => {
+                    eprintln!("Lỗi: không đọc được danh sách file đã bỏ: {e}");
+                    std::process::exit(1);
+                }
+                None => vec![],
+            };
+            match update::sign_dir(std::path::Path::new(dir), ver, notes, base, &removed, &key) {
                 Ok(()) => println!("Đã ký {dir} phiên bản {ver}"),
                 Err(e) => {
                     eprintln!("Lỗi: {e}");
@@ -153,8 +174,15 @@ pub fn run(sandbox_info: *mut u8) {
         std::process::exit(code.max(0));
     }
 
-    // Xoá file cũ còn lại từ lần cập nhật trước.
-    update::cleanup(&update::install_dir());
+    // Lần cập nhật trước bị ngắt giữa chừng, hoặc bản mới đã thử mà không mở được: chương trình cập nhật
+    // sửa thư mục cài rồi tự mở lại Deskway. Bình thường thì chỉ dọn file cũ và chạy tiếp.
+    if !update::startup(exe_path.as_deref()) {
+        return;
+    }
+    // Bài thử "bản mới tắt ngang lúc mở": chỉ làm chính tiến trình này dừng.
+    if std::env::var("DESKWAY_SELFTEST_CRASH_VERSION").is_ok_and(|v| v == update::VERSION) {
+        std::process::exit(87);
+    }
     let profile = settings::profile_dir();
     let _ = std::fs::create_dir_all(&profile);
     shell::set_profile(profile.clone());
@@ -211,15 +239,10 @@ fn finish(exe_path: Option<std::path::PathBuf>) {
         loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
     }
     FINISHING.store(true, std::sync::atomic::Ordering::SeqCst);
-    // Có bản cập nhật đã tải xong: thay file lúc tắt, như Chrome.
-    let install = update::install_dir();
-    if update::pending(&install).is_some() {
-        match update::apply(&install) {
-            Ok(v) => eprintln!("Đã cập nhật lên {v}"),
-            Err(e) => eprintln!("Cập nhật lỗi, giữ bản cũ: {e}"),
-        }
-    }
-    if RESTART_AFTER_EXIT.load(std::sync::atomic::Ordering::SeqCst) {
+    // Có bản cập nhật đã tải xong: deskway-update.exe thay file sau khi tiến trình này tắt, và lo cả việc mở lại.
+    let restart = RESTART_AFTER_EXIT.load(std::sync::atomic::Ordering::SeqCst);
+    let handled = update::at_exit(exe_path.as_deref(), restart);
+    if restart && !handled {
         if let Some(exe) = exe_path {
             if let Err(e) = std::process::Command::new(&exe).spawn() {
                 eprintln!("Không mở lại được {}: {e}", exe.display());

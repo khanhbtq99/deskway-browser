@@ -1859,6 +1859,8 @@ function updateHtml() {
         idle: auto ? "Deskway tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt",
         checking: "Đang kiểm tra bản mới",
         latest: "Đang dùng bản mới nhất",
+        ahead: `Đang dùng bản mới hơn bản ổn định (${esc(u.new)})`,
+        held: `Bản ${esc(u.new)} không chạy được trên máy này, Deskway đợi bản kế tiếp`,
         ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
         error: `Không kiểm tra được: ${esc(u.message || "")}`,
       }[u.status] || "";
