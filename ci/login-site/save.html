@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Lưu mật khẩu thử</title>
+<form id="f" onsubmit="return false"><input name="user" type="text" id="u"><input type="password" id="pw"><button id="go">Đăng nhập</button></form>
+<script>
+// Giả người dùng gõ tên, mật khẩu rồi bấm Đăng nhập: Deskway phải hỏi có lưu mật khẩu không.
+setTimeout(() => { document.getElementById('u').value = 'nguoi-moi'; document.getElementById('pw').value = 'mat-khau-moi-456'; document.getElementById('go').click(); }, 3000);
+</script>

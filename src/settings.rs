@@ -1,0 +1,419 @@
+//! Cài đặt người dùng, lưu ở `<hồ sơ>/settings.json`.
+
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    /// Cho tab ngủ sau bao nhiêu phút không dùng. 0 là không bao giờ.
+    pub sleep_minutes: u32,
+    /// google, duckduckgo, bing, coccoc
+    pub search: String,
+    pub adblock: bool,
+    /// Trang tắt chặn quảng cáo.
+    pub allow_sites: Vec<String>,
+    /// Danh sách lọc đang bật (địa chỉ).
+    pub lists: Vec<String>,
+    /// Thanh bên thu gọn chỉ còn biểu tượng (như Compact mode của Zen).
+    pub compact: bool,
+    pub sidebar_width: i32,
+    /// auto, light, dark
+    pub theme: String,
+    /// Hiện thanh tiện ích mở rộng của Chromium phía trên trang.
+    pub extension_bar: bool,
+    /// balanced: như Chrome. saver: gộp tiến trình cho cùng một trang (ít RAM hơn khi mở nhiều tab cùng trang).
+    pub memory_mode: String,
+    pub restore_session: bool,
+    /// Tự bỏ qua đoạn tài trợ trong video YouTube (dữ liệu cộng đồng SponsorBlock).
+    pub sponsorblock: bool,
+    pub sponsorblock_categories: Vec<String>,
+    /// Quyền đã nhớ theo trang: origin -> (bit cho phép, bit chặn).
+    pub site_permissions: std::collections::BTreeMap<String, (u32, u32)>,
+    /// Bảng web bên cạnh (như thanh nhắn tin của Opera): Zalo, Messenger, Telegram...
+    pub panels: Vec<WebPanel>,
+    /// Tự lưu trữ (đóng) tab không dùng sau bao nhiêu giờ, như Arc. 0 là tắt.
+    pub archive_hours: u32,
+    /// Vị trí và kích thước cửa sổ lần trước (x, y, rộng, cao), và có phóng to không.
+    pub window: Option<(i32, i32, i32, i32)>,
+    pub window_maximized: bool,
+    /// Phần tử người dùng đã ẩn theo từng trang (bộ chọn CSS), như Zap của Arc.
+    pub zapped: BTreeMap<String, Vec<String>>,
+    /// Boosts kiểu Zen: chỉnh màu, phông, CSS riêng cho từng trang.
+    pub boosts: BTreeMap<String, Boost>,
+    /// Phím tắt người dùng đổi: tên lệnh → tổ hợp (chuỗi rỗng là tắt). Xem keys.rs.
+    pub keys: BTreeMap<String, String>,
+    /// Số tab được thức cùng lúc (0 = không giới hạn); tab lâu không dùng nhất ngủ trước.
+    pub max_awake: u32,
+    /// Tab ẩn quá số giây này thì thành tab lạnh (xả bộ nhớ đệm, đóng băng, đẩy bộ nhớ vào vùng nén). 0 = tắt.
+    pub cold_seconds: u32,
+    /// Tự tải bản mới ở nền; cài khi tắt Deskway.
+    pub auto_update: bool,
+    /// Địa chỉ thư mục chứa manifest.json của bản cập nhật; trống thì dùng địa chỉ đặt lúc biên dịch.
+    pub update_url: String,
+    /// Tự điền mật khẩu đã lưu vào trang đăng nhập https.
+    pub autofill_passwords: bool,
+    /// Hỏi lưu mật khẩu khi đăng nhập một trang.
+    pub offer_save_passwords: bool,
+    /// Trang đã chọn "Không bao giờ lưu".
+    pub never_save_passwords: Vec<String>,
+    /// Ctrl+Tab đi theo thứ tự dùng gần nhất thay vì thứ tự danh sách.
+    pub ctrl_tab_recent: bool,
+    /// Rời tab đang phát video thì video tự nổi (picture-in-picture), quay lại thì thu về.
+    pub auto_pip: bool,
+    /// Phím giữ khi bấm liên kết để xem nhanh: "shift" (luôn có), thêm "alt" hoặc "ctrl" như Zen.
+    pub glance_key: String,
+    /// Thanh bên nằm bên phải cửa sổ (Zen có tuỳ chọn này).
+    pub sidebar_right: bool,
+    /// Thanh bên chỉ còn cột biểu tượng 64 px; rê chuột vào thì hiện đầy đủ đè lên trang.
+    pub sidebar_icons: bool,
+    /// Liên kết từ tab ghim ra trang khác mở bằng Glance (như Zen).
+    pub pinned_glance: bool,
+    /// Ghim hay bỏ ghim tiện ích người dùng chọn trong Deskway (id -> ghim). Tiện ích không có ở đây theo
+    /// danh sách ghim của Chromium (Chromium tự ghim tiện ích vừa cài từ cửa hàng).
+    pub ext_pins: BTreeMap<String, bool>,
+    /// Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ riêng (Little Zen).
+    pub little_window: bool,
+    /// CSS riêng cho giao diện Deskway (thanh bên), như mod giao diện của Zen.
+    pub ui_css: String,
+    /// Không gian nhận liên kết từ ứng dụng khác; 0 là không gian đang xem.
+    pub external_space: u64,
+    /// Mở Deskway khi đăng nhập Windows.
+    pub launch_on_login: bool,
+    /// Thanh bên thu gọn: Ctrl+L, Ctrl+T mở thanh lệnh nổi giữa màn hình (như Zen).
+    pub floating_bar: bool,
+    /// Tab nóng lạnh: chấm nhiệt độ trên tab, lớp băng cho tab ngủ, dải RAM ở chân thanh bên.
+    pub tab_temps: bool,
+    /// Bấm Lùi khi tab không còn trang trước: đóng tab, quay về tab đã mở nó.
+    pub close_on_back: bool,
+    /// Gợi ý tìm kiếm từ bộ máy tìm kiếm khi gõ ở thanh lệnh (gửi chữ đang gõ cho bộ máy đó).
+    pub search_suggestions: bool,
+    /// Thanh địa chỉ nằm trên trang như trình duyệt thường (false: trong thanh bên, như Zen).
+    pub bar_top: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WebPanel {
+    pub name: String,
+    pub url: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            sleep_minutes: 30,
+            search: "google".into(),
+            adblock: true,
+            allow_sites: vec![],
+            lists: crate::blocker::DEFAULT_LISTS.iter().map(|(_, u)| u.to_string()).collect(),
+            compact: false,
+            sidebar_width: 264,
+            theme: "auto".into(),
+            extension_bar: false,
+            memory_mode: "balanced".into(),
+            restore_session: true,
+            sponsorblock: true,
+            sponsorblock_categories: vec!["sponsor".into(), "selfpromo".into(), "interaction".into()],
+            site_permissions: Default::default(),
+            panels: vec![
+                WebPanel { name: "Zalo".into(), url: "https://chat.zalo.me/".into() },
+                WebPanel { name: "Messenger".into(), url: "https://www.messenger.com/".into() },
+                WebPanel { name: "Telegram".into(), url: "https://web.telegram.org/a/".into() },
+            ],
+            archive_hours: 0,
+            window: None,
+            window_maximized: false,
+            zapped: BTreeMap::new(),
+            boosts: BTreeMap::new(),
+            keys: BTreeMap::new(),
+            max_awake: 8,
+            cold_seconds: 30,
+            auto_update: true,
+            update_url: String::new(),
+            autofill_passwords: true,
+            offer_save_passwords: true,
+            never_save_passwords: vec![],
+            ctrl_tab_recent: false,
+            auto_pip: true,
+            glance_key: "shift".into(),
+            sidebar_right: false,
+            sidebar_icons: false,
+            pinned_glance: true,
+            ext_pins: BTreeMap::new(),
+            little_window: false,
+            ui_css: String::new(),
+            external_space: 0,
+            launch_on_login: false,
+            floating_bar: true,
+            tab_temps: true,
+            close_on_back: true,
+            search_suggestions: true,
+            bar_top: false,
+        }
+    }
+}
+
+impl Settings {
+    pub fn path(profile: &Path) -> PathBuf {
+        profile.join("settings.json")
+    }
+
+    pub fn load(profile: &Path) -> Settings {
+        std::fs::read_to_string(Self::path(profile))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self, profile: &Path) {
+        if let Ok(t) = serde_json::to_string_pretty(self) {
+            let _ = write_atomic(&Self::path(profile), t.as_bytes());
+        }
+    }
+
+    /// Áp các trường do giao diện gửi lên, bỏ qua giá trị sai kiểu.
+    pub fn patch(&mut self, v: &serde_json::Value) {
+        let mut cur = serde_json::to_value(&*self).unwrap_or_default();
+        if let (Some(obj), Some(p)) = (cur.as_object_mut(), v.as_object()) {
+            for (k, val) in p {
+                if obj.contains_key(k) {
+                    obj.insert(k.clone(), val.clone());
+                }
+            }
+        }
+        if let Ok(next) = serde_json::from_value::<Settings>(cur) {
+            *self = next;
+        }
+        self.sidebar_width = self.sidebar_width.clamp(200, 420);
+    }
+
+    /// CSS của Boost cho trang này (nếu có).
+    pub fn boost_css(&self, host: &str) -> Option<String> {
+        self.boosts.get(host.trim_start_matches("www.")).and_then(Boost::css)
+    }
+
+    /// CSS ẩn các phần tử đã zap trên trang này.
+    pub fn zap_css(&self, host: &str) -> Option<String> {
+        let h = host.trim_start_matches("www.");
+        let list = self.zapped.get(h)?;
+        let sel: Vec<&str> = list.iter().map(|s| s.as_str()).filter(|s| !s.contains('{') && !s.contains('}')).collect();
+        if sel.is_empty() { return None; }
+        Some(format!("{}{{display:none!important}}", sel.join(",")))
+    }
+
+    pub fn search_url(&self, q: &str) -> String {
+        let q: String = url::form_urlencoded::byte_serialize(q.as_bytes()).collect();
+        match self.search.as_str() {
+            "duckduckgo" => format!("https://duckduckgo.com/?q={q}"),
+            "bing" => format!("https://www.bing.com/search?q={q}"),
+            "coccoc" => format!("https://coccoc.com/search?query={q}"),
+            _ => format!("https://www.google.com/search?q={q}"),
+        }
+    }
+}
+
+pub fn profile_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("DESKWAY_PROFILE") {
+        return PathBuf::from(p);
+    }
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("Deskway")
+}
+
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Từ khoá tìm trên một trang như @youtube của Zen, Firefox: (các tên gọi, địa chỉ tìm, tên hiển thị).
+pub const SITE_KEYWORDS: &[(&[&str], &str, &str)] = &[
+    (&["yt", "youtube"], "https://www.youtube.com/results?search_query=", "YouTube"),
+    (&["w", "wiki"], "https://vi.wikipedia.org/w/index.php?search=", "Wikipedia"),
+    (&["gh", "github"], "https://github.com/search?q=", "GitHub"),
+    (&["maps", "bando"], "https://www.google.com/maps/search/", "Google Maps"),
+    (&["dich", "translate"], "https://translate.google.com/?sl=auto&tl=vi&op=translate&text=", "Google Dịch"),
+    (&["g", "google"], "https://www.google.com/search?q=", "Google"),
+    (&["b", "bing"], "https://www.bing.com/search?q=", "Bing"),
+    (&["ddg", "duckduckgo"], "https://duckduckgo.com/?q=", "DuckDuckGo"),
+    (&["img", "anh"], "https://www.google.com/search?tbm=isch&q=", "Ảnh Google"),
+];
+
+/// "@yt mèo" → tìm "mèo" trên YouTube.
+pub fn keyword_url(t: &str) -> Option<String> {
+    let rest = t.strip_prefix('@')?;
+    let (kw, q) = rest.split_once(char::is_whitespace)?;
+    let q = q.trim();
+    if q.is_empty() {
+        return None;
+    }
+    let kw = kw.to_ascii_lowercase();
+    let (_, base, _) = SITE_KEYWORDS.iter().find(|(names, _, _)| names.contains(&kw.as_str()))?;
+    let enc: String = if base.ends_with("/search/") {
+        url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>().replace('+', "%20")
+    } else {
+        url::form_urlencoded::byte_serialize(q.as_bytes()).collect()
+    };
+    Some(format!("{base}{enc}"))
+}
+
+/// Biến chữ người dùng gõ thành địa chỉ: có dạng tên miền thì mở, không thì tìm kiếm.
+pub fn to_url(input: &str, settings: &Settings) -> String {
+    let t = input.trim();
+    if t.is_empty() {
+        return String::new();
+    }
+    if let Some(u) = keyword_url(t) {
+        return u;
+    }
+    let lower = t.to_ascii_lowercase();
+    for scheme in ["http://", "https://", "file://", "chrome://", "about:", "data:", "view-source:", "chrome-extension://"] {
+        if lower.starts_with(scheme) {
+            return t.to_string();
+        }
+    }
+    if t.contains(char::is_whitespace) {
+        return settings.search_url(t);
+    }
+    let host = t.split(['/', '?', '#']).next().unwrap_or("");
+    let host_only = host.rsplit_once(':').map(|(h, p)| if p.chars().all(|c| c.is_ascii_digit()) { h } else { host }).unwrap_or(host);
+    if host_only == "localhost" || host_only.parse::<std::net::Ipv4Addr>().is_ok() {
+        return format!("http://{t}");
+    }
+    let looks_domain = host_only.contains('.')
+        && !host_only.starts_with('.')
+        && !host_only.ends_with('.')
+        && host_only.rsplit('.').next().map(|tld| tld.len() >= 2 && tld.chars().all(|c| c.is_alphabetic())).unwrap_or(false);
+    if looks_domain {
+        format!("https://{t}")
+    } else {
+        settings.search_url(t)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn urls() {
+        let s = Settings::default();
+        assert_eq!(to_url("vnexpress.net", &s), "https://vnexpress.net");
+        assert_eq!(to_url("github.com/an?x=1", &s), "https://github.com/an?x=1");
+        assert_eq!(to_url("localhost:3000", &s), "http://localhost:3000");
+        assert_eq!(to_url("192.168.1.1", &s), "http://192.168.1.1");
+        assert_eq!(to_url("chrome://extensions", &s), "chrome://extensions");
+        assert_eq!(to_url("thời tiết hà nội", &s), "https://www.google.com/search?q=th%E1%BB%9Di+ti%E1%BA%BFt+h%C3%A0+n%E1%BB%99i");
+        assert_eq!(to_url("rust", &s), "https://www.google.com/search?q=rust");
+        assert_eq!(to_url("@yt nhạc lofi", &s), "https://www.youtube.com/results?search_query=nh%E1%BA%A1c+lofi");
+        assert_eq!(to_url("@gh deskway", &s), "https://github.com/search?q=deskway");
+        assert_eq!(to_url("@maps hồ gươm", &s), "https://www.google.com/maps/search/h%E1%BB%93%20g%C6%B0%C6%A1m");
+        assert_eq!(to_url("@khong co", &s), "https://www.google.com/search?q=%40khong+co");
+        assert_eq!(to_url("v1.2", &s), "https://www.google.com/search?q=v1.2");
+    }
+
+    #[test]
+    fn patch_ignores_bad_fields() {
+        let mut s = Settings::default();
+        s.patch(&serde_json::json!({"sleep_minutes": 5, "nope": 1, "sidebar_width": 9999}));
+        assert_eq!(s.sleep_minutes, 5);
+        assert_eq!(s.sidebar_width, 420);
+        s.patch(&serde_json::json!({"sleep_minutes": "abc"}));
+        assert_eq!(s.sleep_minutes, 5);
+    }
+}
+
+/// Một Boost: chỉnh giao diện của một trang (như Boosts của Zen và Arc).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Boost {
+    /// Phủ màu lên trang (độ màu 0–360), -1 là không phủ.
+    pub hue: i32,
+    /// Đảo sang nền tối cho trang chưa có chế độ tối.
+    pub dark: bool,
+    /// Phần trăm, 100 là giữ nguyên.
+    pub contrast: u32,
+    pub brightness: u32,
+    pub saturate: u32,
+    /// "", "serif", "sans", "mono".
+    pub font: String,
+    pub css: String,
+}
+
+impl Default for Boost {
+    fn default() -> Self {
+        Boost { hue: -1, dark: false, contrast: 100, brightness: 100, saturate: 100, font: String::new(), css: String::new() }
+    }
+}
+
+impl Boost {
+    pub fn is_empty(&self) -> bool { *self == Boost::default() }
+
+    pub fn css(&self) -> Option<String> {
+        if self.is_empty() { return None; }
+        let mut out = String::new();
+        let mut filter = String::new();
+        if self.dark { filter.push_str("invert(1) hue-rotate(180deg) "); }
+        let pct = |n: u32| n.clamp(30, 200);
+        if self.contrast != 100 { filter.push_str(&format!("contrast({}%) ", pct(self.contrast))); }
+        if self.brightness != 100 { filter.push_str(&format!("brightness({}%) ", pct(self.brightness))); }
+        if self.saturate != 100 { filter.push_str(&format!("saturate({}%) ", pct(self.saturate).min(200).max(0))); }
+        if !filter.is_empty() {
+            out.push_str(&format!("html{{filter:{}!important}}", filter.trim()));
+            if self.dark {
+                // Ảnh và video đảo lại để giữ màu thật.
+                out.push_str("img,video,picture,canvas,iframe,embed,object,[style*=\"background-image\"]{filter:invert(1) hue-rotate(180deg)!important}html{background:#fff!important}");
+            }
+        }
+        if (0..=360).contains(&self.hue) {
+            out.push_str(&format!(
+                "html::after{{content:\"\";position:fixed;inset:0;pointer-events:none;z-index:2147483647;background:hsl({} 85% 50%);mix-blend-mode:color;opacity:.32}}",
+                self.hue
+            ));
+        }
+        let family = match self.font.as_str() {
+            "serif" => "Cambria,Georgia,\"Times New Roman\",serif",
+            "sans" => "\"Segoe UI\",Inter,Arial,sans-serif",
+            "mono" => "\"Cascadia Mono\",Consolas,monospace",
+            _ => "",
+        };
+        if !family.is_empty() {
+            out.push_str(&format!(
+                "body,body *:not(i):not(code):not(pre):not(kbd):not(samp):not([class*=\"icon\"]):not([class*=\"material\"]):not([class*=\"fa-\"]):not([class*=\"glyph\"]){{font-family:{family}!important}}"
+            ));
+        }
+        let css = self.css.trim();
+        if !css.is_empty() && !css.to_ascii_lowercase().contains("</") {
+            out.push_str(css);
+        }
+        if out.is_empty() { None } else { Some(out) }
+    }
+}
+
+#[cfg(test)]
+mod boost_tests {
+    use super::*;
+
+    #[test]
+    fn empty_boost_adds_nothing() {
+        assert_eq!(Boost::default().css(), None);
+    }
+
+    #[test]
+    fn boost_builds_css() {
+        let b = Boost { dark: true, hue: 200, font: "serif".into(), ..Boost::default() };
+        let css = b.css().unwrap();
+        assert!(css.contains("invert(1)"));
+        assert!(css.contains("hsl(200"));
+        assert!(css.contains("Cambria"));
+        let mut s = Settings::default();
+        s.boosts.insert("vnexpress.net".into(), b);
+        assert!(s.boost_css("www.vnexpress.net").is_some());
+        assert!(s.boost_css("example.com").is_none());
+    }
+}

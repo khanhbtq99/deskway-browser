@@ -1,0 +1,31 @@
+//! Giao diện thanh bên và trang tab mới, nhúng thẳng vào file chạy.
+pub const FILES: &[(&str, &str)] = &[
+    ("sidebar.html", include_str!("../ui/sidebar.html")),
+    ("sidebar.css", include_str!("../ui/sidebar.css")),
+    ("sidebar.js", include_str!("../ui/sidebar.js")),
+    ("newtab.html", include_str!("../ui/newtab.html")),
+    ("settings.html", include_str!("../ui/settings.html")),
+    ("settings.css", include_str!("../ui/settings.css")),
+    ("settings.js", include_str!("../ui/settings.js")),
+    ("library.html", include_str!("../ui/library.html")),
+    ("library.js", include_str!("../ui/library.js")),
+    ("fonts.css", include_str!("../ui/fonts.css")),
+];
+
+/// Phông chữ giống Deskmark (Inter, Space Grotesk, JetBrains Mono; giấy phép SIL OFL 1.1), chỉ phần Latin và tiếng Việt.
+pub const FONTS: &[(&str, &[u8])] = &[
+    ("fonts/inter-latin.woff2", include_bytes!("../ui/fonts/inter-latin.woff2")),
+    ("fonts/inter-vietnamese.woff2", include_bytes!("../ui/fonts/inter-vietnamese.woff2")),
+    ("fonts/space-grotesk-latin.woff2", include_bytes!("../ui/fonts/space-grotesk-latin.woff2")),
+    ("fonts/space-grotesk-vietnamese.woff2", include_bytes!("../ui/fonts/space-grotesk-vietnamese.woff2")),
+    ("fonts/jetbrains-mono-latin.woff2", include_bytes!("../ui/fonts/jetbrains-mono-latin.woff2")),
+    ("fonts/jetbrains-mono-vietnamese.woff2", include_bytes!("../ui/fonts/jetbrains-mono-vietnamese.woff2")),
+    // Icon Deskway cho logo trong thanh bên và trang cài đặt.
+    ("icon-64.png", include_bytes!("../assets/icon/deskway-64.png")),
+];
+
+pub const ICON_32: &[u8] = include_bytes!("../assets/icon/deskway-32.png");
+pub const ICON_64: &[u8] = include_bytes!("../assets/icon/deskway-64.png");
+pub const ICON_256: &[u8] = include_bytes!("../assets/icon/deskway-256.png");
+
+pub const ZAP_JS: &str = include_str!("../assets/zap.js");

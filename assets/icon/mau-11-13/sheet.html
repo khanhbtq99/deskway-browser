@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"><style>
+*{box-sizing:border-box}html{overflow:hidden}body{margin:0;width:1600px;background:#e9e9ec;font:15px/22px "Inter Variable",sans-serif;color:#18181b}
+.card{margin:32px;background:#f7f7f8;border-radius:24px;padding:40px;display:grid;grid-template-columns:420px 1fr;gap:48px;box-shadow:0 1px 0 rgba(0,0,0,.06),0 0 0 1px rgba(0,0,0,.05)}
+.hero{height:420px;border-radius:18px;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#ffffff,#dcdce2)}
+.hero img{width:360px;height:360px}
+h2{margin:0 0 4px;font:500 26px/32px "Space Grotesk Variable",sans-serif}
+p{margin:0 0 20px;color:#52525b;max-width:820px}
+.sizes{display:flex;gap:0;border-radius:14px;overflow:hidden;margin-bottom:20px}
+.sizes>div{flex:1;display:flex;align-items:flex-end;gap:22px;padding:20px 24px}
+.sizes .d{background:#1f1f1f}.sizes .l{background:#f3f3f3;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.sizes span{font:12px "JetBrains Mono Variable",monospace;color:#8a8a93;display:block;text-align:center;margin-top:6px}
+.bar{height:60px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px}
+.bar.d{background:rgba(32,32,36,.96)}.bar.l{background:#eeeef0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.bar i{width:30px;height:30px;border-radius:7px;display:block}
+.bar.d i{background:#3a3a40}.bar.l i{background:#c9c9cf}
+.bar .slot{position:relative;width:50px;height:50px;border-radius:8px;display:grid;place-items:center}
+.bar.d .slot{background:rgba(255,255,255,.08)}.bar.l .slot{background:rgba(0,0,0,.05)}
+.bar .slot::after{content:"";position:absolute;bottom:3px;left:50%;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:#4cc2ff}
+.bar .win{width:30px;height:30px;display:grid;grid-template-columns:1fr 1fr;gap:2px}.bar .win b{background:#4cc2ff;border-radius:1px}
+.start{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:18px;border-radius:12px;background:#2b2b2f;color:#e7e7ea;font-size:13px}
+.start div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 0}
+.start i{width:40px;height:40px;border-radius:9px;background:#45454c;display:block}
+.lbl{font:500 13px/18px "Inter Variable";color:#71717a;margin:0 0 8px}
+</style></head><body>
+<div id="root"></div>
+<script>
+const items=[["d_glass","11 · D thuỷ tinh","Phát triển từ mẫu 1. Nền than chì có ánh sáng từ góc trên, chữ D bằng kính mờ: thân chữ là ba tab dọc, tab đang mở sáng nhất và có vạch thẻ cam, vòng cung là trang web. Ở cỡ 16 đến 32 px, ba tab gộp thành một thân chữ dày để vẫn đọc rõ."],
+["layers","12 · Cửa sổ nhiều lớp","Theo tinh thần icon Windows 11: không có tấm nền, chính hình cửa sổ là icon. Lớp sau màu chàm là thanh bên với các tab và một đảo màu cam, lớp trước là trang web bằng kính xanh nổi lên, có viền sáng và bóng mềm."],
+["ribbon","13 · Ruy băng chữ D","Một dải ruy băng gấp thành chữ D. Thân chữ là dấu trang khía chữ V ở chân, gợi tới Deskmark; vòng cung luồn xuống dưới thân chữ để tạo khối. Màu chuyển ấm từ hổ phách sang san hô và hồng trên nền mực."]];
+document.getElementById('root').innerHTML=items.map(([k,n,d])=>`<div class="card"><div class="hero"><img src="pro/${k}-360.png"></div><div>
+<h2>${n}</h2><p>${d}</p>
+<div class="lbl">Các cỡ thật trên nền tối và sáng (64, 48, 32, 24, 16 px)</div>
+<div class="sizes">${["d","l"].map(c=>`<div class="${c}">${[64,48,32,24,16].map(s=>`<div><img src="pro/${k}-${s}.png" width="${s}" height="${s}"><span>${s}</span></div>`).join("")}</div>`).join("")}</div>
+<div class="lbl">Thanh tác vụ Windows 11 ở tỉ lệ 125%</div>
+${["d","l"].map(c=>`<div class="bar ${c}"><div class="slot" style="background:none"><div class="win"><b></b><b></b><b></b><b></b></div></div><i></i><i></i><div class="slot"><img src="pro/${k}-30.png" width="30" height="30"></div><i></i><i></i><i></i></div>`).join("")}
+<div class="lbl" style="margin-top:12px">Menu Start</div>
+<div class="start"><div><i></i>Ứng dụng</div><div><img src="pro/${k}-40.png" width="40" height="40">Deskway</div><div><i></i>Ứng dụng</div><div><i></i>Ứng dụng</div><div><i></i>Ứng dụng</div><div><i></i>Ứng dụng</div></div>
+</div></div>`).join("");
+</script></body></html>
