@@ -2,6 +2,10 @@
 # Danh sách này nằm trong bản kê đã ký, máy người dùng xoá đúng các file này khi cập nhật.
 # Bỏ một file khỏi gói thì thêm nó vào đây; đừng bớt dòng cũ. Thêm lại file đã bỏ thì không cần sửa gì.
 #
+# Bộ cài tới 0.2.115 chép nhầm bản kê vào thư mục cài.
+manifest.json
+manifest.json.sig
+#
 # Từ bản sau 0.2.115: chỉ còn tiếng Việt và tiếng Anh trong locales (bớt khoảng 50 MB).
 locales/af.pak
 locales/af_FEMININE.pak

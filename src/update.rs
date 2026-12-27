@@ -307,12 +307,13 @@ fn check_in(install: &Path, feed: &str, keys: &[String], current: &str, manual: 
 
 /// Bản đang chờ cài, nếu nó đến từ kênh đang chọn. Vừa đổi kênh thì bỏ bản tải từ kênh kia.
 pub fn pending_for(install: &Path, feed: &str) -> Option<Ready> {
-    let r = pending(install)?;
+    // Bản vừa cài xong vẫn còn dấu "sẵn sàng" tới khi được ghi nhận: đó không phải bản đang chờ.
+    let r = pending(install).filter(|r| newer(&r.version, VERSION))?;
     if r.feed != feed {
         discard_pending(install);
         return None;
     }
-    newer(&r.version, VERSION).then_some(r)
+    Some(r)
 }
 
 // ---------------- Nối với vòng đời của Deskway ----------------

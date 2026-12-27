@@ -263,7 +263,11 @@ pub fn set_ready(install: &Path, r: &Ready) -> Result<(), String> {
 }
 
 /// Bỏ bản đang chờ cài (đổi kênh, bản tải bị sửa...).
+/// Đang chạy thử bản vừa thay thì không bỏ: bản kê trong `staging` còn cần để ghi nhận bản đó.
 pub fn discard_pending(install: &Path) {
+    if journal_path(install).exists() {
+        return;
+    }
     let _ = std::fs::remove_file(ready_path(install));
     let _ = std::fs::remove_dir_all(update_dir(install).join("staging"));
 }
@@ -491,12 +495,9 @@ pub fn adopt_current(install: &Path, m: &Manifest, body: &[u8], sig: &str, keys:
     if m.version != VERSION || journal_path(install).exists() {
         return;
     }
-    for p in obsolete(install, m, keys) {
-        if let Some(rel) = safe_rel(&p) {
-            if std::fs::remove_file(install.join(rel)).is_ok() {
-                log(install, &format!("đã xoá file không còn dùng: {p}"));
-            }
-        }
+    let gone = obsolete(install, m, keys).iter().filter_map(|p| safe_rel(p)).filter(|r| std::fs::remove_file(install.join(r)).is_ok()).count();
+    if gone > 0 {
+        log(install, &format!("đã xoá {gone} file không còn dùng của bản trước"));
     }
     if installed_manifest(install, keys).map(|i| i.version != m.version).unwrap_or(true) {
         let _ = put_installed(install, body, sig.as_bytes());
@@ -1197,6 +1198,15 @@ mod tests {
         let l = take_last(&w.inst).unwrap();
         assert!(!l.ok && l.from == "9.0.0" && l.to == "9.0.1");
         assert_eq!(take_last(&w.inst), None);
+    }
+
+    #[test]
+    fn discarding_a_download_never_touches_a_trial() {
+        let w = world("discard");
+        go(&w, None).0.unwrap();
+        discard_pending(&w.inst);
+        assert_eq!(commit(&w.inst).as_deref(), Some("9.0.1"));
+        assert_eq!(verify_install(&w.inst, &w.keys).unwrap(), ("9.0.1".into(), vec![]));
     }
 
     #[test]
