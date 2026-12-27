@@ -1838,7 +1838,15 @@ impl Shell {
         self.place_corners(visible);
     }
 
-    /// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
+    /// Góc trên trái của một view, tính theo toạ độ cửa sổ (như vị trí lớp nổi).
+/// Không dùng convert_point_to_window: bản bọc Rust của CEF chép điểm ra bản sao và không ghi kết quả lại.
+fn view_origin_in_window(w: &Window, v: &View) -> Point {
+    let b = v.bounds_in_screen();
+    let c = w.client_area_bounds_in_screen();
+    Point { x: b.x - c.x, y: b.y - c.y }
+}
+
+/// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
     /// CORNER_R px ở bốn góc, vẽ phần ngoài cung tròn bằng đúng màu nền quanh trang (khử răng cưa, ảnh 1x và 2x).
     /// Ẩn khi toàn màn hình, khi mặt bàn mở và khi thanh bên nổi đè lên trang.
     fn place_corners(&mut self, visible: &[TabId]) {
@@ -1853,10 +1861,7 @@ impl Shell {
                 if b.width < 4 * CORNER_R || b.height < 4 * CORNER_R {
                     continue;
                 }
-                let mut o = Point { x: 0, y: 0 };
-                if v.convert_point_to_window(Some(&mut o)) == 0 {
-                    continue;
-                }
+                let o = Self::view_origin_in_window(&w, &v);
                 let (x0, y0, x1, y1) = (o.x, o.y, o.x + b.width - CORNER_R, o.y + b.height - CORNER_R);
                 for (k, x, y) in [(0u8, x0, y0), (1, x1, y0), (2, x0, y1), (3, x1, y1)] {
                     want.push((k, Rect { x, y, width: CORNER_R, height: CORNER_R }));
@@ -4935,10 +4940,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 None => OFF.to_string(),
                 Some(r) => {
                     let Some(view) = self.live.get(&t) else { continue };
-                    let mut o = Point { x: 0, y: 0 };
-                    if View::from(view).convert_point_to_window(Some(&mut o)) == 0 {
-                        continue;
-                    }
+                    let Some(w) = self.window.clone() else { continue };
+                    let o = Self::view_origin_in_window(&w, &View::from(view));
                     let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
                     const M: i32 = 8;
                     let (x, y) = (((r.x - M - o.x) as f64) / z, ((r.y - M - o.y) as f64) / z);

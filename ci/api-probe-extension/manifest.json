@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Deskway API probe",
+  "version": "1.0",
+  "description": "Chỉ dùng trong CI: kiểm tiện ích Chrome thấy và điều khiển được tab Deskway tới đâu.",
+  "permissions": ["tabs", "activeTab", "scripting", "debugger", "sidePanel", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "sw.js" },
+  "side_panel": { "default_path": "panel.html" }
+}
