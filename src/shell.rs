@@ -524,6 +524,8 @@ pub struct Shell {
     test_notes: HashMap<String, String>,
     /// Không gian vừa xoá ở màn quản lý, để Hoàn tác.
     removed_space: Option<(usize, crate::model::Space, Vec<crate::model::Tab>)>,
+    /// Lần Dọn gần nhất (hoàn tác được) và trang trống tự mở khi không gian hết tab.
+    cleared: Option<(crate::model::Cleared, Option<TabId>)>,
     /// Quyền đã cho "lần này", đang còn hiệu lực.
     once: Vec<OnceGrant>,
     next_prompt: u64,
@@ -742,6 +744,7 @@ pub fn start() {
         quit_now: false,
         test_notes: HashMap::new(),
         removed_space: None,
+        cleared: None,
         once: vec![],
         next_prompt: 1 << 48,
         peek_view: None,
@@ -3857,23 +3860,48 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::Reattach { tab } => self.reattach(tab),
             Command::Close { tab } => self.close(tab),
             Command::ClearSpace => {
-                let loose: Vec<TabId> = self
-                    .session
-                    .current()
-                    .items
-                    .iter()
-                    .filter_map(|i| if let crate::model::Item::Tab { id } = i { Some(*id) } else { None })
-                    .collect();
+                let loose = self.session.loose_tabs(self.session.current().id);
+                let blank = |sh: &Shell, t: &TabId| sh.session.tabs.get(t).map(|t| t.url.is_empty() || t.url == newtab_url()).unwrap_or(true);
+                // Chỉ còn đúng trang trống đang mở: không có gì để dọn.
+                if loose.is_empty() || (loose.len() == 1 && blank(self, &loose[0])) {
+                    self.ui_call("__dw.toast('Không có tab lẻ nào để dọn')");
+                    return;
+                }
                 // Đóng hết rồi mới hiện tab còn lại, để không đánh thức từng tab sắp bị đóng.
                 for t in loose {
                     self.put_to_sleep(t);
-                    self.session.close_tab(t);
                 }
+                let Some(c) = self.session.clear_loose() else { return };
+                let n = c.tabs.len();
+                let mut filler = None;
                 if self.session.active_tab().is_none() && self.session.current().items.is_empty() && self.session.current().pinned.is_empty() {
-                    self.session.open_tab(&newtab_url(), None, true);
+                    filler = Some(self.session.open_tab(&newtab_url(), None, true));
                 }
+                self.cleared = Some((c, filler));
                 self.show_active();
                 self.schedule_push();
+                self.ui_call(&format!("__dw.cleared({n})"));
+            }
+            Command::ClearUndo => {
+                let Some((c, filler)) = self.cleared.take() else { return };
+                let space = c.space;
+                // Trang trống Deskway tự mở lúc dọn sạch: chưa dùng tới thì bỏ đi.
+                let drop = filler.filter(|t| self.session.tabs.get(t).map(|t| t.url.is_empty() || t.url == newtab_url()).unwrap_or(false));
+                if !self.session.undo_clear(c) {
+                    return;
+                }
+                if let Some(t) = drop {
+                    let (back, cur) = (self.session.space(space).and_then(|s| s.active), self.session.active_space);
+                    self.put_to_sleep(t);
+                    self.session.close_tab(t);
+                    self.session.closed.retain(|x| x.id != t);
+                    if let Some(s) = self.session.space_mut(space) {
+                        s.active = back;
+                    }
+                    self.session.active_space = cur;
+                }
+                self.show_active();
+                self.after_change();
             }
             Command::New { url, background, island } => {
                 let u = url.map(|u| to_url(&u, &self.settings)).filter(|u| !u.is_empty()).unwrap_or_else(newtab_url);
@@ -4322,6 +4350,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::ReopenClosed => {
+                // Vừa Dọn xong thì mở lại cả đợt về chỗ cũ, không phải từng tab một.
+                if self.cleared.as_ref().map(|(c, _)| c.tabs.last().map(|t| t.id) == self.session.closed.last().map(|t| t.id)).unwrap_or(false) {
+                    self.handle(Command::ClearUndo);
+                    self.ui_call("__dw.cleared(0)");
+                    return;
+                }
                 if self.session.reopen_closed().is_some() {
                     self.show_active();
                 }

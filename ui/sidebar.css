@@ -989,6 +989,17 @@ body.centerbar .bar input { font-size: 17px; }
 @media (max-width: 340px) { .mem.has-saved .lbl .of, .mem .mi .mz { display: none; } }
 @media (max-width: 250px) { .mem .mi .mn { display: none; } }
 
+/* Vừa Dọn: một dòng ở chân thanh bên, cùng kiểu với dải RAM ngay dưới. */
+.undo { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 4px 0 12px; border-radius: 10px;
+  background: var(--fg); color: var(--bg); font-size: 13px; animation: undo-in .22s var(--ease); }
+.undo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo button { flex: none; height: 28px; padding: 0 10px; border-radius: 7px; font-weight: 500; background: color-mix(in srgb, var(--bg) 14%, transparent); }
+.undo button:hover { background: color-mix(in srgb, var(--bg) 24%, transparent); }
+.undo button:focus-visible { outline-color: var(--bg); }
+@keyframes undo-in { from { opacity: 0; transform: translateY(6px); } }
+.icons .undo, .compact .undo { display: none; }
+
+@media (max-width: 230px) { .undo { font-size: 12.5px; padding: 0 4px 0 10px; gap: 4px; } .undo button { padding: 0 8px; } }
 /* Biểu tượng đóng gói sẵn đã có nền và màu riêng: không cần tấm trắng lót ở giao diện tối. */
 :root:not([data-theme="light"]) :is(.pin, .pn, .tab .fav, .dsheet .tt .fav, .mp-row .fav, .sug) img[src^="icons/"]:not(.shot) { background: none; box-shadow: none; }
 .pn img[src^="icons/"], .pin img[src^="icons/"] { width: 22px; height: 22px; border-radius: 0; }

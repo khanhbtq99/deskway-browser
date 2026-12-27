@@ -108,6 +108,7 @@ window.__dw = {
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
+  cleared(n) { showUndo(n); },
   overview(d) { OV = d; if (deskOpen && deskMode === "all") renderDesk(); },
   thumb(tab, img) {
     if (deskWant.has(tab)) { deskWant.delete(tab); THUMBS[tab] = img || ""; deskSetThumb(tab); if (deskMode === "all") ovSoon(); return; }
@@ -549,6 +550,15 @@ document.addEventListener("wheel", (e) => {
   }
 }, { passive: false });
 
+// Thanh bên thu gọn hiện thoáng rồi ẩn lại; đang hiện lâu hơn thì không rút ngắn.
+let flashEnd = 0;
+function flashSidebar(ms) {
+  if (!flashT) send({ cmd: "peek", on: true });
+  flashEnd = Math.max(flashT ? flashEnd : 0, Date.now() + ms);
+  clearTimeout(flashT);
+  flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && folded()) { send({ cmd: "peek", on: false }); render(); } }, flashEnd - Date.now());
+}
+
 function render() {
   if (!S) return;
   pendingRender = false;
@@ -571,9 +581,7 @@ function render() {
   const tabMoved = render.activeSeen != null && S.active != null && render.activeSeen !== S.active;
   render.activeSeen = S.active;
   if (folded() && ((render.space != null && render.space !== S.space.id) || tabMoved) && !hover && !barMode) {
-    if (!flashT) send({ cmd: "peek", on: true });
-    clearTimeout(flashT);
-    flashT = setTimeout(() => { flashT = 0; if (!hover && !barMode && folded()) { send({ cmd: "peek", on: false }); render(); } }, 1400);
+    flashSidebar(1400);
   }
   document.body.classList.toggle("right", !!st.sidebar_right);
   document.body.classList.toggle("compact", !!st.compact && !barMode && !hover && !flashT);
@@ -650,6 +658,10 @@ function render() {
   $("#dl-badge").textContent = running.length ? String(running.length) : "";
   $("#dl-btn").style.display = (S.downloads || []).length ? "" : "none";
 
+  const loose = S.space.items.filter((i) => i.kind === "tab").map((i) => i.tab);
+  const clr = $(".clear-btn");
+  clr.hidden = !loose.length || (loose.length === 1 && isBlank(loose[0]));
+  clr.title = `Đóng ${loose.length} tab lẻ của không gian này. Tab ghim và đảo tab giữ nguyên, hoàn tác được.`;
   $("#space-ico").innerHTML = spaceIcon(S.space);
   $("#space-name").textContent = S.space.name + (S.space.profile === "private" ? " · không lưu lịch sử" : S.space.profile ? " · đăng nhập riêng" : "");
 
@@ -1254,7 +1266,10 @@ function doAct(a) {
     case "win-max": return send({ cmd: "window", action: "maximize" });
     case "back": case "forward": case "reload": case "stop": return send({ cmd: a });
     case "new": return openBar("new");
-    case "compact": return send({ cmd: "settings", patch: { compact: !S.settings.compact } });
+    case "clear-undo": showUndo(0); return send({ cmd: "clear_undo" });
+    case "compact":
+      if (S.splitFold) { hover = false; clearTimeout(flashT); flashT = 0; return send({ cmd: "split_keep_sidebar" }); }
+      return send({ cmd: "settings", patch: { compact: !S.settings.compact } });
     case "icons": return send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } });
     case "settings": return send({ cmd: "open_settings" });
     case "desk": return toggleDesk();
@@ -1937,6 +1952,25 @@ $("#panel-body").addEventListener("change", (e) => {
   const v = /^\d+$/.test(s.value) ? +s.value : s.value;
   send({ cmd: "settings", patch: { [k]: v } });
 });
+
+// Dọn xong: một dòng ở chân thanh bên, bấm Hoàn tác là mọi tab về đúng chỗ. Đang rê chuột trên đó thì chưa tắt.
+const undoBar = { t: 0, n: 0 };
+function showUndo(n) {
+  const el = $("#undo");
+  clearTimeout(undoBar.t);
+  undoBar.n = n;
+  el.hidden = !n;
+  if (!n) return;
+  el.innerHTML = `<span>Đã đóng ${n} tab</span><button data-act="clear-undo" title="Đưa các tab về chỗ cũ (Ctrl+Shift+T)">Hoàn tác</button>`;
+  // Thanh bên đang thu gọn (dọn bằng phím tắt): cho hiện ra một lúc để thấy nút Hoàn tác.
+  if (folded() && !hover && !barMode) flashSidebar(6000);
+  undoBar.t = setTimeout(undoGone, 10000);
+}
+function undoGone() {
+  const el = $("#undo");
+  if (el.matches(":hover")) { undoBar.t = setTimeout(undoGone, 1500); return; }
+  el.hidden = true;
+}
 
 function toast(msg) {
   const t = $("#toast");

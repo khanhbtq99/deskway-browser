@@ -123,6 +123,8 @@ pub enum Command {
     OpenSettings,
     /// Như nút Clear của Zen: đóng các tab lẻ của không gian đang xem (giữ tab ghim và đảo tab).
     ClearSpace,
+    /// Hoàn tác lần Dọn vừa rồi: các tab về đúng chỗ cũ.
+    ClearUndo,
     /// Màu nền thanh bên (rgb(...) theo CSS), để khung quanh trang web cùng màu.
     ChromeColor { color: String },
     /// Đăng ký Deskway với Windows và mở trang chọn trình duyệt mặc định.
