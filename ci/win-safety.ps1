@@ -110,11 +110,22 @@ Open "http://vietcombank-xacthuc.localhost:$port/"; $st = Until $warned; Check "
 Cmd "page:document.getElementById('always').click();document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -like "TRANG viet*" }
 Check "không cảnh báo nữa: vào được và nhớ trong cài đặt" ((Act $st).title -like "TRANG viet*" -and @($st.settings.safe_sites) -contains "vietcombank-xacthuc.localhost") (@($st.settings.safe_sites) -join ',')
 
-# ---------- 2. File tải về ----------
-Open "$ok/tai-ve"; Start-Sleep 1
-function Get-File($n) { Cmd "page:location.href='$ok/tai/$n'"; Start-Sleep 2 }
+# Quay lại khi không có trang trước: tab về trang tab mới, khung xem nhanh thì đóng.
+Open "$bad/khong-co-truoc"; $st = Until $warned; Cmd "page:document.getElementById('back').click()"; $st = Until { param($s) -not (Act $s).url }
+Check "Quay lại khi không có trang trước: về tab mới" (-not (Act $st).url) (Act $st).title
+
+# ---------- 2. File tải về (chạy lại từ đầu, một cửa sổ; mỗi file một tab như bấm liên kết mở tab mới) ----------
+Start-Dw "file" "$ok/" "http://127.0.0.1:$port/list.txt"; Start-Sleep 9
+$script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null
+Cmd ('{"cmd":"glance","url":"' + $bad + '/xem-nhanh-2"}'); Start-Sleep 2; $st = Probe; $v = $st.active_view
+# Nút Quay lại trong khung xem nhanh: tìm bằng Tab từ đầu trang (nút đã nhận sẵn bàn phím).
+if ($st.peek_open) { $b = $st.peek_bar; [S]::SetForegroundWindow($h) | Out-Null; $r = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  [S]::SetCursorPos([int]($v[0] + 200), [int]($r.Bottom - 80)) | Out-Null; [S]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [S]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500
+  [System.Windows.Forms.SendKeys]::SendWait("{TAB}"); Start-Sleep -Milliseconds 300; [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2 }
+Check "xem nhanh: bàn phím bấm Quay lại thì đóng khung" (-not (Probe).peek_open)
+function Get-File($n) { Open "$ok/tai/$n"; Start-Sleep 2 }
 Get-File "hoa-don.pdf.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
-Check "exe giả dạng pdf: hỏi, gợi ý bỏ" ($c.high -and $c.name -eq "hoa-don.pdf.exe") "$($c.why)"
+Check "exe giả dạng pdf: hỏi, gợi ý bỏ" ($c.high -and $c.name -eq "hoa-don.pdf.exe" -and $c.why -like "*giả dạng*") "$($c.why)"
 Check "exe giả dạng pdf: chưa có file nào trong Tải xuống" (-not (Test-Path "$dl/hoa-don.pdf.exe"))
 Shot "an-toan-5-the-file.jpg"
 Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Probe
@@ -128,9 +139,9 @@ $z = Get-Content "$dl/cai-dat.exe" -Stream Zone.Identifier -ErrorAction Silently
 Check "file giữ lại mang dấu tải từ mạng (Windows SmartScreen kiểm khi mở)" ($z -match "ZoneId=") (@($z) -join ' ')
 Get-File "bao-cao.zip"; Start-Sleep 1; $st = Probe; Check "file thường: tải thẳng, không hỏi" ((Test-Path "$dl/bao-cao.zip") -and @($st.file_cards).Count -eq 0)
 Get-File "lon.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
-Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Probe; Check "bỏ file lớn đang tải" (@($st.file_cards).Count -eq 0 -and -not (Test-Path "$dl/lon.exe"))
-Cmd '{"cmd":"settings","patch":{"safe_downloads":false}}'; Get-File "chay.bat"; $st = Probe; Check "tắt hỏi file: tải thẳng" ((Test-Path "$dl/chay.bat") -and @($st.file_cards).Count -eq 0)
-Cmd '{"cmd":"open_settings"}'; Start-Sleep 2; Cmd "ui:0"; Cmd "page:0"; Shot "an-toan-6-cai-dat.jpg"
+Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Probe; Check "bỏ file lớn đang tải" ($c.name -eq "lon.exe" -and @($st.file_cards).Count -eq 0 -and -not (Test-Path "$dl/lon.exe"))
+Cmd '{"cmd":"settings","patch":{"safe_downloads":false}}'; Start-Sleep 1; Get-File "chay.bat"; $st = Probe; Check "tắt hỏi file: tải thẳng" ((Test-Path "$dl/chay.bat") -and @($st.file_cards).Count -eq 0)
+Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; Cmd "page:document.getElementById('safety').scrollIntoView({behavior:'instant'})"; Start-Sleep 1; Shot "an-toan-6-cai-dat.jpg"
 Check "Deskway còn chạy" (-not $script:p.HasExited)
 Remove-Item "$dl/cai-dat.exe", "$dl/bao-cao.zip", "$dl/chay.bat" -ErrorAction SilentlyContinue
 
