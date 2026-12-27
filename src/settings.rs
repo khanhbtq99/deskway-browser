@@ -52,6 +52,8 @@ pub struct Settings {
     pub auto_update: bool,
     /// Địa chỉ thư mục chứa manifest.json của bản cập nhật; trống thì dùng địa chỉ đặt lúc biên dịch.
     pub update_url: String,
+    /// Kênh cập nhật: "stable" (bản Khánh đã duyệt) hoặc "beta" (bản thử, mới hơn). Giá trị khác coi như "stable".
+    pub update_channel: String,
     /// Tự điền mật khẩu đã lưu vào trang đăng nhập https.
     pub autofill_passwords: bool,
     /// Hỏi lưu mật khẩu khi đăng nhập một trang.
@@ -131,6 +133,7 @@ impl Default for Settings {
             cold_seconds: 30,
             auto_update: true,
             update_url: String::new(),
+            update_channel: "stable".into(),
             autofill_passwords: true,
             offer_save_passwords: true,
             never_save_passwords: vec![],

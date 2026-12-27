@@ -771,7 +771,7 @@ fn schedule_update_check(delay: i64) {
     post_ui_delayed(delay, || {
         defer(|sh| {
             if sh.settings.auto_update {
-                sh.check_update();
+                sh.check_update(false);
             }
         });
         schedule_update_check(6 * 3600 * 1000);
@@ -2445,30 +2445,33 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     /// Kiểm tra và tải bản mới ở luồng nền.
-    pub fn check_update(&mut self) {
+    /// `manual`: người dùng tự bấm Kiểm tra, cho thử lại cả bản đã lỗi trên máy này.
+    pub fn check_update(&mut self, manual: bool) {
         if self.update_busy {
             return;
         }
         let install = crate::update::install_dir();
-        if let Some(r) = crate::update::pending(&install) {
+        let feed = crate::update::feed_for(&self.settings.update_url, &self.settings.update_channel);
+        if let Some(r) = crate::update::pending_for(&install, &feed) {
             self.update_state = serde_json::json!({ "version": crate::update::VERSION, "status": "ready", "new": r.version, "notes": r.notes });
             self.schedule_push();
             self.update_selftest_step();
             return;
         }
-        let feed = crate::update::feed_for(&self.settings.update_url);
         self.update_busy = true;
         self.update_state["status"] = "checking".into();
         self.schedule_push();
         std::thread::spawn(move || {
             // Lỗi bất ngờ trong luồng tải không được làm kẹt trạng thái "đang kiểm tra" mãi mãi.
-            let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed))
+            let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed, manual))
                 .unwrap_or_else(|_| Err("lỗi bất ngờ khi tải bản mới".into()));
             post_ui(move || defer(move |sh| {
                 sh.update_busy = false;
                 let v = crate::update::VERSION;
                 sh.update_state = match r {
                     Ok(crate::update::Check::Disabled(why)) => serde_json::json!({ "version": v, "status": "off", "message": why }),
+                    Ok(crate::update::Check::Ahead(s)) => serde_json::json!({ "version": v, "status": "ahead", "new": s }),
+                    Ok(crate::update::Check::Held(s)) => serde_json::json!({ "version": v, "status": "held", "new": s }),
                     Ok(crate::update::Check::UpToDate) => serde_json::json!({ "version": v, "status": "latest" }),
                     Ok(crate::update::Check::Ready(r)) => serde_json::json!({ "version": v, "status": "ready", "new": r.version, "notes": r.notes, "mb": r.bytes / 1_048_576 }),
                     Err(e) => serde_json::json!({ "version": v, "status": "error", "message": e }),
@@ -3730,6 +3733,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let (Ok(dir), Some(s)) = (std::env::var("DESKWAY_SELFTEST"), crate::START.get()) {
                     let _ = std::fs::write(PathBuf::from(dir).join("ready.json"), format!("{{\"sidebar_ready_ms\": {}}}", s.elapsed().as_millis()));
                 }
+                crate::update::ui_ready();
+                if let Some(m) = crate::update::last_failure() {
+                    self.update_state["held"] = true.into();
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&m).unwrap_or_default()));
+                }
                 self.push_now()
             }
             Command::Activate { tab } => {
@@ -4087,9 +4095,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
-            Command::UpdateCheck => self.check_update(),
+            Command::UpdateCheck => self.check_update(true),
             Command::UpdateRestart => {
-                if crate::update::pending(&crate::update::install_dir()).is_some() {
+                let feed = crate::update::feed_for(&self.settings.update_url, &self.settings.update_channel);
+                if crate::update::pending_for(&crate::update::install_dir(), &feed).is_some() {
                     crate::RESTART_AFTER_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
                     self.save_now();
                     if let Some(w) = &self.window {
@@ -4349,6 +4358,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
                     }
+                }
+                if before.update_channel != self.settings.update_channel {
+                    // Đổi kênh: xem ngay kênh mới có gì.
+                    crate::set_settings_global(self.settings.clone());
+                    self.check_update(true);
                 }
                 if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width {
                     self.apply_sidebar_width();
