@@ -89,6 +89,8 @@ if (-not $Quick) {
   if (Test-Path $net) {
     $hosts = [regex]::Matches((Get-Content -Raw $net), '"url":"(https?|wss?)://([^/"\\:]+)') | ForEach-Object { $_.Groups[2].Value } | Group-Object | Sort-Object Name
     "STORE nhân nối tới: $(($hosts | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join ', ')"
+    # Đường dẫn cụ thể (bỏ phần sau dấu ?), để biết nhân hỏi gì.
+    [regex]::Matches((Get-Content -Raw $net), '"url":"((?:https?|wss?)://[^"?]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -notmatch "example\.com" } | Sort-Object -Unique | ForEach-Object { "STORE   $_" }
   } else { "STORE không có nhật ký mạng" }
 
   # Liên kết và file từ ứng dụng khác, cả khi Deskway chưa mở và đang mở.
