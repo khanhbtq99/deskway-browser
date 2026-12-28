@@ -448,7 +448,7 @@ jobs:
         if: ${{ inputs.quick != true }}
         # Chỉ để so sánh, không chặn phát hành.
         continue-on-error: true
-        timeout-minutes: 22
+        timeout-minutes: 45
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 
