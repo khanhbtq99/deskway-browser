@@ -5619,12 +5619,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         if self.center_bar {
             // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
-            let width = (size.width - 80).clamp(320, 680);
+            // Đặt giữa vùng trang, không giữa cả cửa sổ: khung bo tròn được vẽ trong trang, nên phần thanh lệnh
+            // nằm đè lên thanh bên (ngoài trang) sẽ lộ ra thành một khối vuông không có khung.
+            let (ax, aw, atop) = match &self.content {
+                Some(ct) => {
+                    let o = Self::view_origin_in_window(w, &View::from(ct));
+                    let b = ct.bounds();
+                    if b.width >= 360 { (o.x, b.width, o.y.max(0)) } else { (0, size.width, 0) }
+                }
+                None => (0, size.width, 0),
+            };
+            let width = (aw - 80).clamp(320.min(aw - 24).max(200), 680);
             // Vừa khít nội dung (ô lệnh và gợi ý) khi thanh bên đã báo chiều cao; chưa biết thì dùng cỡ cũ.
             let cap = (size.height - 120).clamp(120, 480);
             let height = if self.center_h > 0 { self.center_h.clamp(64, cap) } else { cap.max(240).min(480) };
-            let x = (size.width - width) / 2;
-            let y = (size.height / 7).clamp(40, 140);
+            let x = ax + (aw - width) / 2;
+            let y = (size.height / 7).clamp(40, 140).max(atop + 16);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
             if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
             self.set_bar_halo(Some(Rect { x, y, width, height }));
