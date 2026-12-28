@@ -161,8 +161,10 @@ let FAVS = {};
 try { FAVS = JSON.parse(localStorage.getItem("dw.fav") || "{}") || {}; } catch (e) { FAVS = {}; }
 let favDirty = 0;
 const baseDomain = (h) => { const p = h.split("."); return p.length > 2 && !/^\d+$/.test(p[p.length - 1]) ? p.slice(-2).join(".") : h; };
+// Không gian riêng tư không để lại gì trên đĩa: không học biểu tượng, không lưu tab gần đây vào localStorage.
+const privateNow = () => !!(S && S.space && S.space.profile === "private");
 function favLearn(url, icon) {
-  if (!icon || !/^https?:/.test(url || "") || /^data:,?$/.test(icon)) return;
+  if (!icon || !/^https?:/.test(url || "") || /^data:,?$/.test(icon) || privateNow()) return;
   const h = hostOf(url); if (!h) return;
   if (FAVS[h] !== icon) { FAVS[h] = icon; favDirty = favDirty || setTimeout(favSave, 2000); }
   const b = baseDomain(h);
@@ -255,7 +257,7 @@ function sendNewtab() {
       if (!S.activeUrl || /newtab\.html/.test(S.activeUrl)) data.stat = { awake: s.awake || 0, asleep: Math.max(0, (s.tabs || 0) - (s.awake || 0)), mb: MEM.total || 0 };
     } else data.recent = pick(web);
     const nt = JSON.stringify(data);
-    if (nt !== sendNewtab.last) { sendNewtab.last = nt; localStorage.setItem("dw.nt", nt); send({ cmd: "newtab_data", data: nt }); }
+    if (nt !== sendNewtab.last) { sendNewtab.last = nt; if (!privateNow()) localStorage.setItem("dw.nt", nt); send({ cmd: "newtab_data", data: nt }); }
   } catch (e) {}
 }
 function tempsOn() { return !S || !S.settings || S.settings.tab_temps !== false; }
