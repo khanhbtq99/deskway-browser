@@ -1,0 +1,20 @@
+{
+  "sidebar": {
+    "containers": [
+      {"global": {}},
+      {
+        "spaces": [{"title":"Không gian học","newContainerIDs":[{"pinned":{}},"p",{"unpinned":{}},"u"]}],
+        "items": [
+          {"id":"p","childrenIds":["f","missing","empty"]},
+          {"id":"f","title":"Tài liệu tiếng Việt","childrenIds":["nested","a"]},
+          {"id":"nested","title":"Thư mục con","childrenIds":["b"]},
+          {"id":"b","data":{"tab":{"savedURL":"https://second.example.test/","savedTitle":"Bài thứ hai"}}},
+          {"id":"a","title":"Bài thứ nhất","data":{"tab":{"savedURL":"https://first.example.test/","savedTitle":"Tên gốc"}}},
+          {"id":"empty","childrenIds":[]},
+          {"id":"u","childrenIds":["c"]},
+          {"id":"c","data":{"tab":{"savedURL":"https://third.example.test/","savedTitle":"Đọc thêm"}}}
+        ]
+      }
+    ]
+  }
+}

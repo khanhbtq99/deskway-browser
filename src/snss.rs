@@ -336,4 +336,113 @@ pub mod tests {
         assert_eq!(parse(cut).unwrap()[0].tabs.len(), 3);
         assert!(parse(b"SNSS\x02\0\0\0").is_err());
     }
+
+    #[test]
+    fn versions_and_empty_or_corrupt_headers() {
+        for bytes in [&b""[..], &b"SNSS"[..], &b"XXXX\x03\0\0\0"[..]] {
+            assert!(parse(bytes).unwrap_err().contains("không phải file phiên"));
+        }
+        for version in [1i32, 3] {
+            let mut data = b"SNSS".to_vec();
+            data.extend(version.to_le_bytes());
+            assert!(parse(&data).unwrap().is_empty());
+        }
+        for version in [2i32, 4] {
+            let mut data = b"SNSS".to_vec();
+            data.extend(version.to_le_bytes());
+            assert!(parse(&data).unwrap_err().contains("mã hoá"));
+        }
+        let mut data = b"SNSS".to_vec();
+        data.extend(99i32.to_le_bytes());
+        assert!(parse(&data).unwrap_err().contains("99"));
+    }
+
+    #[test]
+    fn malformed_commands_do_not_discard_preceding_tabs() {
+        let mut b = Builder::new();
+        b.tab(1, 1, 0, "https://first.example.test/", "Tiếng Việt 🪴");
+        // Lệnh hoàn chỉnh nhưng phần nội dung không đủ; mã lạ cũng bị bỏ qua.
+        b.cmd(UPDATE_TAB_NAVIGATION, &[0; 8]);
+        b.cmd(SET_TAB_WINDOW, &[1, 2]);
+        b.cmd(255, &[1, 2, 3]);
+        b.tab(1, 2, 1, "https://second.example.test/", "Đọc sách");
+        let complete = b.bytes();
+        let tabs = &parse(&complete).unwrap()[0].tabs;
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].title, "Tiếng Việt 🪴");
+        assert_eq!(tabs[1].title, "Đọc sách");
+        for suffix in [&[0, 0, 5][..], &[99, 0, 6, 1][..], &[0xff][..]] {
+            let mut data = complete.clone();
+            data.extend(suffix);
+            assert_eq!(parse(&data).unwrap()[0].tabs, *tabs);
+        }
+    }
+
+    #[test]
+    fn navigation_selected_index_and_fallback() {
+        let mut b = Builder::new();
+        b.tab(1, 1, 0, "https://first.example.test/", "Trang trước");
+        let mut body = 1i32.to_le_bytes().to_vec();
+        body.extend(2i32.to_le_bytes());
+        let url = "https://second.example.test/";
+        body.extend((url.len() as i32).to_le_bytes());
+        body.extend(url.as_bytes());
+        pad(&mut body);
+        let u: Vec<u16> = "Trang sau".encode_utf16().collect();
+        body.extend((u.len() as i32).to_le_bytes());
+        for c in u { body.extend(c.to_le_bytes()); }
+        pad(&mut body);
+        b.cmd(UPDATE_TAB_NAVIGATION, &Builder::pickle(body));
+        let mut selected = 1i32.to_le_bytes().to_vec();
+        selected.extend(0i32.to_le_bytes());
+        b.cmd(SET_SELECTED_NAVIGATION_INDEX, &selected);
+        assert_eq!(parse(&b.bytes()).unwrap()[0].tabs[0].title, "Trang trước");
+        // Chỉ số không còn tồn tại: lấy lượt điều hướng mới nhất.
+        selected[4..8].copy_from_slice(&99i32.to_le_bytes());
+        b.cmd(SET_SELECTED_NAVIGATION_INDEX, &selected);
+        assert_eq!(parse(&b.bytes()).unwrap()[0].tabs[0].title, "Trang sau");
+    }
+
+    #[test]
+    fn closed_window_and_removed_group_are_not_imported() {
+        let mut b = Builder::new();
+        b.tab(1, 1, 0, "https://closed.example.test/", "Đã đóng");
+        b.tab(2, 2, 0, "https://open.example.test/", "Còn mở");
+        b.group(2, 5, "Nhóm cũ");
+        // Tắt nhóm trên tab bằng trường has = 0.
+        let mut group = 2i32.to_le_bytes().to_vec();
+        group.extend([0; 4]);
+        group.extend(5u64.to_le_bytes());
+        group.extend(7u64.to_le_bytes());
+        group.extend([0; 8]);
+        b.cmd(SET_TAB_GROUP, &group);
+        b.cmd(WINDOW_CLOSED, &1i32.to_le_bytes());
+        let w = parse(&b.bytes()).unwrap();
+        assert_eq!(w.len(), 1);
+        assert_eq!(w[0].tabs.len(), 1);
+        assert_eq!(w[0].tabs[0].title, "Còn mở");
+        assert_eq!(w[0].tabs[0].group, None);
+    }
+
+    #[test]
+    fn newest_session_uses_modified_time_and_legacy_fallback() {
+        let profile = std::env::temp_dir().join(format!("dw-snss-select-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&profile);
+        std::fs::create_dir_all(profile.join("Sessions")).unwrap();
+        assert!(newest_session(&profile).is_none());
+        let legacy = profile.join("Current Session");
+        std::fs::write(&legacy, b"legacy").unwrap();
+        assert_eq!(newest_session(&profile), Some(legacy.clone()));
+        let old = profile.join("Sessions/Session_999");
+        let new = profile.join("Sessions/Session_001");
+        let ignored = profile.join("Sessions/Tabs_999");
+        for (file, secs) in [(&old, 1_700_000_000), (&new, 1_700_000_010), (&ignored, 1_700_000_020)] {
+            let f = std::fs::File::create(file).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+        }
+        assert_eq!(newest_session(&profile), Some(new));
+        std::fs::remove_dir_all(profile.join("Sessions")).unwrap();
+        assert_eq!(newest_session(&profile), Some(legacy));
+        std::fs::remove_dir_all(profile).unwrap();
+    }
 }

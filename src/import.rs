@@ -1043,4 +1043,209 @@ mod tests {
         assert!(matches!(&r.spaces[1].items[0], IItem::Folder { name, tabs } if name == "Rust" && tabs.len() == 2));
         assert_eq!(r.extensions.len(), 1);
     }
+
+    // Mẫu tự tạo, URL thuộc miền .test, không đụng hồ sơ trình duyệt thật.
+    #[test]
+    fn chromium_bookmarks_nested_unicode_dedup_and_invalid_file() {
+        let d = tmp("bookmarks-fixture");
+        let file = d.join("Bookmarks");
+        let sample = include_str!("../tests/import/bookmarks.json");
+        std::fs::write(&file, sample).unwrap();
+        let b = chromium_bookmarks(&file).unwrap();
+        assert_eq!(b.len(), 3);
+        assert_eq!(b[0], Bookmark {
+            title: "Từ điển tiếng Việt".into(),
+            url: "https://dictionary.example.test/".into(),
+            folder: "Dấu trang / Học tập / Tiếng Việt".into(),
+        });
+        assert_eq!(b[1].title, "Trang chủ");
+        assert_eq!(b[2].folder, "Speed Dial");
+        assert_eq!(b[2].title, "Đọc báo");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), sample);
+        std::fs::write(&file, r#"{"roots":{}}"#).unwrap();
+        assert!(chromium_bookmarks(&file).unwrap().is_empty());
+        for invalid in ["", "{broken"] {
+            std::fs::write(&file, invalid).unwrap();
+            assert!(chromium_bookmarks(&file).unwrap_err().contains("file dấu trang hỏng"));
+        }
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn chromium_history_orders_filters_and_converts_epoch() {
+        let d = tmp("history-fixture");
+        // Mỗi bài dùng basename riêng vì open_ro chép theo tên file.
+        let path = d.join("History-fixture-order");
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch(include_str!("../tests/import/chromium-history.sql")).unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+        let h = chromium_history(&path).unwrap();
+        assert_eq!(h.len(), 3);
+        assert_eq!(h[0].url, "https://recent.example.test/");
+        assert_eq!(h[0].title, "");
+        assert_eq!(h[0].last, 1_700_000_001);
+        assert_eq!(h[1].title, "Học tiếng Việt");
+        assert_eq!(h[1].visits, 5);
+        assert_eq!(h[1].last, 1_700_000_000);
+        assert_eq!((h[2].visits, h[2].last), (0, 0));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute("DELETE FROM urls", []).unwrap();
+        }
+        assert!(chromium_history(&path).unwrap().is_empty());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn firefox_places_bookmark_fallback_history_and_empty() {
+        let d = tmp("places-fixture");
+        let path = d.join("places-fixture.sqlite");
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch(include_str!("../tests/import/firefox-places.sql")).unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+        let (mut b, h) = firefox_places(&path).unwrap();
+        b.sort_by(|a, b| a.url.cmp(&b.url));
+        assert_eq!(b, vec![
+            Bookmark { title: "Đọc sách".into(), url: "https://read.example.test/".into(), folder: "Thư mục học".into() },
+            Bookmark { title: "Đọc sau".into(), url: "https://unused.example.test/".into(), folder: "Thư mục học".into() },
+        ]);
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0].url, "https://new.example.test/");
+        assert_eq!(h[0].last, 1_700_000_003);
+        assert_eq!(h[1].title, "Đọc sách");
+        assert_eq!(h[1].visits, 7);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch("DELETE FROM moz_bookmarks; DELETE FROM moz_places;").unwrap();
+        }
+        let (b, h) = firefox_places(&path).unwrap();
+        assert!(b.is_empty() && h.is_empty());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn invalid_empty_and_missing_history_databases_are_errors() {
+        let d = tmp("invalid-db");
+        for (name, bytes) in [("empty", &b""[..]), ("corrupt", &b"not sqlite"[..])] {
+            let c = d.join(format!("History-fixture-{name}"));
+            let f = d.join(format!("places-fixture-{name}.sqlite"));
+            std::fs::write(&c, bytes).unwrap();
+            std::fs::write(&f, bytes).unwrap();
+            assert!(chromium_history(&c).is_err());
+            assert!(firefox_places(&f).is_err());
+            assert_eq!(std::fs::read(&c).unwrap(), bytes);
+            assert_eq!(std::fs::read(&f).unwrap(), bytes);
+        }
+        assert!(chromium_history(&d.join("missing-history")).is_err());
+        assert!(firefox_places(&d.join("missing-places")).is_err());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn arc_nested_folders_from_file_and_corrupt_report() {
+        let d = tmp("arc-fixture");
+        let profile = d.join("profile");
+        std::fs::create_dir_all(&profile).unwrap();
+        let path = d.join("StorableSidebar.json");
+        std::fs::write(&path, include_str!("../tests/import/arc-sidebar.json")).unwrap();
+        let src = Source { id: "arc".into(), name: "Arc".into(), kind: Kind::Arc, profile, extra: Some(d.clone()) };
+        let r = import(&src);
+        assert_eq!(r.spaces.len(), 1);
+        assert_eq!(r.spaces[0].name, "Không gian học");
+        assert_eq!(r.spaces[0].items, vec![
+            IItem::Folder {
+                name: "Tài liệu tiếng Việt".into(),
+                tabs: vec![
+                    Link { title: "Bài thứ hai".into(), url: "https://second.example.test/".into() },
+                    Link { title: "Bài thứ nhất".into(), url: "https://first.example.test/".into() },
+                ],
+            },
+            IItem::Tab(Link { title: "Đọc thêm".into(), url: "https://third.example.test/".into() }),
+        ]);
+        assert!(r.report.iter().any(|p| p.what == "Không gian và tab" && p.ok));
+        for invalid in ["", "not json"] {
+            std::fs::write(&path, invalid).unwrap();
+            let r = import(&src);
+            assert!(r.spaces.is_empty());
+            assert!(r.report.iter().any(|p| p.what == "Không gian và tab" && !p.ok));
+        }
+        std::fs::write(&path, r#"{"sidebar":{"containers":[]}}"#).unwrap();
+        let r = import(&src);
+        assert!(r.spaces.is_empty());
+        assert!(r.report.iter().any(|p| p.what == "Không gian và tab" && p.ok));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn session_mozlz4_empty_corrupt_and_unicode() {
+        let d = tmp("mozlz4-fixture");
+        let path = d.join("sessionstore.jsonlz4");
+        let v = json!({"spaces": [{"uuid": "a", "name": "Không gian tiếng Việt"}], "tabs": []});
+        std::fs::write(&path, encode_mozlz4(&v)).unwrap();
+        assert_eq!(read_mozlz4(&path).unwrap(), v);
+        assert_eq!(zen_spaces(&v)[0].name, "Không gian tiếng Việt");
+        std::fs::write(&path, encode_mozlz4(&json!({}))).unwrap();
+        assert!(zen_spaces(&read_mozlz4(&path).unwrap()).is_empty());
+        for bytes in [&b""[..], &b"mozlz40\0"[..], &b"mozLz40\0\x08\0\0\0"[..]] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(read_mozlz4(&path).is_err());
+        }
+        let mut invalid_json = b"mozLz40\0".to_vec();
+        invalid_json.extend(1u32.to_le_bytes());
+        invalid_json.extend(lz4_flex::block::compress(b"{"));
+        assert!(decode_mozlz4(&invalid_json).is_err());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn missing_or_corrupt_chromium_session_does_not_report_success() {
+        let d = tmp("session-fixture");
+        let path = d.join("Current Session");
+        assert!(chromium_session(&d).is_err());
+        for bytes in [&b""[..], &b"wrong"[..], &b"SNSS\x04\0\0\0"[..]] {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(chromium_session(&d).is_err());
+        }
+        std::fs::write(&path, b"SNSS\x03\0\0\0").unwrap();
+        assert!(chromium_session(&d).unwrap().is_empty());
+        std::fs::write(&path, crate::snss::tests::Builder::new()
+            .tab(1, 1, 0, "https://pin.example.test/", "Ghim tiếng Việt").pin(1)
+            .tab(1, 2, 1, "https://read.example.test/", "Đọc sách")
+            .bytes()).unwrap();
+        let spaces = chromium_session(&d).unwrap();
+        assert_eq!(spaces.len(), 1);
+        assert_eq!(spaces[0].pinned[0].title, "Ghim tiếng Việt");
+        assert!(matches!(&spaces[0].items[0], IItem::Tab(l) if l.title == "Đọc sách"));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    // Chạy riêng bài này để tái hiện lỗi đã biết, chưa sửa phần mã chạy.
+    #[test]
+    #[ignore = "temp_copy giữ file WAL cũ khi chuyển sang hồ sơ khác cùng tên file"]
+    fn temp_copy_should_not_reuse_sidecar_from_previous_profile() {
+        let d = tmp("stale-wal");
+        let first = d.join("first");
+        let second = d.join("second");
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        let name = "History-regression-stale-wal";
+        std::fs::write(first.join(name), b"first").unwrap();
+        std::fs::write(first.join(format!("{name}-wal")), b"old sidecar").unwrap();
+        std::fs::write(second.join(name), b"second").unwrap();
+        let copied = temp_copy(&first.join(name)).unwrap();
+        let wal = copied.with_file_name(format!("{name}-wal"));
+        assert!(wal.exists());
+        assert_eq!(temp_copy(&second.join(name)).unwrap(), copied);
+        let stale = wal.exists();
+        std::fs::remove_file(&copied).unwrap();
+        if stale { std::fs::remove_file(&wal).unwrap(); }
+        std::fs::remove_dir_all(d).unwrap();
+        assert!(!stale, "File WAL từ hồ sơ trước vẫn nằm cạnh bản sao mới");
+    }
 }

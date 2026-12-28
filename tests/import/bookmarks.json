@@ -1,0 +1,24 @@
+{
+  "roots": {
+    "bookmark_bar": {
+      "type": "folder", "name": "Dấu trang", "children": [
+        {"type": "folder", "name": "Học tập", "children": [
+          {"type": "folder", "name": "Tiếng Việt", "children": [
+            {"type": "url", "name": "Từ điển tiếng Việt", "url": "https://dictionary.example.test/"},
+            {"type": "url", "name": "Nội bộ", "url": "chrome://settings"}
+          ]}
+        ]},
+        {"type": "url", "name": "Trang chủ", "url": "http://home.example.test/"}
+      ]
+    },
+    "custom_root": {
+      "speedDial": {"type": "folder", "name": "", "children": [
+        {"type": "url", "name": "Bản lặp", "url": "https://dictionary.example.test/"},
+        {"type": "url", "name": "Đọc báo", "url": "https://news.example.test/"}
+      ]},
+      "trash": {"type": "folder", "children": [
+        {"type": "url", "name": "Đã xoá", "url": "https://deleted.example.test/"}
+      ]}
+    }
+  }
+}
