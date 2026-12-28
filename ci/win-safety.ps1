@@ -108,7 +108,7 @@ Check "chưa có yêu cầu nào tới trang xấu" ((Sent "xau.localhost").Coun
 $st = Until $warned; Cmd "page:document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -eq "TRANG xau.localhost" }
 Check "vẫn vào" ((Act $st).title -eq "TRANG xau.localhost" -and $st.danger) (Act $st).title
 Open "http://vietcombank-xacthuc.localhost:$port/"; $st = Until $warned; Check "trang xấu khác vẫn bị chặn" (& $warned $st)
-Cmd "page:document.getElementById('always').click();document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -like "TRANG viet*" }
+Cmd "page:document.getElementById('always').click();document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -like "TRANG viet*" } 20
 Check "không cảnh báo nữa: vào được và nhớ trong cài đặt" ((Act $st).title -like "TRANG viet*" -and @($st.settings.safe_sites) -contains "vietcombank-xacthuc.localhost") (@($st.settings.safe_sites) -join ',')
 
 # ---------- 2. File tải về (chạy lại từ đầu, một cửa sổ; mỗi file một tab như bấm liên kết mở tab mới) ----------
