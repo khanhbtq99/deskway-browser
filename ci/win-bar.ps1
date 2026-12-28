@@ -8,6 +8,7 @@ using System; using System.Runtime.InteropServices;
 public static class S {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
@@ -59,9 +60,21 @@ function Shot($name) {
 }
 $warned = { param($s) (Act $s).title -like "Trang này*" }
 function Alive($label) { $script:p.Refresh(); if ($script:p.HasExited) { Show-DwCrash $label | Out-Host; return $false }; return $true }
-function Front { $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 300 }
+# ShowWindowAsync, không ShowWindow: ShowWindow chờ cửa sổ Deskway trả lời, nên Deskway treo thì bài thử treo theo.
+function Front { $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindowAsync($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 300 }
+# Deskway treo: in ngăn xếp mọi luồng của tiến trình chính (cdb gắn vào mà không dừng hẳn tiến trình).
+function HangStacks($label) {
+  $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+  if (-not (Test-Path $cdb)) { Write-Host "  ($label) không có cdb"; return }
+  $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
+  $cefsym = @(Get-DwCefSymbols) | Where-Object { $_ -and (Test-Path (Join-Path $_ "libcef.dll.pdb")) } | Select-Object -First 1
+  $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"; if ($cefsym) { $sym = "$sym;$cefsym" }
+  Write-Host "  --- ($label) Ngăn xếp các luồng khi treo:"
+  & $cdb -pv -p $script:p.Id -y $sym -c ".symopt+0x40; .reload /f; ~0 kn 50; ~* kn 12; q" 2>&1 | ForEach-Object { "$_" } |
+    Where-Object { $_ -match '^\s*[0-9a-f]{2}\s' -or $_ -match '^\s*[#.]?\s*\d+\s+Id:' } | Select-Object -First 160 | ForEach-Object { Write-Host "  $_" }
+}
 function Hung { $script:p.Refresh(); if ($script:p.HasExited) { return $false }; for ($i = 0; $i -lt 10; $i++) { $script:p.Refresh(); if ($script:p.Responding) { return $false }; Start-Sleep -Milliseconds 500 }; return $true }
-function Key($k) { Front; if (Hung) { $script:sai++; Write-Host "THANH SAI: Deskway treo (cửa sổ không trả lời) trước phím $k"; Show-DwCrash "treo" | Out-Host; throw "treo" }; SendKey $k; Start-Sleep -Milliseconds 200 }
+function Key($k) { Front; if (Hung) { $script:sai++; Write-Host "THANH SAI: Deskway treo (cửa sổ không trả lời) trước phím $k"; Shot "treo-$($script:sai).jpg"; HangStacks "treo"; throw "treo" }; SendKey $k; Start-Sleep -Milliseconds 200 }
 # Gửi phím ở một luồng riêng: SendWait chờ cửa sổ nhận phím, nên nếu Deskway treo thì bài thử không treo theo mà báo lại.
 function SendKey($k) {
   $ps = [powershell]::Create().AddScript({ param($x) Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($x) }).AddArgument($k)
@@ -69,7 +82,7 @@ function SendKey($k) {
   if (-not $h.AsyncWaitHandle.WaitOne(10000)) {
     $script:sai++; Write-Host "THANH SAI: Deskway không nhận phím $k sau 10 giây (treo)"
     $script:p.Refresh(); Write-Host "THANH-ĐO còn chạy=$(-not $script:p.HasExited) trả lời=$($script:p.Responding)"
-    Shot "treo-$($script:sai).jpg"
+    Shot "treo-$($script:sai).jpg"; HangStacks "treo"
     throw "treo"
   }
   $ps.EndInvoke($h) | Out-Null; $ps.Dispose()
@@ -127,7 +140,7 @@ foreach ($i in 1..4) { $all += OpenBar "trên trang lượt $i" (300 + 150 * $i)
 $r = OpenBar "ảnh thanh lệnh (sáng)" 1200 -Keep; Shot "thanh-1-sang.jpg"; Key "{ESC}"; $all += $r
 Open "$ok/b"; Start-Sleep -Milliseconds 200; $all += OpenBar "ngay khi trang đang tải" 400
 Open "http://127.0.0.1:9/"; Start-Sleep 2; $r = OpenBar "trang vừa lỗi" 900 -Keep; Shot "thanh-2-trang-loi.jpg"; Key "{ESC}"; $all += $r
-$script:p.Refresh(); [S]::ShowWindow($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep 1; $all += OpenBar "sau khi thu nhỏ cửa sổ" 600
+$script:p.Refresh(); [S]::ShowWindowAsync($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep 1; $all += OpenBar "sau khi thu nhỏ cửa sổ" 600
 Front; Start-Sleep 1; $all += OpenBar "sau khi phóng to lại cửa sổ" 600
 Key "^{TAB}"; Start-Sleep 1; $all += OpenBar "sau khi đổi tab" 600
 Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; $r = OpenBar "nền tối" 900 -Keep; Shot "thanh-3-toi.jpg"; Key "{ESC}"; $all += $r
@@ -227,6 +240,19 @@ $script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null
 $h2 = @(Leftovers $prof)
 Check "tắt ngang rồi mở lại: không còn dấu vết trang riêng tư" ($h2.Count -eq 0) "($($h2 -join ' ; '))"
 } catch { Write-Host "THANH dừng phần riêng tư: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+
+# ---------- 5. Liên kết bấm từ ứng dụng khác khi Deskway đang tắt ----------
+try {
+Step "liên kết khi Deskway đang tắt"
+Start-Dw "lien-ket" "$ok/" $null; Start-Sleep 9; Open "$ok/b"; Start-Sleep 3
+$script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null; Start-Sleep 2
+$script:p = Start-Process -PassThru -FilePath $exe -ArgumentList "$ok/c?dw-lien-ket-1" -RedirectStandardError (Join-Path $script:out "stderr2.txt"); Start-Sleep 10
+$st = Until { param($x) (Act $x).url -like "*dw-lien-ket-1*" } 10
+Check "mở liên kết khi Deskway chưa chạy (phiên cũ có tab)" ((Act $st).url -like "*dw-lien-ket-1*") "(tab đang mở: $((Act $st).url))"
+$all = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.url })
+Check "vẫn giữ các tab của phiên cũ" (@($all | Where-Object { $_ -like "$ok/b*" }).Count -ge 1) "($($all -join ' , '))"
+} catch { Write-Host "THANH dừng phần liên kết: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
