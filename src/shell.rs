@@ -276,6 +276,18 @@ fn is_dark(rgb: u32) -> bool {
     ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 < 128_000
 }
 
+/// Một khung nổi (thẻ, menu) có chạm vào đường viền của trang `(x, y, rộng, cao)` không: nằm gọn trong trang,
+/// cách mép, hay nằm hẳn ngoài trang thì không chạm. Bốn góc tính cả ô bo `radius` px.
+fn crosses_frame(c: &Rect, page: (i32, i32, i32, i32), radius: i32) -> bool {
+    let (x, y, w, h) = page;
+    let hit = |px: i32, py: i32, pw: i32, ph: i32| c.x < px + pw && px < c.x + c.width && c.y < py + ph && py < c.y + c.height;
+    hit(x, y, w, 1)
+        || hit(x, y + h - 1, w, 1)
+        || hit(x, y, 1, h)
+        || hit(x + w - 1, y, 1, h)
+        || [(x, y), (x + w - radius, y), (x, y + h - radius), (x + w - radius, y + h - radius)].iter().any(|(a, b)| hit(*a, *b, radius, radius))
+}
+
 /// Ảnh một góc bo: phần ngoài cung tròn tô màu nền, phần trong trong suốt, khử răng cưa 4x4 mẫu mỗi điểm.
 /// Góc: 0 trên trái, 1 trên phải, 2 dưới trái, 3 dưới phải.
 /// `ring` khác 0: thêm một nét màu đó dày `line` điểm ảnh, sát phía trong cung.
@@ -2175,19 +2187,22 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let calm = self.settings.look == "calm";
         let radius = if calm { CORNER_R_CALM } else { CORNER_R };
         let rgb = self.chrome_rgb;
-        // Calm Workspace, đang chia màn hình: trang đang tập trung có viền nhấn 1 px. Có khung nào khác nổi trên trang
-        // (thẻ xin quyền, menu, xem nhanh, bảng web) thì thôi, để viền không vẽ đè lên khung đó.
+        // Calm Workspace, đang chia màn hình: trang đang tập trung có viền nhấn 1 px. Đang mở xem nhanh hay bảng web
+        // thì thôi; thẻ hay menu chạm vào đường viền cũng vậy (xem dưới), để viền không vẽ đè lên khung đó.
         let focused = if calm
             && visible.len() > 1
             && self.peek_view.is_none()
             && self.panel_open.is_none()
-            && !self.pops.iter().any(|p| p.shown && p.name != "dw-top" && p.name != "dw-div")
         {
             self.session.active_tab()
         } else {
             None
         };
         let ring_color = if is_dark(rgb) { 0xFF86A6F0u32 } else { 0xFF3A63C9u32 };
+        let cards: Vec<Rect> = match focused {
+            Some(_) => self.pops.iter().filter(|p| p.shown && p.name != "dw-top" && p.name != "dw-div").map(|p| p.ctrl.bounds()).collect(),
+            None => vec![],
+        };
         let mut want: Vec<(u8, u32, Rect)> = vec![];
         if !hide_all {
             for t in visible {
@@ -2199,7 +2214,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 }
                 let o = Self::view_origin_in_window(&w, &v);
                 let (x0, y0, x1, y1) = (o.x, o.y, o.x + b.width - radius, o.y + b.height - radius);
-                let ring = if focused == Some(*t) { ring_color } else { 0 };
+                let ring = if focused == Some(*t) && !cards.iter().any(|c| crosses_frame(c, (o.x, o.y, b.width, b.height), radius)) { ring_color } else { 0 };
                 for (k, x, y) in [(0u8, x0, y0), (1, x1, y0), (2, x0, y1), (3, x1, y1)] {
                     want.push((k, ring, Rect { x, y, width: radius, height: radius }));
                 }
@@ -2934,10 +2949,12 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let edge = (0..4u8).min_by_key(|i| d[*i as usize]).unwrap_or(1);
         let (ox, oy, ww, hh) = (cb.x - c.x, cb.y - c.y, cb.width, cb.height);
         const M: i32 = 8;
+        // Thanh địa chỉ nằm trên trang: Calm Workspace bắt đầu khung xem trước từ mép trên của trang, không phủ lên thanh đó.
+        let top = if self.settings.look == "calm" { top_inset().max(M) } else { M };
         let r = match edge {
-            0 => Rect { x: ox + M, y: oy + M, width: ww / 2 - M, height: hh - 2 * M },
-            1 => Rect { x: ox + ww / 2, y: oy + M, width: ww - ww / 2 - M, height: hh - 2 * M },
-            2 => Rect { x: ox + M, y: oy + M, width: ww - 2 * M, height: hh / 2 - M },
+            0 => Rect { x: ox + M, y: oy + top, width: ww / 2 - M, height: hh - top - M },
+            1 => Rect { x: ox + ww / 2, y: oy + top, width: ww - ww / 2 - M, height: hh - top - M },
+            2 => Rect { x: ox + M, y: oy + top, width: ww - 2 * M, height: hh / 2 - top },
             _ => Rect { x: ox + M, y: oy + hh / 2, width: ww - 2 * M, height: hh - hh / 2 - M },
         };
         Some((edge, r))
@@ -5065,7 +5082,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         p.ctrl.set_visible(1);
                     }
                 }
-                if show != was_shown && self.settings.look == "calm" && self.split.len() > 1 {
+                // Thẻ vừa hiện, vừa ẩn hay đổi cỡ: viền trang đang tập trung có thể phải tránh ra hoặc trở lại.
+                if (show || was_shown) && name != "dw-top" && name != "dw-div" && self.settings.look == "calm" && self.split.len() > 1 {
                     let v = self.visible_tabs();
                     self.place_corners(&v);
                 }
@@ -6005,6 +6023,17 @@ mod corner_tests {
 
     fn px(png: &[u8], x: u32, y: u32) -> [u8; 4] {
         image::load_from_memory(png).unwrap().to_rgba8().get_pixel(x, y).0
+    }
+
+    #[test]
+    fn card_crossing_page_frame() {
+        let page = (264, 8, 560, 754);
+        let c = |x, y, width, height| Rect { x, y, width, height };
+        assert!(!crosses_frame(&c(272, 52, 340, 124), page, 12)); // thẻ xin quyền nằm gọn trong trang
+        assert!(!crosses_frame(&c(900, 52, 340, 124), page, 12)); // thẻ nằm ở trang bên kia
+        assert!(crosses_frame(&c(700, 52, 340, 124), page, 12)); // vắt qua cạnh phải
+        assert!(crosses_frame(&c(20, 40, 260, 700), page, 12)); // menu lấn vào từ thanh bên
+        assert!(crosses_frame(&c(266, 10, 5, 5), page, 12)); // đè lên góc bo
     }
 
     #[test]

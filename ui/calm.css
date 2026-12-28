@@ -84,14 +84,19 @@ svg { stroke-width: 1.6; }
 .sug:hover, :root[data-theme="light"] .sug:hover { background: var(--hover); }
 .sug.sel, :root[data-theme="light"] .sug.sel { background: var(--accsoft); }
 .sug > svg { color: var(--fg-faint); }
+.sug.sel .u, .sug.sel .k, .sug.sel > svg { color: var(--fg-dim); }
 .sug .k, .kbd, .menu .k { box-shadow: inset 0 0 0 1px var(--line); color: var(--fg-faint); background: none; }
 .pop .suggest { max-height: 460px; overflow-y: auto; }
+.suggest::-webkit-scrollbar { width: 8px; }
+.suggest::-webkit-scrollbar-track { background: transparent; margin: 8px 0; }
+.suggest::-webkit-scrollbar-thumb { background: var(--line); background-clip: padding-box; border: 2px solid transparent; border-radius: 4px; }
+.suggest::-webkit-scrollbar-button { display: none; height: 0; }
 
 /* ---------- Ứng dụng ghim ---------- */
 .pin, .pn { height: 44px; border-radius: 11px; }
 .pin.active, .pn.active,
 :root:not([data-theme="light"]) .pin.active, :root:not([data-theme="light"]) .pn.active { background: var(--raised); box-shadow: 0 0 0 1px var(--line), var(--hi); }
-.pin.sleeping img, .pin.sleeping .fallback { opacity: .55; filter: grayscale(.5); }
+.pin.sleeping img, .pin.sleeping .fallback { opacity: .7; filter: grayscale(.7); }
 
 /* ---------- Đầu danh sách: một điểm mở tab mới, tên không gian nằm ở hàng dưới cùng ---------- */
 .space-head { margin-top: 6px; color: var(--fg-dim); }
@@ -125,7 +130,7 @@ svg { stroke-width: 1.6; }
 .tab.thaw { animation: none; }
 .tab .fav, .tab .title { transition: opacity .16s var(--ease), color .16s var(--ease), filter .16s var(--ease); }
 .tab .x:hover, .tab .snd:hover { background: var(--card); }
-.fallback { background: var(--card); box-shadow: none; }
+.fallback { background: var(--card); box-shadow: none; font-size: 11px; }
 .tab.split::after { right: 11px; top: 14px; }
 .tab.split .title { margin-right: 18px; }
 .tab.split:hover::after { display: none; }
@@ -147,7 +152,8 @@ svg { stroke-width: 1.6; }
 .sub-islands .island, .sub-islands .island:has(.tab.active) { background: none; padding: 0; border-radius: 0; }
 
 /* ---------- Kéo thả ---------- */
-.tab.dragging { opacity: .55; box-shadow: var(--shadow); }
+/* Ảnh tab đi theo con trỏ được chụp lúc này: có nền riêng thì chữ đọc được cả khi kéo ra trang trắng. */
+.tab.dragging { opacity: .8; background: var(--raised); box-shadow: 0 0 0 1px var(--line); }
 .drop-into { background: var(--accsoft); box-shadow: inset 0 0 0 1px var(--accent) !important; }
 .tab.drop-swap { background: var(--accsoft); box-shadow: inset 0 0 0 1px var(--accent); }
 
@@ -191,8 +197,9 @@ svg { stroke-width: 1.6; }
 .card .ci { position: absolute; left: 14px; top: 13px; width: 22px; height: 22px; display: grid; place-items: center; color: var(--accent); }
 .card.file .ci { color: var(--fg-dim); }
 .card .ci svg { width: 18px; height: 18px; }
-.card.perm { padding: 14px 12px 12px 46px; }
-.card.perm .t { margin-left: 0; }
+/* Ba nút của thẻ xin quyền nằm trên một hàng: chỉ dòng chữ thụt vào sau biểu tượng. */
+.card.perm { padding: 14px 12px 12px; }
+.card.perm .t { margin-left: 34px; }
 .btn { border-radius: 8px; }
 .btn:hover { background: var(--hover); }
 .btn:active, .btn.primary:active { transform: none; opacity: .85; }
@@ -220,6 +227,7 @@ svg { stroke-width: 1.6; }
 .ovt.zz .th { filter: grayscale(.6); }
 .ovp.drop { box-shadow: 0 0 0 2px var(--accent); }
 .ovisl { border-left: 0; background: var(--card); }
+.ovil em, .dsheet .ph { color: var(--fg-dim); }
 
 /* ---------- Cột biểu tượng ---------- */
 .icons .island { padding: 0 2px 2px; }

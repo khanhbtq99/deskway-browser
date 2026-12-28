@@ -28,6 +28,7 @@ input { font-size: 16px; }
 .rec a { height: 38px; border-top: 0; padding: 0 8px; margin: 0; border-radius: 9px; font-size: 13px; }
 .rec a:hover { background: var(--surf); }
 .rec a:hover span { color: inherit; }
+:root[data-theme="dark"] .rec a img { background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
 .rec a.zz img { filter: grayscale(.8); opacity: .7; }
 .hint { display: none; }
 .stat { margin-top: auto; padding-top: 32px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }

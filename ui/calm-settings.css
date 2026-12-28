@@ -68,3 +68,5 @@ select, .btn, .input { background-color: var(--raised); }
 .lib .item .meta { font-family: var(--font); }
 @media (max-width: 900px) { .nav { padding: 20px 8px 12px; } main { padding: 24px 24px 64px; } }
 @media (max-width: 560px) { main { padding: 16px 16px 64px; } }
+/* Phần tab đang ngủ trong thanh đếm tab: xám đủ thấy, chấm chú thích cùng màu. */
+.meter, .legend > span:not(.a):not(.c)::before { background: color-mix(in srgb, var(--fg) 18%, transparent); box-shadow: none; }

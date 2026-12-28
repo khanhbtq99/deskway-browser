@@ -594,9 +594,16 @@ wrap_display_handler! {
             browser: Option<&mut Browser>,
             _level: LogSeverity,
             message: Option<&CefString>,
-            _source: Option<&CefString>,
-            _line: ::std::os::raw::c_int,
+            source: Option<&CefString>,
+            line: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
+            // Chỉ khi chạy thử: ghi lỗi JS của giao diện Deskway (trang file: thì window.onerror chỉ thấy "Script error").
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                let (m, src) = (opt(message), opt(source));
+                if m.starts_with("Uncaught") && (src.starts_with("file:") || src.starts_with("deskway:")) {
+                    eprintln!("[deskway-js] {m} ({}:{line})", src.rsplit('/').next().unwrap_or(""));
+                }
+            }
             if let Some(b) = browser {
                 let id = b.identifier();
                 {

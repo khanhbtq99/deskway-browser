@@ -85,6 +85,14 @@ function Launch($urls) {
 function Kill-Dw { Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
 function Corners { (Get-Content (Join-Path $out "corners.txt") -Raw -Encoding utf8 -ErrorAction SilentlyContinue) }
 function Ring { @((Corners) -split " ; " | Where-Object { $_ -match "hien=1 vien" }) }
+# Mảnh viền nào nằm dưới một thẻ, menu đang hiện (phải không có).
+function RingHit {
+  $n = 0
+  foreach ($x in Ring) { if ($x -match "(\d):(-?\d+),(-?\d+) (\d+)x(\d+)") { $a = 2..5 | ForEach-Object { [int]$Matches[$_] }
+    foreach ($q in @((Probe).pops | Where-Object { $_.visible -and $_.name -notin @("dw-top", "dw-div") })) { $b = $q.rect
+      if ($a[0] -lt $b[0] + $b[2] -and $b[0] -lt $a[0] + $a[2] -and $a[1] -lt $b[1] + $b[3] -and $b[1] -lt $a[1] + $a[3]) { $n++ } } } }
+  $n
+}
 function Alive($label) { $script:p.Refresh(); if ($script:p.HasExited) { Show-DwCrash $label | Out-Host; return $false }; return $true }
 function Ui($js) { Cmd "ui:$js" }
 function Note($key, $js) { Ui "send({cmd:""test_note"",key:""$key"",value:String($js)})"; (Probe).test_notes.$key }
@@ -123,6 +131,7 @@ foreach ($run in @(
   Start-Sleep 6; MoveTo 900 60
   Check "Frost: góc trang 8 px, không viền" ((Corners) -match "8x8 hien=1" -and -not (Ring).Count) ""
   Shot "frost-1-thanh-ben.jpg"
+  if (Card) { ClickSel ".card.perm .x"; Start-Sleep 1; "Đã đóng thẻ xin quyền của trang báo, còn thẻ: $(Card)" }
 
   # --- Chọn theme bằng chuột trong Cài đặt ---
   Cmd '{"cmd":"open_settings"}'; Start-Sleep 3
@@ -158,6 +167,7 @@ foreach ($run in @(
   # --- Kéo tab ra trang, chia màn hình, viền trang đang tập trung ---
   Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2
   DragToPage ('[data-tab="' + $wk + '"]') "calm-7-keo-tab.jpg"
+  if (Card) { ClickSel ".card.perm .x"; Start-Sleep 1 }
   $st = Probe; Check "thả vào cạnh phải thì chia đôi" (@($st.split).Count -eq 2) "$($st.split -join ',')"
   Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 900 60; Start-Sleep 1
   $rg = Ring; Check "viền trang đang tập trung đủ 4 góc 4 cạnh" ($rg.Count -eq 8) "$($rg.Count) | $($rg -join ' ; ')"
@@ -170,11 +180,17 @@ foreach ($run in @(
   foreach ($i in 1..6) { foreach ($l in "frost", "calm") { Cmd ('{"cmd":"settings","patch":{"look":"' + $l + '"}}'); Start-Sleep -Milliseconds 700; if (-not (Alive "đổi theme lượt $i")) { $okn = $false; break } }; if (-not $okn) { break } }
   Check "đổi theme 12 lần khi đang chia màn hình" $okn ""
   if (-not $okn) { continue }
-  Start-Sleep 1; Check "sau đó góc và viền đúng của Calm" ((Ring).Count -eq 8 -and (Corners) -notmatch "8x8 hien=1") ""
+  Start-Sleep 1; Check "sau đó góc và viền đúng của Calm" ((Ring).Count -eq 8 -and (Corners) -notmatch "8x8 hien=1") "$((Ring).Count), thẻ: $(Card)"
+  # Đổi cỡ cửa sổ: viền đi theo trang.
+  [Q]::MoveWindow($h, 20, 20, [int](1280 * $scale), [int](720 * $scale), $true) | Out-Null; Start-Sleep 2; $rs = Ring; Check "đổi cỡ cửa sổ thì viền theo" ($rs.Count -eq 8 -and ($rs -join "") -ne ($r2 -join "")) "$($rs -join ' ; ')"
+  [Q]::MoveWindow($h, 20, 20, [int](1400 * $scale), [int](770 * $scale), $true) | Out-Null; Start-Sleep 2
   Cmd ('{"cmd":"split","tab":' + $gh + '}'); Start-Sleep 3; Cmd '{"cmd":"split_mode","mode":2}'; Start-Sleep 2; Shot "calm-9-chia-ba.jpg"
   Cmd ('{"cmd":"split","tab":' + $dt + '}'); Start-Sleep 5; MoveTo 900 60; Shot "calm-9b-chia-bon.jpg"; "Chia 4: $((Ring).Count) lớp viền, trang $(@((Probe).split).Count)"
-  # Thẻ nổi trong lúc chia: viền tạm ẩn để không đè lên thẻ.
-  Ui 'openBoost("https://vnexpress.net/")'; Start-Sleep 2; Check "có bảng nổi thì viền tạm ẩn" ((Ring).Count -eq 0) "$((Ring).Count)"; Ui 'closeBoost()'; Start-Sleep 1
+  if (Card) { ClickSel ".card.perm .x"; Start-Sleep 1 }
+  # Thẻ nổi trong lúc chia: viền không bao giờ đè lên thẻ.
+  foreach ($t in @($vn, $wk, $dt)) { Cmd ('{"cmd":"activate","tab":' + $t + '}'); Start-Sleep 1
+    Ui 'openBoost("https://vnexpress.net/")'; Start-Sleep 2; $rh = RingHit; Check "bảng nổi không bị viền đè (tab $t)" ($rh -eq 0) "đè $rh, viền $((Ring).Count) lớp, bảng: $(@((Probe).pops | Where-Object { $_.visible } | ForEach-Object { $_.name + '=' + ($_.rect -join ',') }) -join ' ')"
+    if ($t -eq $vn) { Shot "calm-9c-bang-noi.jpg" }; Ui 'closeBoost()'; Start-Sleep 1 }
   Check "đóng bảng nổi thì viền trở lại" ((Ring).Count -eq 8) "$((Ring).Count)"
   Cmd '{"cmd":"unsplit"}'; Start-Sleep 2; Check "hết chia thì hết viền" ((Ring).Count -eq 0) ""
   # --- Tab mới, Thư viện, trang cảnh báo, mặt bàn, cột biểu tượng, thanh bên hẹp ---
@@ -197,7 +213,7 @@ foreach ($run in @(
   Cmd '{"cmd":"settings","patch":{"look":"khong-co"}}'; Start-Sleep 1; Check "tên theme lạ thì về Frost" ((Note "l4" 'document.documentElement.dataset.look+" "+!!document.getElementById("look-css")') -eq "frost false") "$((Probe).test_notes.l4)"
   Cmd ('{"cmd":"activate","tab":' + (IdOf (Probe) "*chu.html?9") + '}'); Start-Sleep 2; Check "về Frost thì góc lại 8 px" ((Corners) -match "8x8 hien=1" -and (Corners) -notmatch "12x12 hien=1") ""
   Kill-Dw
-  Get-ChildItem $out -Filter "stderr*" | ForEach-Object { Get-Content $_.FullName | Select-String "panic|FATAL|CHECK|không hiểu" | Select-Object -First 12 | ForEach-Object { "LOG $($_.Line)" } }
+  Get-ChildItem $out -Filter "stderr*" | ForEach-Object { Get-Content $_.FullName | Select-String "panic|FATAL|CHECK|không hiểu|deskway-js" | Select-Object -First 12 | ForEach-Object { "LOG $($_.Line)" } }
 }
 "THEME tổng: đúng $script:ok, sai $script:bad"
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
