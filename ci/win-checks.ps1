@@ -31,7 +31,8 @@ $t1 = $c1.title
 Shot "kiem-1-dang-nhap-rieng.jpg"
 Cmd 'page:document.title="js-chay:"+document.readyState+":"+location.href'; Start-Sleep 1
 "KIỂM-1 trang có chạy JS: '$((TabsOf (Probe) | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title)'"
-"KIỂM-1 nhật ký: $((Get-Content (Join-Path $out 'stderr.txt') -Tail 15 | Where-Object { $_ -notmatch 'deskway-cmd|deskway-mem' }) -join ' / ')"
+"KIỂM-1 nhật ký Chromium: $((Get-Content (Join-Path $env:DESKWAY_PROFILE 'deskway.log') -Tail 40 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ERROR|WARNING|FATAL|rofile|equest' } | Select-Object -Last 12) -join ' / ')"
+"KIỂM-1 tệp trong hồ sơ riêng: $((Get-ChildItem (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1") -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { $_.Name }) -join ', ')"
 "KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
 Expect "1 đăng nhập riêng: không thấy cookie của không gian thường" ($t1 -like "*cookie:trong")
 Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
@@ -410,7 +411,9 @@ if (-not $p.HasExited) {
   "KIỂM-22e bảng RAM, nút cho ngủ: tab ngủ $n0 -> $n1"
   Expect "22e nút cho ngủ" ($n1 -gt $n0)
   [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.5
-  $wt = TabsOf (Probe) | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
+  # Chỉ lấy tab thường (tab ghim vẽ ra dạng .pin ở hàng trên, không phải .tab).
+  $st22 = Probe; $items22 = @(); foreach ($it in $st22.space.items) { if ($it.kind -eq "tab") { $items22 += $it.tab } else { foreach ($t in $it.tabs) { $items22 += $t } } }
+  $wt = $items22 | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
   $tsel = if ($wt) { '.tab[data-tab="' + $wt.id + '"]' } else { '.tab[data-tab]:not(.sleeping)' }
   # Đếm sự kiện chuột phải mà thanh bên nhận được, để biết menu không hiện là do chuột hay do thanh bên.
   Cmd 'ui:if(!window.__dwCtx){window.__dwCtx={n:0,last:"",down:"",up:""};document.addEventListener("contextmenu",e=>{__dwCtx.n++;__dwCtx.last=(e.target&&e.target.className)||"";},true);addEventListener("pointerdown",e=>{__dwCtx.down+=e.button+"@"+Math.round(e.clientX)+","+Math.round(e.clientY)+" ";},true);addEventListener("pointerup",e=>{__dwCtx.up+=e.button+" ";},true);}'
