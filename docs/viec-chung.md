@@ -7,7 +7,7 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/sidebar.js`, `ui/settings.js`, `ui/settings.*`, `src/shell.rs` (chỉ bọc chữ): giữ cho việc giao diện tiếng Anh (việc 1) đến khi PR 3 gộp xong.
+- `ui/sidebar.js`, `ui/settings.js`, `ui/settings.*`, `src/shell.rs`, `src/handlers.rs`, `src/import.rs`, `src/keys.rs`, `src/update.rs` (chỉ bọc chữ): giữ cho việc giao diện tiếng Anh (việc 1) đến khi PR 3 gộp xong. Claude không sửa các file này trong lúc đó.
 
 ## Codex: nhận được ngay (làm song song được)
 
@@ -15,7 +15,7 @@ Chưa có việc mới. Việc kế tiếp nằm ở hàng đợi giao diện b�
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 2** (nhận được ngay; PR 1 đã gộp). Việc kế tiếp sau việc 1: việc 2.
+Đang mở: **việc 1, giao diện tiếng Anh, PR 2** (nhận được ngay: PR 1 và gói Microsoft Store đã gộp; làm trên `fix-update` mới nhất). Việc kế tiếp sau việc 1: việc 2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
@@ -33,6 +33,7 @@ PR 2: Cài đặt và phần Rust
 - Thêm ô chọn "Ngôn ngữ" ở Cài đặt > Chung: Tiếng Việt, English. Đổi xong thì báo cần khởi động lại Deskway.
 - Bản Microsoft Store (`crate::store::packaged()` là true): Cài đặt > Cập nhật chỉ ghi phiên bản và câu "Microsoft Store tự cập nhật Deskway", ẩn nút Kiểm tra, Kênh cập nhật và Tự tải bản mới. Bản thường giữ nguyên.
 - Không dịch nhật ký, lời in ra cho CI, tên lệnh và chuỗi mà bài thử trong `ci/` tìm đúng chữ. Phân vân thì để nguyên và ghi trong PR.
+- `src/handlers.rs`: đoạn JS đổi màu trang cảnh báo chứng chỉ (`restyle`) và đoạn thay trang lỗi không có chữ cho người dùng, để nguyên. Chữ trên trang lỗi nằm ở `ui/error.html` (đã chuyển ở PR 1).
 
 PR 3: thanh bên
 - File: `ui/sidebar.*` (khoảng 300 câu), thêm vào bảng tiếng Anh
@@ -84,12 +85,12 @@ PR 3: thanh bên
 - Nội dung: lần đầu dùng chia màn hình, xem nhanh (Shift+click), mặt bàn thì hiện một gợi ý ngắn, đóng rồi thì không hiện lại.
 
 ## Claude: đợt đang làm
-- Ghép theme Frost và Calm Workspace (đã ghép vào `fix-update`), sửa lỗi cũ ở cả hai theme.
-- Gói Microsoft Store đã gộp (bản thường chỉ thêm phép kiểm có phải gói Store).
-- Các bản sửa đã có: thanh lệnh nổi, trang lỗi, riêng tư không để lại dấu vết, liên kết lúc Deskway đang tắt, thư viện C++ đi kèm.
-- Đo RAM với hồ sơ đã dùng, thử đầy đủ trên Windows, rồi hỏi trước khi phát hành.
+- Đợt 3 đã phát hành (0.2.163, nay là bản ổn định).
+- Đợt 4 đã ở `fix-update` và qua bài thử Windows, chờ phát hành cùng PR 2 tiếng Anh: dọn một lần dấu vết riêng tư bản cũ để lại, trang cảnh báo chứng chỉ mang màu Deskway, bài thử Windows chạy song song.
+- Trong lúc chờ PR: không thêm tính năng, không sửa file đang giữ cho việc 1.
 
 ## Đã xong
+- Đợt 3 phát hành thành 0.2.163 (bản ổn định).
 - Giao diện tiếng Anh PR 1 (PR #7): đã gộp; hồ sơ mới vẫn bắt đầu bằng tiếng Việt (NEW_PROFILE_FOLLOWS_WINDOWS = false) cho tới khi PR 3 xong, PR 3 bật lại.
 - Kiểm thử phần nhập dữ liệu (PR #5) và mô hình tab, phím tắt (PR #6): đã gộp. Lỗi tìm ra, chưa sửa: temp_copy dùng lại file -wal của hồ sơ trước; đặt phím tắt trùng thì hai lệnh cùng một tổ hợp; tạo đảo một tab nhưng kiểm tra coi đảo dưới hai tab là lỗi.
 - Gói AI điều khiển trình duyệt: đã gộp vào đợt này.
