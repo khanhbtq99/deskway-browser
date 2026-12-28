@@ -1306,6 +1306,87 @@ mod tests {
     use super::*;
 
     #[test]
+    fn move_active_tab_into_another_spaces_island() {
+        let mut s = Session::new();
+        let from = s.active_space;
+        let tab = s.open_tab("https://a.example/", None, true);
+        let to = s.add_space("Đích", "work", "blue");
+        s.active_space = to;
+        let other = s.open_tab("https://b.example/", None, true);
+        let island = s.group(&[other], "Đích").unwrap();
+
+        s.move_tab(tab, to, Target::Island { island, index: 0 });
+        assert!(s.order(from).is_empty());
+        assert_eq!(s.space(from).unwrap().active, None);
+        assert_eq!(s.active_tab(), Some(other));
+        assert_eq!(s.island_tabs(island), vec![tab, other]);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn moving_parent_island_keeps_child_and_leaves_unrelated_tab() {
+        let mut s = Session::new();
+        let from = s.active_space;
+        let to = s.add_space("Đích", "work", "blue");
+        let a = s.open_tab("https://a.example/", None, true);
+        let b = s.open_tab("https://b.example/", None, true);
+        let c = s.open_tab("https://c.example/", None, true);
+        let d = s.open_tab("https://d.example/", None, false);
+        let e = s.open_tab("https://e.example/", None, false);
+        let parent = s.group(&[a, d], "Cha").unwrap();
+        let child = s.group(&[b, e], "Con").unwrap();
+        assert!(s.set_island_parent(child, Some(parent)));
+
+        s.move_island(parent, to);
+        assert_eq!(s.order(from), vec![c]);
+        assert_eq!(s.space_of(a), Some(to));
+        assert_eq!(s.space_of(b), Some(to));
+        assert_eq!(s.island_tabs(parent), vec![a, d]);
+        assert_eq!(s.island_tabs(child), vec![b, e]);
+        assert_eq!(s.island_mut(child).unwrap().parent, Some(parent));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn pinned_tab_survives_clear_and_unpins_once() {
+        let mut s = Session::new();
+        let tab = s.open_tab("https://a.example/", None, true);
+        s.pin(tab, true);
+        s.pin(tab, true);
+        s.open_tab("https://b.example/", None, true);
+        s.clear_loose().unwrap();
+        assert_eq!(s.current().pinned, vec![tab]);
+        assert_eq!(s.tabs[&tab].pin_url, "https://a.example/");
+
+        s.pin(tab, false);
+        assert!(s.current().pinned.is_empty());
+        assert!(s.tabs[&tab].pin_url.is_empty());
+        assert_eq!(s.loose_tabs(s.active_space), vec![tab]);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn snapshot_omits_private_pins_without_changing_live_session() {
+        let mut s = Session::new();
+        let public = s.open_tab("https://a.example/", None, true);
+        s.pin(public, true);
+        let private = s.add_space("Riêng tư", "private", "violet");
+        s.space_mut(private).unwrap().profile = "private".into();
+        s.active_space = private;
+        let hidden = s.open_tab("https://b.example/", None, true);
+        s.pin(hidden, true);
+
+        let saved = s.without_private();
+        assert!(saved.is_pinned(public));
+        assert!(!saved.tabs.contains_key(&hidden));
+        assert!(saved.space(private).is_none());
+        assert_ne!(saved.active_space, private);
+        saved.check().unwrap();
+        assert_eq!(s.active_tab(), Some(hidden));
+        assert!(s.is_pinned(hidden));
+    }
+
+    #[test]
     fn live_folder_adds_new_entries_once() {
         let mut s = Session::new();
         let a = s.open_tab("https://x.vn/a", None, true);
