@@ -7,7 +7,7 @@
   document.head.append(css);
   let btn = null, driven = null, open = false;
   const paint = () => {
-    if (btn) { btn.style.color = open ? "var(--accent)" : ""; btn.title = driven ? "AI đang làm. Bấm để đóng bảng AI và dừng" : "Bảng AI (Ctrl+Shift+A)"; }
+    if (btn) { btn.style.color = open ? "var(--accent)" : ""; btn.title = driven ? T("AI đang làm. Bấm để đóng bảng AI và dừng") : T("Bảng AI (Ctrl+Shift+A)"); }
     // Tab AI đang điều khiển: vạch và nhãn màu nhấn. Dùng quy tắc CSS theo mã tab nên thanh bên vẽ lại vẫn còn.
     css.textContent = driven == null ? "" : `.tab[data-tab="${+driven}"]{box-shadow:inset 0 0 0 1.5px var(--accent)!important}.tab[data-tab="${+driven}"] .title::before{content:"AI";display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;background:var(--accent);color:var(--on-accent);font-size:11px;line-height:16px;font-weight:600}`;
   };

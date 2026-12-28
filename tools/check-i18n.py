@@ -9,6 +9,7 @@ FILES = [
     "ui/newtab.html", "ui/blocked.html", "ui/error.html",
     "ui/library.html", "ui/library.js", "ui/safety.js",
     "ui/settings.html", "ui/settings.js",
+    "ui/sidebar.html", "ui/sidebar.js", "ui/ai-mark.js",
 ]
 RUST_FILES = ["src/shell.rs", "src/handlers.rs", "src/import.rs", "src/keys.rs", "src/update.rs"]
 VI = re.compile(r"[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]")
@@ -36,7 +37,9 @@ def check():
     for path in FILES:
         source = COMMENTS.sub(blank, read(path))
         for match in CALL.finditer(source):
-            fn, _, key = match.groups()
+            fn, quote, key = match.groups()
+            if quote == '"':
+                key = json.loads('"' + key + '"')
             table = errors if path == "ui/error.html" else tables["tr" if fn == "trf" else fn]
             line = source.count("\n", 0, match.start()) + 1
             if not table.get(key):
@@ -44,6 +47,10 @@ def check():
             elif sorted(SLOT.findall(key)) != sorted(SLOT.findall(table[key])):
                 yield f"{path}:{line} sai chỗ trống: {key}"
         for line, text in enumerate(CALL.sub(blank, source).splitlines(), 1):
+            if path == "ui/sidebar.js":
+                # Tên thương hiệu và phép bỏ dấu để tìm lệnh, không phải chữ giao diện.
+                text = text.replace('"Cốc Cốc"', '').replace('"Shopee Việt Nam"', '')
+                text = text.replace('/đ/g', '').replace('/Đ/g', '')
             if VI.search(text):
                 yield f"{path}:{line} chưa bọc: {text.strip()}"
 
