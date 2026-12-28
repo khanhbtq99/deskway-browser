@@ -121,6 +121,7 @@ pub fn install_ui() -> String {
         }
     }
     let _ = std::fs::create_dir_all(dir.join("fonts"));
+    let _ = std::fs::create_dir_all(dir.join("icons"));
     for (name, body) in crate::ui::FONTS {
         let path = dir.join(name);
         if std::fs::read(&path).map(|b| b != *body).unwrap_or(true) {
@@ -200,6 +201,12 @@ pub fn is_ui_page(url: &str, sidebar_url: &str) -> bool {
     let base = sidebar_url.trim_end_matches("sidebar.html");
     let path = url.split(['?', '#']).next().unwrap_or("");
     path == sidebar_url || path == format!("{base}settings.html") || path == format!("{base}library.html") || path == format!("{base}ai.html")
+}
+
+fn apply_safety(s: &crate::settings::Settings) {
+    crate::safety::set_enabled(s.safe_browsing);
+    crate::safety::set_downloads(s.safe_downloads);
+    crate::safety::set_always_ok(s.safe_sites.iter().cloned());
 }
 
 pub fn newtab_url() -> String {
@@ -294,7 +301,8 @@ fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
 }
 
 /// Ô của từng trang trong khung nội dung rộng `w`, cao `h`: thẻ cách mép 8 px, phía giáp thanh bên không chừa.
-fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
+/// `ratio`: phần của trang đầu khi chia đúng hai trang (0,5 là bằng nhau); mỗi trang giữ ít nhất MIN_PANE.
+fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool, ratio: f32) -> Vec<Rect> {
     let (x0, y0) = (if right { CARD_GAP } else { 0 }, top_inset());
     let (w, h) = ((w - CARD_GAP).max(1), (h - top_inset() - CARD_GAP).max(1));
     if n <= 1 {
@@ -302,6 +310,12 @@ fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
     }
     let n32 = n as i32;
     let split = |len: i32, i: i32| -> (i32, i32) {
+        if n32 == 2 {
+            let free = len - CARD_GAP;
+            let lo = MIN_PANE.min(free / 2);
+            let a = ((free as f32 * ratio).round() as i32).clamp(lo, free - lo);
+            return if i == 0 { (0, a) } else { (a + CARD_GAP, free - a) };
+        }
         let each = (len - CARD_GAP * (n32 - 1)) / n32;
         let start = i * (each + CARD_GAP);
         let size = if i == n32 - 1 { len - start } else { each };
@@ -312,6 +326,21 @@ fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool) -> Vec<Rect> {
         2 if n >= 3 => grid_rects(n, x0, y0, w, h, (w - CARD_GAP) / 2, (h - CARD_GAP) / 2),
         _ => (0..n32).map(|i| { let (s, sz) = split(w, i); Rect { x: x0 + s, y: y0, width: sz, height: h } }).collect(),
     }
+}
+
+/// Trang hẹp hơn cỡ này (px) thì nhiều trang web bắt đầu cắt menu, đẩy chữ ra ngoài: thanh bên tạm thu lại.
+const NARROW_PANE: i32 = 600;
+/// Kéo vách giữa hai trang: không trang nào nhỏ hơn cỡ này.
+const MIN_PANE: i32 = 240;
+
+/// Bề ngang trung bình một trang khi chia, theo bề ngang cửa sổ và thanh bên. None: chỉ có một cột.
+fn pane_width(n: usize, mode: u8, window: i32, sidebar: i32) -> Option<i32> {
+    let cols = match (n, mode) {
+        (0 | 1, _) | (_, 1) => return None,
+        (n, 2) if n >= 3 => 2,
+        (n, _) => n as i32,
+    };
+    Some((window - sidebar - CARD_GAP * cols) / cols)
 }
 
 /// Ô lưới chia màn hình: 3 ô thì ô đầu cao hết bên trái, 4 ô thì 2×2.
@@ -420,6 +449,34 @@ fn perm_names(bits: u32, media: bool) -> Vec<&'static str> {
     if v.is_empty() { vec!["quyền khác"] } else { v }
 }
 
+/// Bit quyền (cef_permission_request_types_t) sang loại cài đặt trang của Chromium, để trả về "hỏi lại".
+fn content_types(bits: u32) -> Vec<ContentSettingTypes> {
+    use ContentSettingTypes as T;
+    let table: [(u32, T); 19] = [
+        (1, T::AR), (2, T::CAMERA_PAN_TILT_ZOOM), (4, T::MEDIASTREAM_CAMERA), (16, T::CLIPBOARD_READ_WRITE), (128, T::LOCAL_FONTS),
+        (256, T::GEOLOCATION), (2048, T::IDLE_DETECTION), (4096, T::MEDIASTREAM_MIC), (8192, T::MIDI_SYSEX), (16384, T::AUTOMATIC_DOWNLOADS),
+        (32768, T::NOTIFICATIONS), (65536, T::KEYBOARD_LOCK), (131072, T::POINTER_LOCK), (262144, T::PROTECTED_MEDIA_IDENTIFIER),
+        (1 << 20, T::STORAGE_ACCESS), (1 << 21, T::VR), (1 << 23, T::WINDOW_MANAGEMENT), (1 << 28, T::SENSORS), (16777216, T::FILE_SYSTEM_WRITE_GUARD),
+    ];
+    table.into_iter().filter(|(b, _)| bits & b != 0).map(|(_, t)| t).collect()
+}
+
+/// "https://a.vn:8443" của một địa chỉ (cùng dạng với origin trang gửi khi xin quyền, bỏ dấu / cuối).
+fn origin_of(url: &str) -> String {
+    url::Url::parse(url).map(|u| u.origin().ascii_serialization()).unwrap_or_default()
+}
+
+/// Quyền đã cho "lần này", còn hiệu lực khi còn tab đang mở trang đó.
+struct OnceGrant {
+    profile: String,
+    /// Trang ở thanh địa chỉ lúc cho phép.
+    top: String,
+    origin: String,
+    bits: u32,
+    /// Hỏi từ khung xem nhanh: hết khi đóng khung.
+    peek: bool,
+}
+
 pub struct Shell {
     pub session: Session,
     pub settings: Settings,
@@ -430,9 +487,15 @@ pub struct Shell {
     /// Góc bo của khung trang: lớp nổi nhỏ ở bốn góc mỗi trang, vẽ phần ngoài cung tròn bằng màu nền
     /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
     corners: Vec<(u8, u32, OverlayController)>,
+    corners_dead: Vec<OverlayController>,
+    corner_build_pending: bool,
+    corner_build_now: bool,
     /// Khung bo tròn có bóng và lớp làm tối do trang vẽ dưới thanh lệnh nổi (lần đặt gần nhất).
     bar_halo: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
     halo_tabs: std::cell::RefCell<Vec<TabId>>,
+    /// Khung đã vẽ ở từng trang: (vị trí khung trong trang theo px của trang x10). Trang chuyển chỗ, đổi mức phóng to
+    /// hay tải lại thì vẽ lại, để khung bo tròn luôn nằm đúng dưới thanh lệnh.
+    halo_done: std::cell::RefCell<HashMap<TabId, (i64, i64, i64, i64, bool)>>,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -463,6 +526,11 @@ pub struct Shell {
     split: Vec<TabId>,
     /// 0: cạnh nhau theo cột, 1: chồng theo hàng, 2: lưới.
     split_mode: u8,
+    /// Tỉ lệ người dùng đã kéo cho một cặp trang: (phần của trang đầu, trang đầu, trang sau).
+    split_ratio: (f32, TabId, TabId),
+    /// Thanh bên đang tự thu còn cột biểu tượng vì hai trang quá hẹp; người dùng bảo giữ lại thì thôi tới hết lần chia.
+    split_fold: bool,
+    split_keep: bool,
     /// Đang gỡ phím tắt để trang cài đặt bắt tổ hợp mới.
     keys_capture: bool,
     tab_client: Client,
@@ -501,6 +569,10 @@ pub struct Shell {
     test_notes: HashMap<String, String>,
     /// Không gian vừa xoá ở màn quản lý, để Hoàn tác.
     removed_space: Option<(usize, crate::model::Space, Vec<crate::model::Tab>)>,
+    /// Lần Dọn gần nhất (hoàn tác được) và trang trống tự mở khi không gian hết tab.
+    cleared: Option<(crate::model::Cleared, Option<TabId>)>,
+    /// Quyền đã cho "lần này", đang còn hiệu lực.
+    once: Vec<OnceGrant>,
     next_prompt: u64,
     peek_view: Option<(BrowserView, OverlayController, String)>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
@@ -580,6 +652,11 @@ struct WinCtx {
     root_layout: Option<BoxLayout>,
     split: Vec<TabId>,
     split_mode: u8,
+    /// Tỉ lệ người dùng đã kéo cho một cặp trang: (phần của trang đầu, trang đầu, trang sau).
+    split_ratio: (f32, TabId, TabId),
+    /// Thanh bên đang tự thu còn cột biểu tượng vì hai trang quá hẹp; người dùng bảo giữ lại thì thôi tới hết lần chia.
+    split_fold: bool,
+    split_keep: bool,
     peek: bool,
     center_bar: bool,
     prev_visible: Vec<TabId>,
@@ -631,6 +708,7 @@ pub fn start() {
     let profile = profile();
     let settings = crate::settings_global().clone();
     crate::blocker::set_enabled(settings.adblock);
+    apply_safety(&settings);
     crate::blocker::set_allowlist(settings.allow_sites.clone());
     crate::blocker::load_in_background(profile.clone(), settings.lists.clone());
     let start_w = if settings.compact { HOVER_STRIP } else if settings.sidebar_icons { ICON_STRIP } else { settings.sidebar_width };
@@ -672,8 +750,12 @@ pub fn start() {
         sidebar: None,
         content: None,
         corners: Vec::new(),
+        corners_dead: Vec::new(),
+        corner_build_pending: false,
+        corner_build_now: false,
         bar_halo: std::cell::Cell::new(None),
         halo_tabs: std::cell::RefCell::new(Vec::new()),
+        halo_done: std::cell::RefCell::new(HashMap::new()),
         slot: None,
         drag_regions: vec![],
         content_layout: None,
@@ -694,6 +776,9 @@ pub fn start() {
         vault: None,
         split: vec![],
         split_mode: 0,
+        split_ratio: (0.5, 0, 0),
+        split_fold: false,
+        split_keep: false,
         keys_capture: false,
         tab_client: handlers::tab_client(),
         ui_client: handlers::ui_client(),
@@ -719,6 +804,8 @@ pub fn start() {
         quit_now: false,
         test_notes: HashMap::new(),
         removed_space: None,
+        cleared: None,
+        once: vec![],
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
@@ -780,7 +867,7 @@ fn schedule_update_check(delay: i64) {
     post_ui_delayed(delay, || {
         defer(|sh| {
             if sh.settings.auto_update {
-                sh.check_update();
+                sh.check_update(false);
             }
         });
         schedule_update_check(6 * 3600 * 1000);
@@ -809,6 +896,7 @@ impl Shell {
     // ---------------- Dựng cửa sổ ----------------
 
     pub fn on_window_created(&mut self, window: Window) {
+        self.drop_leftover_once("");
         self.build_window(window);
 
         // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
@@ -914,6 +1002,9 @@ impl Shell {
         std::mem::swap(&mut self.root_layout, &mut c.root_layout);
         std::mem::swap(&mut self.split, &mut c.split);
         std::mem::swap(&mut self.split_mode, &mut c.split_mode);
+        std::mem::swap(&mut self.split_ratio, &mut c.split_ratio);
+        std::mem::swap(&mut self.split_fold, &mut c.split_fold);
+        std::mem::swap(&mut self.split_keep, &mut c.split_keep);
         std::mem::swap(&mut self.peek, &mut c.peek);
         std::mem::swap(&mut self.center_bar, &mut c.center_bar);
         std::mem::swap(&mut self.pops, &mut c.pops);
@@ -1807,6 +1898,8 @@ impl Shell {
             panel: self.panel_open,
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
+            split_fold: self.split_fold,
+            split_div: self.visible_tabs().len() == 2,
             detached: self.detached.keys().copied().collect(),
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
@@ -1823,6 +1916,8 @@ impl Shell {
         v["mem_entries"] = serde_json::json!(self.mem.len());
         v["desk"] = serde_json::json!(self.desk);
         // Chỗ cột nút xem nhanh (toạ độ trong cửa sổ), để bài thử bấm chuột thật vào từng nút.
+        v["file_cards"] = serde_json::json!(crate::guard::cards());
+        v["dl"] = serde_json::to_value(&self.downloads).unwrap_or_default();
         v["peek_open"] = serde_json::json!(self.peek_view.is_some());
         if let Some(c) = self.peek_extra.first() {
             let b = c.bounds();
@@ -1845,6 +1940,9 @@ impl Shell {
             "active_space": self.session.active_space,
             "space_profiles": self.session.spaces.iter().map(|s| (s.id, s.profile.clone(), s.locked)).collect::<Vec<_>>(),
             "windows": 1 + self.wins.len(),
+            "bar_open": self.center_bar,
+            "bar_rect": self.bar_halo.get().map(|(x, y, w, h)| vec![x, y, w, h]),
+            "halo_stale": self.halo_stale(),
             "cur_win": self.cur_win,
             "win_spaces": self.wins.iter().map(|(id, c)| (*id, c.space)).collect::<Vec<_>>(),
             "view_win": self.view_win.iter().map(|(t, w)| (*t, *w)).collect::<Vec<_>>(),
@@ -1936,7 +2034,7 @@ impl Shell {
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             return;
         }
-        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right);
+        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
         for (t, r) in visible.iter().zip(rects.iter()) {
             if let Some(view) = self.live.get(t) {
                 let v = View::from(view);
@@ -1947,6 +2045,73 @@ impl Shell {
             }
         }
         self.place_corners(visible);
+        self.place_div(visible);
+        // Trang vừa chuyển chỗ (thanh địa chỉ trên trang, chia màn hình, đổi cỡ cửa sổ): khung dưới thanh lệnh theo.
+        self.apply_halo();
+    }
+
+    /// Tỉ lệ của cặp trang đang hiện (đổi chỗ hai trang thì tỉ lệ đi theo trang). Cặp khác: bằng nhau.
+    fn ratio_of(&self, visible: &[TabId]) -> f32 {
+        let (r, a, b) = self.split_ratio;
+        match visible {
+            [x, y] if (*x, *y) == (a, b) => r,
+            [x, y] if (*x, *y) == (b, a) => 1.0 - r,
+            _ => 0.5,
+        }
+    }
+
+    /// Vách giữa hai trang: một cửa sổ con mảnh của thanh bên nằm đúng khe giữa, kéo để đổi tỉ lệ.
+    fn place_div(&self, visible: &[TabId]) {
+        let (Some(p), Some(w), Some(ct)) = (self.pops.iter().find(|p| p.name == "dw-div"), &self.window, &self.content) else { return };
+        let hide = !p.shown || visible.len() != 2 || self.desk || self.peek || self.center_bar || self.peek_view.is_some() || self.panel_open.is_some() || w.is_fullscreen() != 0;
+        if hide {
+            if p.ctrl.is_visible() != 0 {
+                p.ctrl.set_visible(0);
+            }
+            return;
+        }
+        let v = View::from(ct);
+        let (b, o) = (v.bounds(), Self::view_origin_in_window(w, &v));
+        let r = pane_rects(2, self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
+        let at = if self.split_mode == 1 {
+            Rect { x: o.x + r[0].x, y: o.y + r[0].y + r[0].height, width: r[0].width, height: CARD_GAP }
+        } else {
+            Rect { x: o.x + r[0].x + r[0].width, y: o.y + r[0].y, width: CARD_GAP, height: r[0].height }
+        };
+        let cur = p.ctrl.bounds();
+        if (cur.x, cur.y, cur.width, cur.height) != (at.x, at.y, at.width, at.height) {
+            p.ctrl.set_bounds(Some(&at));
+        }
+        if p.ctrl.is_visible() == 0 {
+            p.ctrl.set_visible(1);
+        }
+    }
+
+    /// Chia cột trên cửa sổ hẹp: thanh bên tạm còn cột biểu tượng để hai trang đủ rộng; rời màn hình chia thì trở lại.
+    fn update_split_fold(&mut self, visible: &[TabId]) {
+        if self.split.is_empty() {
+            self.split_keep = false;
+        }
+        let Some(w) = &self.window else { return };
+        let st = &self.settings;
+        let want = st.split_fold
+            && !self.split_keep
+            && !st.compact
+            && !st.sidebar_icons
+            && pane_width(visible.len(), self.split_mode, w.size().width, st.sidebar_width.clamp(200, 420)).map(|p| p < NARROW_PANE).unwrap_or(false);
+        if want != self.split_fold {
+            self.split_fold = want;
+            if !want && !st.compact && !st.sidebar_icons {
+                // Hết thu trong lúc thanh bên đang bung ra đè lên trang: nó trở về chỗ thường, không còn là lớp nổi.
+                self.peek = false;
+            }
+            self.apply_sidebar_width();
+        }
+    }
+
+    /// Thanh bên chỉ còn cột biểu tượng: do người dùng chọn, hay tạm thời vì đang chia màn hình hẹp.
+    fn icons_only(&self) -> bool {
+        self.settings.sidebar_icons || self.split_fold
     }
 
     /// Góc trên trái của một view, tính theo toạ độ cửa sổ (như vị trí lớp nổi).
@@ -1960,6 +2125,27 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 /// Bo góc khung trang (Khánh: "để vuông góc trông hơi thô"). Mỗi trang đang hiện có bốn lớp nổi
     /// CORNER_R px ở bốn góc, vẽ phần ngoài cung tròn bằng đúng màu nền quanh trang (khử răng cưa, ảnh 1x và 2x).
     /// Ẩn khi toàn màn hình, khi mặt bàn mở và khi thanh bên nổi đè lên trang.
+    /// Thêm hay gỡ lớp nổi góc bo chỉ ở một lượt riêng của vòng sự kiện, không bao giờ giữa lúc Chromium đang
+    /// xếp bố cục (on_layout_changed): cả AddChildView lẫn RemoveChildView lúc đó đều làm Chromium dừng hẳn.
+    fn schedule_corner_build(&mut self) {
+        if self.corner_build_pending {
+            return;
+        }
+        self.corner_build_pending = true;
+        post_ui(|| {
+            defer(|sh| {
+                sh.corner_build_pending = false;
+                for oc in sh.corners_dead.drain(..) {
+                    oc.destroy();
+                }
+                sh.corner_build_now = true;
+                let v = sh.visible_tabs();
+                sh.place_corners(&v);
+                sh.corner_build_now = false;
+            })
+        });
+    }
+
     fn place_corners(&mut self, visible: &[TabId]) {
         let Some(w) = self.window.clone() else { return };
         let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar;
@@ -1981,16 +2167,26 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         let rgb = self.chrome_rgb;
         // Bỏ lớp nổi khác màu nền (đổi giao diện sáng tối) để tạo lại với ảnh đúng màu.
+        // Hàm này có thể chạy giữa lúc Chromium đang xếp bố cục (on_layout_changed); gỡ lớp nổi lúc đó
+        // làm Chromium dừng hẳn (CHECK trong View::DoRemoveChildView). Nên chỉ ẩn, gỡ ở lượt sau.
         if self.corners.iter().any(|(_, c, _)| *c != rgb) {
             for (_, _, oc) in self.corners.drain(..) {
-                oc.destroy();
+                if oc.is_visible() != 0 {
+                    oc.set_visible(0);
+                }
+                self.corners_dead.push(oc);
             }
+            self.schedule_corner_build();
         }
         let mut used = vec![false; self.corners.len()];
         for (k, r) in want {
             let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].0 == k) {
                 Some(i) => i,
                 None => {
+                    if !self.corner_build_now {
+                        self.schedule_corner_build();
+                        continue;
+                    }
                     let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(k)), Some(&cs(""))) else { continue };
                     let png1 = corner_png(rgb, k, CORNER_R as u32);
                     let png2 = corner_png(rgb, k, 2 * CORNER_R as u32);
@@ -2054,6 +2250,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         // Khung nội dung vừa đổi cỡ: đặt lại các trang sau khi bố cục hộp xếp xong.
         post_ui_delayed(30, || defer(|sh| sh.regrid()));
+        let v = self.visible_tabs();
+        self.update_split_fold(&v);
         self.layout_sidebar();
         self.layout_peek();
         self.layout_panel();
@@ -2239,6 +2437,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         };
         let c = request_context_create_context(Some(&settings), None)?;
         self.contexts.insert(profile.to_string(), c.clone());
+        self.drop_leftover_once(profile);
         Some(c)
     }
 
@@ -2252,6 +2451,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let Some(view) = self.live.remove(&tab) else { return };
         view.set_visible(0);
         let browser = view.browser();
+        // Nhớ số RAM tab đang giữ (chia đều nếu chung tiến trình), để dải RAM nói được đã đỡ bao nhiêu.
+        let held = browser.as_ref().and_then(|b| self.mem.get(&b.identifier())).map(|(pid, mb)| mb / self.mem.values().filter(|(p, _)| p == pid).count().max(1) as u32);
+        if let (Some(mb), Some(t)) = (held, self.session.tabs.get_mut(&tab)) {
+            t.slept_mb = mb;
+        }
         match browser.as_ref().and_then(|b| b.host()) {
             Some(_) => {
                 let id = browser.as_ref().map(|b| b.identifier()).unwrap_or(-1);
@@ -2383,6 +2587,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 view.set_visible(on);
             }
         }
+        self.update_split_fold(&visible);
         self.layout_split(&visible);
         if let Some(active) = self.session.active_tab() {
             if let Some(v) = self.live.get(&active) {
@@ -2458,30 +2663,33 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     /// Kiểm tra và tải bản mới ở luồng nền.
-    pub fn check_update(&mut self) {
+    /// `manual`: người dùng tự bấm Kiểm tra, cho thử lại cả bản đã lỗi trên máy này.
+    pub fn check_update(&mut self, manual: bool) {
         if self.update_busy {
             return;
         }
         let install = crate::update::install_dir();
-        if let Some(r) = crate::update::pending(&install) {
+        let feed = crate::update::feed_for(&self.settings.update_url, &self.settings.update_channel);
+        if let Some(r) = crate::update::pending_for(&install, &feed) {
             self.update_state = serde_json::json!({ "version": crate::update::VERSION, "status": "ready", "new": r.version, "notes": r.notes });
             self.schedule_push();
             self.update_selftest_step();
             return;
         }
-        let feed = crate::update::feed_for(&self.settings.update_url);
         self.update_busy = true;
         self.update_state["status"] = "checking".into();
         self.schedule_push();
         std::thread::spawn(move || {
             // Lỗi bất ngờ trong luồng tải không được làm kẹt trạng thái "đang kiểm tra" mãi mãi.
-            let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed))
+            let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed, manual))
                 .unwrap_or_else(|_| Err("lỗi bất ngờ khi tải bản mới".into()));
             post_ui(move || defer(move |sh| {
                 sh.update_busy = false;
                 let v = crate::update::VERSION;
                 sh.update_state = match r {
                     Ok(crate::update::Check::Disabled(why)) => serde_json::json!({ "version": v, "status": "off", "message": why }),
+                    Ok(crate::update::Check::Ahead(s)) => serde_json::json!({ "version": v, "status": "ahead", "new": s }),
+                    Ok(crate::update::Check::Held(s)) => serde_json::json!({ "version": v, "status": "held", "new": s }),
                     Ok(crate::update::Check::UpToDate) => serde_json::json!({ "version": v, "status": "latest" }),
                     Ok(crate::update::Check::Ready(r)) => serde_json::json!({ "version": v, "status": "ready", "new": r.version, "notes": r.notes, "mb": r.bytes / 1_048_576 }),
                     Err(e) => serde_json::json!({ "version": v, "status": "error", "message": e }),
@@ -2792,7 +3000,13 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     pub fn on_url(&mut self, browser_id: i32, url: String) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Trang cảnh báo: thanh địa chỉ, phiên lưu giữ địa chỉ trang bị chặn, không phải file của Deskway.
+        let blocked = crate::safety::original_of(&url);
         if let Some(t) = self.session.tabs.get_mut(&tab) {
+            if blocked.is_some() {
+                t.favicon.clear();
+            }
+            let url = blocked.unwrap_or(url);
             // Không lưu địa chỉ file của trang tab mới.
             t.url = if url == newtab_url() { String::new() } else { url };
         }
@@ -2808,7 +3022,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             visit = Some(t.url.clone());
         }
         if let Some(url) = visit {
-            if self.session.profile_of(tab) != "private" {
+            if self.session.profile_of(tab) != "private" && crate::safety::block(&url).is_none() {
                 self.session.record_visit(&url, &title);
             }
         }
@@ -2995,6 +3209,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
     pub fn on_main_load_start(&mut self, browser_id: i32) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        self.halo_done.borrow_mut().remove(&tab);
         self.loaded_ui.remove(&tab);
         *self.nav_gen.entry(tab).or_insert(0) += 1;
         if let Some(t) = self.session.tabs.get_mut(&tab) {
@@ -3014,6 +3229,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// trừ khi trang đã sang địa chỉ khác trong lúc đó.
     pub fn on_main_dcl(&mut self, browser_id: i32) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Trang mới dựng xong: khung dưới thanh lệnh (nếu đang mở) đã mất theo trang cũ, vẽ lại.
+        self.halo_done.borrow_mut().remove(&tab);
+        self.apply_halo();
         let g = self.nav_gen.get(&tab).copied().unwrap_or(0);
         post_ui_delayed(5000, move || defer(move |sh| {
             if sh.nav_gen.get(&tab).copied().unwrap_or(0) == g {
@@ -3213,13 +3431,38 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     // ---------------- Tải xuống ----------------
 
-    pub fn on_download(&mut self, d: Download, cb: Option<DownloadItemCallback>) {
+    /// Đóng khung xem nhanh nếu trình duyệt này là khung đó.
+    pub fn close_peek_of(&mut self, browser: i32) -> bool {
+        let is = self.peek_view.as_ref().and_then(|(v, _, _)| v.browser()).is_some_and(|b| b.identifier() == browser);
+        if is {
+            self.close_peek();
+        }
+        is
+    }
+
+    /// "Không cảnh báo trang này nữa" trên trang cảnh báo.
+    pub fn safe_site(&mut self, site: String) {
+        if !self.settings.safe_sites.contains(&site) {
+            self.settings.safe_sites.push(site);
+            crate::set_settings_global(self.settings.clone());
+            apply_safety(&self.settings);
+            self.schedule_save();
+        }
+    }
+
+    pub fn on_download(&mut self, mut d: Download, cb: Option<DownloadItemCallback>) {
+        crate::guard::mark(&mut d);
         if let Some(cb) = cb {
             self.download_cbs.insert(d.id, cb);
         }
-        let done = d.state != "running" && d.state != "paused";
+        let done = d.state != "running" && d.state != "paused" && d.state != "held";
         if done {
             self.download_cbs.remove(&d.id);
+        }
+        // File đã chọn "Bỏ" khi chưa có tên: không để lại một dòng trống trong danh sách.
+        if d.state == "canceled" && d.name.is_empty() && d.path.is_empty() {
+            self.downloads.retain(|x| x.id != d.id);
+            return self.schedule_push();
         }
         match self.downloads.iter_mut().find(|x| x.id == d.id) {
             Some(x) => *x = d,
@@ -3302,9 +3545,25 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             PromptCb::Media(cb) => {
                 if allow { cb.cont(p.perms) } else { cb.cancel() }
             }
-            PromptCb::Prompt(cb) => cb.cont(if allow { PermissionRequestResult::ACCEPT } else { PermissionRequestResult::DENY }),
+            // "Để sau" (nút ×): chỉ đóng thẻ. DENY thì Chromium ghi nhớ là chặn và trang không bao giờ hỏi lại.
+            PromptCb::Prompt(cb) => cb.cont(match (allow, remember) {
+                (true, _) => PermissionRequestResult::ACCEPT,
+                (false, true) => PermissionRequestResult::DENY,
+                (false, false) => PermissionRequestResult::DISMISS,
+            }),
         }
-        if remember {
+        let prof = p.tab.map(|t| self.session.profile_of(t)).unwrap_or_default();
+        if allow && !remember && !p.media {
+            // Chromium ghi nhớ mọi lần ACCEPT; "lần này" thì Deskway thu lại khi không còn tab nào mở trang đó.
+            let top = p.tab.and_then(|t| self.session.tabs.get(&t)).map(|t| origin_of(&t.url)).unwrap_or_default();
+            if prof != "private" {
+                self.settings.once_permissions.push((prof.clone(), p.origin.clone(), p.perms));
+                self.settings.save(&profile());
+            }
+            self.once.push(OnceGrant { profile: prof.clone(), top, origin: p.origin.clone(), bits: p.perms, peek: p.tab.is_none() });
+        }
+        // Không gian riêng tư: không ghi trang nào xuống đĩa (Chromium vẫn nhớ trong phiên đó).
+        if remember && prof != "private" {
             let general = if p.media {
                 (if p.perms & 1 != 0 { 4096 } else { 0 }) | (if p.perms & 2 != 0 { 4 } else { 0 }) | (if p.perms & 12 != 0 { 1 << 31 } else { 0 })
             } else {
@@ -3321,6 +3580,55 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             self.settings.save(&profile());
         }
         self.schedule_push();
+    }
+
+    /// Trả quyền của một trang về "hỏi lại" trong Chromium.
+    fn reset_permission(&mut self, prof: &str, origin: &str, bits: u32) {
+        let ctx = if prof.is_empty() { request_context_get_global_context() } else { self.contexts.get(prof).cloned() };
+        let Some(ctx) = ctx else { return };
+        let o = cs(origin);
+        for t in content_types(bits) {
+            ctx.set_content_setting(Some(&o), Some(&o), t, ContentSettingValues::DEFAULT);
+        }
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-perm] hỏi lại {origin} bit {bits}");
+        }
+    }
+
+    /// Thu lại quyền "lần này" khi không còn tab đang chạy nào mở trang đó.
+    fn expire_once(&mut self) {
+        if self.once.is_empty() {
+            return;
+        }
+        let open: HashSet<(String, String)> = self
+            .live
+            .keys()
+            .filter_map(|t| self.session.tabs.get(t))
+            .map(|t| (self.session.profile_of(t.id), origin_of(&t.url)))
+            .collect();
+        let peek = self.peek_view.is_some();
+        let (keep, gone): (Vec<OnceGrant>, Vec<OnceGrant>) =
+            std::mem::take(&mut self.once).into_iter().partition(|g| if g.peek { peek } else { open.contains(&(g.profile.clone(), g.top.clone())) });
+        self.once = keep;
+        if gone.is_empty() {
+            return;
+        }
+        for g in gone {
+            self.reset_permission(&g.profile, &g.origin, g.bits);
+            if let Some(i) = self.settings.once_permissions.iter().position(|(p, o, b)| *p == g.profile && *o == g.origin && *b == g.bits) {
+                self.settings.once_permissions.remove(i);
+            }
+        }
+        self.settings.save(&profile());
+    }
+
+    /// Lần mở trước tắt khi còn quyền "lần này": thu lại trước khi trang nào kịp dùng.
+    fn drop_leftover_once(&mut self, prof: &str) {
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.settings.once_permissions).into_iter().partition(|(p, _, _)| p == prof);
+        self.settings.once_permissions = rest;
+        for (p, o, b) in mine {
+            self.reset_permission(&p, &o, b);
+        }
     }
 
     // ---------------- Xem nhanh (Peek / Glance) ----------------
@@ -3430,6 +3738,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     fn peek_current_url(&self) -> Option<String> {
         let (view, _, first) = self.peek_view.as_ref()?;
         let now = view.browser().and_then(|b| b.main_frame()).map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
+        let now = crate::safety::original_of(&now).unwrap_or(now);
         Some(if now.is_empty() || now == "about:blank" { first.clone() } else { now })
     }
 
@@ -3592,6 +3901,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             BACK => self.handle(Command::Back),
             FORWARD => self.handle(Command::Forward),
             COMPACT => {
+                // Thanh bên đang tự thu vì chia màn hình: phím này trước hết mở nó ra lại.
+                if self.split_fold {
+                    return self.handle(Command::SplitKeepSidebar);
+                }
                 let on = !self.settings.compact;
                 self.handle(Command::Settings { patch: serde_json::json!({ "compact": on }) })
             }
@@ -3744,6 +4057,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let (Ok(dir), Some(s)) = (std::env::var("DESKWAY_SELFTEST"), crate::START.get()) {
                     let _ = std::fs::write(PathBuf::from(dir).join("ready.json"), format!("{{\"sidebar_ready_ms\": {}}}", s.elapsed().as_millis()));
                 }
+                crate::update::ui_ready();
+                if let Some(m) = crate::update::last_failure() {
+                    self.update_state["held"] = true.into();
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&m).unwrap_or_default()));
+                }
                 self.push_now()
             }
             Command::Activate { tab } => {
@@ -3767,23 +4085,48 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::Reattach { tab } => self.reattach(tab),
             Command::Close { tab } => self.close(tab),
             Command::ClearSpace => {
-                let loose: Vec<TabId> = self
-                    .session
-                    .current()
-                    .items
-                    .iter()
-                    .filter_map(|i| if let crate::model::Item::Tab { id } = i { Some(*id) } else { None })
-                    .collect();
+                let loose = self.session.loose_tabs(self.session.current().id);
+                let blank = |sh: &Shell, t: &TabId| sh.session.tabs.get(t).map(|t| t.url.is_empty() || t.url == newtab_url()).unwrap_or(true);
+                // Chỉ còn đúng trang trống đang mở: không có gì để dọn.
+                if loose.is_empty() || (loose.len() == 1 && blank(self, &loose[0])) {
+                    self.ui_call("__dw.toast('Không có tab lẻ nào để dọn')");
+                    return;
+                }
                 // Đóng hết rồi mới hiện tab còn lại, để không đánh thức từng tab sắp bị đóng.
                 for t in loose {
                     self.put_to_sleep(t);
-                    self.session.close_tab(t);
                 }
+                let Some(c) = self.session.clear_loose() else { return };
+                let n = c.tabs.len();
+                let mut filler = None;
                 if self.session.active_tab().is_none() && self.session.current().items.is_empty() && self.session.current().pinned.is_empty() {
-                    self.session.open_tab(&newtab_url(), None, true);
+                    filler = Some(self.session.open_tab(&newtab_url(), None, true));
                 }
+                self.cleared = Some((c, filler));
                 self.show_active();
                 self.schedule_push();
+                self.ui_call(&format!("__dw.cleared({n})"));
+            }
+            Command::ClearUndo => {
+                let Some((c, filler)) = self.cleared.take() else { return };
+                let space = c.space;
+                // Trang trống Deskway tự mở lúc dọn sạch: chưa dùng tới thì bỏ đi.
+                let drop = filler.filter(|t| self.session.tabs.get(t).map(|t| t.url.is_empty() || t.url == newtab_url()).unwrap_or(false));
+                if !self.session.undo_clear(c) {
+                    return;
+                }
+                if let Some(t) = drop {
+                    let (back, cur) = (self.session.space(space).and_then(|s| s.active), self.session.active_space);
+                    self.put_to_sleep(t);
+                    self.session.close_tab(t);
+                    self.session.closed.retain(|x| x.id != t);
+                    if let Some(s) = self.session.space_mut(space) {
+                        s.active = back;
+                    }
+                    self.session.active_space = cur;
+                }
+                self.show_active();
+                self.after_change();
             }
             Command::New { url, background, island } => {
                 let u = url.map(|u| to_url(&u, &self.settings)).filter(|u| !u.is_empty()).unwrap_or_else(newtab_url);
@@ -4059,6 +4402,36 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 }
             }
+            Command::SplitRatio { x, y, done } => {
+                let v = self.visible_tabs();
+                let Some(ct) = self.content.clone() else { return };
+                if let [a, b] = v[..] {
+                    let c = View::from(&ct).bounds_in_screen();
+                    let all = pane_rects(1, 0, c.width, c.height, self.settings.sidebar_right, 0.5)[0].clone();
+                    // Con trỏ ở giữa vách.
+                    let (at, len) = if self.split_mode == 1 { (y - c.y - all.y, all.height) } else { (x - c.x - all.x, all.width) };
+                    let free = (len - CARD_GAP).max(1);
+                    let lo = MIN_PANE.min(free / 2) as f32 / free as f32;
+                    self.split_ratio = (((at - CARD_GAP / 2) as f32 / free as f32).clamp(lo, 1.0 - lo), a, b);
+                    self.place_panes(&v);
+                }
+                if done {
+                    self.focus_back(false);
+                }
+            }
+            Command::SplitEven => {
+                self.split_ratio = (0.5, 0, 0);
+                let v = self.visible_tabs();
+                self.place_panes(&v);
+                self.focus_back(false);
+            }
+            Command::SplitKeepSidebar => {
+                self.split_keep = true;
+                self.peek = false;
+                let v = self.visible_tabs();
+                self.update_split_fold(&v);
+                self.schedule_push();
+            }
             Command::SplitRemove { tab } => {
                 self.split.retain(|t| *t != tab);
                 if self.split.len() < 2 {
@@ -4102,9 +4475,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
-            Command::UpdateCheck => self.check_update(),
+            Command::UpdateCheck => self.check_update(true),
             Command::UpdateRestart => {
-                if crate::update::pending(&crate::update::install_dir()).is_some() {
+                let feed = crate::update::feed_for(&self.settings.update_url, &self.settings.update_channel);
+                if crate::update::pending_for(&crate::update::install_dir(), &feed).is_some() {
                     crate::RESTART_AFTER_EXIT.store(true, std::sync::atomic::Ordering::SeqCst);
                     self.save_now();
                     if let Some(w) = &self.window {
@@ -4192,7 +4566,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::SitePermForget { origin } => {
-                self.settings.site_permissions.remove(&origin);
+                // Chromium cũng nhớ riêng: phải trả về "hỏi lại" ở đó nữa, không thì "Quên" không có tác dụng.
+                if let Some((a, d)) = self.settings.site_permissions.remove(&origin) {
+                    let profs: Vec<String> = std::iter::once(String::new()).chain(self.contexts.keys().cloned()).collect();
+                    for p in profs {
+                        self.reset_permission(&p, &origin, a | d);
+                    }
+                }
                 crate::set_settings_global(self.settings.clone());
                 self.settings.save(&profile());
                 self.after_change();
@@ -4227,6 +4607,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::ReopenClosed => {
+                // Vừa Dọn xong thì mở lại cả đợt về chỗ cũ, không phải từng tab một.
+                if self.cleared.as_ref().map(|(c, _)| c.tabs.last().map(|t| t.id) == self.session.closed.last().map(|t| t.id)).unwrap_or(false) {
+                    self.handle(Command::ClearUndo);
+                    self.ui_call("__dw.cleared(0)");
+                    return;
+                }
                 if self.session.reopen_closed().is_some() {
                     self.show_active();
                 }
@@ -4360,12 +4746,20 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let before = self.settings.clone();
                 self.settings.patch(&patch);
                 crate::blocker::set_enabled(self.settings.adblock);
+                apply_safety(&self.settings);
                 if before.launch_on_login != self.settings.launch_on_login {
                     if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
                     }
                 }
-                if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width {
+                if before.update_channel != self.settings.update_channel {
+                    // Đổi kênh: xem ngay kênh mới có gì.
+                    crate::set_settings_global(self.settings.clone());
+                    self.check_update(true);
+                }
+                if before.compact != self.settings.compact || before.sidebar_icons != self.settings.sidebar_icons || before.sidebar_width != self.settings.sidebar_width || before.split_fold != self.settings.split_fold {
+                    let v = self.visible_tabs();
+                    self.update_split_fold(&v);
                     self.apply_sidebar_width();
                 }
                 if before.bar_top != self.settings.bar_top {
@@ -4549,7 +4943,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
                     eprintln!("[deskway-resize] {px}");
                 }
-                if !self.settings.compact && !self.settings.sidebar_icons && px > 0 {
+                if !self.settings.compact && !self.icons_only() && px > 0 {
                     let px = px.clamp(200, 420);
                     handlers::set_sidebar_width(px);
                     handlers::set_slot_width(px);
@@ -4592,6 +4986,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if name == "dw-top" {
                     self.layout_top();
                     self.apply_top_inset();
+                } else if name == "dw-div" {
+                    let v = self.visible_tabs();
+                    self.place_div(&v);
                 } else if !show {
                     self.pops[i].ctrl.set_visible(0);
                 } else {
@@ -4762,6 +5159,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
                     self.chrome_rgb = c;
+                    self.apply_halo();
                     self.ai_theme();
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
@@ -5024,8 +5422,24 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     cb.cancel();
                 }
             }
+            Command::DownloadKeep { id } => {
+                crate::guard::keep(id);
+                if let Some(d) = self.downloads.iter_mut().find(|d| d.id == id && d.state == "held") {
+                    d.state = "running".into();
+                }
+                self.schedule_push();
+            }
+            Command::DownloadDiscard { id } => {
+                crate::guard::discard(id);
+                if let Some(cb) = self.download_cbs.remove(&id) {
+                    cb.cancel();
+                }
+                self.downloads.retain(|d| d.id != id);
+                self.schedule_push();
+            }
+            Command::SafetyUpdate => crate::safety::update_now(),
             Command::DownloadsClear => {
-                self.downloads.retain(|d| d.state == "running" || d.state == "paused");
+                self.downloads.retain(|d| matches!(d.state.as_str(), "running" | "paused" | "held"));
                 self.schedule_push();
             }
             Command::PeekClose => self.close_peek(),
@@ -5090,7 +5504,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     eprintln!("[deskway-peek] {on} {center}");
                 }
                 self.peek = on;
-                self.center_bar = on && center && (self.settings.compact || self.settings.sidebar_icons || self.settings.bar_top);
+                self.center_bar = on && center && (self.settings.compact || self.icons_only() || self.settings.bar_top);
                 self.apply_sidebar_width();
                 if self.center_bar {
                     // Thanh lệnh nổi nhận bàn phím ngay (khi mở từ thanh địa chỉ trên trang, bàn phím đang ở nơi khác).
@@ -5113,7 +5527,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         let full = self.settings.sidebar_width.clamp(200, 420);
         let (slot, over) = if self.settings.compact {
             (HOVER_STRIP, if self.peek { full } else { HOVER_STRIP })
-        } else if self.settings.sidebar_icons {
+        } else if self.icons_only() {
             (ICON_STRIP, if self.peek { full } else { ICON_STRIP })
         } else {
             (full, full)
@@ -5137,7 +5551,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         let size = w.size();
         // Thanh bên thu gọn đang bung ra đè lên trang: thanh trên chừa chỗ cho nó, không che.
-        let side = if self.peek && (self.settings.compact || self.settings.sidebar_icons) { handlers::sidebar_width() } else { handlers::slot_width() };
+        let side = if self.peek && (self.settings.compact || self.icons_only()) { handlers::sidebar_width() } else { handlers::slot_width() };
         let x = if self.settings.sidebar_right { 0 } else { side };
         top.ctrl.set_bounds(Some(&Rect { x, y: 0, width: (size.width - side).max(100), height: TOP_BAR_H }));
         // Gọi hiện lại một lớp nổi đang hiện làm nó giành bàn phím (ô gõ đang mở bị mất chữ): chỉ hiện khi đang ẩn.
@@ -5223,12 +5637,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         if self.center_bar {
             // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
-            let width = (size.width - 80).clamp(320, 680);
+            // Đặt giữa vùng trang, không giữa cả cửa sổ: khung bo tròn được vẽ trong trang, nên phần thanh lệnh
+            // nằm đè lên thanh bên (ngoài trang) sẽ lộ ra thành một khối vuông không có khung.
+            let (ax, aw, atop) = match &self.content {
+                Some(ct) => {
+                    let o = Self::view_origin_in_window(w, &View::from(ct));
+                    let b = ct.bounds();
+                    if b.width >= 360 { (o.x, b.width, o.y.max(0)) } else { (0, size.width, 0) }
+                }
+                None => (0, size.width, 0),
+            };
+            let width = (aw - 80).clamp(320.min(aw - 24).max(200), 680);
             // Vừa khít nội dung (ô lệnh và gợi ý) khi thanh bên đã báo chiều cao; chưa biết thì dùng cỡ cũ.
             let cap = (size.height - 120).clamp(120, 480);
             let height = if self.center_h > 0 { self.center_h.clamp(64, cap) } else { cap.max(240).min(480) };
-            let x = (size.width - width) / 2;
-            let y = (size.height / 7).clamp(40, 140);
+            let x = ax + (aw - width) / 2;
+            let y = (size.height / 7).clamp(40, 140).max(atop + 16);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
             if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
             self.set_bar_halo(Some(Rect { x, y, width, height }));
@@ -5240,30 +5664,76 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
     }
 
-    /// Thanh lệnh nổi là một lớp nổi góc vuông, không vẽ được bóng hay góc bo ra ngoài nó (Windows).
-    /// Trang đang xem vẽ thay: một lớp làm tối nhẹ và một khung bo tròn có bóng cùng màu với thanh lệnh,
-    /// rộng hơn thanh lệnh 8 px mỗi phía; thanh lệnh nằm gọn trong khung đó nên nhìn ra là một bảng bo tròn nổi hẳn.
+    /// Đặt chỗ khung bo tròn dưới thanh lệnh nổi (None: gỡ).
     fn set_bar_halo(&self, r: Option<Rect>) {
         let key = r.as_ref().map(|r| (r.x, r.y, r.width, r.height));
         if self.bar_halo.get() == key {
+            // Cùng chỗ: chỉ vẽ lại ở trang nào đã chuyển chỗ, đổi phóng to hay vừa tải lại.
+            if key.is_some() {
+                self.apply_halo();
+            }
             return;
         }
+        let was_open = self.bar_halo.get().is_some();
         self.bar_halo.set(key);
-        const OFF: &str = "(()=>{const s=document.getElementById('__dwBarScrim');if(s)s.remove();})();";
-        let dark = {
-            let c = self.chrome_rgb;
-            ((c >> 16) & 255) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114 < 128_000
-        };
-        let (bg, ring, scrim) = if dark { ("#24262c", "rgba(235,238,245,.10)", "rgba(0,0,0,.42)") } else { ("#ffffff", "rgba(20,24,40,.10)", "rgba(16,20,32,.26)") };
-        let mut tabs: Vec<TabId> = self.visible_tabs();
-        // Tắt: gỡ ở mọi trang đã vẽ (người dùng có thể đã chuyển tab khi thanh lệnh còn mở).
-        if r.is_none() {
+        if key.is_none() {
+            const OFF: &str = "(()=>{const s=document.getElementById('__dwBarScrim');if(s)s.remove();})();";
+            let mut tabs: Vec<TabId> = self.visible_tabs();
             for t in self.halo_tabs.borrow_mut().drain(..) {
                 if !tabs.contains(&t) {
                     tabs.push(t);
                 }
             }
-        } else {
+            self.halo_done.borrow_mut().clear();
+            for t in tabs {
+                if let Some(f) = self.browser(t).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(OFF)), Some(&cs("deskway://bar")), 0);
+                }
+            }
+            return;
+        }
+        self.apply_halo();
+        // Vừa mở thanh lệnh: bố cục cửa sổ (thanh địa chỉ trên trang, chia màn hình...) có thể chưa xếp xong,
+        // nên vị trí trang đọc lúc này có thể còn cũ. Xem lại sau khi Chromium xếp xong.
+        if !was_open {
+            for ms in [60, 250, 700] {
+                post_ui_delayed(ms, || defer(|sh| sh.apply_halo()));
+            }
+        }
+    }
+
+    /// Thanh lệnh nổi là một lớp nổi góc vuông, không vẽ được bóng hay góc bo ra ngoài nó (Windows).
+    /// Trang đang xem vẽ thay: một lớp làm tối nhẹ và một khung bo tròn có bóng cùng màu với thanh lệnh,
+    /// rộng hơn thanh lệnh 8 px mỗi phía; thanh lệnh nằm gọn trong khung đó nên nhìn ra là một bảng bo tròn nổi hẳn.
+    /// Cho bài thử: những trang có khung dưới thanh lệnh đang lệch so với chỗ thanh lệnh thật (tab, đã vẽ, đúng ra).
+    fn halo_stale(&self) -> Vec<serde_json::Value> {
+        let Some((rx, ry, rw, rh)) = self.bar_halo.get() else { return vec![] };
+        let Some(w) = self.window.clone() else { return vec![] };
+        let mut out = vec![];
+        for t in self.visible_tabs() {
+            let (Some(b), Some(view)) = (self.browser(t), self.live.get(&t)) else { continue };
+            let o = Self::view_origin_in_window(&w, &View::from(view));
+            let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+            let (x, y) = ((((rx - 8 - o.x) as f64) / z * 10.0) as i64, (((ry - 8 - o.y) as f64) / z * 10.0) as i64);
+            let (hw, hh) = ((((rw + 16) as f64) / z * 10.0) as i64, (((rh + 16) as f64) / z * 10.0) as i64);
+            let done = self.halo_done.borrow().get(&t).copied();
+            if done.map(|d| (d.0, d.1, d.2, d.3)) != Some((x, y, hw, hh)) {
+                out.push(serde_json::json!({ "tab": t, "drawn": done.map(|d| vec![d.0 / 10, d.1 / 10, d.2 / 10, d.3 / 10]), "want": [x / 10, y / 10, hw / 10, hh / 10] }));
+            }
+        }
+        out
+    }
+
+    fn apply_halo(&self) {
+        let Some((rx, ry, rw, rh)) = self.bar_halo.get() else { return };
+        let Some(w) = self.window.clone() else { return };
+        let dark = {
+            let c = self.chrome_rgb;
+            ((c >> 16) & 255) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114 < 128_000
+        };
+        let (bg, ring, scrim) = if dark { ("#24262c", "rgba(235,238,245,.10)", "rgba(0,0,0,.42)") } else { ("#ffffff", "rgba(20,24,40,.10)", "rgba(16,20,32,.26)") };
+        let tabs: Vec<TabId> = self.visible_tabs();
+        {
             let mut ht = self.halo_tabs.borrow_mut();
             for t in &tabs {
                 if !ht.contains(t) {
@@ -5274,27 +5744,29 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         for t in tabs {
             let Some(b) = self.browser(t) else { continue };
             let Some(f) = b.main_frame() else { continue };
-            let js = match &r {
-                None => OFF.to_string(),
-                Some(r) => {
-                    let Some(view) = self.live.get(&t) else { continue };
-                    let Some(w) = self.window.clone() else { continue };
-                    let o = Self::view_origin_in_window(&w, &View::from(view));
-                    let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
-                    const M: i32 = 8;
-                    let (x, y) = (((r.x - M - o.x) as f64) / z, ((r.y - M - o.y) as f64) / z);
-                    let (w, h) = (((r.width + 2 * M) as f64) / z, ((r.height + 2 * M) as f64) / z);
-                    let rad = 18.0 / z;
-                    format!(
-                        "(()=>{{let s=document.getElementById('__dwBarScrim');if(!s){{s=document.createElement('div');s.id='__dwBarScrim';\
+            let Some(view) = self.live.get(&t) else { continue };
+            let o = Self::view_origin_in_window(&w, &View::from(view));
+            let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+            const M: i32 = 8;
+            let (x, y) = (((rx - M - o.x) as f64) / z, ((ry - M - o.y) as f64) / z);
+            let (hw, hh) = (((rw + 2 * M) as f64) / z, ((rh + 2 * M) as f64) / z);
+            let done = ((x * 10.0) as i64, (y * 10.0) as i64, (hw * 10.0) as i64, (hh * 10.0) as i64, dark);
+            if self.halo_done.borrow().get(&t) == Some(&done) {
+                continue;
+            }
+            self.halo_done.borrow_mut().insert(t, done);
+            let rad = 18.0 / z;
+            let js = format!(
+                "(()=>{{let s=document.getElementById('__dwBarScrim');if(!s){{s=document.createElement('div');s.id='__dwBarScrim';\
 Object.assign(s.style,{{position:'fixed',inset:'0',background:'{scrim}',zIndex:'2147483646',pointerEvents:'none',opacity:'0',transition:'opacity .12s ease-out'}});\
 const h=document.createElement('div');h.id='__dwBarHalo';s.appendChild(h);(document.documentElement||document.body).appendChild(s);requestAnimationFrame(()=>{{s.style.opacity='1';}});}}\
-Object.assign(s.firstChild.style,{{position:'fixed',left:'{x:.1}px',top:'{y:.1}px',width:'{w:.1}px',height:'{h:.1}px',borderRadius:'{rad:.1}px',background:'{bg}',\
+Object.assign(s.firstChild.style,{{position:'fixed',left:'{x:.1}px',top:'{y:.1}px',width:'{hw:.1}px',height:'{hh:.1}px',borderRadius:'{rad:.1}px',background:'{bg}',\
 boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,.18)'}});}})();"
-                    )
-                }
-            };
+            );
             f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://bar")), 0);
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-halo] tab {t} bar {rx},{ry},{rw},{rh} trang {},{} zoom {z:.2} -> khung {x:.0},{y:.0},{hw:.0},{hh:.0}", o.x, o.y);
+            }
         }
     }
 
@@ -5352,6 +5824,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        self.expire_once();
         // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
         if self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.is_loading() == 0).unwrap_or(false) {
             for n in crate::safefile::take_notices() {
@@ -5362,6 +5835,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         if !self.temp_ctx {
             let v = self.visible_tabs();
             self.place_corners(&v);
+            self.place_div(&v);
         }
         let host = self.active_host();
         // Thẻ hỏi quyền thuộc về tab của nó: chỉ hiện khi tab đó đang mở trước mặt (kể cả trong chia màn hình).
@@ -5375,7 +5849,8 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         let x = Extra {
             downloads: serde_json::to_value(&self.downloads).unwrap_or_default(),
             prompts: serde_json::Value::Array({
-                let mut v = prompts;
+                let mut v = crate::guard::cards();
+                v.extend(prompts);
                 if let Some((url, user, _, update)) = &self.pending_login {
                     v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }
@@ -5393,6 +5868,8 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             panel: self.panel_open,
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
+            split_fold: self.split_fold,
+            split_div: self.visible_tabs().len() == 2,
             detached: self.detached.keys().copied().collect(),
             settings: &self.settings,
             maximized: self.window.as_ref().map(|w| w.is_maximized() != 0).unwrap_or(false),
@@ -5462,16 +5939,40 @@ mod pane_tests {
 
     #[test]
     fn panes_fill_card_area() {
-        let one = pane_rects(1, 0, 1000, 700, false);
+        let one = pane_rects(1, 0, 1000, 700, false, 0.5);
         assert_eq!((one[0].x, one[0].y, one[0].width, one[0].height), (0, 8, 992, 684));
-        let cols = pane_rects(3, 0, 1000, 700, false);
+        let cols = pane_rects(3, 0, 1000, 700, false, 0.5);
         assert_eq!(cols.len(), 3);
         assert_eq!(cols[2].x + cols[2].width, 992);
-        let rows = pane_rects(2, 1, 1000, 700, true);
+        let rows = pane_rects(2, 1, 1000, 700, true, 0.5);
         assert_eq!((rows[0].x, rows[1].y + rows[1].height), (8, 692));
-        let grid = pane_rects(4, 2, 1000, 700, false);
+        let grid = pane_rects(4, 2, 1000, 700, false, 0.5);
         assert_eq!((grid[3].x + grid[3].width, grid[3].y + grid[3].height), (992, 692));
-        assert_eq!(pane_rects(2, 2, 1000, 700, false)[1].y, 8);
+        assert_eq!(pane_rects(2, 2, 1000, 700, false, 0.5)[1].y, 8);
+    }
+
+    #[test]
+    fn two_panes_follow_ratio() {
+        let r = pane_rects(2, 0, 1408, 700, false, 0.6);
+        assert_eq!((r[0].width, r[1].x - r[0].x - r[0].width, r[1].x + r[1].width), (835, CARD_GAP, 1400));
+        // Kéo sát mép: trang nhỏ vẫn còn đủ MIN_PANE; cửa sổ quá nhỏ thì chia đôi.
+        assert_eq!(pane_rects(2, 0, 1408, 700, false, 0.02)[0].width, MIN_PANE);
+        assert_eq!(pane_rects(2, 0, 1408, 700, false, 0.99)[1].width, MIN_PANE);
+        let t = pane_rects(2, 0, 316, 700, false, 0.9);
+        assert_eq!((t[0].width, t[1].width), (150, 150));
+        let v = pane_rects(2, 1, 1000, 708, false, 0.3);
+        assert!(v[0].height < v[1].height && v[1].y + v[1].height == 700);
+    }
+
+    #[test]
+    fn narrow_split_width() {
+        // Màn hình 1400 (máy 125%): thanh bên đầy đủ thì mỗi trang 560, chỉ còn cột biểu tượng thì 662.
+        assert_eq!(pane_width(2, 0, 1400, 264), Some(560));
+        assert_eq!(pane_width(2, 0, 1400, ICON_STRIP), Some(662));
+        assert!(pane_width(2, 0, 1920, 264).unwrap() > NARROW_PANE);
+        assert_eq!(pane_width(2, 1, 1400, 264), None);
+        assert_eq!(pane_width(4, 2, 1400, 264), Some(560));
+        assert_eq!(pane_width(1, 0, 900, 264), None);
     }
 }
 

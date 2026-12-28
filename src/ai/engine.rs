@@ -304,6 +304,7 @@ impl Engine {
                         note = format!("Tab đang mở, người dùng giao cho AI: {}", wrap(&s, &short(&i.title, 160)));
                     }
                 },
+                None if crate::safety::original_of(&i.url).is_some() => note = "Tab đang mở là trang Deskway cảnh báo có thể lừa đảo. AI không đọc và không bấm qua cảnh báo.".into(),
                 None if i.url.starts_with("file:") => note = "Tab đang mở là file trên máy người dùng, AI không đọc được.".into(),
                 None => {}
             }
@@ -421,6 +422,10 @@ impl Engine {
         if let Some(why) = policy::forbidden(site, &c.blocked, c.allow_gov) {
             return say(format!("{site} là {why}: AI không bao giờ chạy ở đây. Đừng thử cách khác, nói người dùng tự làm phần này."));
         }
+        // Trang Deskway đang cảnh báo: chỉ người dùng được chọn "vẫn vào", trên trang cảnh báo.
+        if crate::safety::block(url).is_some() {
+            return say(format!("Deskway chặn {site} vì nghi là trang lừa đảo. Đừng thử lại hay tìm đường khác, nói cho người dùng biết."));
+        }
         {
             let j = self.lock();
             if j.allowed.contains(site) {
@@ -505,6 +510,9 @@ impl Engine {
             self.host.activate(tab);
             std::thread::sleep(Duration::from_millis(400));
             i = self.host.tab(tab).ok_or(Stop::Say("Tab đã bị đóng.".into()))?;
+        }
+        if crate::safety::original_of(&i.url).is_some() {
+            return say("Deskway đang cảnh báo trang này có thể lừa đảo. AI không bấm qua cảnh báo; nói cho người dùng biết rồi dừng.");
         }
         let Some(site) = policy::site(&i.url) else {
             return say("Trang đang mở không phải trang web (trang của Deskway, file trên máy, tiện ích...). AI không đọc và không bấm ở đây.");

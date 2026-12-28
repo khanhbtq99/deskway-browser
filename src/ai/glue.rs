@@ -342,7 +342,7 @@ impl Shell {
 
     pub(super) fn ai_command(&mut self, op: String, data: Value) {
         let p = profile();
-        let feed = crate::update::feed_for(&self.settings.update_url);
+        let feed = crate::update::addon_feed(&self.settings.update_url, &self.settings.update_channel);
         let text = |k: &str| data.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         match op.as_str() {
             "toggle" => return self.ai_toggle(),

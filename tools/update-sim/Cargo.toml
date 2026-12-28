@@ -1,0 +1,31 @@
+# Gói riêng để thử tự cập nhật mà không phải dựng CEF: deskway-update thật và một Deskway giả.
+# Dùng bởi ci/update-sim.py. Không phát hành.
+[package]
+name = "update-sim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "deskway-update"
+path = "../../src/updater.rs"
+
+[[bin]]
+name = "update_sim"
+path = "main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_Security", "Win32_System_Diagnostics_Debug", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+panic = "abort"
+
+[workspace]

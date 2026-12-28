@@ -1,0 +1,66 @@
+name: Duyệt bản ổn định
+
+# Khánh chạy tay: Actions > Duyệt bản ổn định > Run workflow.
+# Không dựng lại gì: đúng những file đã chạy thử được chuyển từ "bản thử" thành bản mới nhất,
+# và mọi máy ở kênh Ổn định (gồm các bản 0.2.115 trở về trước) sẽ tự cập nhật lên đó.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Phiên bản muốn duyệt, ví dụ 0.2.120 (để trống: bản thử mới nhất)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    # Settings > Environments > on-dinh: thêm mình vào "Required reviewers" thì mỗi lần duyệt phải bấm xác nhận.
+    environment: on-dinh
+    permissions:
+      contents: write
+    env:
+      REL: khanhbtq99/deskway-releases
+      SRC: ${{ github.repository }}
+      WANT: ${{ inputs.version }}
+      PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+      PUBKEY_SPARE: ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Kiểm bản muốn duyệt
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          ver=$WANT
+          if [ -z "$ver" ]; then ver=$(gh release download beta --repo "$REL" --pattern manifest.json --output - | jq -r .version); fi
+          [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Số phiên bản phải có dạng 0.2.116"; exit 1; }
+          gh release view "v$ver" --repo "$REL" --json isPrerelease,isDraft,assets > rel.json
+          test "$(jq -r .isPrerelease rel.json)" = true || { echo "::error::v$ver không phải bản thử (có thể đã duyệt rồi)"; exit 1; }
+          jq -r '.assets[] | [.name, (.size|tostring)] | @tsv' rel.json > assets.tsv
+          mkdir -p m && gh release download "v$ver" --repo "$REL" --dir m --pattern 'manifest.json*'
+          now=$(gh api "repos/$REL/releases/latest" --jq .tag_name 2>/dev/null | sed 's/^v//' || true)
+          bash ci/check-release.sh m "$ver" "$now" assets.tsv
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+      - name: Chuyển thành bản ổn định
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          VER: ${{ steps.check.outputs.ver }}
+        run: |
+          gh release edit "v$VER" --repo "$REL" --prerelease=false --latest --title "Deskway $VER"
+          got=$(gh api "repos/$REL/releases/latest" --jq .tag_name)
+          test "$got" = "v$VER" || { echo "::error::Bản mới nhất vẫn là $got"; exit 1; }
+          echo "Deskway $VER đã là bản ổn định. Máy đang mở Deskway sẽ nhận trong vòng 6 giờ, hoặc ngay khi bấm Kiểm tra." >> "$GITHUB_STEP_SUMMARY"
+      - name: Đánh dấu cả ở repo mã nguồn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.check.outputs.ver }}
+        run: gh release edit "v$VER" --repo "$SRC" --prerelease=false --latest --title "Deskway $VER"

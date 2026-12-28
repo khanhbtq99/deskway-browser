@@ -71,29 +71,19 @@ jobs:
           Copy-Item -Recurse -Force (Join-Path $env:CEF_PATH "locales") $out
       - name: AI trong Deskway thật
         timeout-minutes: 15
-        run: node tests/ai/deskway.js dist/Deskway/Deskway.exe ai-out
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Không đổi được độ phân giải: $_" }
+          Start-Sleep 2
+          node tests/ai/deskway.js dist/Deskway/Deskway.exe ai-out
+          exit $LASTEXITCODE
 
-  # Làm việc thường ngày khi bảng AI mở. "cu" là mã AI trước khi sửa (931aa3a), chạy cùng bài để biết bài có bắt được lỗi không
-  # và lấy ngăn xếp lúc văng. "cu" văng là đúng như chờ đợi, không làm hỏng lượt chạy.
+  # Làm việc thường ngày khi bảng AI mở, rồi đo RAM nhiều lượt.
   windows-do:
     runs-on: windows-latest
     timeout-minutes: 75
-    continue-on-error: ${{ matrix.ban == 'cu' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        ban: [ai, cu]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Lấy mã AI cũ
-        if: matrix.ban == 'cu'
-        shell: bash
-        run: |
-          git rm -rq --cached src ui assets addon-ai && rm -rf ./src ./ui ./assets ./addon-ai
-          git checkout 931aa3a -- src ui assets addon-ai Cargo.toml Cargo.lock build.rs
-          grep -c add_overlay_view src/ai/glue.rs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Tải CEF chính thức
@@ -114,10 +104,9 @@ jobs:
       - name: Việc thường ngày khi bảng AI mở
         timeout-minutes: 45
         env:
-          AI_CANH: ${{ matrix.ban == 'cu' && 'DHIW' || '' }}
-          AI_VONG: ${{ matrix.ban == 'cu' && '1' || '2' }}
+          AI_VONG: "2"
         run: node tests/ai/do.js vang dist/Deskway/Deskway.exe
       - name: RAM nhiều lượt
-        if: always() && matrix.ban == 'ai'
+        if: always()
         timeout-minutes: 25
         run: node tests/ai/do.js ram dist/Deskway/Deskway.exe

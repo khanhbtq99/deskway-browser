@@ -16,7 +16,7 @@ async function open() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dw-do-')), st = path.join(profile, 'st'), err = path.join(profile, 'stderr.txt'); fs.mkdirSync(st);
   fs.writeFileSync(err, ''); const fd = fs.openSync(err, 'a'), n = hits.length;
   const p = spawn(win ? 'pwsh' : exe, win ? ['-NoProfile', '-File', path.join(__dirname, 'mo.ps1'), exe, err] : [], { cwd: path.dirname(exe), stdio: win ? 'ignore' : ['ignore', fd, fd], env: { ...process.env, DESKWAY_PROFILE: profile, DESKWAY_SELFTEST: st, DESKWAY_SELFTEST_WAIT: '5400', DESKWAY_SELFTEST_URLS: U('shop'), DESKWAY_AI_DEV: path.join(ROOT, 'addon-ai') } });
-  const d = { p, profile, code: null, cmd: v => fs.appendFileSync(path.join(st, 'cmds.jsonl'), (typeof v === 'string' ? v : JSON.stringify(v)) + '\n'), err: () => fs.readFileSync(err, 'utf8') };
+  const d = { p, profile, code: null, st, cmd: v => fs.appendFileSync(path.join(st, 'cmds.jsonl'), (typeof v === 'string' ? v : JSON.stringify(v)) + '\n'), err: () => fs.readFileSync(err, 'utf8') };
   p.on('exit', (c, s) => { d.code = c === null ? s : c; });
   if (!(await until(() => hits.length > n || d.code !== null, 60000))) throw new Error('Deskway không mở được trang');
   await sleep(5000);
@@ -58,7 +58,17 @@ const rong = [['bề rộng trang đứng yên 4 giây', async d => {
   const l = h ? h.split('?')[1].split(',') : []; if (!h || l.length > 1) d.sai = `trang đổi bề rộng ${l.length - 1} lần: ${l.slice(0, 12).join(', ')}`;
   return h ? `trang rộng ${l[0]}` : 'không đọc được';
 }]];
+// Số của các tab đang có, đọc từ trạng thái Deskway ghi ra cho bài thử.
+async function tabs(d) {
+  const f = path.join(d.st, 'state.json'); fs.rmSync(f, { force: true }); d.cmd('probe');
+  if (!(await until(() => fs.existsSync(f), 8000))) return []; await sleep(300);
+  const s = JSON.parse(fs.readFileSync(f, 'utf8')).space, l = [...s.pinned]; for (const i of s.items) l.push(...(i.kind === 'tab' ? [i.tab] : i.tabs || [])); return l.map(t => t.id);
+}
+const nen = C('đổi nền sáng tối ba lần', ...[1, 2, 3].flatMap(() => [S({ theme: 'light' }), S({ theme: 'dark' })]));
 Object.assign(CANH, {
+  'N bảng AI mở, chia màn hình': [d => ai(d, true), [['chia đôi', async d => { d.cmd({ cmd: 'new', url: U('form') }); await sleep(2500); const t = await tabs(d); d.cmd({ cmd: 'split', tab: t[0] }); await sleep(2500); if (t.length < 2) d.sai = 'không đủ tab để chia'; }], nen, C('đóng mở bảng AI', T1, T1), ['giao việc', task], C('thôi chia', { cmd: 'unsplit' })]],
+  'O bảng AI mở, thanh lệnh nổi': [async d => { await ai(d, true); d.cmd(S({ bar_top: true })); await sleep(2000); }, [['mở thanh lệnh', d => d.cmd(`ui:openBar('go')`)], nen, ['đóng mở thanh lệnh', async d => { for (let i = 0; i < 3; i++) { d.cmd('ui:closeBar()'); await sleep(700); d.cmd(`ui:openBar('new')`); await sleep(700); } }], C('đóng bảng AI khi thanh đang mở', T1, T1), ['đóng thanh lệnh', d => d.cmd('ui:closeBar()')], ['giao việc', task]]],
+  'P bảng AI mở, đổi nền ngay trong Cài đặt': [d => ai(d, true), [C('mở Cài đặt', { cmd: 'open_settings' }), nen, C('trang AI', { cmd: 'ai', op: 'settings' }), nen]],
   'H bảng AI mở, trang tab mới': [d => ai(d, true), [C('mở trang tab mới', { cmd: 'new' }), C('mở thêm hai trang tab mới', { cmd: 'new' }, { cmd: 'new' })]],
   'I bảng AI mở, chỉ đổi màu nền': [d => ai(d, true), [C('nền sáng', S({ theme: 'light' })), C('nền tối', S({ theme: 'dark' }))]],
   'J bảng AI mở, xem nhanh và mặt bàn': [d => ai(d, true), [['xem nhanh', d => d.cmd({ cmd: 'glance', url: U('form') })], C('đóng xem nhanh', { cmd: 'peek_close' }), C('mặt bàn', { cmd: 'desk', on: true }, { cmd: 'desk', on: false })]],

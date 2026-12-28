@@ -1,6 +1,7 @@
 [package]
 name = "deskway"
 version = "0.1.0"
+default-run = "deskway"
 edition = "2021"
 description = "Trình duyệt nhẹ, tab dọc, đảo tab, chặn quảng cáo sẵn. Vỏ Rust trên nhân Chromium (CEF)."
 license = "MIT"
@@ -14,6 +15,11 @@ crate-type = ["rlib", "cdylib"]
 [[bin]]
 name = "deskway"
 path = "src/main.rs"
+
+[[bin]]
+# Thay file sau khi Deskway tắt, quay lại bản cũ khi bản mới không chạy. Không dùng CEF.
+name = "deskway-update"
+path = "src/updater.rs"
 
 [features]
 default = []
@@ -31,6 +37,9 @@ base64 = "0.23"
 # Thu nhỏ ảnh chụp tab cho mặt bàn.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 url = "2"
+# Tên miền đăng ký được và chữ trong tên miền quốc tế, cho cảnh báo trang giả (đã có sẵn trong cây phụ thuộc).
+addr = { version = "0.15", default-features = false, features = ["psl"] }
+idna = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "std"] }
 # Tự cập nhật: băm file và kiểm chữ ký bản cập nhật.
@@ -45,7 +54,7 @@ mslnk = "0.1"
 # Bảng Chia sẻ của Windows cho nút Chia sẻ trang.
 windows = { version = "0.61", features = ["ApplicationModel_DataTransfer", "Foundation", "Win32_Foundation", "Win32_UI_Shell", "Security_Credentials_UI", "Win32_System_WinRT"] }
 windows-future = "0.2"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

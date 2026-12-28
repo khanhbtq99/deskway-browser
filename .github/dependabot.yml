@@ -1,0 +1,17 @@
+# Mỗi tháng một đề nghị gộp cho các action đã ghim và cho thư viện Rust. Không tự gộp.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      rust: { patterns: ["*"], update-types: [minor, patch] }
+    ignore:
+      # Phiên bản cef phải đi cùng nhân đã ghim trong build-windows.yml, đổi bằng tay.
+      - dependency-name: cef

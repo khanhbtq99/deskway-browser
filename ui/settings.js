@@ -16,6 +16,7 @@ const NAV = [
   ["general", "Chung", '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
   ["memory", "Tab và bộ nhớ", '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>'],
   ["adblock", "Chặn quảng cáo", '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>'],
+  ["safety", "An toàn", '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>'],
   ["passwords", "Mật khẩu", '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
   ["import", "Nhập dữ liệu", '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
   ["panels", "Bảng web bên cạnh", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'],
@@ -68,6 +69,7 @@ function general() {
     ${row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance"))}
     ${row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window"))}
     ${row("Thanh bên chỉ còn biểu tượng", "Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ", sw("sidebar_icons"))}
+    ${row("Thu thanh bên khi chia màn hình hẹp", "Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại", sw("split_fold"))}
     ${row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip"))}
     ${row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact"))}
     ${row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`)}
@@ -165,21 +167,29 @@ function update() {
   // Bản không tự cập nhật được thì công tắc tắt và khoá, để chữ và công tắc nói cùng một điều.
   const broken = u.status === "off";
   const auto = !!S.settings.auto_update && !broken;
+  const beta = S.settings.update_channel === "beta";
   const line = broken
     ? `Bản này không tự cập nhật được${u.message ? " (" + esc(u.message) + ")" : ""}. Tải bản mới một lần ở trang phát hành, các bản sau sẽ tự cập nhật`
     : {
         idle: auto ? "Tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt, bấm Kiểm tra để xem có bản mới không",
         checking: "Đang kiểm tra bản mới",
-        latest: "Đang dùng bản mới nhất",
+        latest: beta ? "Đang dùng bản thử mới nhất" : "Đang dùng bản mới nhất",
+        ahead: `Bản bạn đang dùng mới hơn bản ổn định (${esc(u.new)}). Deskway giữ nguyên bản này tới khi có bản ổn định mới hơn`,
+        held: `Bản ${esc(u.new)} không chạy được trên máy này nên Deskway đã quay lại bản cũ và sẽ đợi bản kế tiếp. Bấm Kiểm tra để thử lại bản đó`,
         ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
         error: `Không kiểm tra được: ${esc(u.message || "")}`,
       }[u.status] || "";
+  const chan = broken || S.settings.update_url ? "" : row("Kênh cập nhật", beta
+    ? "Nhận bản mới ngay khi dựng xong, trước khi được duyệt. Có thể còn lỗi"
+    : "Chỉ nhận bản đã được duyệt sau khi chạy thử",
+    seg("update_channel", [["stable", "Ổn định"], ["beta", "Thử"]]));
   const swHtml = broken
     ? `<button class="switch" role="switch" aria-checked="false" disabled title="Bản này không tự cập nhật được"></button>`
     : sw("auto_update");
   return sec("update", "Cập nhật", "", `<div class="card">
     ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">Khởi động lại</button>` : `<button class="btn" data-open="update_check">Kiểm tra</button>`)}
     ${row("Tự tải bản mới", auto ? "Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway" : broken ? "Không dùng được ở bản này" : "Đang tắt", swHtml)}
+    ${chan}
     ${u.status === "ready" && u.notes ? row("Có gì mới", esc(u.notes), "") : ""}
   </div>`);
 }
@@ -244,7 +254,7 @@ function render() {
   const main = $("#main");
   const scroll = main.scrollTop;
   const focus = document.activeElement && document.activeElement.id;
-  main.innerHTML = general() + memory() + adblock() + passwords() + importSec() + panels() + extensions() + update() + keys();
+  main.innerHTML = general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys();
   main.scrollTop = scroll;
   if (focus && focus !== "q" && $("#" + focus)) $("#" + focus).focus();
   $("#ver").textContent = S.update && S.update.version ? "Deskway " + S.update.version : "";
@@ -372,7 +382,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

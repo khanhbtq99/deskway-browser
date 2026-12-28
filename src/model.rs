@@ -54,6 +54,23 @@ pub struct Tab {
     /// Đang phát âm thanh (không lưu).
     #[serde(skip)]
     pub audible: bool,
+    /// RAM tab giữ ngay trước khi được cho ngủ (MB, 0 là chưa đo): con số "đã đỡ" ở dải RAM.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub slept_mb: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Những gì một lần "Dọn" vừa đóng, đủ để đưa mọi tab về đúng chỗ cũ.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cleared {
+    pub space: SpaceId,
+    /// Thứ tự danh sách của không gian ngay trước khi dọn (cả đảo tab).
+    before: Vec<Item>,
+    active: Option<TabId>,
+    pub tabs: Vec<Tab>,
 }
 
 fn yes() -> bool {
@@ -457,6 +474,7 @@ impl Session {
                 pin_url: String::new(),
                 icon: String::new(),
                 opener,
+                slept_mb: 0,
             },
         );
 
@@ -603,6 +621,61 @@ impl Session {
             self.activate(n);
         }
         next
+    }
+
+    /// Các tab lẻ (không ghim, không trong đảo) của không gian: đúng những tab nút Dọn sẽ đóng.
+    pub fn loose_tabs(&self, space: SpaceId) -> Vec<TabId> {
+        let Some(s) = self.space(space) else { return vec![] };
+        s.items.iter().filter_map(|i| if let Item::Tab { id } = i { Some(*id) } else { None }).collect()
+    }
+
+    /// Dọn không gian đang mở: đóng mọi tab lẻ. Trả về thứ cần giữ để hoàn tác.
+    pub fn clear_loose(&mut self) -> Option<Cleared> {
+        let space = self.current().id;
+        let loose = self.loose_tabs(space);
+        if loose.is_empty() {
+            return None;
+        }
+        let (before, active) = self.space(space).map(|s| (s.items.clone(), s.active))?;
+        let tabs = loose.iter().filter_map(|t| self.tabs.get(t).cloned()).collect();
+        for t in loose {
+            self.close_tab(t);
+        }
+        Some(Cleared { space, before, active, tabs })
+    }
+
+    /// Hoàn tác lần Dọn: từng tab về ngay sau món đứng trước nó lúc chưa dọn (tab lẻ hay đảo) mà giờ vẫn còn,
+    /// nên đảo tab và những gì mở thêm sau đó giữ nguyên. Trả về false nếu không gian đã bị xoá.
+    pub fn undo_clear(&mut self, c: Cleared) -> bool {
+        if self.space(c.space).is_none() {
+            return false;
+        }
+        let ids: Vec<TabId> = c.tabs.iter().map(|t| t.id).collect();
+        self.closed.retain(|t| !ids.contains(&t.id));
+        for mut t in c.tabs {
+            t.sleeping = true;
+            t.loading = false;
+            t.audible = false;
+            self.tabs.insert(t.id, t);
+        }
+        let same = |a: &Item, b: &Item| match (a, b) {
+            (Item::Tab { id: x }, Item::Tab { id: y }) => x == y,
+            (Item::Island(x), Item::Island(y)) => x.id == y.id,
+            _ => false,
+        };
+        let sp = self.space_mut(c.space).unwrap();
+        for (i, it) in c.before.iter().enumerate() {
+            let Item::Tab { id } = it else { continue };
+            if !ids.contains(id) {
+                continue;
+            }
+            let at = c.before[..i].iter().rev().find_map(|p| sp.items.iter().position(|x| same(x, p))).map(|p| p + 1).unwrap_or(0);
+            sp.items.insert(at, Item::Tab { id: *id });
+        }
+        if let Some(a) = c.active.filter(|a| ids.contains(a)) {
+            sp.active = Some(a);
+        }
+        true
     }
 
     pub fn reopen_closed(&mut self) -> Option<TabId> {
@@ -1066,7 +1139,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None,
+            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None, slept_mb: 0,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }
@@ -1202,10 +1275,13 @@ pub fn host_of(url: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Tên của trang trống (đồng hồ, ô tìm kiếm). Khác chữ trên nút "Tab mới" để hai dòng cạnh nhau không trùng tên.
+pub const BLANK_TITLE: &str = "Trang bắt đầu";
+
 fn title_from_url(url: &str) -> String {
     let h = host_of(url);
     if h.is_empty() {
-        "Tab mới".into()
+        BLANK_TITLE.into()
     } else {
         h
     }
@@ -1485,6 +1561,58 @@ mod tests {
         assert_eq!(s.space_of(t2), Some(b));
         s.move_space(b, 0);
         assert_eq!(s.spaces[0].id, b);
+    }
+
+    /// Danh sách của không gian đang mở, đảo viết là [a b].
+    fn shape(s: &Session) -> String {
+        s.current()
+            .items
+            .iter()
+            .map(|i| match i {
+                Item::Tab { id } => id.to_string(),
+                Item::Island(i) => format!("[{}]", i.tabs.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(" ")),
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn clear_and_undo_keep_places() {
+        let mut s = Session::default();
+        let t: Vec<TabId> = (0..6).map(|i| s.open_tab(&format!("https://a{i}.vn/"), None, true)).collect();
+        let isl = s.group(&[t[2], t[3]], "Đảo").unwrap();
+        s.activate(t[4]);
+        let before = shape(&s);
+        let c = s.clear_loose().unwrap();
+        assert_eq!(c.tabs.len(), 4);
+        assert_eq!(shape(&s), format!("[{} {}]", t[2], t[3]).replace("  ", " "));
+        assert_eq!(s.closed.len(), 4);
+        // Chưa làm gì thêm: về y như cũ, tab đang xem cũng vậy, và không còn trong danh sách "vừa đóng".
+        let mut a = s.clone();
+        assert!(a.undo_clear(c.clone()));
+        assert_eq!(shape(&a), before);
+        assert_eq!(a.active_tab(), Some(t[4]));
+        assert!(a.closed.is_empty());
+        assert!(a.tabs[&t[0]].sleeping);
+        // Mở thêm một tab rồi mới hoàn tác: tab mới vẫn còn, thứ tự các tab cũ không đổi.
+        let mut b = s.clone();
+        let n = b.open_tab("https://moi.vn/", None, true);
+        assert!(b.undo_clear(c.clone()));
+        let left: Vec<String> = shape(&b).replace(['[', ']'], "").split(' ').filter(|x| *x != n.to_string()).map(String::from).collect();
+        assert_eq!(left.join(" "), before.replace(['[', ']'], ""));
+        assert!(b.tabs.contains_key(&n));
+        // Đảo tan trong lúc đó: không mất tab nào.
+        let mut d = s.clone();
+        d.ungroup(isl);
+        assert!(d.undo_clear(c.clone()));
+        assert_eq!(d.order(d.active_space).len(), 6);
+        // Không gian đã xoá: thôi, không lỗi.
+        let sp = s.active_space;
+        s.remove_space(sp);
+        assert!(!s.undo_clear(c));
+        // Không có tab lẻ thì không có gì để dọn.
+        let mut e = Session::default();
+        assert!(e.clear_loose().is_none());
     }
 
     #[test]

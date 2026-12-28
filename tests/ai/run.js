@@ -230,6 +230,9 @@ const T = {
       eq(await js(t, `getComputedStyle(document.querySelector('iframe')).pointerEvents+document.adoptedStyleSheets.length`), 'auto0', 'còn sót lớp chắn');
     }
   }],
+  23: ['trang Deskway cảnh báo lừa đảo: AI không mở, không hỏi xin', async () => {
+    await task('xem trang này', [() => c('open_url', { url: 'http://canh-bao-thu.deskway.test/' }), x => { ok(x.last.includes('lừa đảo'), x.last); return c('open_url', { url: 'https://dang-nhap.canh-bao-thu.deskway.test/a' }); }, x => { ok(x.last.includes('lừa đảo'), x.last); return { text: 'ok' }; }]);
+  }],
   21: ['lời gọi hỏng, công cụ lạ, mã cũ, trang dài', async () => {
     await fresh(U('shop.test')); let old;
     await task('đọc', [() => ({ calls: [{ name: 'click', raw: '{"ref": "e1' }] }), x => { ok(x.last.includes('not valid JSON'), x.last); return c('chay_js', { code: '1' }); }, x => { ok(x.last.includes('Không có công cụ'), x.last); return c('click', { ref: 'e1' }); }, x => { ok(x.last.includes('Chưa đọc trang'), x.last); return read(); }, x => { old = x.ref('Tai nghe A1'); return c('scroll', { direction: 'bottom' }); }, x => c('click', { ref: x.ref('Liên kết cuối trang') }), x => { ok(x.last.includes('Đã tới cuối'), x.last); return c('click', { ref: old }); }, x => { ok(x.last.includes('không thuộc trang'), x.last); return c('back'); }, x => { ok(x.last.includes('Giao hàng'), x.last); return { text: 'ok' }; }]);

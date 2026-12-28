@@ -12,6 +12,8 @@ pub const FILES: &[(&str, &str)] = &[
     ("ai.html", include_str!("../ui/ai.html")),
     ("ai.js", include_str!("../ui/ai.js")),
     ("ai-mark.js", include_str!("../ui/ai-mark.js")),
+    ("blocked.html", include_str!("../ui/blocked.html")),
+    ("safety.js", include_str!("../ui/safety.js")),
     ("fonts.css", include_str!("../ui/fonts.css")),
 ];
 
@@ -25,6 +27,11 @@ pub const FONTS: &[(&str, &[u8])] = &[
     ("fonts/jetbrains-mono-vietnamese.woff2", include_bytes!("../ui/fonts/jetbrains-mono-vietnamese.woff2")),
     // Icon Deskway cho logo trong thanh bên và trang cài đặt.
     ("icon-64.png", include_bytes!("../assets/icon/deskway-64.png")),
+    // Biểu tượng của các trang nhắn tin ghim sẵn ở đầu thanh bên, lấy từ chính trang đó (messenger.com/favicon.ico trả 404
+    // khi chưa đăng nhập, nên trước đây ô Messenger bị trống).
+    ("icons/messenger.png", include_bytes!("../ui/icons/messenger.png")),
+    ("icons/zalo.png", include_bytes!("../ui/icons/zalo.png")),
+    ("icons/telegram.png", include_bytes!("../ui/icons/telegram.png")),
 ];
 
 pub const ICON_32: &[u8] = include_bytes!("../assets/icon/deskway-32.png");
