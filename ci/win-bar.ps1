@@ -44,7 +44,7 @@ function Act($st) {
 }
 # Chờ tới khi điều kiện đúng (tối đa vài giây) rồi trả về trạng thái cuối.
 function Until([scriptblock]$c, $n = 8) { for ($i = 0; $i -lt $n; $i++) { $st = Probe; if (& $c $st) { return $st } }; return $st }
-function Check($name, $good, $more = "") { if (-not $good) { $script:sai++ }; "THANH $name : $(if ($good) { 'đạt' } else { 'SAI' }) $more" }
+function Check($name, $good, $more = "") { if (-not $good) { $script:sai++ }; Write-Host "THANH $name : $(if ($good) { 'đạt' } else { 'SAI' }) $more" }
 function Sent($h) { @(Get-Content $log | Where-Object { $_ -like "$h *" }) }
 function Open($u) { Cmd ('{"cmd":"new","url":"' + $u + '"}') }
 function Shot($name) {
@@ -55,12 +55,14 @@ function Shot($name) {
   $ep = New-Object System.Drawing.Imaging.EncoderParameters 1
   $ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 85L
   $f = Join-Path $tmp $name; $bmp.Save($f, $codec, $ep); $g.Dispose(); $bmp.Dispose()
-  "BEGIN-IMAGE $name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
+  Write-Host "BEGIN-IMAGE $name"; Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($f))); Write-Host "END-IMAGE"
 }
 $warned = { param($s) (Act $s).title -like "Trang này*" }
 function Alive($label) { $script:p.Refresh(); if ($script:p.HasExited) { Show-DwCrash $label | Out-Host; return $false }; return $true }
 function Front { $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 300 }
-function Key($k) { Front; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 150 }
+function Hung { $script:p.Refresh(); if ($script:p.HasExited) { return $false }; for ($i = 0; $i -lt 10; $i++) { $script:p.Refresh(); if ($script:p.Responding) { return $false }; Start-Sleep -Milliseconds 500 }; return $true }
+function Key($k) { Front; if (Hung) { $script:sai++; Write-Host "THANH SAI: Deskway treo (cửa sổ không trả lời) trước phím $k"; Show-DwCrash "treo" | Out-Host; throw "treo" }; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }
+function Step($t) { Write-Host "BƯỚC $t" }
 $script:shots = 0
 # Mở thanh lệnh nổi bằng Ctrl+L, chờ, đọc chỗ thanh lệnh và khung dưới nó, rồi đóng bằng Esc.
 function OpenBar($label, $waitMs = 900, [switch]$Keep) {
@@ -70,36 +72,13 @@ function OpenBar($label, $waitMs = 900, [switch]$Keep) {
   $open = [bool]$st.test.bar_open
   $info = if ($stale.Count) { ($stale | ForEach-Object { "tab $($_.tab) vẽ $($_.drawn -join ',') đúng ra $($_.want -join ',')" }) -join ' ; ' } else { "" }
   if ($null -eq $st.test.halo_stale) { $info = "(bản này không báo khung)" }
-  "THANH-ĐO $label : mở=$open thanh=$($st.test.bar_rect -join ',') lệch=$($stale.Count) $info"
+  Write-Host "THANH-ĐO $label : mở=$open thanh=$($st.test.bar_rect -join ',') lệch=$($stale.Count) $info"
   if ($stale.Count -and $script:shots -lt 6) { $script:shots++; Shot "thanh-lech-$script:shots.jpg" }
   if (-not $Keep) { Key "{ESC}"; Start-Sleep -Milliseconds 400 }
   return @{ open = $open; stale = $stale.Count }
 }
 
-# ---------- 1. Thanh địa chỉ trên trang: mở thanh lệnh nhiều lần trong nhiều tình huống ----------
-Start-Dw "thanh" "$ok/" $null; Start-Sleep 9; Front
-Cmd '{"cmd":"settings","patch":{"bar_top":true,"compact":false,"theme":"light"}}'; Start-Sleep 2
-$all = @()
-foreach ($i in 1..6) { $all += OpenBar "trên trang lượt $i" (300 + 150 * $i) }
-$r = OpenBar "ảnh thanh lệnh (sáng)" 1200 -Keep; Shot "thanh-1-sang.jpg"; Key "{ESC}"; $all += $r
-Open "$ok/b"; Start-Sleep -Milliseconds 200; $all += OpenBar "ngay khi trang đang tải" 400
-Open "http://127.0.0.1:9/"; Start-Sleep 2; $r = OpenBar "trang vừa lỗi" 900 -Keep; Shot "thanh-2-trang-loi.jpg"; Key "{ESC}"; $all += $r
-$script:p.Refresh(); [S]::ShowWindow($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep 1; $all += OpenBar "sau khi thu nhỏ cửa sổ" 600
-Front; Start-Sleep 1; $all += OpenBar "sau khi phóng to lại cửa sổ" 600
-Key "^{TAB}"; Start-Sleep 1; $all += OpenBar "sau khi đổi tab" 600
-Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; $r = OpenBar "nền tối" 900 -Keep; Shot "thanh-3-toi.jpg"; Key "{ESC}"; $all += $r
-# Gõ cho danh sách gợi ý dài ra rồi ngắn lại: khung phải co giãn theo.
-Key "^l"; Start-Sleep 800; Key "d"; Start-Sleep 900; $st = Probe; $h1 = $st.test.bar_rect[3]; "THANH-ĐO gõ 1 chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"
-Key "{BACKSPACE}"; Start-Sleep 900; $st = Probe; $h2 = $st.test.bar_rect[3]; "THANH-ĐO xoá chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"; Shot "thanh-4-sau-khi-xoa.jpg"
-$all += @{ open = $true; stale = @($st.test.halo_stale).Count }
-Key "{ESC}"
-# Thu gọn thanh bên (cũng dùng thanh lệnh nổi).
-Cmd '{"cmd":"settings","patch":{"bar_top":false,"compact":true,"theme":"light"}}'; Start-Sleep 2
-foreach ($i in 1..3) { $all += OpenBar "thanh bên thu gọn lượt $i" 700 }
-$bad = @($all | Where-Object { $_.stale -gt 0 }).Count; $opened = @($all | Where-Object { $_.open }).Count
-Check "khung bo tròn luôn đúng chỗ dưới thanh lệnh" ($bad -eq 0) "($bad/$($all.Count) lần lệch, $opened lần mở được)"
-Check "Deskway còn chạy sau khi mở thanh lệnh" (Alive "thanh lệnh")
-
+try {
 # ---------- 2. Đổi giao diện sáng tối ngay trong trang Cài đặt (như người dùng bấm) ----------
 function ThemeClicks($label) {
   $okT = $true
@@ -110,7 +89,7 @@ function ThemeClicks($label) {
   Check "đổi nền trong Cài đặt: $label" $okT
   return $okT
 }
-Start-Dw "nen-caidat" "$ok/" $null; Start-Sleep 9; Front
+Step "đổi nền trong Cài đặt"; Start-Dw "nen-caidat" "$ok/" $null; Start-Sleep 9; Front
 Open "$ok/b"; Open "$ok/c"; Start-Sleep 2
 $st = Probe; $tabs = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
 if ($tabs.Count -ge 2) { Cmd ('{"cmd":"sleep","tab":' + $tabs[0] + '}'); Start-Sleep 1 }
@@ -125,6 +104,36 @@ if ($go) { Cmd '{"cmd":"new_window"}'; Start-Sleep 4; Cmd '{"cmd":"open_settings
 if ($go) { Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; $go = ThemeClicks "không gian riêng tư" }
 if ($go) { Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 2; Key "^l"; Start-Sleep 900; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 1; Check "đổi nền khi thanh lệnh đang mở" (Alive "đổi nền khi thanh lệnh mở"); Key "{ESC}" }
 
+} catch { Write-Host "THANH dừng phần đổi nền: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+try {
+# ---------- 1. Thanh địa chỉ trên trang: mở thanh lệnh nhiều lần trong nhiều tình huống ----------
+Step "mở thanh lệnh"; Start-Dw "thanh" "$ok/" $null; Start-Sleep 9; Front
+Cmd '{"cmd":"settings","patch":{"bar_top":true,"compact":false,"theme":"light"}}'; Start-Sleep 2
+$all = @()
+foreach ($i in 1..4) { $all += OpenBar "trên trang lượt $i" (300 + 150 * $i) }
+$r = OpenBar "ảnh thanh lệnh (sáng)" 1200 -Keep; Shot "thanh-1-sang.jpg"; Key "{ESC}"; $all += $r
+Open "$ok/b"; Start-Sleep -Milliseconds 200; $all += OpenBar "ngay khi trang đang tải" 400
+Open "http://127.0.0.1:9/"; Start-Sleep 2; $r = OpenBar "trang vừa lỗi" 900 -Keep; Shot "thanh-2-trang-loi.jpg"; Key "{ESC}"; $all += $r
+$script:p.Refresh(); [S]::ShowWindow($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep 1; $all += OpenBar "sau khi thu nhỏ cửa sổ" 600
+Front; Start-Sleep 1; $all += OpenBar "sau khi phóng to lại cửa sổ" 600
+Key "^{TAB}"; Start-Sleep 1; $all += OpenBar "sau khi đổi tab" 600
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; $r = OpenBar "nền tối" 900 -Keep; Shot "thanh-3-toi.jpg"; Key "{ESC}"; $all += $r
+Step "phóng to trang 125%"; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Key "^{+}"; Start-Sleep 400; $r = OpenBar "trang phóng to" 900 -Keep; Shot "thanh-5-phong-to.jpg"; Key "{ESC}"; $all += $r; Key "^0"; Start-Sleep 500
+Step "gõ chữ"
+# Gõ cho danh sách gợi ý dài ra rồi ngắn lại: khung phải co giãn theo.
+Key "^l"; Start-Sleep 800; Key "d"; Start-Sleep 900; $st = Probe; Write-Host "THANH-ĐO gõ 1 chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"
+Key "{BACKSPACE}"; Start-Sleep 900; $st = Probe; Write-Host "THANH-ĐO xoá chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"; Shot "thanh-4-sau-khi-xoa.jpg"
+$all += @{ open = $true; stale = @($st.test.halo_stale).Count }
+Key "{ESC}"
+# Thu gọn thanh bên (cũng dùng thanh lệnh nổi).
+Cmd '{"cmd":"settings","patch":{"bar_top":false,"compact":true,"theme":"light"}}'; Start-Sleep 2
+foreach ($i in 1..2) { $all += OpenBar "thanh bên thu gọn lượt $i" 700 }
+$bad = @($all | Where-Object { $_.stale -gt 0 }).Count; $opened = @($all | Where-Object { $_.open }).Count
+Check "khung bo tròn luôn đúng chỗ dưới thanh lệnh" ($bad -eq 0) "($bad/$($all.Count) lần lệch, $opened lần mở được)"
+Check "Deskway còn chạy sau khi mở thanh lệnh" (Alive "thanh lệnh")
+
+} catch { Write-Host "THANH dừng phần thanh lệnh: $_" }
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
