@@ -711,6 +711,8 @@ pub fn start() {
     // Thư mục sống: xem nguồn tin sau khi mở được một lúc, rồi 30 phút một lần.
     post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
     post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
+    // Ảnh tab riêng tư hay tab đã đóng còn sót từ lần trước (Deskway tắt ngang): dọn ngay khi mở.
+    post_ui_delayed(1500, || defer(|sh| sh.purge_thumbs()));
     // Mức phóng to đổi bằng Ctrl+lăn chuột hay chụm hai ngón (nhân tự làm, không qua Deskway): xem mỗi giây.
     post_ui_delayed(1000, || defer(|sh| sh.zoom_tick()));
     // Chạy thử tự động: bài thử ghi lệnh (như thanh bên gửi) vào cmds.jsonl, Deskway làm theo và ghi trạng thái ra state.json.
@@ -1453,6 +1455,7 @@ impl Shell {
         post_ui_delayed(wait, || defer(|sh| {
             eprintln!("[deskway-quit] cửa sổ đã đóng, còn {} trình duyệt: ghi cookie rồi thoát", handlers::browser_count());
             sh.save_now();
+            sh.purge_thumbs();
             sh.flush_cookies();
             post_ui_delayed(700, || quit_message_loop());
         }));
@@ -1940,18 +1943,22 @@ impl Shell {
 
     fn snap_tick(&mut self) {
         self.snap_when_idle();
-        // Dọn ảnh của tab đã đóng (trong bộ nhớ và trên đĩa).
+        self.purge_thumbs();
+        self.thumbs.retain(|t, _| self.session.tabs.contains_key(t));
+        post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
+    }
+
+    /// Dọn ảnh trên đĩa của tab đã đóng và của mọi tab trong không gian riêng tư (riêng tư không để lại gì trên đĩa).
+    fn purge_thumbs(&self) {
         if let Ok(rd) = std::fs::read_dir(profile().join("thumbs")) {
             for e in rd.flatten() {
-                let gone = e.file_name().to_str().and_then(|n| n.strip_suffix(".b64")).and_then(|n| n.parse::<TabId>().ok())
-                    .map(|t| !self.session.tabs.contains_key(&t)).unwrap_or(false);
-                if gone {
+                let drop = e.file_name().to_str().and_then(|n| n.strip_suffix(".b64")).and_then(|n| n.parse::<TabId>().ok())
+                    .map(|t| !self.session.tabs.contains_key(&t) || self.session.profile_of(t) == "private").unwrap_or(false);
+                if drop {
                     let _ = std::fs::remove_file(e.path());
                 }
             }
         }
-        self.thumbs.retain(|t, _| self.session.tabs.contains_key(t));
-        post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
     }
 
     /// Xem lại mọi thư mục sống (30 phút một lần).
@@ -3178,9 +3185,20 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             eprintln!("[deskway-thumb] chụp tab {tab}: {} byte", data.len());
         }
         if self.session.tabs.contains_key(&tab) && data.len() < 400_000 {
-            let dir = profile().join("thumbs");
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(dir.join(format!("{tab}.b64")), &data);
+            // Tab riêng tư: ảnh chỉ nằm trong bộ nhớ, không bao giờ ghi xuống đĩa (xét lại lúc ảnh về, vì tab có thể
+            // vừa chuyển sang không gian riêng tư khi đang chụp).
+            let private = self.session.profile_of(tab) == "private";
+            let file = profile().join("thumbs").join(format!("{tab}.b64"));
+            if private {
+                let _ = std::fs::remove_file(&file);
+                if self.desk {
+                    self.ui_call(&format!("window.__dw&&__dw.deskThumb&&__dw.deskThumb({tab},{})", serde_json::to_string(&data).unwrap_or_default()));
+                }
+                self.thumbs.insert(tab, data);
+                return;
+            }
+            let _ = std::fs::create_dir_all(profile().join("thumbs"));
+            let _ = std::fs::write(&file, &data);
             if self.desk {
                 self.ui_call(&format!("window.__dw&&__dw.deskThumb&&__dw.deskThumb({tab},{})", serde_json::to_string(&data).unwrap_or_default()));
             }
