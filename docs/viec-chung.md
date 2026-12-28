@@ -16,9 +16,9 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 ## Codex: nhận được ngay (làm song song được)
 
 **Làm trước mọi việc khác: C1, sửa trang Cài đặt** (công tắc không bấm được, tìm cài đặt, nhập dữ liệu thiếu từng phần). Chi tiết ở `docs/ke-hoach-codex.md`, mục C1. Nhánh `codex/sua-cai-dat`.
-Sau C1 mới nhận việc 1, PR 3 ở hàng đợi bên dưới. Sau đó: C2 (hai theme chung một bộ mục Cài đặt, chỉ khi dòng "Bố cục Cài đặt" bên dưới đã có lựa chọn của chủ dự án), rồi C3 (mô hình tab, nhập dữ liệu, phím tắt). Chi tiết C2, C3 cũng ở `docs/ke-hoach-codex.md`.
+Sau C1 mới nhận việc 1, PR 3 ở hàng đợi bên dưới. Sau đó: C2 (hai theme chung một bộ mục Cài đặt theo bố cục Calm Workspace), rồi C3 (mô hình tab, nhập dữ liệu, phím tắt). Chi tiết C2, C3 cũng ở `docs/ke-hoach-codex.md`.
 
-Bố cục Cài đặt cho C2: chưa chọn (Claude đề xuất cách gom theo việc của Calm Workspace).
+Bố cục Cài đặt cho C2: **theo Calm Workspace** (chủ dự án đã chọn ngày 29/12). C2 không còn phải chờ, nhưng vẫn làm sau tiếng Anh PR 3.
 
 ## muse: việc đang giao
 

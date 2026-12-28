@@ -7,7 +7,7 @@ Thứ tự việc của Codex cũng ghi ở `docs/viec-chung.md`. Quy định ch
 
 1. **C1. Sửa trang Cài đặt** (làm ngay, trước mọi việc khác).
 2. **Tiếng Anh phần 3, thanh bên** (đã ghi trong `docs/viec-chung.md`, việc 1).
-3. **C2. Hai theme dùng chung một bộ mục Cài đặt.** Chờ chủ dự án chọn bố cục gốc; `docs/viec-chung.md` sẽ ghi lựa chọn đó. Chưa có lựa chọn thì làm phần 3 trước.
+3. **C2. Hai theme dùng chung một bộ mục Cài đặt**, theo bố cục Calm Workspace (đã chọn ngày 29/12).
 4. **C3. Lỗi cũ ở mô hình tab, nhập dữ liệu và phím tắt.**
 
 Mỗi việc một PR, nhánh `codex/<tên-việc>`, PR vào `fix-update`. Chữ mới cho người dùng: bọc `T()` hoặc `tr()`/`trf()` và có bản tiếng Anh, `python3 tools/check-i18n.py` báo 0 lỗi. Muse cũng thêm câu vào `ui/en.js` và `src/i18n.rs`: thêm câu của mình vào cuối bảng để ít vướng nhau.
@@ -31,7 +31,7 @@ Tệp được sửa: `ui/settings.js`, `ui/settings.html`, `ui/calm-settings.cs
 
 **Xong khi.** Thử bằng Chromium headless với dữ liệu mẫu ở cả Frost và Calm Workspace: bấm từng công tắc gửi đúng một lệnh `settings` đảo giá trị; tìm "Công cụ tìm kiếm" chỉ còn hàng đó; tìm chuỗi vô nghĩa không lỗi và có dòng "Không tìm thấy"; tìm "Ctrl" lọc được dòng phím tắt; gõ CSS trong lúc trạng thái được đẩy về không mất chữ; báo cáo nhập có dòng lỗi khi file lịch sử hỏng. Ghi số khẳng định qua và hỏng trong PR. Claude thêm bài bấm chuột thật vào bài thử Windows khi gộp.
 
-## C2. Hai theme dùng chung một bộ mục Cài đặt (chờ chủ dự án chọn bố cục)
+## C2. Hai theme dùng chung một bộ mục Cài đặt (bố cục Calm Workspace)
 
 **Hiện trạng.** `render()` dựng hai trang khác nhau:
 - Frost: 10 mục. Mục "Chung" chứa cả 23 dòng (trình duyệt mặc định, ngôn ngữ, theme, sáng tối, thanh địa chỉ, công cụ tìm kiếm, gợi ý tìm kiếm, mở lại tab, mở cùng Windows, thanh lệnh nổi, Ctrl+Tab, lùi hết trang thì đóng tab, thanh bên phải, CSS, phím xem nhanh, Glance từ tab ghim, cửa sổ nhỏ, chỉ biểu tượng, thu thanh bên khi chia, video nổi, thu gọn, độ rộng). Thứ tự: Chung, Tab và bộ nhớ, Chặn quảng cáo, An toàn, Mật khẩu, Nhập dữ liệu, Bảng web, Tiện ích, Cập nhật, Phím tắt.
