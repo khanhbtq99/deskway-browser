@@ -241,6 +241,9 @@ pub fn profile_dir() -> PathBuf {
     if let Ok(p) = std::env::var("DESKWAY_PROFILE") {
         return PathBuf::from(p);
     }
+    if let Some(d) = crate::store::data_dir() {
+        return d;
+    }
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("Deskway")

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bản kê gói Microsoft Store. make-msix.ps1 thay các chỗ @...@. Tên gói và nhà phát hành lấy ở
+     Partner Center > Product identity; khi thử thì dùng tên tạm. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap2 uap3 desktop rescap">
+  <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Deskway</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_NAME@</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <!-- Chỉ khai tiếng mà giao diện có đủ. Có giao diện tiếng Anh rồi mới thêm en-US. -->
+  <Resources>
+    <Resource Language="vi-VN" />
+  </Resources>
+  <Applications>
+    <Application Id="Deskway" Executable="Deskway.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Deskway" Description="Trình duyệt tab dọc, chặn quảng cáo sẵn, nhẹ RAM"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Để chọn được Deskway làm trình duyệt mặc định. Windows luôn để người dùng tự chọn. -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="http" Parameters="&quot;%1&quot;"><uap:DisplayName>Deskway</uap:DisplayName></uap3:Protocol>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="https" Parameters="&quot;%1&quot;"><uap:DisplayName>Deskway</uap:DisplayName></uap3:Protocol>
+        </uap3:Extension>
+        <uap3:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="deskwayhtml" Parameters="&quot;%1&quot;">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.htm</uap:FileType>
+              <uap:FileType>.html</uap:FileType>
+              <uap:FileType>.shtml</uap:FileType>
+              <uap:FileType>.xhtml</uap:FileType>
+              <uap:FileType>.svg</uap:FileType>
+              <uap:FileType>.webp</uap:FileType>
+              <uap:FileType>.pdf</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap3:Extension>
+        <!-- Mở cùng Windows: tắt sẵn, bật trong Cài đặt của Deskway hoặc của Windows (src/store.rs). -->
+        <desktop:Extension Category="windows.startupTask" Executable="Deskway.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="DeskwayStartup" Enabled="false" DisplayName="Deskway" />
+        </desktop:Extension>
+        <!-- Gõ "deskway" ở hộp Run hay dòng lệnh. CI cũng mở Deskway bằng đường này. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Deskway.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="deskway.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

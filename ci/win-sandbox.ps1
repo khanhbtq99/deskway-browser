@@ -1,6 +1,7 @@
 # Sandbox Chromium: mở Deskway với vài trang thật, rồi đọc token của từng tiến trình con (render, GPU, tiện ích, mạng):
 # mức toàn vẹn (Untrusted/Low/Medium), token bị hạn chế, AppContainer. Tiến trình render mà ở mức Medium là chưa có sandbox.
-param([string]$Dir = "dist/Deskway")
+# -Exe: chạy thẳng file này (bài thử gói Store dùng tên gọi deskway.exe của gói).
+param([string]$Dir = "dist/Deskway", [string]$Exe = "")
 $ErrorActionPreference = "Continue"
 Add-Type -TypeDefinition @'
 using System;
@@ -38,7 +39,7 @@ public static class Tok {
   }
 }
 '@
-$exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
+$exe = if ($Exe) { $Exe } else { Join-Path (Resolve-Path $Dir).Path "Deskway.exe" }
 $prof = Join-Path $env:RUNNER_TEMP "dw-sandbox-profile"; New-Item -ItemType Directory -Force $prof | Out-Null
 $env:DESKWAY_PROFILE = $prof
 $env:DESKWAY_SELFTEST = Join-Path $env:RUNNER_TEMP "dw-sandbox-out"; New-Item -ItemType Directory -Force $env:DESKWAY_SELFTEST | Out-Null

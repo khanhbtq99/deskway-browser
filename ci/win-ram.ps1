@@ -2,9 +2,10 @@
 # RAM = tổng "Working Set - Private" của các tiến trình Deskway, cộng phần tiến trình
 # Memory Compression của Windows tăng thêm (trang bị đẩy ra vẫn nằm trong RAM ở dạng nén).
 # -Looks frost,calm: thay vào đó so RAM giữa các theme, cùng một bộ trang trên máy (ít nhiễu) rồi với trang thật.
-param([string]$Dir, [string[]]$Looks = @())
+# -Exe: chạy thẳng file này (bài thử gói Store).
+param([string]$Dir, [string[]]$Looks = @(), [string]$Exe = "")
 $ErrorActionPreference = "Continue"
-$exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
+$exe = if ($Exe) { $Exe } else { Join-Path (Resolve-Path $Dir).Path "Deskway.exe" }
 $urls = "https://vnexpress.net/ https://dantri.com.vn/ https://www.youtube.com/ https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam https://github.com/"
 # Đã đo các bộ cờ Chromium học từ Ardia (bỏ dịch vụ nền, PartitionAlloc giữ ít bộ nhớ trống,
 # bỏ tiến trình render dự phòng) ở 0.1.27–0.1.30: không giảm RAM ngoài sai số, nên không bật.

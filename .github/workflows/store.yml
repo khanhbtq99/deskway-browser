@@ -1,0 +1,153 @@
+name: Gói Microsoft Store
+# Dựng và thử gói .msix cho Microsoft Store. Không ký bằng khoá của Deskway, không phát hành, không nộp lên Store.
+# Bản thường (build-windows.yml, bộ cài, tự cập nhật) không đi qua đây.
+on:
+  push:
+    branches: [r3/store]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: store-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Số thấp hơn mọi bản đã phát hành: để bài thử thấy bản thường tìm được bản mới còn gói Store thì không.
+  DESKWAY_BUILD_VERSION: 0.1.${{ github.run_number }}
+  PYTHONUTF8: "1"
+
+jobs:
+  ban-ke:
+    # Nhanh (vài phút): bản kê, biểu tượng, cài và gỡ, với file chạy của bản phát hành gần nhất.
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Đóng gói từ zip đã phát hành
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.2.140 -R $env:GITHUB_REPOSITORY -p Deskway-windows-x64.zip -D zip
+          Expand-Archive zip/Deskway-windows-x64.zip dist
+          ./installer/store/make-msix.ps1 -Dir dist/Deskway -Version 0.2.140 -Out out/Deskway.msix -TestCert out/thu.cer
+      - name: Cài và gỡ
+        shell: pwsh
+        run: ./ci/win-store.ps1 -Msix out/Deskway.msix -Cer out/thu.cer -Quick
+
+  dung:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Tải nhân (cùng bản, cùng mã băm với build-windows.yml)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cargo install export-cef-dir --version 158.1.1 --locked
+          $y = Get-Content -Raw .github/workflows/build-windows.yml
+          function Pin($k) { if ($y -match "(?m)^\s+$($k): (\S+)\s*$") { $Matches[1] } else { throw "Không thấy $k trong build-windows.yml" } }
+          $tag = Pin VETRA_TAG; $file = Pin VETRA_FILE; $sha = Pin VETRA_SHA256; $commit = Pin VETRA_COMMIT
+          $cef = Join-Path $env:RUNNER_TEMP "cef"
+          gh release download $tag -R vetra-browser/cef-builds -p $file -D vetra-dl
+          $f = "vetra-dl/$file"
+          if ((Get-FileHash -Algorithm SHA256 $f).Hash.ToLower() -ne $sha) { throw "SHA-256 của nhân khác bản đã ghim" }
+          gh attestation verify $f --repo vetra-browser/cef-builds --source-digest $commit --signer-workflow vetra-browser/cef-builds/.github/workflows/build-platform.yml
+          if ($LASTEXITCODE -ne 0) { throw "Chứng nhận nguồn gốc nhân không khớp" }
+          export-cef-dir --force --archive $f $cef
+          "CEF_PATH=$cef" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Biên dịch
+        env:
+          DESKWAY_UPDATE_PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+          DESKWAY_UPDATE_PUBKEY_SPARE: ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE }}
+          DESKWAY_UPDATE_URL: ${{ vars.DESKWAY_UPDATE_URL }}
+        run: cargo build --release --locked
+      - name: Thư mục chạy được (như build-windows.yml) và hai gói .msix để thử nâng bản
+        shell: pwsh
+        run: |
+          $out = "dist/Deskway"; New-Item -ItemType Directory -Force "$out/locales", "$out/licenses" | Out-Null
+          Copy-Item (Join-Path $env:CEF_PATH "bootstrap.exe") $out/Deskway.exe
+          Copy-Item target/release/deskway_core.dll $out/Deskway.dll
+          ./ci/copy-exe-resources.ps1 -From target/release/deskway.exe -To $out/Deskway.exe
+          Get-ChildItem $env:CEF_PATH -File | Where-Object { $_.Extension -in ".dll",".pak",".dat",".bin",".json" } | Copy-Item -Destination $out
+          Copy-Item target/release/deskway-update.exe $out/
+          Get-ChildItem (Join-Path $env:CEF_PATH "locales") -File | Where-Object { $_.Name -match '^(vi|en-US)(_\w+)?\.pak$' } | Copy-Item -Destination $out/locales
+          Copy-Item LICENSE $out/licenses/LICENSE-Deskway.txt; Copy-Item THIRD-PARTY.md, ui/fonts/LICENSE-*.txt $out/licenses/
+          Copy-Item (Join-Path $env:CEF_PATH "CREDITS.html") $out/licenses/CREDITS-Chromium.html
+          python tools/licenses.py $out/licenses/RUST.txt
+          "Thư viện hệ thống Deskway cần:"
+          $db = Get-ChildItem "C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          foreach ($x in "Deskway.exe", "Deskway.dll", "libcef.dll", "chrome_elf.dll") { "$x -> " + ((& $db.FullName /nologo /dependents "$out/$x" | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }) -join ", ") }
+          $n = [int]$env:GITHUB_RUN_NUMBER
+          ./installer/store/make-msix.ps1 -Dir $out -Version "0.1.$n" -Out out/Deskway-1.msix -TestCert out/thu-1.cer
+          ./installer/store/make-msix.ps1 -Dir $out -Version "0.1.$($n + 1)" -Out out/Deskway-2.msix -TestCert out/thu-2.cer
+          Compress-Archive -Path $out -DestinationPath out/Deskway.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: store-goi
+          path: out
+          compression-level: 0
+          retention-days: 5
+
+  thu:
+    needs: dung
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        bai: [dung-that, wack, ram]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: store-goi
+          path: out
+      - name: Cài, mở, duyệt, giữ dữ liệu, nâng bản, gỡ
+        if: matrix.bai == 'dung-that'
+        shell: pwsh
+        run: |
+          Import-Certificate -FilePath out/thu-2.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Expand-Archive out/Deskway.zip dist
+          ./ci/win-store.ps1 -Msix out/Deskway-1.msix -Msix2 out/Deskway-2.msix -Cer out/thu-1.cer -Dir dist/Deskway
+      - name: Bộ kiểm tra của Microsoft (Windows App Certification Kit)
+        if: matrix.bai == 'wack'
+        shell: pwsh
+        run: |
+          Import-Certificate -FilePath out/thu-1.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { throw "Máy này không có Windows App Certification Kit" }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath (Resolve-Path out/Deskway-1.msix).Path -reportoutputpath "$PWD\wack.xml" | Select-Object -Last 15
+          [xml]$r = Get-Content -Raw wack.xml
+          "WACK tổng: $($r.REPORT.OVERALL_RESULT)"
+          foreach ($t in $r.SelectNodes("//TEST")) {
+            $res = "$($t.RESULT.InnerText)".Trim()
+            "WACK $res $($t.INDEX) $($t.NAME)$(if ($t.OPTIONAL -eq 'TRUE') { ' (không bắt buộc)' })"
+            if ($res -ne "PASS") { foreach ($m in $t.SelectNodes(".//MESSAGE")) { "    $($m.TEXT)" } }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && matrix.bai == 'wack'
+        with:
+          name: store-wack
+          path: wack.xml
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: RAM trong gói so với bản thường (cùng máy, cùng trang)
+        if: matrix.bai == 'ram'
+        shell: pwsh
+        run: |
+          Import-Certificate -FilePath out/thu-1.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Expand-Archive out/Deskway.zip dist; Add-AppxPackage out/Deskway-1.msix
+          # Hồ sơ mới cho mỗi lượt (hồ sơ đã dùng có sẵn danh sách chặn và tab cũ nên tốn RAM hơn), và đảo thứ tự để
+          # lượt chạy sau không luôn là một bên.
+          $store = "$env:LOCALAPPDATA\Microsoft\WindowsApps\deskway.exe"
+          foreach ($ai in "gói Store", "bản thường", "bản thường", "gói Store") {
+            Remove-Item -Recurse -Force "$env:RUNNER_TEMP\wp-*" -ErrorAction SilentlyContinue
+            "== $ai"
+            if ($ai -eq "gói Store") { ./ci/win-ram.ps1 -Exe $store } else { ./ci/win-ram.ps1 -Dir dist/Deskway }
+          }

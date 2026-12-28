@@ -27,7 +27,7 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 1** (nhận được ngay). PR 2 chờ gói Microsoft Store gộp vào `fix-update`. Việc kế tiếp sau việc 1: việc 2.
+Đang mở: **việc 1, giao diện tiếng Anh, PR 1** (nhận được ngay). Gói Microsoft Store đã gộp vào `fix-update`, nên PR 2 nhận được ngay khi PR 1 đã gộp. Việc kế tiếp sau việc 1: việc 2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
@@ -97,6 +97,7 @@ PR 3: thanh bên
 
 ## Claude: đợt đang làm
 - Ghép theme Frost và Calm Workspace (đã ghép vào `fix-update`), sửa lỗi cũ ở cả hai theme.
+- Gói Microsoft Store đã gộp (bản thường chỉ thêm phép kiểm có phải gói Store).
 - Các bản sửa đã có: thanh lệnh nổi, trang lỗi, riêng tư không để lại dấu vết, liên kết lúc Deskway đang tắt, thư viện C++ đi kèm.
 - Đo RAM với hồ sơ đã dùng, thử đầy đủ trên Windows, rồi hỏi trước khi phát hành.
 

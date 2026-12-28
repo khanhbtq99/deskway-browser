@@ -32,6 +32,10 @@ mod imp {
     }
 
     pub fn register() -> Result<(), String> {
+        // Bản Microsoft Store: http, https và các loại file đã khai trong AppxManifest.xml, lối tắt do Windows tạo.
+        if crate::store::packaged() {
+            return Ok(());
+        }
         let exe = exe()?;
         let e = exe.to_string_lossy().to_string();
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -81,11 +85,14 @@ mod imp {
     }
 
     pub fn registered() -> bool {
-        RegKey::predef(HKEY_CURRENT_USER).open_subkey(APP).is_ok()
+        crate::store::packaged() || RegKey::predef(HKEY_CURRENT_USER).open_subkey(APP).is_ok()
     }
 
     /// Deskway đang là trình duyệt mặc định (lựa chọn của người dùng cho https).
     pub fn is_default() -> bool {
+        if crate::store::packaged() {
+            return crate::store::is_default();
+        }
         RegKey::predef(HKEY_CURRENT_USER)
             .open_subkey(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")
             .and_then(|k| k.get_value::<String, _>("ProgId"))
@@ -95,7 +102,11 @@ mod imp {
 
     /// Mở trang Ứng dụng mặc định của Windows, đã chọn sẵn Deskway.
     pub fn open_settings() {
-        let _ = std::process::Command::new("explorer.exe").arg("ms-settings:defaultapps?registeredAppUser=Deskway").spawn();
+        let page = match crate::store::aumid() {
+            Some(id) => format!("ms-settings:defaultapps?registeredAUMID={id}"),
+            None => "ms-settings:defaultapps?registeredAppUser=Deskway".into(),
+        };
+        let _ = std::process::Command::new("explorer.exe").arg(page).spawn();
     }
 
     /// Bản cài bằng Deskway-Setup.exe: sau khi tự cập nhật, sửa số phiên bản trong mục gỡ cài đặt của Windows.
@@ -114,6 +125,9 @@ mod imp {
 
     /// Mở Deskway khi đăng nhập Windows (khoá Run của tài khoản, không cần quyền quản trị).
     pub fn set_launch_on_login(on: bool) -> Result<(), String> {
+        if crate::store::packaged() {
+            return crate::store::set_launch_on_login(on);
+        }
         let (k, _) = RegKey::predef(HKEY_CURRENT_USER)
             .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
             .map_err(|e| e.to_string())?;
@@ -152,6 +166,9 @@ pub use imp::*;
 
 /// Khi khởi động: đã đăng ký rồi thì cập nhật lại đường dẫn (người dùng có thể đã chuyển thư mục Deskway).
 pub fn refresh() {
+    if crate::store::packaged() {
+        return;
+    }
     sync_installed_version();
     if registered() {
         let _ = register();
