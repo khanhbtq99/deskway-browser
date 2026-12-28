@@ -143,5 +143,11 @@ jobs:
         run: |
           Import-Certificate -FilePath out/thu-1.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           Expand-Archive out/Deskway.zip dist; Add-AppxPackage out/Deskway-1.msix
-          "== Bản thường"; ./ci/win-ram.ps1 -Dir dist/Deskway
-          "== Trong gói Store"; ./ci/win-ram.ps1 -Exe "$env:LOCALAPPDATA\Microsoft\WindowsApps\deskway.exe"
+          # Hồ sơ mới cho mỗi lượt (hồ sơ đã dùng có sẵn danh sách chặn và tab cũ nên tốn RAM hơn), và đảo thứ tự để
+          # lượt chạy sau không luôn là một bên.
+          $store = "$env:LOCALAPPDATA\Microsoft\WindowsApps\deskway.exe"
+          foreach ($ai in "gói Store", "bản thường", "bản thường", "gói Store") {
+            Remove-Item -Recurse -Force "$env:RUNNER_TEMP\wp-*" -ErrorAction SilentlyContinue
+            "== $ai"
+            if ($ai -eq "gói Store") { ./ci/win-ram.ps1 -Exe $store } else { ./ci/win-ram.ps1 -Dir dist/Deskway }
+          }
