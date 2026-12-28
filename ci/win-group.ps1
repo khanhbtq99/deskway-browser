@@ -20,6 +20,7 @@ switch ($Group) {
   "theme"     { ./ci/win-theme.ps1 -Dir $Dir }
   "themeram"  { ./ci/win-ram.ps1 -Dir $Dir -Looks frost,calm }
   "shots"     { ./ci/win-shots.ps1 -Dir $Dir }
+  "english"   { ./ci/win-english.ps1 -Dir $Dir }
   default     { throw "Không có nhóm bài thử $Group" }
 }
 if ($LASTEXITCODE) { exit $LASTEXITCODE }

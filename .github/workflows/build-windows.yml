@@ -436,7 +436,7 @@ jobs:
           blocking="ui reopen"
           [ "$HAS_KEY" = true ] && blocking="update115 update140 $blocking"
           # Chỉ để xem. Đo RAM và săn lỗi không chạy lúc phát hành.
-          extra="mp4"
+          extra="mp4 english"
           [ "$IS_MAIN" = true ] || extra="$extra ram crash"
           case "$REF" in
             shots) extra="$extra shots bar safety r2merge r2ui pdf news extapi theme" ;;
@@ -449,7 +449,7 @@ jobs:
           if [ -n "$GROUPS" ]; then
             want=" $(echo "$GROUPS" | tr ',' ' ') "
             pick() { for g in $1; do case "$want" in *" $g "*) printf '%s ' "$g";; esac; done; }
-            blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram")
+            blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 english ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram")
           fi
           tojson() { python3 -c 'import json,sys;print(json.dumps(list(dict.fromkeys(sys.argv[1:]))))' $1; }
           echo "blocking=$(tojson "$blocking")" >> "$GITHUB_OUTPUT"
