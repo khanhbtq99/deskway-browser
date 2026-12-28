@@ -2962,8 +2962,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let edge = (0..4u8).min_by_key(|i| d[*i as usize]).unwrap_or(1);
         let (ox, oy, ww, hh) = (cb.x - c.x, cb.y - c.y, cb.width, cb.height);
         const M: i32 = 8;
-        // Thanh địa chỉ nằm trên trang: Calm Workspace bắt đầu khung xem trước từ mép trên của trang, không phủ lên thanh đó.
-        let top = if self.settings.look == "calm" { top_inset().max(M) } else { M };
+        // Thanh địa chỉ nằm trên trang: khung xem trước bắt đầu từ mép trên của trang, không phủ lên thanh đó (cả hai theme).
+        let top = top_inset().max(M);
         let r = match edge {
             0 => Rect { x: ox + M, y: oy + top, width: ww / 2 - M, height: hh - top - M },
             1 => Rect { x: ox + ww / 2, y: oy + top, width: ww - ww / 2 - M, height: hh - top - M },
@@ -3963,7 +3963,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         let b = w.bounds();
         let width = 420.min(b.width / 2);
         let x = if self.settings.sidebar_right { 8 } else { b.width - width - 8 };
-        ctrl.set_bounds(Some(&Rect { x, y: 8, width, height: (b.height - 16).max(200) }));
+        // Thanh địa chỉ trên trang: chừa chỗ cho nó (nút thu nhỏ, đóng cửa sổ nằm ở đó).
+        let y = top_inset().max(8);
+        ctrl.set_bounds(Some(&Rect { x, y, width, height: (b.height - y - 8).max(200) }));
         ctrl.set_visible(1);
         v.request_focus();
     }
@@ -5298,17 +5300,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 // Tab mới đọc mục cần mở khi tải xong (hỏi lại vỏ); tab cũ thì chuyển mục ngay.
                 self.library_section = section.clone();
                 if !fresh {
-                    self.ui_call(&format!("window.__dw&&__dw.section({})", serde_json::to_string(&section).unwrap()));
+                    self.ui_call(&format!("window.__dw&&__dw.section&&__dw.section({})", serde_json::to_string(&section).unwrap()));
                 }
             }
             Command::LibraryQuery { kind, q } => {
                 if kind == "section" {
                     let sec = std::mem::take(&mut self.library_section);
-                    self.ui_call(&format!("window.__dw&&__dw.section({})", serde_json::to_string(&sec).unwrap()));
+                    self.ui_call(&format!("window.__dw&&__dw.section&&__dw.section({})", serde_json::to_string(&sec).unwrap()));
                     return;
                 }
                 let v = protocol::library(&self.session, &kind, &q);
-                self.ui_call(&format!("window.__dw&&__dw.library({v})"));
+                self.ui_call(&format!("window.__dw&&__dw.library&&__dw.library({v})"));
             }
             Command::BookmarkToggle { tab } => {
                 let Some(t) = tab.or_else(|| self.session.active_tab()) else { return };
@@ -5327,7 +5329,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.schedule_save();
                 self.schedule_push();
                 let v = protocol::library(&self.session, "bookmarks", "");
-                self.ui_call(&format!("window.__dw&&__dw.library({v})"));
+                self.ui_call(&format!("window.__dw&&__dw.library&&__dw.library({v})"));
             }
             Command::HistoryRemove { url } => {
                 self.session.remove_history(&url);
