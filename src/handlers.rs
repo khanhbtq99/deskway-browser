@@ -870,6 +870,9 @@ wrap_load_handler! {
             let js = format!(r#"(() => {{
                 if (location.href !== 'chrome-error://chromewebdata/') return;
                 const show = () => {{
+                    // Chỉ thay trang lỗi mạng của Chromium (#main-frame-error). Trang cảnh báo bảo mật có CSP chặn
+                    // script viết vào, thay nó sẽ ra trang trắng.
+                    if (!document.getElementById('main-frame-error')) return;
                     // Kết quả kiểm tra DNS đến muộn không được vẽ lại trang lỗi mặc định.
                     window.updateForDnsProbe = undefined;
                     document.open();
@@ -952,6 +955,25 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
+        /// Lỗi chứng chỉ: huỷ kết nối, không có lối vào tiếp. Huỷ qua callback thì Chromium hiện trang lỗi thường
+        /// (on_load_error thay bằng trang tiếng Việt) thay cho trang cảnh báo của nó, trang đó có nút vào tiếp.
+        fn on_certificate_error(
+            &self,
+            _browser: Option<&mut Browser>,
+            _cert_error: Errorcode,
+            _request_url: Option<&CefString>,
+            _ssl_info: Option<&mut Sslinfo>,
+            callback: Option<&mut Callback>,
+        ) -> ::std::os::raw::c_int {
+            match callback {
+                Some(cb) => {
+                    cb.cancel();
+                    1
+                }
+                None => 0,
+            }
+        }
+
         fn resource_request_handler(
             &self,
             _browser: Option<&mut Browser>,

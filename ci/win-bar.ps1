@@ -139,7 +139,7 @@ $all = @()
 foreach ($i in 1..4) { $all += OpenBar "trên trang lượt $i" (300 + 150 * $i) }
 $r = OpenBar "ảnh thanh lệnh (sáng)" 1200 -Keep; Shot "thanh-1-sang.jpg"; Key "{ESC}"; $all += $r
 Open "$ok/b"; Start-Sleep -Milliseconds 200; $all += OpenBar "ngay khi trang đang tải" 400
-Open "http://127.0.0.1:9/"; Start-Sleep 2; $r = OpenBar "trang vừa lỗi" 900 -Keep; Shot "thanh-2-trang-loi.jpg"; Key "{ESC}"; $all += $r
+Open "http://127.0.0.1:65530/"; Start-Sleep 2; $r = OpenBar "trang vừa lỗi" 900 -Keep; Shot "thanh-2-trang-loi.jpg"; Key "{ESC}"; $all += $r
 $script:p.Refresh(); [S]::ShowWindowAsync($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep 1; $all += OpenBar "sau khi thu nhỏ cửa sổ" 600
 Front; Start-Sleep 1; $all += OpenBar "sau khi phóng to lại cửa sổ" 600
 Key "^{TAB}"; Start-Sleep 1; $all += OpenBar "sau khi đổi tab" 600
@@ -171,7 +171,7 @@ function ErrCase($label, $url, $want, $shot) {
   Check "trang lỗi: $label" ($t -eq $want) "(tiêu đề: $t)"
   if ($shot) { Shot $shot }
 }
-ErrCase "không kết nối được" "http://127.0.0.1:9/" "Không kết nối được tới trang này" "loi-1-ket-noi.jpg"
+ErrCase "không kết nối được" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" "loi-1-ket-noi.jpg"
 ErrCase "tên miền sai" "http://khong-co-trang-nay.invalid/" "Không tìm thấy tên miền" "loi-2-ten-mien.jpg"
 ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Không xác minh được chứng chỉ bảo mật" "loi-3-chung-chi.jpg"
 $st = Probe; $hasBypass = $false
@@ -179,7 +179,7 @@ Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...do
 $st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
 Check "trang chứng chỉ không có lối vào tiếp" ($t -eq "1|Thử lại") "($t)"
 # Thử lại nhiều lần, đổi nền, chia màn hình, quay lại trang trước.
-ErrCase "trang lỗi lần nữa" "http://127.0.0.1:9/" "Không kết nối được tới trang này" $null
+ErrCase "trang lỗi lần nữa" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" $null
 foreach ($i in 1..5) { Cmd "page:document.querySelector('button').click()"; Start-Sleep -Milliseconds 700 }
 $st = Until { param($x) (Act $x).title -eq "Không kết nối được tới trang này" } 10
 Check "bấm Thử lại 5 lần" ((Alive "thử lại") -and (Act $st).title -eq "Không kết nối được tới trang này")
@@ -187,13 +187,13 @@ Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; Shot "loi-4-ne
 Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1
 Check "đổi nền khi đang ở trang lỗi" (Alive "đổi nền ở trang lỗi")
 Cmd ('{"cmd":"go","text":"' + "$ok/b" + '"}'); Start-Sleep 2
-ErrCase "trang lỗi sau một trang thường" "http://127.0.0.1:9/" "Không kết nối được tới trang này" $null
+ErrCase "trang lỗi sau một trang thường" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" $null
 Key "%{LEFT}"; $st = Until { param($x) (Act $x).url -like "$ok/b*" } 10
 Check "Quay lại từ trang lỗi về trang trước" ((Act $st).url -like "$ok/b*") "(địa chỉ: $((Act $st).url))"
-Open "http://127.0.0.1:9/"; Start-Sleep 3; $st = Probe; $tabs = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
+Open "http://127.0.0.1:65530/"; Start-Sleep 3; $st = Probe; $tabs = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
 Cmd ('{"cmd":"split","tab":' + $tabs[0] + '}'); Start-Sleep 2; Shot "loi-5-chia-man-hinh.jpg"
 Check "chia màn hình với trang lỗi" (Alive "chia màn hình trang lỗi")
-Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd ('{"cmd":"go","text":"http://127.0.0.1:9/"}'); Start-Sleep 3
+Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd ('{"cmd":"go","text":"http://127.0.0.1:65530/"}'); Start-Sleep 3
 Check "trang lỗi trong không gian riêng tư" (Alive "trang lỗi riêng tư")
 } catch { Write-Host "THANH dừng phần trang lỗi: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
@@ -247,6 +247,7 @@ try {
 Step "liên kết khi Deskway đang tắt"
 Start-Dw "lien-ket" "$ok/" $null; Start-Sleep 9; Open "$ok/b"; Start-Sleep 3
 $script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null; Start-Sleep 2
+$env:DESKWAY_SELFTEST_URLS = ""  # chỉ liên kết, không mở thêm trang thử
 $script:p = Start-Process -PassThru -FilePath $exe -ArgumentList "$ok/c?dw-lien-ket-1" -RedirectStandardError (Join-Path $script:out "stderr2.txt"); Start-Sleep 10
 $st = Until { param($x) (Act $x).url -like "*dw-lien-ket-1*" } 10
 Check "mở liên kết khi Deskway chưa chạy (phiên cũ có tab)" ((Act $st).url -like "*dw-lien-ket-1*") "(tab đang mở: $((Act $st).url))"
