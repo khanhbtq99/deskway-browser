@@ -22,6 +22,7 @@ pub mod safety;
 pub mod settings;
 pub mod share;
 pub mod shell;
+pub mod store;
 pub mod tasks;
 pub mod ui;
 
@@ -98,6 +99,13 @@ fn release_tools() -> bool {
             let _ = std::fs::write("deskway-version.txt", update::VERSION);
             // Cho CI kiểm tra trước khi phát hành: bản này có địa chỉ cập nhật và khoá kiểm chữ ký không.
             let _ = std::fs::write("deskway-build.json", update::build_info().to_string());
+            true
+        }
+        Some("--store-info") => {
+            // Cho CI thử gói Microsoft Store: Deskway thấy mình ở gói nào, dữ liệu nằm đâu.
+            if let Some(out) = a.get(2) {
+                let _ = std::fs::write(out, store::info(a.get(3).is_some_and(|x| x == "startup")).to_string());
+            }
             true
         }
         Some("--ext-list") => {

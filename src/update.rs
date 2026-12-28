@@ -239,7 +239,11 @@ pub enum Check {
 }
 
 /// Kiểm tra và tải bản mới (chạy ở luồng nền). `manual`: người dùng tự bấm, cho thử lại bản đã lỗi.
+/// Bản Microsoft Store: không hỏi, không tải gì, vì Store tự cập nhật và cấm ứng dụng tự thay mã của mình.
 pub fn check_and_download(feed: &str, manual: bool) -> Result<Check, String> {
+    if crate::store::packaged() {
+        return Ok(Check::UpToDate);
+    }
     check_in(&install_dir(), feed, &trusted_keys(), VERSION, manual)
 }
 
@@ -307,6 +311,9 @@ fn check_in(install: &Path, feed: &str, keys: &[String], current: &str, manual: 
 
 /// Bản đang chờ cài, nếu nó đến từ kênh đang chọn. Vừa đổi kênh thì bỏ bản tải từ kênh kia.
 pub fn pending_for(install: &Path, feed: &str) -> Option<Ready> {
+    if crate::store::packaged() {
+        return None;
+    }
     // Bản vừa cài xong vẫn còn dấu "sẵn sàng" tới khi được ghi nhận: đó không phải bản đang chờ.
     let r = pending(install).filter(|r| newer(&r.version, VERSION))?;
     if r.feed != feed {
@@ -334,6 +341,9 @@ fn run_helper(install: &Path, exe: &Path, cmd: &str, restart: bool) -> Result<()
 /// Gọi khi tiến trình chính vừa chạy, trước Chromium. Trả về false thì phải thoát ngay:
 /// chương trình cập nhật đang sửa thư mục cài và sẽ tự mở lại Deskway.
 pub fn startup(exe: Option<&Path>) -> bool {
+    if crate::store::packaged() {
+        return true;
+    }
     let install = install_dir();
     let state = at_startup(&install, VERSION);
     let Some(exe) = exe else { return true };
@@ -362,7 +372,7 @@ pub fn startup(exe: Option<&Path>) -> bool {
 
 /// Thanh bên đã sẵn sàng. Đợi thêm vài giây (bản hỏng hay tắt ngay lúc đầu) rồi ghi nhận bản mới.
 pub fn ui_ready() {
-    if UI_READY.swap(true, Ordering::SeqCst) {
+    if UI_READY.swap(true, Ordering::SeqCst) || crate::store::packaged() {
         return;
     }
     std::thread::spawn(|| {
@@ -375,6 +385,9 @@ pub fn ui_ready() {
 
 /// Việc cập nhật lúc Deskway tắt. Trả về true nếu chương trình cập nhật sẽ lo cả việc mở lại.
 pub fn at_exit(exe: Option<&Path>, restart: bool) -> bool {
+    if crate::store::packaged() {
+        return false;
+    }
     let install = install_dir();
     if UI_READY.load(Ordering::SeqCst) {
         // Người dùng tắt trước khi hết 5 giây: bản mới đã mở lên và tắt đàng hoàng, thế là được.
@@ -405,6 +418,9 @@ pub fn at_exit(exe: Option<&Path>, restart: bool) -> bool {
 
 /// Lời báo cho người dùng về lần cập nhật vừa rồi, chỉ có khi bản mới không dùng được.
 pub fn last_failure() -> Option<String> {
+    if crate::store::packaged() {
+        return None;
+    }
     let l = take_last(&install_dir()).filter(|l| !l.ok)?;
     Some(format!("Bản {} không chạy được trên máy này nên Deskway đã quay lại bản {}. Dữ liệu vẫn nguyên.", l.to, l.from))
 }

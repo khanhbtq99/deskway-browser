@@ -31,6 +31,12 @@ Mọi PR vào `fix-update`. Bản phát hành được dựng theo đợt, sau k
 - File: `src/ai/`, `addon-ai/`, `ui/ai*`, `assets/ai-page.js`, `tests/ai/`, `.github/workflows/ai-test.yml`
 - Xong khi: ghép được với `fix-update` sau đợt 2, các bài `ai-test.yml` qua trên Windows và Linux, phát hành riêng.
 
+### Gói Microsoft Store
+- Ai: Claude
+- Nhánh: r3/store
+- File: `src/store.rs` (mới), `installer/store/`, `ci/win-store.ps1`, `.github/workflows/store.yml`, `tools/gen-store-assets.py`; vài dòng rẽ nhánh "đang ở trong gói" trong `src/update.rs`, `src/default_browser.rs`, `src/settings.rs`, `src/lib.rs`
+- Xong khi: gói .msix cài, mở, duyệt, giữ dữ liệu, nâng bản và gỡ sạch trên Windows (`ci/win-store.ps1` báo 0 lỗi), bản thường và bộ tự cập nhật giữ nguyên; ghép vào `fix-update` ở đợt sau. Nộp lên Store là việc của chủ dự án.
+
 ### Trang lỗi tiếng Việt
 - Ai: Codex
 - Nhánh: codex/trang-loi
