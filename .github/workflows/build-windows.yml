@@ -399,7 +399,7 @@ jobs:
       - name: Thanh lệnh nổi và đổi nền trong Cài đặt (chỉ ở nhánh thử)
         if: github.ref_name == 'shots' || github.ref_name == 'bar-before'
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 20
         shell: pwsh
         run: ./ci/win-bar.ps1 -Dir dist/Deskway
 
