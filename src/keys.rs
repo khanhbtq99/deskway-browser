@@ -129,6 +129,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shortcut_override_collides_with_default_until_previous_binding_is_disabled() {
+        let mut overrides = std::collections::BTreeMap::new();
+        let owners = |settings: &std::collections::BTreeMap<String, String>| {
+            effective(settings)
+                .into_iter()
+                .filter(|(_, _, _, combo)| parse(combo) == Some((0x57, 0, 1, 0)))
+                .map(|(name, _, _, _)| name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(owners(&overrides), vec!["close_tab"]);
+        overrides.insert("new_tab".into(), "control + w".into());
+        assert_eq!(owners(&overrides), vec!["new_tab", "close_tab"]);
+        overrides.insert("close_tab".into(), String::new());
+        assert_eq!(owners(&overrides), vec!["new_tab"]);
+    }
+
+    #[test]
     fn defaults_parse_and_are_unique() {
         let mut seen = std::collections::HashSet::new();
         for (name, _, _, def) in SHORTCUTS {
