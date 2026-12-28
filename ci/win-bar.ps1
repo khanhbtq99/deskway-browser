@@ -61,7 +61,19 @@ $warned = { param($s) (Act $s).title -like "Trang này*" }
 function Alive($label) { $script:p.Refresh(); if ($script:p.HasExited) { Show-DwCrash $label | Out-Host; return $false }; return $true }
 function Front { $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::ShowWindow($h, 3) | Out-Null; [S]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 300 }
 function Hung { $script:p.Refresh(); if ($script:p.HasExited) { return $false }; for ($i = 0; $i -lt 10; $i++) { $script:p.Refresh(); if ($script:p.Responding) { return $false }; Start-Sleep -Milliseconds 500 }; return $true }
-function Key($k) { Front; if (Hung) { $script:sai++; Write-Host "THANH SAI: Deskway treo (cửa sổ không trả lời) trước phím $k"; Show-DwCrash "treo" | Out-Host; throw "treo" }; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 200 }
+function Key($k) { Front; if (Hung) { $script:sai++; Write-Host "THANH SAI: Deskway treo (cửa sổ không trả lời) trước phím $k"; Show-DwCrash "treo" | Out-Host; throw "treo" }; SendKey $k; Start-Sleep -Milliseconds 200 }
+# Gửi phím ở một luồng riêng: SendWait chờ cửa sổ nhận phím, nên nếu Deskway treo thì bài thử không treo theo mà báo lại.
+function SendKey($k) {
+  $ps = [powershell]::Create().AddScript({ param($x) Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($x) }).AddArgument($k)
+  $h = $ps.BeginInvoke()
+  if (-not $h.AsyncWaitHandle.WaitOne(10000)) {
+    $script:sai++; Write-Host "THANH SAI: Deskway không nhận phím $k sau 10 giây (treo)"
+    $script:p.Refresh(); Write-Host "THANH-ĐO còn chạy=$(-not $script:p.HasExited) trả lời=$($script:p.Responding)"
+    Shot "treo-$($script:sai).jpg"
+    throw "treo"
+  }
+  $ps.EndInvoke($h) | Out-Null; $ps.Dispose()
+}
 function Step($t) { Write-Host "BƯỚC $t" }
 $script:shots = 0
 # Mở thanh lệnh nổi bằng Ctrl+L, chờ, đọc chỗ thanh lệnh và khung dưới nó, rồi đóng bằng Esc.
@@ -171,6 +183,50 @@ Check "chia màn hình với trang lỗi" (Alive "chia màn hình trang lỗi")
 Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd ('{"cmd":"go","text":"http://127.0.0.1:9/"}'); Start-Sleep 3
 Check "trang lỗi trong không gian riêng tư" (Alive "trang lỗi riêng tư")
 } catch { Write-Host "THANH dừng phần trang lỗi: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+
+# ---------- 4. Không gian riêng tư không để lại gì trên đĩa ----------
+try {
+Step "riêng tư"
+$mark = "dauvet-rieng-tu-7731"
+function Leftovers($prof) {
+  $hits = @()
+  foreach ($f in Get-ChildItem $prof -Recurse -File -ErrorAction SilentlyContinue) {
+    if ($f.Length -gt 50MB) { continue }
+    $b = [IO.File]::ReadAllBytes($f.FullName)
+    $a = [Text.Encoding]::UTF8.GetString($b); $u = [Text.Encoding]::Unicode.GetString($b)
+    if ($a.Contains($mark) -or $u.Contains($mark)) { $hits += $f.FullName.Substring($prof.Length) }
+  }
+  $hits
+}
+Start-Dw "rieng-tu" "$ok/" $null; Start-Sleep 9; Front
+$prof = $env:DESKWAY_PROFILE
+Cmd '{"cmd":"space_private"}'; Start-Sleep 3
+Open "$ok/?$mark-a"; Open "$ok/b?$mark-b"; Start-Sleep 4
+$st = Probe; $priv = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
+Write-Host "THANH-ĐO tab riêng tư: $($priv -join ',')"
+Start-Sleep 65  # chờ một lượt chụp ảnh tab và một lượt dọn
+$st = Probe; Write-Host "THANH-ĐO ảnh tab trên đĩa: $($st.test.thumb_files)"
+$thumbs = @(Get-ChildItem (Join-Path $prof "thumbs") -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+$bad = @($priv | Where-Object { $thumbs -contains "$_" })
+Check "không ghi ảnh tab riêng tư xuống đĩa khi đang dùng" ($bad.Count -eq 0) "(ảnh của tab: $($bad -join ','))"
+if ($priv.Count) { Cmd ('{"cmd":"close","tab":' + $priv[0] + '}'); Start-Sleep 1 }
+$script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null
+Check "Deskway tắt hẳn khi đóng cửa sổ" ($script:p.HasExited)
+$h = @(Leftovers $prof)
+Check "đóng Deskway xong không còn dấu vết trang riêng tư trên đĩa" ($h.Count -eq 0) "($($h -join ' ; '))"
+# Tắt ngang (như sập) rồi mở lại: lần mở sau phải dọn.
+$script:out = Join-Path $tmp "rieng-tu-3"; New-Item -ItemType Directory -Force $script:out | Out-Null
+$env:DESKWAY_SELFTEST = $script:out; $env:DESKWAY_PROFILE = $prof
+$script:p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $script:out "stderr.txt"); Start-Sleep 9; Front
+Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Open "$ok/c?$mark-c"; Start-Sleep 65
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+$h1 = @(Leftovers $prof); Write-Host "THANH-ĐO sau khi tắt ngang: $($h1 -join ' ; ')"
+$script:p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $script:out "stderr2.txt"); Start-Sleep 9
+$script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null
+$h2 = @(Leftovers $prof)
+Check "tắt ngang rồi mở lại: không còn dấu vết trang riêng tư" ($h2.Count -eq 0) "($($h2 -join ' ; '))"
+} catch { Write-Host "THANH dừng phần riêng tư: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
