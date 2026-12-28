@@ -32,6 +32,11 @@ Shot "kiem-1-dang-nhap-rieng.jpg"
 Cmd 'page:document.title="js-chay:"+document.readyState+":"+location.href'; Start-Sleep 1
 "KIỂM-1 trang có chạy JS: '$((TabsOf (Probe) | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title)'"
 "KIỂM-1 nhật ký Chromium: $((Get-Content (Join-Path $env:DESKWAY_PROFILE 'deskway.log') -Tail 40 -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ERROR|WARNING|FATAL|rofile|equest' } | Select-Object -Last 12) -join ' / ')"
+"KIỂM-1 trình duyệt của tab: $(((Probe).live_browser | Where-Object { $_[0] -eq $c1.id } | ForEach-Object { $_[1] }) -join ',') (-1 là CEF chưa tạo)"
+Start-Sleep 30; $st = Probe; $c1b = TabsOf $st | Where-Object { $_.id -eq $c1.id }
+"KIỂM-1 sau 45 giây: tiêu đề '$($c1b.title)', đang tải $($c1b.loading), trình duyệt $((($st.live_browser | Where-Object { $_[0] -eq $c1.id }) | ForEach-Object { $_[1] }) -join ',')"
+Cmd '{"cmd":"reload"}'; Start-Sleep 8; $c1c = TabsOf (Probe) | Where-Object { $_.id -eq $c1.id }
+"KIỂM-1 sau khi tải lại: tiêu đề '$($c1c.title)', đang tải $($c1c.loading)"
 "KIỂM-1 tệp trong hồ sơ riêng: $((Get-ChildItem (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1") -ErrorAction SilentlyContinue | Select-Object -First 20 | ForEach-Object { $_.Name }) -join ', ')"
 "KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
 Expect "1 đăng nhập riêng: không thấy cookie của không gian thường" ($t1 -like "*cookie:trong")
@@ -308,7 +313,7 @@ Expect "19 đóng mặt bàn" ($st.desk -eq $false)
 # ---------------- Bấm chuột thật vào các nút Khánh dùng hằng ngày ----------------
 # Lấy chỗ của một phần tử trong thanh bên (thanh bên tự báo qua test_note), rồi bấm chuột thật vào giữa nó.
 function SelRect($sel) {
-  $js = 'ui:(()=>{const e=document.querySelector(' + (ConvertTo-Json $sel -Compress) + ');const r=e&&e.getClientRects().length?e.getBoundingClientRect():null;send({cmd:"test_note",key:"rect",value:r?JSON.stringify([r.x,r.y,r.width,r.height]):"none"})})()'
+  $js = 'ui:(()=>{const e=document.querySelector(' + (ConvertTo-Json $sel -Compress) + ');if(e&&e.scrollIntoView)e.scrollIntoView({block:"nearest"});const r=e&&e.getClientRects().length?e.getBoundingClientRect():null;send({cmd:"test_note",key:"rect",value:r?JSON.stringify([r.x,r.y,r.width,r.height]):"none"})})()'
   Cmd 'ui:send({cmd:"test_note",key:"rect",value:""})'
   Cmd $js; Start-Sleep 0.4
   $v = (Probe).test_notes.rect
@@ -437,6 +442,9 @@ if (-not $p.HasExited) {
   }
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
   Expect "22f chuột phải trên tab có menu" ([bool]$m)
+  Cmd 'ui:send({cmd:"test_note",key:"menu",value:JSON.stringify({h:innerHeight,top:$("#menu").getBoundingClientRect().top,ch:$("#menu").clientHeight,sh:$("#menu").scrollHeight,n:$("#menu").querySelectorAll("button").length,boost:(()=>{const b=$("#menu [data-m^=\"boost:\"]");if(!b)return null;const r=b.getBoundingClientRect();return [r.y,r.height]})()})})'; Start-Sleep 0.4
+  "KIỂM-22g menu trước khi bấm (cao cửa sổ, đỉnh menu, cao thấy được, cao thật, số mục, vị trí mục Boost): $((Probe).test_notes.menu)"
+  Shot "kiem-22f-menu-tab.jpg"
   $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 3; Alive "mục Boost trong menu"
   $b = SelRect '#boost'
   $cp = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
