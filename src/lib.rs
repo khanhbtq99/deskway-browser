@@ -24,6 +24,7 @@ pub mod share;
 pub mod shell;
 pub mod tasks;
 pub mod ui;
+pub mod i18n;
 
 use cef::*;
 use std::sync::{OnceLock, RwLock};
@@ -187,8 +188,13 @@ pub fn run(sandbox_info: *mut u8) {
     let _ = std::fs::create_dir_all(&profile);
     shell::set_profile(profile.clone());
     let s = settings::Settings::load(&profile);
+    let english = s.language == "en";
+    i18n::init(english);
     set_settings_global(s);
     shell::install_ui();
+    if let Err(err) = ui::install_language(&profile, english) {
+        eprintln!("Không ghi được giao diện ngôn ngữ: {err}");
+    }
     safety::start(profile.clone());
 
     let user_data = profile.join("User Data");
@@ -205,8 +211,8 @@ pub fn run(sandbox_info: *mut u8) {
         root_cache_path: CefString::from(user_data.to_string_lossy().as_ref()),
         cache_path: CefString::from(user_data.join("Default").to_string_lossy().as_ref()),
         persist_session_cookies: 1,
-        locale: CefString::from("vi"),
-        accept_language_list: CefString::from("vi-VN,vi,en-US,en"),
+        locale: CefString::from(if english { "en-US" } else { "vi" }),
+        accept_language_list: CefString::from(if english { "en-US,en" } else { "vi-VN,vi,en-US,en" }),
         background_color: 0xFF1E1E22,
         log_severity: LogSeverity::WARNING,
         log_file: CefString::from(profile.join("deskway.log").to_string_lossy().as_ref()),

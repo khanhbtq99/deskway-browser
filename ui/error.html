@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Không mở được trang</title>
+<title>Deskway</title>
 <style>
   :root {
     color-scheme: light;
@@ -42,11 +42,15 @@
   <h1></h1>
   <p></p>
   <div class="addr" dir="ltr"></div>
-  <button type="button">Thử lại</button>
+  <button type="button"></button>
 </main>
 <script>
   "use strict";
   (() => {
+    // Chromium dựng tài liệu lỗi độc lập, không thể tải script từ file://.
+    const translations = /* deskway-error */ null;
+    const T = key => translations?.[key] ?? key;
+    if (translations) document.documentElement.lang = "en";
     const { kind, host, theme, look } = window.deskwayError;
     document.documentElement.dataset.look = look === "calm" ? "calm" : "frost";
     const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -57,17 +61,18 @@
     if (theme === "auto") dark.addEventListener("change", paint);
 
     const [title, hint] = {
-      offline: ["Không có kết nối Internet", "Kiểm tra Wi-Fi hoặc dây mạng rồi thử lại."],
-      dns: ["Không tìm thấy tên miền", "Kiểm tra xem bạn đã nhập đúng địa chỉ chưa. Nếu địa chỉ đúng, hãy thử lại sau."],
-      conn: ["Không kết nối được tới trang này", "Trang web từ chối hoặc ngắt kết nối. Kiểm tra lại địa chỉ, hoặc thử lại sau ít phút."],
-      timeout: ["Đã hết thời gian chờ", "Trang web phản hồi quá chậm. Kiểm tra kết nối mạng rồi thử lại sau."],
-      cert: ["Không xác minh được chứng chỉ bảo mật", "Deskway đã dừng kết nối để bảo vệ bạn. Kiểm tra địa chỉ và ngày giờ trên máy. Nếu vẫn gặp lỗi, hãy liên hệ với chủ trang web."],
+      offline: [T("Không có kết nối Internet"), T("Kiểm tra Wi-Fi hoặc dây mạng rồi thử lại.")],
+      dns: [T("Không tìm thấy tên miền"), T("Kiểm tra xem bạn đã nhập đúng địa chỉ chưa. Nếu địa chỉ đúng, hãy thử lại sau.")],
+      conn: [T("Không kết nối được tới trang này"), T("Trang web từ chối hoặc ngắt kết nối. Kiểm tra lại địa chỉ, hoặc thử lại sau ít phút.")],
+      timeout: [T("Đã hết thời gian chờ"), T("Trang web phản hồi quá chậm. Kiểm tra kết nối mạng rồi thử lại sau.")],
+      cert: [T("Không xác minh được chứng chỉ bảo mật"), T("Deskway đã dừng kết nối để bảo vệ bạn. Kiểm tra địa chỉ và ngày giờ trên máy. Nếu vẫn gặp lỗi, hãy liên hệ với chủ trang web.")],
     }[kind];
     document.title = title;
     document.querySelector("h1").textContent = title;
     document.querySelector("p").textContent = hint;
     document.querySelector(".addr").textContent = host;
     const retry = document.querySelector("button");
+    retry.textContent = T("Thử lại");
     retry.addEventListener("click", () => location.reload());
     retry.focus({ focusVisible: false });
   })();

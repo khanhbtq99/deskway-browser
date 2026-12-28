@@ -4,9 +4,16 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
 
+fn read_language<'de, D: serde::Deserializer<'de>>(input: D) -> Result<String, D::Error> {
+    let value = serde_json::Value::deserialize(input)?;
+    Ok(if value == "en" { "en" } else { "vi" }.into())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(deserialize_with = "read_language")]
+    pub language: String,
     /// Cho tab ngủ sau bao nhiêu phút không dùng. 0 là không bao giờ.
     pub sleep_minutes: u32,
     /// google, duckduckgo, bing, coccoc
@@ -117,6 +124,7 @@ pub struct WebPanel {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            language: "vi".into(),
             sleep_minutes: 30,
             search: "google".into(),
             adblock: true,
@@ -183,11 +191,21 @@ impl Settings {
 
     /// File hỏng không bị lặng lẽ thay bằng mặc định rồi ghi đè: xem safefile (để riêng, khôi phục bản sao lưu).
     pub fn load(profile: &Path) -> Settings {
-        crate::safefile::load(&Self::path(profile), "Cài đặt", |b| {
+        Self::load_with_language(profile, crate::i18n::windows_language)
+    }
+
+    fn load_with_language(profile: &Path, language: impl FnOnce() -> u16) -> Settings {
+        let loaded = crate::safefile::load(&Self::path(profile), "Cài đặt", |b| {
             serde_json::from_slice::<Settings>(b.strip_prefix(b"\xEF\xBB\xBF".as_slice()).unwrap_or(b)).ok()
-        })
-        .value()
-        .unwrap_or_default()
+        });
+        // Chỉ hồ sơ mới theo Windows. 10 bit thấp của LANGID là mã ngôn ngữ.
+        if matches!(loaded, crate::safefile::Loaded::Missing) {
+            return Settings {
+                language: if language() & 0x03ff == 0x2a { "vi" } else { "en" }.into(),
+                ..Self::default()
+            };
+        }
+        loaded.value().unwrap_or_default()
     }
 
     pub fn save(&self, profile: &Path) {
@@ -459,4 +477,22 @@ mod look_tests {
         // Bản cũ hơn đọc file mới: trường lạ bị bỏ qua, không hỏng file.
         assert!(serde_json::to_string(&s).unwrap().contains(r#""look":"calm""#));
     }
+}
+
+#[test]
+fn profile_language() {
+    let dir = std::env::temp_dir().join(format!("deskway-language-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let load = |lang| Settings::load_with_language(&dir, || lang).language;
+    assert_eq!(load(0x042a), "vi");
+    assert_eq!(load(0x0409), "en");
+    let path = Settings::path(&dir);
+    std::fs::write(&path, "{}").unwrap();
+    assert_eq!(load(0x0409), "vi");
+    std::fs::write(&path, r#"{"language":"en"}"#).unwrap();
+    assert_eq!(load(0x042a), "en");
+    std::fs::write(&path, r#"{"language":"unknown"}"#).unwrap();
+    assert_eq!(load(0x0409), "vi");
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
