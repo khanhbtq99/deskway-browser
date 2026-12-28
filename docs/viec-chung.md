@@ -7,15 +7,26 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/sidebar.js`, `ui/settings.js`, `ui/settings.*`, `src/shell.rs`, `src/handlers.rs`, `src/import.rs`, `src/keys.rs`, `src/update.rs` (chỉ bọc chữ): giữ cho việc giao diện tiếng Anh (việc 1) đến khi PR 3 gộp xong. Claude không sửa các file này trong lúc đó.
+- `ui/sidebar.*`: giữ cho tiếng Anh PR 3 (Codex) đến khi gộp xong.
+- `ui/settings.*`, `ui/safety.js`, `src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Import` và `Command::Duplicate` trong `src/shell.rs`: Codex (C1, C2, C3).
+- `src/handlers.rs`, `src/app.rs`, `assets/reader.js`, `ui/newtab.html`: muse (M1, M2).
+- `ci/*.ps1`, `.github/workflows/`: Claude.
+- `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
 
 ## Codex: nhận được ngay (làm song song được)
 
-Chưa có việc mới. Việc kế tiếp nằm ở hàng đợi giao diện bên dưới.
+**Làm trước mọi việc khác: C1, sửa trang Cài đặt** (công tắc không bấm được, tìm cài đặt, nhập dữ liệu thiếu từng phần). Chi tiết ở `docs/ke-hoach-codex.md`, mục C1. Nhánh `codex/sua-cai-dat`.
+Sau C1 mới nhận việc 1, PR 3 ở hàng đợi bên dưới. Sau đó: C2 (hai theme chung một bộ mục Cài đặt, chỉ khi dòng "Bố cục Cài đặt" bên dưới đã có lựa chọn của chủ dự án), rồi C3 (mô hình tab, nhập dữ liệu, phím tắt). Chi tiết C2, C3 cũng ở `docs/ke-hoach-codex.md`.
+
+Bố cục Cài đặt cho C2: chưa chọn (Claude đề xuất cách gom theo việc của Calm Workspace).
+
+## muse: việc đang giao
+
+muse sửa theo `docs/ke-hoach-muse.md`: M1 kênh báo về từ trang (`src/handlers.rs`, `src/app.rs`), M2 chế độ đọc và trang tab mới (`assets/reader.js`, `ui/newtab.html`), M3 hỏi trước khi xoá ở thanh bên (chỉ sau khi PR 3 tiếng Anh gộp). Codex không nhận các việc này và không sửa các file đó.
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 3 (thanh bên)** (nhận được ngay: PR 1 và PR 2 đã gộp; làm trên `fix-update` mới nhất). PR 3 bật lại `NEW_PROFILE_FOLLOWS_WINDOWS`. Việc kế tiếp sau việc 1: việc 2.
+Đang mở: **việc 1, giao diện tiếng Anh, PR 3 (thanh bên)**, nhận sau khi PR C1 sửa trang Cài đặt đã mở (PR 1 và PR 2 đã gộp; làm trên `fix-update` mới nhất). PR 3 bật lại `NEW_PROFILE_FOLLOWS_WINDOWS`. Việc kế tiếp sau việc 1: việc 2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
