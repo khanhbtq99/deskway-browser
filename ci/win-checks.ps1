@@ -614,6 +614,52 @@ if (-not $p.HasExited) {
   Shot "kiem-25-cong-tac-cai-dat.jpg"
 }
 
+# KIỂM-26: bật đăng nhập riêng cho không gian mới rồi mở trang bằng chuột và bàn phím thật (hồ sơ mới tạo trên đĩa,
+# Chromium tạo chậm một nhịp: trước bản sửa, tab quay mãi không có trang).
+function OwnTab($like) { TabsOf (Probe) | Where-Object { $_.url -like $like } | Select-Object -First 1 }
+function WaitTitle($like, $secs) { for ($i = 0; $i -lt $secs; $i++) { Start-Sleep 1; $t = OwnTab $like; if ($t.title -like "*cookie:*") { return $t } }; return (OwnTab $like) }
+$spB = $null
+if (-not $p.HasExited) {
+  Cmd '{"cmd":"space_add","name":"Thử riêng 2","icon":"","color":"green"}'; Start-Sleep 1.5
+  $spB = (Probe).test.active_space
+  Cmd ('{"cmd":"space_profile","space":' + $spB + ',"own":true}'); Start-Sleep 1
+  $null = ClickSel 'button.new-tab[data-act="new"]'; Start-Sleep 1.2
+  [System.Windows.Forms.SendKeys]::SendWait("$base/cookie.html{ENTER}")
+  $tb = WaitTitle "*cookie.html" 15
+  "KIỂM-26 không gian $spB vừa bật đăng nhập riêng, mở bằng chuột và bàn phím: tiêu đề '$($tb.title)', đang tải $($tb.loading) (đúng là cookie:trong)"
+  Expect "26 mở trang ngay sau khi bật đăng nhập riêng" ($tb.title -like "*cookie:trong")
+  Shot "kiem-26-dang-nhap-rieng-moi-bat.jpg"
+  # Đặt cookie riêng của không gian này để lúc mở lại xem còn giữ không.
+  Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html?set=b"}'); Start-Sleep 3
+  Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html"}')
+  $tb = WaitTitle "*cookie.html" 8
+  "KIỂM-26 cookie riêng sau khi đặt: '$($tb.title)' (đúng là cookie:dw=b)"
+  Expect "26 cookie riêng đặt được" ($tb.title -like "*cookie:dw=b")
+}
+# KIỂM-27: tắt hẳn rồi mở lại Deskway, bấm chuột vào không gian có đăng nhập riêng và vào tab của nó.
+if (-not $p.HasExited -and $spB) {
+  Start-Sleep 3
+  Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3
+  Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  Remove-Item (Join-Path $out "cmds.jsonl") -ErrorAction SilentlyContinue
+  $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr-mo-lai.txt")
+  Start-Sleep 20; $p.Refresh(); $h = $p.MainWindowHandle
+  "KIỂM-27 mở lại Deskway: cửa sổ $h, đang chạy $(-not $p.HasExited)"
+  $null = ClickSel ('#spaces [data-space="' + $spB + '"]'); Start-Sleep 2; Alive "bấm không gian có đăng nhập riêng sau khi mở lại"
+  $st = Probe; $tc = OwnTab "*cookie.html"
+  "KIỂM-27 không gian đang xem $($st.space.id) (cần $spB), tab $($tc.id)"
+  if ($tc) {
+    $others = @(TabsOf $st | Where-Object { $_.id -ne $tc.id })
+    if ($others.Count -gt 0 -and "$($st.active)" -eq "$($tc.id)") { $null = ClickSel ('.tab[data-tab="' + $others[0].id + '"]'); Start-Sleep 1 }
+    $null = ClickSel ('.tab[data-tab="' + $tc.id + '"]'); Start-Sleep 1; Alive "bấm tab ở không gian có đăng nhập riêng sau khi mở lại"
+    $tc = WaitTitle "*cookie.html" 15
+  }
+  "KIỂM-27 sau khi mở lại: tiêu đề '$($tc.title)', đang tải $($tc.loading) (đúng là cookie:dw=b)"
+  "KIỂM-27 nhật ký: $((Select-String -Path (Join-Path $out 'stderr-mo-lai.txt') -Pattern 'deskway-space' -ErrorAction SilentlyContinue | Select-Object -Last 4 | ForEach-Object { $_.Line }) -join ' / ')"
+  Expect "27 sau khi mở lại, tab ở không gian đăng nhập riêng có trang và còn cookie riêng" ($tc.title -like "*cookie:dw=b")
+  Shot "kiem-27-mo-lai-dang-nhap-rieng.jpg"
+}
+
 "KIỂM-CHUỘT tổng: $dead lần tắt ngang"
 "KIỂM tổng: $($script:sai) phép thử SAI (bài sẽ hỏng ở cuối win-ui.ps1 nếu khác 0)"
 if ($dead -gt 0 -or $p.HasExited) { Write-Host "::error::Deskway tắt ngang khi bấm chuột thật (KIỂM-21/22)"; exit 1 }

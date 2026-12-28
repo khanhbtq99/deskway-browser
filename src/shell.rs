@@ -668,6 +668,11 @@ pub struct Shell {
     mru_cycle: Option<(Vec<TabId>, usize, std::time::Instant)>,
     /// Ngữ cảnh cookie riêng theo hồ sơ của không gian (tạo khi cần).
     contexts: HashMap<String, RequestContext>,
+    /// Hồ sơ đã sẵn sàng (CEF báo on_request_context_initialized). Hồ sơ mới trên đĩa được Chromium
+    /// tạo chậm một nhịp; tạo trang trước lúc đó thì CEF trả về rỗng và tab quay mãi.
+    ctx_ready: HashSet<String>,
+    /// Tab đang chờ hồ sơ sẵn sàng: hồ sơ -> (tab, cửa sổ).
+    ctx_wait: HashMap<String, Vec<(TabId, u32)>>,
     /// Màu nền vỏ do thanh bên báo (theo giao diện sáng/tối và màu không gian).
     chrome_rgb: u32,
     /// Mức phóng to của trang đang mở trước mặt đã báo cho thanh bên (phần trăm), để thấy khi nó đổi.
@@ -737,6 +742,20 @@ fn unparent(view: &BrowserView) {
 
 thread_local! {
     static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
+}
+
+// Báo cho vỏ khi một hồ sơ không gian (đăng nhập riêng, riêng tư) đã sẵn sàng để tạo trang.
+wrap_request_context_handler! {
+    struct CtxReady {
+        profile: String,
+    }
+
+    impl RequestContextHandler {
+        fn on_request_context_initialized(&self, _request_context: Option<&mut RequestContext>) {
+            let p = self.profile.clone();
+            defer(move |sh| sh.ctx_initialized(p));
+        }
+    }
 }
 
 /// Chạy `f` với vỏ trình duyệt. Nếu vỏ đang bận (gọi lồng từ một callback của CEF)
@@ -887,6 +906,8 @@ pub fn start() {
         video: Default::default(),
         mru_cycle: None,
         contexts: HashMap::new(),
+        ctx_ready: HashSet::new(),
+        ctx_wait: HashMap::new(),
         chrome_rgb: 0xFF1E1E22,
         last_zoom: None,
         zoom_tab: None,
@@ -2491,7 +2512,17 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let url = if let Some((u, _)) = internal { u } else if t.url.is_empty() { newtab_url() } else { t.url.clone() };
         let settings = self.browser_settings();
         let mut delegate = TabViewDelegate::new(tab);
-        let mut ctx = if is_settings { None } else { self.context_for(&self.session.profile_of(tab)) };
+        let prof = if is_settings { String::new() } else { self.session.profile_of(tab) };
+        let mut ctx = if is_settings { None } else { self.context_for(&prof) };
+        if ctx.is_some() && !self.ctx_ready.contains(&prof) {
+            // Hồ sơ chưa sẵn sàng: chờ, tạo trang khi CEF báo xong (ctx_initialized).
+            let w = self.cur_win;
+            let list = self.ctx_wait.entry(prof).or_default();
+            if !list.iter().any(|(t, _)| *t == tab) {
+                list.push((tab, w));
+            }
+            return;
+        }
         let client = if is_settings { &mut self.ui_client } else { &mut self.tab_client };
         let Some(view) = browser_view_create(
             Some(client),
@@ -2501,6 +2532,15 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             ctx.as_mut(),
             Some(&mut delegate),
         ) else {
+            // CEF không tạo được trang: đừng để tab quay mãi; cho ngủ để bấm lại là thử lại.
+            if let Some(t) = self.session.tabs.get_mut(&tab) {
+                t.loading = false;
+                t.sleeping = true;
+            }
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-space] không tạo được trang cho tab {tab}");
+            }
+            self.schedule_push();
             return;
         };
         view.set_prefer_accelerators(1);
@@ -2543,10 +2583,31 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             accept_language_list: cs(if crate::i18n::english() { "en-US,en" } else { "vi-VN,vi,en-US,en" }),
             ..Default::default()
         };
-        let c = request_context_create_context(Some(&settings), None)?;
+        let mut ready = CtxReady::new(profile.to_string());
+        let c = request_context_create_context(Some(&settings), Some(&mut ready))?;
         self.contexts.insert(profile.to_string(), c.clone());
         self.drop_leftover_once(profile);
         Some(c)
+    }
+
+    /// CEF báo hồ sơ đã sẵn sàng: tạo trang cho các tab đang chờ hồ sơ này.
+    fn ctx_initialized(&mut self, profile: String) {
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-space] hồ sơ '{profile}' sẵn sàng, {} tab chờ", self.ctx_wait.get(&profile).map(|l| l.len()).unwrap_or(0));
+        }
+        self.ctx_ready.insert(profile.clone());
+        let waiting = self.ctx_wait.remove(&profile).unwrap_or_default();
+        for (tab, win) in waiting {
+            if !self.session.tabs.contains_key(&tab) || self.live.contains_key(&tab) {
+                continue;
+            }
+            let win = if win == self.cur_win || self.wins.iter().any(|(id, _)| *id == win) { win } else { self.cur_win };
+            self.with_win(win, |sh| {
+                sh.wake(tab);
+                sh.show_active();
+            });
+        }
+        self.schedule_push();
     }
 
     /// Cho tab ngủ: đóng tiến trình, giữ lại địa chỉ và tiêu đề.
