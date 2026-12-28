@@ -35,4 +35,7 @@ pub const ICON_32: &[u8] = include_bytes!("../assets/icon/deskway-32.png");
 pub const ICON_64: &[u8] = include_bytes!("../assets/icon/deskway-64.png");
 pub const ICON_256: &[u8] = include_bytes!("../assets/icon/deskway-256.png");
 
+/// Dùng ngay trong tài liệu lỗi của Chromium, không điều hướng tới file cục bộ.
+pub const ERROR_HTML: &str = include_str!("../ui/error.html");
+
 pub const ZAP_JS: &str = include_str!("../assets/zap.js");
