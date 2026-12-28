@@ -158,6 +158,9 @@ window.__dw = {
 // Kho biểu tượng trang theo tên miền, lấy từ mọi trang đã mở (không hỏi dịch vụ biểu tượng bên ngoài).
 // Dùng ở mọi chỗ có biểu tượng: gợi ý, ô ghim, tab mới, mặt bàn, bảng RAM. Chưa biết thì mới dùng chữ cái.
 let FAVS = {};
+// Bản 0.2.140 trở về trước lưu cả biểu tượng và tab gần đây của không gian riêng tư vào localStorage.
+// Không tách được phần nào là của không gian riêng tư, nên xoá một lần cả hai; biểu tượng sẽ học lại, tab mới tự ghi lại.
+try { if (!localStorage.getItem("dw.clean1")) { localStorage.removeItem("dw.fav"); localStorage.removeItem("dw.nt"); localStorage.setItem("dw.clean1", "1"); } } catch (e) {}
 try { FAVS = JSON.parse(localStorage.getItem("dw.fav") || "{}") || {}; } catch (e) { FAVS = {}; }
 let favDirty = 0;
 const baseDomain = (h) => { const p = h.split("."); return p.length > 2 && !/^\d+$/.test(p[p.length - 1]) ? p.slice(-2).join(".") : h; };
