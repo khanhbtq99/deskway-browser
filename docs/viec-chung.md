@@ -95,9 +95,16 @@ PR 3: thanh bên
 - File: `ui/sidebar.js`, `ui/sidebar.css`, `src/settings.rs` (nhớ gợi ý đã xem)
 - Nội dung: lần đầu dùng chia màn hình, xem nhanh (Shift+click), mặt bàn thì hiện một gợi ý ngắn, đóng rồi thì không hiện lại.
 
+### 7. Menu chuột phải trên tab quá dài
+- Ai: Codex. Việc nhỏ, làm sau tiếng Anh phần 3 (không gộp vào phần 3, phần đó chỉ dịch).
+- File: `ui/sidebar.js` (chỗ dựng menu tab, quanh dòng 1419 đến 1450), `ui/sidebar.css` nếu cần
+- Nội dung: menu chuột phải trên một tab thường có 26 mục, cao khoảng 815px; cửa sổ cao 680px thì menu bị cắt còn khoảng 640px và phải cuộn mới thấy các mục cuối như Boost. Gom các mục ít dùng vào một mục con (ví dụ "Thêm…") hoặc bỏ mục trùng với menu trong trang, để menu vừa cửa sổ 680px mà không cần cuộn. Giữ đủ chức năng, cả hai theme.
+- Xong khi: ở cửa sổ cao 680px, mọi mục của menu tab nhìn thấy được không cần cuộn; bài thử KIỂM-22f, 22g trong `ci/win-checks.ps1` vẫn đạt.
+
 ## Claude: đợt đang làm
 - Đợt 3 đã phát hành (0.2.163, nay là bản ổn định).
 - Đợt 4 đã ở `fix-update` và qua bài thử Windows, chờ phát hành cùng PR 2 tiếng Anh: dọn một lần dấu vết riêng tư bản cũ để lại, trang cảnh báo chứng chỉ mang màu Deskway, bài thử Windows chạy song song.
+- Sửa lỗi đăng nhập riêng (tab trong không gian có đăng nhập riêng không có trang, từ 0.2.69): `src/shell.rs`, `context_for` và `wake`. Bài thử Windows thêm KIỂM-26 (mới bật), KIỂM-27 (mở lại).
 - Trong lúc chờ PR: không thêm tính năng, không sửa file đang giữ cho việc 1.
 
 ## Đã xong
