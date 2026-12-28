@@ -29,6 +29,8 @@ jobs:
           toolchain: stable
       # Kiểm thử phần không cần CEF (mô hình tab, chặn quảng cáo, lệnh).
       - run: cargo test --locked --release --features dox
+      - name: Bản dịch tiếng Anh đủ và khớp chỗ trống
+        run: python3 tools/check-i18n.py
 
   updater:
     # Bộ cập nhật trên Linux và Windows thật, không cần CEF: tiến trình thật, file thật, khoá dùng một lần.
