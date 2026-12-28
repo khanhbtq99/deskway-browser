@@ -28,7 +28,10 @@ for ($i = 0; $i -lt 15; $i++) {
 }
 $t1 = $c1.title
 "KIỂM-1 chi tiết: tab $($c1.id), không gian đang xem $($st.test.active_space) (cần $sp1), đang tải $($c1.loading), ngủ $($c1.sleeping), đang xem $($st.active), địa chỉ $($c1.url)"
-"KIỂM-1 nhật ký: $((Select-String -Path (Join-Path $out 'stderr.txt') -Pattern 'Space-kg|profile|request_context|deskway-space' | Select-Object -Last 6 | ForEach-Object { $_.Line }) -join ' / ')"
+Shot "kiem-1-dang-nhap-rieng.jpg"
+Cmd 'page:document.title="js-chay:"+document.readyState+":"+location.href'; Start-Sleep 1
+"KIỂM-1 trang có chạy JS: '$((TabsOf (Probe) | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title)'"
+"KIỂM-1 nhật ký: $((Get-Content (Join-Path $out 'stderr.txt') -Tail 15 | Where-Object { $_ -notmatch 'deskway-cmd|deskway-mem' }) -join ' / ')"
 "KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
 Expect "1 đăng nhập riêng: không thấy cookie của không gian thường" ($t1 -like "*cookie:trong")
 Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
@@ -410,11 +413,25 @@ if (-not $p.HasExited) {
   $wt = TabsOf (Probe) | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
   $tsel = if ($wt) { '.tab[data-tab="' + $wt.id + '"]' } else { '.tab[data-tab]:not(.sleeping)' }
   # Đếm sự kiện chuột phải mà thanh bên nhận được, để biết menu không hiện là do chuột hay do thanh bên.
-  Cmd 'ui:if(!window.__dwCtx){window.__dwCtx={n:0,last:""};document.addEventListener("contextmenu",e=>{__dwCtx.n++;__dwCtx.last=(e.target&&e.target.className)||"";},true);}'
+  Cmd 'ui:if(!window.__dwCtx){window.__dwCtx={n:0,last:"",down:"",up:""};document.addEventListener("contextmenu",e=>{__dwCtx.n++;__dwCtx.last=(e.target&&e.target.className)||"";},true);addEventListener("pointerdown",e=>{__dwCtx.down+=e.button+"@"+Math.round(e.clientX)+","+Math.round(e.clientY)+" ";},true);addEventListener("pointerup",e=>{__dwCtx.up+=e.button+" ";},true);}'
+  $a22 = SelRect $tsel
   $null = ClickSel $tsel $true; Start-Sleep 1; Alive "chuột phải trên tab"
   $m = SelRect '#menu:not([hidden])'
-  Cmd 'ui:send({cmd:"test_note",key:"ctx",value:JSON.stringify({n:__dwCtx.n,last:String(__dwCtx.last).slice(0,60),hidden:$("#menu").hidden,html:$("#menu").innerHTML.length,focus:document.hasFocus()})})'
-  "KIỂM-22f chi tiết: chọn $tsel; thanh bên nhận: $((Probe).test_notes.ctx)"
+  Cmd 'ui:send({cmd:"test_note",key:"ctx",value:JSON.stringify({n:__dwCtx.n,last:String(__dwCtx.last).slice(0,60),down:__dwCtx.down.slice(-60),up:__dwCtx.up.slice(-30),hidden:$("#menu").hidden,html:$("#menu").innerHTML.length,focus:document.hasFocus()})})'
+  "KIỂM-22f chi tiết: chọn $tsel ở $($a22 -join ','); thanh bên nhận: $((Probe).test_notes.ctx)"
+  if (-not $m) {
+    # Thử lại: rê chuột tới rồi mới nhấn nút phải, có nghỉ giữa nhấn và thả.
+    $a22 = SelRect $tsel
+    if ($a22) {
+      [W]::GetWindowRect($h, [ref]$r) | Out-Null
+      $x = [int]($r.L + $a22[0] + $a22[2] / 2); $y = [int]($r.T + $a22[1] + $a22[3] / 2)
+      [W]::SetCursorPos($x - 5, $y) | Out-Null; Start-Sleep -Milliseconds 200; [W]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200
+      [W]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120; [W]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+      $m = SelRect '#menu:not([hidden])'
+      Cmd 'ui:send({cmd:"test_note",key:"ctx",value:JSON.stringify({n:__dwCtx.n,down:__dwCtx.down.slice(-60),up:__dwCtx.up.slice(-30),hidden:$("#menu").hidden})})'
+      "KIỂM-22f lần 2 (rê chuột rồi bấm chậm): có menu = $([bool]$m); thanh bên nhận: $((Probe).test_notes.ctx)"
+    }
+  }
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
   Expect "22f chuột phải trên tab có menu" ([bool]$m)
   $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 3; Alive "mục Boost trong menu"
