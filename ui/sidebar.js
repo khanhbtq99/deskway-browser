@@ -86,7 +86,7 @@ const importState = { sources: [], scanned: false, busy: null, result: null };
 const pwState = { loaded: false, count: 0, sites: [], msg: null, open: false, confirm: false };
 
 window.__dw = {
-  mem(d) { MEM = d || { tabs: {}, total: 0 }; renderMem(); },
+  mem(d) { MEM = d || { tabs: {}, total: 0 }; renderMem(); if (S && calm()) sendNewtab(); },
   closeBar: () => { $("#bar-input").blur(); closeBar(); },
   update(state) {
     S = state;
@@ -238,6 +238,26 @@ function hexRgb(v) {
 // ---------------- Nhiệt độ tab ----------------
 // Nóng: đang xem hoặc vừa dùng. Nguội dần theo thời gian để yên. Đóng băng: đã cho ngủ, không giữ RAM.
 let MEM = { tabs: {}, total: 0 };
+// Trang tab mới đọc trang ghim, tab gần đây và giao diện sáng tối từ đây (cùng nguồn trang).
+function sendNewtab() {
+  try {
+    const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
+    const tiles = S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon || favFor(t.pinUrl || t.url) }))
+      .concat((S.settings.panels || []).map((p) => ({ title: p.name, url: p.url, favicon: favFor(p.url) || (host(p.url) ? `https://${host(p.url)}/favicon.ico` : "") })));
+    const pick = (list) => list.sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0)).slice(0, 5)
+      .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
+    const web = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active);
+    const data = { theme: document.documentElement.dataset.theme, look: lookOf(S.settings.look), pinned: tiles };
+    if (calm()) {
+      // Con số đổi liên tục nên chỉ gửi khi đang đứng ở trang tab mới.
+      const s = S.stats || {};
+      Object.assign(data, { recent: pick(web.filter((t) => !t.sleeping)), asleep: pick(web.filter((t) => t.sleeping)) });
+      if (!S.activeUrl || /newtab\.html/.test(S.activeUrl)) data.stat = { awake: s.awake || 0, asleep: Math.max(0, (s.tabs || 0) - (s.awake || 0)), mb: MEM.total || 0 };
+    } else data.recent = pick(web);
+    const nt = JSON.stringify(data);
+    if (nt !== sendNewtab.last) { sendNewtab.last = nt; localStorage.setItem("dw.nt", nt); send({ cmd: "newtab_data", data: nt }); }
+  } catch (e) {}
+}
 function tempsOn() { return !S || !S.settings || S.settings.tab_temps !== false; }
 function tempOf(t) {
   if (t.sleeping) return "frozen";
@@ -289,9 +309,11 @@ function renderMem() {
   el.hidden = false;
   if (calm()) {
     // Calm Workspace: một dòng chữ, bấm vào mới xem từng tab.
-    el.innerHTML = `<span class="ml">RAM <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${asleep ? ` · ${asleep} tab ngủ` : ""}</span>${ICON.chev}`;
+    // RAM tính cho tab ở mọi không gian, nên số tab ngủ cũng vậy; trang tab mới dùng đúng hai số này.
+    const zz = S.stats ? Math.max(0, (S.stats.tabs || 0) - (S.stats.awake || 0)) : asleep;
+    el.innerHTML = `<span class="ml">RAM <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? ` · ${zz} tab ngủ` : ""}</span>${ICON.chev}`;
     el.classList.remove("has-saved");
-    el.title = `RAM các tab đang giữ${saved ? `. ${asleep} tab đang ngủ trước đó giữ khoảng ${saved} MB` : ""}. Bấm để xem từng tab`;
+    el.title = `RAM các tab đang giữ${saved ? `. ${asleep} tab đang ngủ ở không gian này trước đó giữ khoảng ${saved} MB` : ""}. Bấm để xem từng tab`;
     if ($("#mempop")) renderMemPop();
     if (deskOpen) renderDesk();
     return;
@@ -657,24 +679,7 @@ function render() {
 
   renderCards();
   renderMem();
-  // Trang tab mới đọc trang ghim và giao diện sáng tối từ đây (cùng nguồn trang).
-  try {
-    const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
-    const tiles = S.space.pinned.map((t) => ({ title: t.label || t.title, url: t.pinUrl || t.url, favicon: t.favicon || favFor(t.pinUrl || t.url) }))
-      .concat((st.panels || []).map((p) => ({ title: p.name, url: p.url, favicon: favFor(p.url) || (host(p.url) ? `https://${host(p.url)}/favicon.ico` : "") })));
-    const pick = (list) => list.sort((a, b) => (b.lastActive || 0) - (a.lastActive || 0)).slice(0, 5)
-      .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
-    const web = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active);
-    const data = { theme: document.documentElement.dataset.theme, look: lookOf(st.look), pinned: tiles };
-    if (calm()) {
-      // Con số đổi liên tục nên chỉ gửi khi đang đứng ở trang tab mới.
-      const s = S.stats || {};
-      Object.assign(data, { recent: pick(web.filter((t) => !t.sleeping)), asleep: pick(web.filter((t) => t.sleeping)) });
-      if (!S.activeUrl || /newtab\.html/.test(S.activeUrl)) data.stat = { awake: s.awake || 0, asleep: Math.max(0, (s.tabs || 0) - (s.awake || 0)), mb: MEM.total || 0 };
-    } else data.recent = pick(web);
-    const nt = JSON.stringify(data);
-    if (nt !== render.nt) { render.nt = nt; localStorage.setItem("dw.nt", nt); send({ cmd: "newtab_data", data: nt }); }
-  } catch (e) {}
+  sendNewtab();
   const running = (S.downloads || []).filter((d) => d.state === "running");
   // Tải xuống mới: mũi tên rơi vào nút tải xuống (như hiệu ứng của Zen).
   const ids = (S.downloads || []).map((d) => d.id);
