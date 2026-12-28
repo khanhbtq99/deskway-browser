@@ -814,6 +814,70 @@ wrap_load_handler! {
     struct TabLoad;
 
     impl LoadHandler {
+        fn on_load_error(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            error_code: Errorcode,
+            _error_text: Option<&CefString>,
+            failed_url: Option<&CefString>,
+        ) {
+            let (Some(b), Some(f)) = (browser, frame) else { return };
+            if f.is_main() == 0 { return; }
+            let kind = match error_code {
+                Errorcode::ABORTED | Errorcode::BLOCKED_BY_CLIENT => return,
+                Errorcode::INTERNET_DISCONNECTED => "offline",
+                Errorcode::NAME_NOT_RESOLVED | Errorcode::NAME_RESOLUTION_FAILED => "dns",
+                Errorcode::TIMED_OUT | Errorcode::CONNECTION_TIMED_OUT | Errorcode::DNS_TIMED_OUT => "timeout",
+                Errorcode::CONNECTION_REFUSED | Errorcode::CONNECTION_RESET | Errorcode::CONNECTION_CLOSED
+                | Errorcode::CONNECTION_ABORTED | Errorcode::CONNECTION_FAILED | Errorcode::ADDRESS_UNREACHABLE
+                | Errorcode::EMPTY_RESPONSE | Errorcode::NETWORK_CHANGED | Errorcode::TOO_MANY_REDIRECTS
+                | Errorcode::SSL_PROTOCOL_ERROR | Errorcode::SSL_VERSION_OR_CIPHER_MISMATCH => "conn",
+                Errorcode::SSL_PINNED_KEY_NOT_IN_CERT_CHAIN | Errorcode::SSL_SERVER_CERT_BAD_FORMAT
+                | Errorcode::SSL_SERVER_CERT_CHANGED | Errorcode::QUIC_CERT_ROOT_NOT_KNOWN
+                | Errorcode::ECH_FALLBACK_CERTIFICATE_INVALID => "cert",
+                code if code.get_raw() > Errorcode::CERT_END.get_raw()
+                    && code.get_raw() <= Errorcode::CERT_COMMON_NAME_INVALID.get_raw() => "cert",
+                _ => return,
+            };
+            let failed = opt(failed_url);
+            let Ok(url) = url::Url::parse(&failed) else { return };
+            if !matches!(url.scheme(), "http" | "https") || s(&f.url()) != failed { return; }
+
+            // CEF không báo on_address_change cho trang lỗi. Không lưu thông tin đăng nhập vào phiên.
+            let id = b.identifier();
+            let address = if url.username().is_empty() && url.password().is_none() {
+                failed
+            } else {
+                format!("{}{}", &url[..url::Position::BeforeUsername], &url[url::Position::BeforeHost..])
+            };
+            defer(move |sh| sh.on_url(id, address));
+
+            // Chỉ thay nội dung tài liệu lỗi của Chromium. Nút tải lại dùng chính lượt điều hướng này.
+            // Không đưa đường dẫn, thông tin đăng nhập hay chuỗi truy vấn vào trang lỗi.
+            let data = serde_json::json!({
+                "kind": kind,
+                "host": &url[url::Position::BeforeHost..url::Position::AfterPort],
+                "theme": crate::settings_global().theme,
+                "look": crate::settings_global().look,
+            });
+            let page = serde_json::json!(crate::ui::ERROR_HTML);
+            let js = format!(r#"(() => {{
+                if (location.href !== 'chrome-error://chromewebdata/') return;
+                const show = () => {{
+                    // Kết quả kiểm tra DNS đến muộn không được vẽ lại trang lỗi mặc định.
+                    window.updateForDnsProbe = undefined;
+                    document.open();
+                    window.deskwayError = {data};
+                    document.write({page});
+                    document.close();
+                }};
+                if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, {{once: true}});
+                else show();
+            }})();"#);
+            f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://error")), 1);
+        }
+
         fn on_load_end(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _http_status_code: ::std::os::raw::c_int) {
             let (Some(b), Some(f)) = (browser, frame) else { return };
             if f.is_main() == 0 { return; }

@@ -597,11 +597,15 @@ impl Session {
         let order = self.order(space);
         let pos = order.iter().position(|t| *t == tab)?;
         let was_active = self.space(space).and_then(|s| s.active) == Some(tab);
+        let private = self.space(space).map(|s| s.profile == "private").unwrap_or(false) && !self.shared.contains(&tab);
         self.detach(tab);
         if let Some(t) = self.tabs.remove(&tab) {
-            self.closed.push(t);
-            if self.closed.len() > 25 {
-                self.closed.remove(0);
+            // Tab riêng tư đóng là mất: không vào danh sách mở lại (danh sách này được lưu xuống đĩa).
+            if !private {
+                self.closed.push(t);
+                if self.closed.len() > 25 {
+                    self.closed.remove(0);
+                }
             }
         }
         if !was_active {
@@ -1663,4 +1667,17 @@ mod tests {
         assert_eq!(s.clear_history_since(0), 1);
         assert!(s.history.is_empty());
     }
+    #[test]
+    fn private_tab_not_in_reopen_list() {
+        let mut s = s();
+        let id = s.add_space("Riêng tư", "private", "violet");
+        s.space_mut(id).unwrap().profile = "private".into();
+        s.active_space = id;
+        let t = s.open_tab("https://vi-du.vn/", None, true);
+        s.close_tab(t);
+        assert!(s.closed.iter().all(|x| x.id != t));
+        let saved = serde_json::to_string(&s.without_private()).unwrap();
+        assert!(!saved.contains("vi-du.vn"));
+    }
+
 }

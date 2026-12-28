@@ -200,6 +200,26 @@ jobs:
           if (-not (Test-Path $out/locales/vi.pak) -or -not (Test-Path $out/locales/en-US.pak)) { throw "Thiếu vi.pak hoặc en-US.pak" }
           $gone = Get-Content installer/removed-files.txt
           Get-ChildItem (Join-Path $env:CEF_PATH "locales") -File | Where-Object { -not (Test-Path "$out/locales/$($_.Name)") -and "locales/$($_.Name)" -notin $gone } | ForEach-Object { "::warning::locales/$($_.Name) không có trong gói và cũng chưa có trong installer/removed-files.txt" }
+          # Thư viện C++ của Microsoft mà file của Deskway cần (Deskway.dll cần vcruntime140.dll). Máy mới cài Windows
+          # chưa chắc có, thiếu là Deskway không mở được: mang theo bản của Microsoft, cạnh file chạy.
+          $vs = "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC"
+          $crtDir = Get-ChildItem "$vs\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory | Where-Object { $_.Parent.Parent.Name -match '^\d+\.\d+(\.\d+)*$' } | Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
+          $dumpbin = Get-ChildItem "$vs\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          if (-not $crtDir -or -not $dumpbin) { throw "Không thấy thư viện C++ hoặc dumpbin của Visual Studio" }
+          $deps = @{}
+          foreach ($f in Get-ChildItem $out -File | Where-Object { $_.Extension -in ".exe",".dll" }) {
+            foreach ($d in (& $dumpbin.FullName /nologo /dependents $f.FullName | Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } | ForEach-Object { $Matches[1].ToLower() })) { $deps[$d] = @($deps[$d]) + $f.Name }
+          }
+          foreach ($d in $deps.Keys | Where-Object { $_ -match '^(vcruntime|msvcp|concrt|vccorlib)\d+(_\d+)?\.dll$' }) {
+            $src = Join-Path $crtDir.FullName $d
+            if (-not (Test-Path $src)) { throw "Thiếu $d trong $($crtDir.FullName)" }
+            Copy-Item $src $out; "Mang theo $d (cần cho: $(($deps[$d] | Where-Object { $_ }) -join ', '))"
+          }
+          # File nào còn cần thư viện không có trong gói và không phải thư viện sẵn của Windows thì báo.
+          foreach ($d in $deps.Keys) {
+            if ((Test-Path (Join-Path $out $d)) -or (Test-Path (Join-Path $env:SystemRoot "System32\$d")) -or $d -like 'api-ms-win-*' -or $d -like 'ext-ms-*') { continue }
+            "::warning::$d (cần cho: $(($deps[$d] | Where-Object { $_ }) -join ', ')) không có trong gói và không phải thư viện sẵn của Windows"
+          }
           # Giấy phép của Deskway và của các phần đi kèm.
           New-Item -ItemType Directory -Force $out/licenses | Out-Null
           Copy-Item LICENSE $out/licenses/LICENSE-Deskway.txt
@@ -442,7 +462,7 @@ jobs:
         if: ${{ inputs.quick != true }}
         # Chỉ để so sánh, không chặn phát hành.
         continue-on-error: true
-        timeout-minutes: 22
+        timeout-minutes: 45
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway
 

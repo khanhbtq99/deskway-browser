@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Không mở được trang</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #ffffff; --surf: #ecedf1; --ink: #16181d; --ink-2: #4d525e;
+    --acc: #3a63c9; --on-acc: #ffffff; --bad: #b42318;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #1d1f24; --surf: #17181c; --ink: #eceef3; --ink-2: #a8acb8;
+    --acc: #86a6f0; --on-acc: #0d1424; --bad: #f0877f;
+  }
+  /* Calm Workspace: cùng bộ màu với ui/blocked.html. */
+  :root[data-look="calm"] { --surf: #f4f5f8; --ink: #171a21; }
+  :root[data-look="calm"][data-theme="dark"] { --bg: #1c1d22; --surf: #23252b; --ink: #eceef3; }
+  :root[data-look="calm"] .addr { border-radius: 0 12px 12px 0; }
+  :root[data-look="calm"] button { border-radius: 10px; }
+  :root[data-look="calm"] h1 { font-size: 24px; font-weight: 600; letter-spacing: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font: 15px/24px "Inter Variable", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  main { width: min(560px, calc(100vw - 48px)); margin: 0 auto; padding: min(18vh, 144px) 0 48px; }
+  svg { width: 32px; height: 32px; fill: none; stroke: var(--bad); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  h1 { margin: 20px 0 8px; font-size: 26px; line-height: 34px; font-weight: 500; letter-spacing: -.01em; text-wrap: balance; }
+  p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+  .addr { margin: 20px 0 0; padding: 12px 16px; border-left: 2px solid var(--bad); background: var(--surf); border-radius: 0 8px 8px 0;
+    font: 500 14px/20px "JetBrains Mono Variable", "Cascadia Mono", Consolas, monospace; font-variant-ligatures: none; overflow-wrap: anywhere; }
+  button { margin-top: 28px; height: 40px; padding: 0 20px; border: 0; border-radius: 8px; font: inherit; font-weight: 500; background: var(--acc); color: var(--on-acc); cursor: pointer; }
+  button:hover { opacity: .9; }
+  button:active { transform: scale(.98); }
+  button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/></svg>
+  <h1></h1>
+  <p></p>
+  <div class="addr" dir="ltr"></div>
+  <button type="button">Thử lại</button>
+</main>
+<script>
+  "use strict";
+  (() => {
+    const { kind, host, theme, look } = window.deskwayError;
+    document.documentElement.dataset.look = look === "calm" ? "calm" : "frost";
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const paint = () => {
+      document.documentElement.dataset.theme = theme === "dark" || (theme !== "light" && dark.matches) ? "dark" : "light";
+    };
+    paint();
+    if (theme === "auto") dark.addEventListener("change", paint);
+
+    const [title, hint] = {
+      offline: ["Không có kết nối Internet", "Kiểm tra Wi-Fi hoặc dây mạng rồi thử lại."],
+      dns: ["Không tìm thấy tên miền", "Kiểm tra xem bạn đã nhập đúng địa chỉ chưa. Nếu địa chỉ đúng, hãy thử lại sau."],
+      conn: ["Không kết nối được tới trang này", "Trang web từ chối hoặc ngắt kết nối. Kiểm tra lại địa chỉ, hoặc thử lại sau ít phút."],
+      timeout: ["Đã hết thời gian chờ", "Trang web phản hồi quá chậm. Kiểm tra kết nối mạng rồi thử lại sau."],
+      cert: ["Không xác minh được chứng chỉ bảo mật", "Deskway đã dừng kết nối để bảo vệ bạn. Kiểm tra địa chỉ và ngày giờ trên máy. Nếu vẫn gặp lỗi, hãy liên hệ với chủ trang web."],
+    }[kind];
+    document.title = title;
+    document.querySelector("h1").textContent = title;
+    document.querySelector("p").textContent = hint;
+    document.querySelector(".addr").textContent = host;
+    const retry = document.querySelector("button");
+    retry.addEventListener("click", () => location.reload());
+    retry.focus({ focusVisible: false });
+  })();
+</script>
+</body>
+</html>
