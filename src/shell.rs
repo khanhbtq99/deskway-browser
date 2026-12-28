@@ -523,6 +523,9 @@ pub struct Shell {
     /// Khung bo tròn có bóng và lớp làm tối do trang vẽ dưới thanh lệnh nổi (lần đặt gần nhất).
     bar_halo: std::cell::Cell<Option<(i32, i32, i32, i32)>>,
     halo_tabs: std::cell::RefCell<Vec<TabId>>,
+    /// Khung đã vẽ ở từng trang: (vị trí khung trong trang theo px của trang x10). Trang chuyển chỗ, đổi mức phóng to
+    /// hay tải lại thì vẽ lại, để khung bo tròn luôn nằm đúng dưới thanh lệnh.
+    halo_done: std::cell::RefCell<HashMap<TabId, (i64, i64, i64, i64, bool)>>,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -780,6 +783,7 @@ pub fn start() {
         corner_build_now: false,
         bar_halo: std::cell::Cell::new(None),
         halo_tabs: std::cell::RefCell::new(Vec::new()),
+        halo_done: std::cell::RefCell::new(HashMap::new()),
         slot: None,
         drag_regions: vec![],
         content_layout: None,
@@ -1959,6 +1963,9 @@ impl Shell {
             "active_space": self.session.active_space,
             "space_profiles": self.session.spaces.iter().map(|s| (s.id, s.profile.clone(), s.locked)).collect::<Vec<_>>(),
             "windows": 1 + self.wins.len(),
+            "bar_open": self.center_bar,
+            "bar_rect": self.bar_halo.get().map(|(x, y, w, h)| vec![x, y, w, h]),
+            "halo_stale": self.halo_stale(),
             "cur_win": self.cur_win,
             "win_spaces": self.wins.iter().map(|(id, c)| (*id, c.space)).collect::<Vec<_>>(),
             "view_win": self.view_win.iter().map(|(t, w)| (*t, *w)).collect::<Vec<_>>(),
@@ -2062,6 +2069,8 @@ impl Shell {
         }
         self.place_corners(visible);
         self.place_div(visible);
+        // Trang vừa chuyển chỗ (thanh địa chỉ trên trang, chia màn hình, đổi cỡ cửa sổ): khung dưới thanh lệnh theo.
+        self.apply_halo();
     }
 
     /// Tỉ lệ của cặp trang đang hiện (đổi chỗ hai trang thì tỉ lệ đi theo trang). Cặp khác: bằng nhau.
@@ -3260,6 +3269,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
     pub fn on_main_load_start(&mut self, browser_id: i32) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        self.halo_done.borrow_mut().remove(&tab);
         self.loaded_ui.remove(&tab);
         *self.nav_gen.entry(tab).or_insert(0) += 1;
         if let Some(t) = self.session.tabs.get_mut(&tab) {
@@ -3279,6 +3289,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// trừ khi trang đã sang địa chỉ khác trong lúc đó.
     pub fn on_main_dcl(&mut self, browser_id: i32) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Trang mới dựng xong: khung dưới thanh lệnh (nếu đang mở) đã mất theo trang cũ, vẽ lại.
+        self.halo_done.borrow_mut().remove(&tab);
+        self.apply_halo();
         let g = self.nav_gen.get(&tab).copied().unwrap_or(0);
         post_ui_delayed(5000, move || defer(move |sh| {
             if sh.nav_gen.get(&tab).copied().unwrap_or(0) == g {
@@ -5214,6 +5227,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
                     self.chrome_rgb = c;
+                    self.apply_halo();
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
                     }
@@ -5689,12 +5703,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         if self.center_bar {
             // Thanh lệnh nổi: đặt khung thanh bên vào giữa, phía trên cửa sổ; trang vẫn nằm nguyên.
-            let width = (size.width - 80).clamp(320, 680);
+            // Đặt giữa vùng trang, không giữa cả cửa sổ: khung bo tròn được vẽ trong trang, nên phần thanh lệnh
+            // nằm đè lên thanh bên (ngoài trang) sẽ lộ ra thành một khối vuông không có khung.
+            let (ax, aw, atop) = match &self.content {
+                Some(ct) => {
+                    let o = Self::view_origin_in_window(w, &View::from(ct));
+                    let b = ct.bounds();
+                    if b.width >= 360 { (o.x, b.width, o.y.max(0)) } else { (0, size.width, 0) }
+                }
+                None => (0, size.width, 0),
+            };
+            let width = (aw - 80).clamp(320.min(aw - 24).max(200), 680);
             // Vừa khít nội dung (ô lệnh và gợi ý) khi thanh bên đã báo chiều cao; chưa biết thì dùng cỡ cũ.
             let cap = (size.height - 120).clamp(120, 480);
             let height = if self.center_h > 0 { self.center_h.clamp(64, cap) } else { cap.max(240).min(480) };
-            let x = (size.width - width) / 2;
-            let y = (size.height / 7).clamp(40, 140);
+            let x = ax + (aw - width) / 2;
+            let y = (size.height / 7).clamp(40, 140).max(atop + 16);
             ctrl.set_bounds(Some(&Rect { x, y, width, height }));
             if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
             self.set_bar_halo(Some(Rect { x, y, width, height }));
@@ -5706,30 +5730,76 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
     }
 
-    /// Thanh lệnh nổi là một lớp nổi góc vuông, không vẽ được bóng hay góc bo ra ngoài nó (Windows).
-    /// Trang đang xem vẽ thay: một lớp làm tối nhẹ và một khung bo tròn có bóng cùng màu với thanh lệnh,
-    /// rộng hơn thanh lệnh 8 px mỗi phía; thanh lệnh nằm gọn trong khung đó nên nhìn ra là một bảng bo tròn nổi hẳn.
+    /// Đặt chỗ khung bo tròn dưới thanh lệnh nổi (None: gỡ).
     fn set_bar_halo(&self, r: Option<Rect>) {
         let key = r.as_ref().map(|r| (r.x, r.y, r.width, r.height));
         if self.bar_halo.get() == key {
+            // Cùng chỗ: chỉ vẽ lại ở trang nào đã chuyển chỗ, đổi phóng to hay vừa tải lại.
+            if key.is_some() {
+                self.apply_halo();
+            }
             return;
         }
+        let was_open = self.bar_halo.get().is_some();
         self.bar_halo.set(key);
-        const OFF: &str = "(()=>{const s=document.getElementById('__dwBarScrim');if(s)s.remove();})();";
-        let dark = {
-            let c = self.chrome_rgb;
-            ((c >> 16) & 255) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114 < 128_000
-        };
-        let (bg, ring, scrim) = if dark { ("#24262c", "rgba(235,238,245,.10)", "rgba(0,0,0,.42)") } else { ("#ffffff", "rgba(20,24,40,.10)", "rgba(16,20,32,.26)") };
-        let mut tabs: Vec<TabId> = self.visible_tabs();
-        // Tắt: gỡ ở mọi trang đã vẽ (người dùng có thể đã chuyển tab khi thanh lệnh còn mở).
-        if r.is_none() {
+        if key.is_none() {
+            const OFF: &str = "(()=>{const s=document.getElementById('__dwBarScrim');if(s)s.remove();})();";
+            let mut tabs: Vec<TabId> = self.visible_tabs();
             for t in self.halo_tabs.borrow_mut().drain(..) {
                 if !tabs.contains(&t) {
                     tabs.push(t);
                 }
             }
-        } else {
+            self.halo_done.borrow_mut().clear();
+            for t in tabs {
+                if let Some(f) = self.browser(t).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(OFF)), Some(&cs("deskway://bar")), 0);
+                }
+            }
+            return;
+        }
+        self.apply_halo();
+        // Vừa mở thanh lệnh: bố cục cửa sổ (thanh địa chỉ trên trang, chia màn hình...) có thể chưa xếp xong,
+        // nên vị trí trang đọc lúc này có thể còn cũ. Xem lại sau khi Chromium xếp xong.
+        if !was_open {
+            for ms in [60, 250, 700] {
+                post_ui_delayed(ms, || defer(|sh| sh.apply_halo()));
+            }
+        }
+    }
+
+    /// Thanh lệnh nổi là một lớp nổi góc vuông, không vẽ được bóng hay góc bo ra ngoài nó (Windows).
+    /// Trang đang xem vẽ thay: một lớp làm tối nhẹ và một khung bo tròn có bóng cùng màu với thanh lệnh,
+    /// rộng hơn thanh lệnh 8 px mỗi phía; thanh lệnh nằm gọn trong khung đó nên nhìn ra là một bảng bo tròn nổi hẳn.
+    /// Cho bài thử: những trang có khung dưới thanh lệnh đang lệch so với chỗ thanh lệnh thật (tab, đã vẽ, đúng ra).
+    fn halo_stale(&self) -> Vec<serde_json::Value> {
+        let Some((rx, ry, rw, rh)) = self.bar_halo.get() else { return vec![] };
+        let Some(w) = self.window.clone() else { return vec![] };
+        let mut out = vec![];
+        for t in self.visible_tabs() {
+            let (Some(b), Some(view)) = (self.browser(t), self.live.get(&t)) else { continue };
+            let o = Self::view_origin_in_window(&w, &View::from(view));
+            let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+            let (x, y) = ((((rx - 8 - o.x) as f64) / z * 10.0) as i64, (((ry - 8 - o.y) as f64) / z * 10.0) as i64);
+            let (hw, hh) = ((((rw + 16) as f64) / z * 10.0) as i64, (((rh + 16) as f64) / z * 10.0) as i64);
+            let done = self.halo_done.borrow().get(&t).copied();
+            if done.map(|d| (d.0, d.1, d.2, d.3)) != Some((x, y, hw, hh)) {
+                out.push(serde_json::json!({ "tab": t, "drawn": done.map(|d| vec![d.0 / 10, d.1 / 10, d.2 / 10, d.3 / 10]), "want": [x / 10, y / 10, hw / 10, hh / 10] }));
+            }
+        }
+        out
+    }
+
+    fn apply_halo(&self) {
+        let Some((rx, ry, rw, rh)) = self.bar_halo.get() else { return };
+        let Some(w) = self.window.clone() else { return };
+        let dark = {
+            let c = self.chrome_rgb;
+            ((c >> 16) & 255) * 299 + ((c >> 8) & 255) * 587 + (c & 255) * 114 < 128_000
+        };
+        let (bg, ring, scrim) = if dark { ("#24262c", "rgba(235,238,245,.10)", "rgba(0,0,0,.42)") } else { ("#ffffff", "rgba(20,24,40,.10)", "rgba(16,20,32,.26)") };
+        let tabs: Vec<TabId> = self.visible_tabs();
+        {
             let mut ht = self.halo_tabs.borrow_mut();
             for t in &tabs {
                 if !ht.contains(t) {
@@ -5740,27 +5810,29 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         for t in tabs {
             let Some(b) = self.browser(t) else { continue };
             let Some(f) = b.main_frame() else { continue };
-            let js = match &r {
-                None => OFF.to_string(),
-                Some(r) => {
-                    let Some(view) = self.live.get(&t) else { continue };
-                    let Some(w) = self.window.clone() else { continue };
-                    let o = Self::view_origin_in_window(&w, &View::from(view));
-                    let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
-                    const M: i32 = 8;
-                    let (x, y) = (((r.x - M - o.x) as f64) / z, ((r.y - M - o.y) as f64) / z);
-                    let (w, h) = (((r.width + 2 * M) as f64) / z, ((r.height + 2 * M) as f64) / z);
-                    let rad = 18.0 / z;
-                    format!(
-                        "(()=>{{let s=document.getElementById('__dwBarScrim');if(!s){{s=document.createElement('div');s.id='__dwBarScrim';\
+            let Some(view) = self.live.get(&t) else { continue };
+            let o = Self::view_origin_in_window(&w, &View::from(view));
+            let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+            const M: i32 = 8;
+            let (x, y) = (((rx - M - o.x) as f64) / z, ((ry - M - o.y) as f64) / z);
+            let (hw, hh) = (((rw + 2 * M) as f64) / z, ((rh + 2 * M) as f64) / z);
+            let done = ((x * 10.0) as i64, (y * 10.0) as i64, (hw * 10.0) as i64, (hh * 10.0) as i64, dark);
+            if self.halo_done.borrow().get(&t) == Some(&done) {
+                continue;
+            }
+            self.halo_done.borrow_mut().insert(t, done);
+            let rad = 18.0 / z;
+            let js = format!(
+                "(()=>{{let s=document.getElementById('__dwBarScrim');if(!s){{s=document.createElement('div');s.id='__dwBarScrim';\
 Object.assign(s.style,{{position:'fixed',inset:'0',background:'{scrim}',zIndex:'2147483646',pointerEvents:'none',opacity:'0',transition:'opacity .12s ease-out'}});\
 const h=document.createElement('div');h.id='__dwBarHalo';s.appendChild(h);(document.documentElement||document.body).appendChild(s);requestAnimationFrame(()=>{{s.style.opacity='1';}});}}\
-Object.assign(s.firstChild.style,{{position:'fixed',left:'{x:.1}px',top:'{y:.1}px',width:'{w:.1}px',height:'{h:.1}px',borderRadius:'{rad:.1}px',background:'{bg}',\
+Object.assign(s.firstChild.style,{{position:'fixed',left:'{x:.1}px',top:'{y:.1}px',width:'{hw:.1}px',height:'{hh:.1}px',borderRadius:'{rad:.1}px',background:'{bg}',\
 boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,.18)'}});}})();"
-                    )
-                }
-            };
+            );
             f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://bar")), 0);
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-halo] tab {t} bar {rx},{ry},{rw},{rh} trang {},{} zoom {z:.2} -> khung {x:.0},{y:.0},{hw:.0},{hh:.0}", o.x, o.y);
+            }
         }
     }
 
