@@ -870,15 +870,46 @@ wrap_load_handler! {
             let js = format!(r#"(() => {{
                 if (location.href !== 'chrome-error://chromewebdata/') return;
                 const show = () => {{
-                    // Chỉ thay trang lỗi mạng của Chromium (#main-frame-error). Trang cảnh báo bảo mật có CSP chặn
-                    // script viết vào, thay nó sẽ ra trang trắng.
-                    if (!document.getElementById('main-frame-error')) return;
+                    // Chỉ thay trang lỗi mạng của Chromium (#main-frame-error). Trang cảnh báo chứng chỉ có CSP chặn
+                    // script viết vào (thay nó sẽ ra trang trắng): giữ trang đó, chữ của nó đã theo tiếng của Deskway,
+                    // và chỉ đổi màu, chữ, nút cho giống trang lỗi của Deskway. Vẫn giữ "Nâng cao" để vào tiếp như
+                    // Chrome, vì modem, camera trong mạng nhà thường dùng chứng chỉ tự ký.
+                    if (!document.getElementById('main-frame-error')) {{
+                        if ({data}.kind === 'cert' && document.querySelector('.interstitial-wrapper')) restyle();
+                        return;
+                    }}
                     // Kết quả kiểm tra DNS đến muộn không được vẽ lại trang lỗi mặc định.
                     window.updateForDnsProbe = undefined;
                     document.open();
                     window.deskwayError = {data};
                     document.write({page});
                     document.close();
+                }};
+                const restyle = () => {{
+                    const d = {data};
+                    const dark = d.theme === 'dark' || (d.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+                    const calm = d.look === 'calm';
+                    const c = dark
+                        ? {{ bg: calm ? '#1c1d22' : '#1d1f24', surf: calm ? '#23252b' : '#17181c', ink: '#eceef3', ink2: '#a8acb8', acc: '#86a6f0', on: '#0d1424', bad: '#f0877f' }}
+                        : {{ bg: '#ffffff', surf: calm ? '#f4f5f8' : '#ecedf1', ink: calm ? '#171a21' : '#16181d', ink2: '#4d525e', acc: '#3a63c9', on: '#ffffff', bad: '#b42318' }};
+                    const r = calm ? '10px' : '8px';
+                    const css = `
+                        html, body {{ background: ${{c.bg}} !important; color: ${{c.ink}} !important; color-scheme: ${{dark ? 'dark' : 'light'}}; }}
+                        body, button, .interstitial-wrapper {{ font-family: "Inter Variable", "Segoe UI", system-ui, sans-serif !important; -webkit-font-smoothing: antialiased; }}
+                        .interstitial-wrapper {{ max-width: 560px !important; padding-top: min(18vh, 144px) !important; margin: 0 auto !important; }}
+                        h1 {{ color: ${{c.ink}} !important; font-size: ${{calm ? '24px' : '26px'}} !important; line-height: 34px !important; font-weight: ${{calm ? 600 : 500}} !important; letter-spacing: ${{calm ? '0' : '-.01em'}} !important; }}
+                        p, #details, #main-message, .error-code {{ color: ${{c.ink2}} !important; }}
+                        a {{ color: ${{c.acc}} !important; }}
+                        #details {{ background: ${{c.surf}} !important; border-left: 2px solid ${{c.bad}}; border-radius: 0 ${{r}} ${{r}} 0; padding: 12px 16px !important; }}
+                        button.primary-button, #primary-button {{ background: ${{c.acc}} !important; color: ${{c.on}} !important; border: 0 !important; border-radius: ${{r}} !important; height: 40px !important; padding: 0 20px !important; font-weight: 500 !important; box-shadow: none !important; }}
+                        button.secondary-button, #details-button {{ background: transparent !important; color: ${{c.acc}} !important; border: 0 !important; box-shadow: none !important; }}
+                        .icon {{ filter: ${{dark ? 'brightness(1.2)' : 'none'}}; }}`;
+                    try {{
+                        const sheet = new CSSStyleSheet();
+                        sheet.replaceSync(css);
+                        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                        document.documentElement.dataset.deskway = 'cert';
+                    }} catch (e) {{}}
                 }};
                 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, {{once: true}});
                 else show();
@@ -955,25 +986,6 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
-        /// Lỗi chứng chỉ: huỷ kết nối, không có lối vào tiếp. Huỷ qua callback thì Chromium hiện trang lỗi thường
-        /// (on_load_error thay bằng trang tiếng Việt) thay cho trang cảnh báo của nó, trang đó có nút vào tiếp.
-        fn on_certificate_error(
-            &self,
-            _browser: Option<&mut Browser>,
-            _cert_error: Errorcode,
-            _request_url: Option<&CefString>,
-            _ssl_info: Option<&mut Sslinfo>,
-            callback: Option<&mut Callback>,
-        ) -> ::std::os::raw::c_int {
-            match callback {
-                Some(cb) => {
-                    cb.cancel();
-                    1
-                }
-                None => 0,
-            }
-        }
-
         fn resource_request_handler(
             &self,
             _browser: Option<&mut Browser>,

@@ -9,7 +9,8 @@
 #  5. Bản mới không nạp được Deskway.dll, và bản mới tắt ngang lúc mở: quay lại bản cũ.
 #
 # Cần: dist/Deskway (bản mới, đã đóng gói), dist/Deskway-Setup.exe, DESKWAY_UPDATE_KEY, PUBKEY, PUBKEY_SPARE.
-param([string]$Dist = "dist", [string]$OldTag = "v0.2.115", [string]$OldSha = "", [string]$OldZipSha = "")
+param([string]$Dist = "dist", [string]$OldTag = "v0.2.115", [string]$OldSha = "", [string]$OldZipSha = "", [switch]$OldOnly)
+# -OldOnly: chỉ chạy bài 1 (từ bản đã phát hành $OldTag), để thử thêm một bản cũ khác mà không chạy lại bài 2 đến 5.
 $ErrorActionPreference = "Stop"
 $ver = $env:DESKWAY_BUILD_VERSION
 $root = (Resolve-Path $Dist).Path
@@ -170,15 +171,23 @@ Case "từ $OldTag giải nén từ zip, đường dẫn có dấu cách, lên $
   Assert-Installed $dir
 }
 
+if ($OldOnly) {
+  Stop-Srv; $env:DESKWAY_PROFILE = ""
+  if ($script:failed -gt 0) { Write-Host "::error::Tự cập nhật từ $OldTag hỏng $($script:failed) bài thử"; exit 1 }
+  Say "mọi bài từ $OldTag đạt"; exit 0
+}
+
 # ---------- Bản cũ dùng bộ cập nhật mới: dựng lại với phiên bản 0.0.1 ----------
-$env:DESKWAY_BUILD_VERSION = "0.0.1"; $env:DESKWAY_UPDATE_URL = $feedUrl; $env:DESKWAY_UPDATE_PUBKEY = $env:PUBKEY; $env:DESKWAY_UPDATE_PUBKEY_SPARE = $env:PUBKEY_SPARE
-$ErrorActionPreference = "Continue"; cargo build --release --locked; $code = $LASTEXITCODE; $ErrorActionPreference = "Stop"
-$env:DESKWAY_BUILD_VERSION = $ver; $env:DESKWAY_UPDATE_URL = ""; $env:DESKWAY_UPDATE_PUBKEY = ""; $env:DESKWAY_UPDATE_PUBKEY_SPARE = ""
-if ($code -ne 0) { throw "Không dựng được bản 0.0.1" }
+# Job windows đã dựng sẵn bản 0.0.1 vào dist/base001 (ci/win-build-base.ps1). Không có thì dựng ở đây.
+$pre = Join-Path $root "base001"
+if (-not (Test-Path "$pre/deskway-update.exe")) {
+  ./ci/win-build-base.ps1 -Out $pre -FeedUrl $feedUrl
+  if (-not (Test-Path "$pre/deskway-update.exe")) { throw "Không dựng được bản 0.0.1" }
+}
 $base = Join-Path $work "base"; Copy-Dir (Join-Path $root "Deskway") $base
 Remove-Item "$base/manifest.json*" -ErrorAction SilentlyContinue
-if (Test-Path target/release/deskway_core.dll) { Copy-Item -Force target/release/deskway_core.dll "$base/Deskway.dll" }
-Copy-Item -Force target/release/deskway-update.exe "$base/deskway-update.exe"
+if (Test-Path "$pre/Deskway.dll") { Copy-Item -Force "$pre/Deskway.dll" "$base/Deskway.dll" }
+Copy-Item -Force "$pre/deskway-update.exe" "$base/deskway-update.exe"
 Set-Content "$base/locales/am.pak" "file ban cu"      # có trong removed-files.txt: phải bị xoá
 Set-Content "$base/cua-toi.txt" "nguoi dung dat vao"  # không có trong bản kê nào: phải còn
 $old = Snap $base

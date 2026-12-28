@@ -10,6 +10,10 @@ on:
         description: "Chỉ dựng và chạy các phép thử nhanh (bỏ bài thử dài)"
         type: boolean
         default: false
+      groups:
+        description: "Chỉ chạy các nhóm bài thử Windows này, cách nhau bằng dấu phẩy (ví dụ ui,crash). Để trống là chạy như thường."
+        type: string
+        default: ""
 
 # Quyền mặc định của mọi job: chỉ đọc. Job nào cần ghi thì tự khai.
 permissions:
@@ -237,27 +241,6 @@ jobs:
         shell: pwsh
         run: ./ci/win-sandbox.ps1 -Dir dist/Deskway
 
-      - name: Thẻ xin quyền, Dọn, dải RAM, chia màn hình hẹp (chỉ ở nhánh thử)
-        if: github.ref_name == 'r2/ui' || github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 25
-        shell: pwsh
-        run: ./ci/win-r2-ui.ps1 -Dir dist/Deskway
-
-      - name: Hai theme Frost và Calm Workspace (chỉ ở nhánh thử)
-        if: github.ref_name == 'r3/theme' || github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 24
-        shell: pwsh
-        run: ./ci/win-theme.ps1 -Dir dist/Deskway
-
-      - name: RAM của từng theme (chỉ ở nhánh thử)
-        if: github.ref_name == 'r3/theme'
-        continue-on-error: true
-        timeout-minutes: 25
-        shell: pwsh
-        run: ./ci/win-ram.ps1 -Dir dist/Deskway -Looks frost,calm
-
       - name: Kiểm tra số phiên bản trong file chạy
         shell: pwsh
         run: |
@@ -355,26 +338,6 @@ jobs:
           if (-not (Test-Path "$assets/ai-addon.json.sig")) { throw "Không ký được gói AI" }
           "Gói AI: {0:N0} KB" -f ((Get-Item "$assets/ai-addon.json").Length / 1KB)
 
-      - name: Ảnh giới thiệu (chỉ ở nhánh shots)
-        if: ${{ (github.ref == 'refs/heads/shots') && inputs.quick != true }}
-        continue-on-error: true
-        timeout-minutes: 10
-        shell: pwsh
-        run: ./ci/win-shots.ps1 -Dir dist/Deskway
-
-      - name: Thử tự cập nhật thật (từ 0.2.115, mất mạng, mất điện, file bị sửa, bản mới hỏng)
-        # Chạy Deskway thật như người dùng, với máy chủ cập nhật trên chính máy này. Không qua thì không phát hành.
-        if: ${{ env.HAS_KEY == 'true' && inputs.quick != true }}
-        # Ở main thì hỏng là chặn phát hành; ở nhánh thử thì chạy tiếp các bài sau.
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-        timeout-minutes: 45
-        shell: pwsh
-        env:
-          DESKWAY_UPDATE_KEY: ${{ secrets.DESKWAY_UPDATE_KEY }}
-          PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
-          PUBKEY_SPARE: ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE }}
-        run: ./ci/win-update.ps1 -OldTag v0.2.115 -OldSha B121BB25D211923C2BA055C6029846BF3A4AA77191209A75D5828C4BE8579CDA -OldZipSha 3070804FD8FDC47A08BA6156D9EB4425113106550FEE366F254E8EC3D1692A58
-
       - name: Thử cài đè và gỡ cài đặt
         if: ${{ (env.HAS_KEY == 'true') && inputs.quick != true }}
         timeout-minutes: 8
@@ -403,84 +366,29 @@ jobs:
           if ($left -or $key -or $lnk) { throw "Gỡ cài đặt chưa sạch" }
           if (-not $kept) { throw "Gỡ cài đặt đã xoá dữ liệu người dùng" }
 
-      - name: Thử giao diện trên Windows (phím tắt, chuột phải, kéo thanh bên)
+      # Bản 0.0.1 cho bài tự cập nhật 2 đến 5, dựng ở đây vì máy thử không có Rust và CEF. Bước cuối dùng target/.
+      - name: Dựng bản 0.0.1 cho bài tự cập nhật
+        if: ${{ env.HAS_KEY == 'true' && inputs.quick != true }}
+        shell: pwsh
+        env:
+          PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+          PUBKEY_SPARE: ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE }}
+        run: ./ci/win-build-base.ps1 -Out dist/base001
+
+      # Bản đã dựng, cho các máy thử chạy song song (job win-tests và win-extra).
+      - name: Gửi bản đã dựng cho các máy thử
         if: ${{ inputs.quick != true }}
-        # Ở main thì hỏng là chặn phát hành (trước đây bước này hỏng vẫn phát hành được).
-        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-        timeout-minutes: 34
-        shell: pwsh
-        run: ./ci/win-ui.ps1 -Dir dist/Deskway
-
-      - name: Đóng mở lại liên tục (nút X, Alt+F4, Thoát Deskway)
-        if: ${{ inputs.quick != true }}
-        # Lỗi 0.2.69: còn tiến trình mà không lên cửa sổ. Chặn phát hành nếu lặp lại.
-        timeout-minutes: 15
-        shell: pwsh
-        run: ./ci/win-reopen.ps1 -Dir dist/Deskway
-
-      - name: Thử phát MP4 và so nhân với bản chính thức
-        if: ${{ inputs.quick != true }}
-        continue-on-error: true
-        timeout-minutes: 12
-        shell: pwsh
-        run: ./ci/win-mp4.ps1 -Dir dist/Deskway -OfficialCef (Join-Path $env:RUNNER_TEMP "cef-official")
-
-      - name: Cảnh báo trang lừa đảo và file nguy hiểm (chỉ ở nhánh thử)
-        if: ${{ github.ref_name == 'r2/safety' || github.ref_name == 'shots' }}
-        continue-on-error: true
-        timeout-minutes: 14
-        shell: pwsh
-        run: ./ci/win-safety.ps1 -Dir dist/Deskway
-
-      - name: Bản ghép đợt 2 (không gian riêng tư, hai cửa sổ, thẻ hỏi file ở hai kiểu bố cục)
-        if: github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 12
-        shell: pwsh
-        run: ./ci/win-r2-merge.ps1 -Dir dist/Deskway
-
-      - name: Thanh lệnh nổi và đổi nền trong Cài đặt (chỉ ở nhánh thử)
-        if: github.ref_name == 'shots' || github.ref_name == 'bar-before'
-        continue-on-error: true
-        timeout-minutes: 25
-        shell: pwsh
-        run: ./ci/win-bar.ps1 -Dir dist/Deskway
-
-      - name: PDF và mức phóng to (chỉ ở nhánh thử)
-        if: github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 6
-        shell: pwsh
-        run: ./ci/win-pdf-zoom.ps1 -Dir dist/Deskway
-
-      - name: Báo Việt Nam còn khoảng trống quảng cáo không (chỉ ở nhánh thử)
-        if: github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 12
-        shell: pwsh
-        run: ./ci/win-news.ps1 -Dir dist/Deskway
-
-      - name: Tiện ích Chrome điều khiển tab Deskway tới đâu (chỉ ở nhánh thử)
-        if: github.ref_name == 'shots'
-        continue-on-error: true
-        timeout-minutes: 5
-        shell: pwsh
-        run: ./ci/win-ext-api.ps1 -Dir dist/Deskway
-
-      - name: Đo RAM trên Windows
-        if: ${{ inputs.quick != true }}
-        # Chỉ để so sánh, không chặn phát hành.
-        continue-on-error: true
-        timeout-minutes: 45
-        shell: pwsh
-        run: ./ci/win-ram.ps1 -Dir dist/Deskway
-
-      - name: Săn lỗi tắt ngang (chỉ ở nhánh thử)
-        if: ${{ (github.ref != 'refs/heads/main') && inputs.quick != true }}
-        continue-on-error: true
-        timeout-minutes: 30
-        shell: pwsh
-        run: ./ci/win-crash-hunt.ps1 -Dir dist/Deskway -Times 20
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Deskway-dist
+          path: |
+            dist/Deskway
+            dist/Deskway-Setup.exe
+            dist/pdb
+            dist/base001
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1
 
       - name: Lưu file dump khi lỗi (để đọc ngăn xếp)
         if: always()
@@ -500,11 +408,114 @@ jobs:
           path: dist/assets
           retention-days: 14
 
+  # Chọn các nhóm bài thử Windows cho lượt này. Mỗi nhóm chạy trên một máy riêng, cùng lúc, với bản dựng của job windows.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      blocking: ${{ steps.p.outputs.blocking }}
+      extra: ${{ steps.p.outputs.extra }}
+    steps:
+      - id: p
+        shell: bash
+        env:
+          QUICK: ${{ inputs.quick }}
+          GROUPS: ${{ inputs.groups }}
+          REF: ${{ github.ref_name }}
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
+        run: |
+          # Chặn phát hành: tự cập nhật từ hai bản đã phát hành, giao diện bằng chuột thật, đóng mở lại.
+          blocking="ui reopen"
+          [ "$HAS_KEY" = true ] && blocking="update115 update140 $blocking"
+          # Chỉ để xem. Đo RAM và săn lỗi không chạy lúc phát hành.
+          extra="mp4"
+          [ "$IS_MAIN" = true ] || extra="$extra ram crash"
+          case "$REF" in
+            shots) extra="$extra shots bar safety r2merge r2ui pdf news extapi theme" ;;
+            bar-before) extra="$extra bar" ;;
+            r2/safety) extra="$extra safety" ;;
+            r2/ui) extra="$extra r2ui" ;;
+            r3/theme) extra="$extra theme themeram" ;;
+          esac
+          if [ "$QUICK" = true ]; then blocking=""; extra=""; fi
+          if [ -n "$GROUPS" ]; then
+            want=" $(echo "$GROUPS" | tr ',' ' ') "
+            pick() { for g in $1; do case "$want" in *" $g "*) printf '%s ' "$g";; esac; done; }
+            blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram")
+          fi
+          tojson() { python3 -c 'import json,sys;print(json.dumps(list(dict.fromkeys(sys.argv[1:]))))' $1; }
+          echo "blocking=$(tojson "$blocking")" >> "$GITHUB_OUTPUT"
+          echo "extra=$(tojson "$extra")" >> "$GITHUB_OUTPUT"
+          echo "Chặn phát hành: $blocking"; echo "Chỉ để xem: $extra"
+
+  win-tests:
+    needs: [plan, windows]
+    if: ${{ needs.plan.outputs.blocking != '[]' }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.blocking) }}
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Deskway-dist
+          path: dist
+      - name: Bài thử ${{ matrix.group }}
+        shell: pwsh
+        env:
+          DESKWAY_UPDATE_KEY: ${{ startsWith(matrix.group, 'update') && secrets.DESKWAY_UPDATE_KEY || '' }}
+          PUBKEY: ${{ vars.DESKWAY_UPDATE_PUBKEY }}
+          PUBKEY_SPARE: ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE }}
+        run: ./ci/win-group.ps1 -Group ${{ matrix.group }}
+      - name: Lưu file dump khi lỗi
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Deskway-crash-dumps-${{ matrix.group }}
+          path: ${{ runner.temp }}/dumps/*
+          if-no-files-found: ignore
+          retention-days: 7
+
+  win-extra:
+    needs: [plan, windows]
+    if: ${{ needs.plan.outputs.extra != '[]' }}
+    runs-on: windows-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.extra) }}
+    env:
+      PYTHONUTF8: "1"
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Deskway-dist
+          path: dist
+      - name: Bài thử ${{ matrix.group }}
+        shell: pwsh
+        run: ./ci/win-group.ps1 -Group ${{ matrix.group }}
+      - name: Lưu file dump khi lỗi
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Deskway-crash-dumps-${{ matrix.group }}
+          path: ${{ runner.temp }}/dumps/*
+          if-no-files-found: ignore
+          retention-days: 7
+
   publish:
     # Mỗi lần đẩy lên main thành một bản THỬ: chỉ máy chọn kênh "Thử" tự cập nhật lên bản này.
     # Muốn thành bản ổn định cho mọi máy thì Khánh chạy workflow "Duyệt bản ổn định".
     # Chỉ chạy khi có người đẩy lên main; bấm chạy tay (kể cả chế độ quick) không bao giờ phát hành.
-    needs: [test, updater, linux-run, windows]
+    needs: [test, updater, linux-run, windows, win-tests]
     if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     # Hai lần đẩy sát nhau: đăng lần lượt, không chen nhau.

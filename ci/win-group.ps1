@@ -1,0 +1,25 @@
+# Chạy một nhóm bài thử Windows trên bản đã dựng ở job windows (tải về dist/). Mỗi nhóm chạy trên một máy riêng, song song.
+# Nhóm chặn phát hành: update115, update140, ui, reopen. Các nhóm khác chỉ để xem, hỏng không chặn.
+param([Parameter(Mandatory)][string]$Group, [string]$Dir = "dist/Deskway")
+$ErrorActionPreference = "Stop"
+switch ($Group) {
+  "update115" { ./ci/win-update.ps1 -OldTag v0.2.115 -OldSha B121BB25D211923C2BA055C6029846BF3A4AA77191209A75D5828C4BE8579CDA -OldZipSha 3070804FD8FDC47A08BA6156D9EB4425113106550FEE366F254E8EC3D1692A58 }
+  "update140" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.140 -OldSha 3CAD300B16467C1483E1DB297F92231D4559F1BA0D2EF2EAC38A37FB663CDB67 -OldZipSha A1B9A083D62F00933D9B85F6FB14F1FBDE8C4BAEAD0FBC0C0BFFFB821C4AE4F4 }
+  "ui"        { ./ci/win-ui.ps1 -Dir $Dir }
+  "reopen"    { ./ci/win-reopen.ps1 -Dir $Dir }
+  "mp4"       { ./ci/win-mp4.ps1 -Dir $Dir }
+  "ram"       { ./ci/win-ram.ps1 -Dir $Dir }
+  "crash"     { ./ci/win-crash-hunt.ps1 -Dir $Dir -Times 20 }
+  "bar"       { ./ci/win-bar.ps1 -Dir $Dir }
+  "safety"    { ./ci/win-safety.ps1 -Dir $Dir }
+  "r2merge"   { ./ci/win-r2-merge.ps1 -Dir $Dir }
+  "r2ui"      { ./ci/win-r2-ui.ps1 -Dir $Dir }
+  "pdf"       { ./ci/win-pdf-zoom.ps1 -Dir $Dir }
+  "news"      { ./ci/win-news.ps1 -Dir $Dir }
+  "extapi"    { ./ci/win-ext-api.ps1 -Dir $Dir }
+  "theme"     { ./ci/win-theme.ps1 -Dir $Dir }
+  "themeram"  { ./ci/win-ram.ps1 -Dir $Dir -Looks frost,calm }
+  "shots"     { ./ci/win-shots.ps1 -Dir $Dir }
+  default     { throw "Không có nhóm bài thử $Group" }
+}
+if ($LASTEXITCODE) { exit $LASTEXITCODE }

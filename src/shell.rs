@@ -1334,8 +1334,13 @@ impl Shell {
         if let Some(f) = first {
             self.session.activate(f);
         }
-        if let Some(t) = self.session.order(self.session.active_space).get(1).copied() {
-            self.session.activate(t);
+        // Mở bằng một liên kết (như bấm từ ứng dụng khác): giữ tab của liên kết, như khi người dùng mở.
+        // Trước đây bài thử luôn chuyển sang tab thứ hai, nên tưởng liên kết không thành tab đang xem.
+        let from_link = std::env::args().skip(1).any(|a| !a.starts_with('-') && !a.trim().is_empty());
+        if !from_link {
+            if let Some(t) = self.session.order(self.session.active_space).get(1).copied() {
+                self.session.activate(t);
+            }
         }
         self.show_active();
         let wait: i64 = std::env::var("DESKWAY_SELFTEST_WAIT").ok().and_then(|v| v.parse().ok()).unwrap_or(40) * 1000;

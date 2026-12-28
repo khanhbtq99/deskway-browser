@@ -34,7 +34,7 @@ function Show-DwCrash($label) {
   if (-not $dmp) { "  ($label) Không có file dump"; return }
   $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
   if (-not (Test-Path $cdb)) { "  ($label) Có dump $($dmp.Name) nhưng không có cdb"; return }
-  $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
+  $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path; if (-not $rel) { $rel = (Resolve-Path "dist/pdb" -ErrorAction SilentlyContinue).Path }
   $cefsym = @(Get-DwCefSymbols) | Where-Object { $_ -and (Test-Path (Join-Path $_ "libcef.dll.pdb")) } | Select-Object -First 1
   $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"
   if ($cefsym) { $sym = "$sym;$cefsym" }

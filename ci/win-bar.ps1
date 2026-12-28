@@ -66,7 +66,7 @@ function Front { $script:p.Refresh(); $h = $script:p.MainWindowHandle; [S]::Show
 function HangStacks($label) {
   $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
   if (-not (Test-Path $cdb)) { Write-Host "  ($label) không có cdb"; return }
-  $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path
+  $rel = (Resolve-Path "target/release" -ErrorAction SilentlyContinue).Path; if (-not $rel) { $rel = (Resolve-Path "dist/pdb" -ErrorAction SilentlyContinue).Path }
   $cefsym = @(Get-DwCefSymbols) | Where-Object { $_ -and (Test-Path (Join-Path $_ "libcef.dll.pdb")) } | Select-Object -First 1
   $sym = "srv*$env:RUNNER_TEMP\sym*https://msdl.microsoft.com/download/symbols;$rel"; if ($cefsym) { $sym = "$sym;$cefsym" }
   Write-Host "  --- ($label) Ngăn xếp các luồng khi treo:"
@@ -177,7 +177,10 @@ ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Không xác m
 $st = Probe; $hasBypass = $false
 Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...document.querySelectorAll('a,button')].map(e=>e.textContent.trim()).join(',')"; Start-Sleep 1
 $st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
-Check "trang chứng chỉ không có lối vào tiếp" ($t -eq "1|Thử lại") "($t)"
+Cmd "page:document.title='dw='+(document.documentElement.dataset.deskway||'')+'|bg='+getComputedStyle(document.body).backgroundColor"; Start-Sleep 1
+$st = Probe; $t2 = (Act $st).title; Write-Host "THANH-ĐO màu trang chứng chỉ: $t2"
+Check "trang chứng chỉ mang màu Deskway" ($t2 -like "dw=cert|*") "($t2)"
+Shot "loi-3b-chung-chi-mau.jpg"
 # Thử lại nhiều lần, đổi nền, chia màn hình, quay lại trang trước.
 ErrCase "trang lỗi lần nữa" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" $null
 foreach ($i in 1..5) { Cmd "page:document.querySelector('button').click()"; Start-Sleep -Milliseconds 700 }
