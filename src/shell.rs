@@ -276,6 +276,17 @@ fn is_dark(rgb: u32) -> bool {
     ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 < 128_000
 }
 
+/// Nét thẳng của viền trang: dài 4096 px (hơn mọi cỡ trang), dày 1 px, vẽ ở tỉ lệ `scale`.
+fn edge_png(color: u32, horizontal: bool, scale: u32) -> Vec<u8> {
+    let (long, thin) = (4096 * scale, scale);
+    let (w, h) = if horizontal { (long, thin) } else { (thin, long) };
+    let c = image::Rgba([(color >> 16) as u8, (color >> 8) as u8, color as u8, 255]);
+    let img = image::RgbaImage::from_pixel(w, h, c);
+    let mut out = std::io::Cursor::new(Vec::new());
+    let _ = img.write_to(&mut out, image::ImageFormat::Png);
+    out.into_inner()
+}
+
 /// Một khung nổi (thẻ, menu) có chạm vào đường viền của trang `(x, y, rộng, cao)` không: nằm gọn trong trang,
 /// cách mép, hay nằm hẳn ngoài trang thì không chạm. Bốn góc tính cả ô bo `radius` px.
 fn crosses_frame(c: &Rect, page: (i32, i32, i32, i32), radius: i32) -> bool {
@@ -2248,22 +2259,14 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                         self.schedule_corner_build();
                         continue;
                     }
-                    if k >= 4 {
-                        // Cạnh của viền: một tấm màu mảnh, đặt lại cỡ được nên không phải tạo lại khi kéo vách chia.
-                        let Some(line) = panel_create(None) else { continue };
-                        line.set_background_color(ring);
-                        let mut lv = View::from(&line);
-                        let Some(oc) = w.add_overlay_view(Some(&mut lv), DockingMode::CUSTOM, 0) else { continue };
-                        self.corners.push(Corner { kind: k, rgb, radius, ring, oc });
-                        used.push(true);
-                        let oc = &self.corners[self.corners.len() - 1].oc;
-                        oc.set_bounds(Some(&r));
-                        oc.set_visible(1);
-                        continue;
-                    }
                     let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(k)), Some(&cs(""))) else { continue };
-                    let png1 = corner_png(rgb, k, radius as u32, ring, 1);
-                    let png2 = corner_png(rgb, k, 2 * radius as u32, ring, 2);
+                    // Cạnh của viền (k từ 4): một nét màu dài sẵn, nút cắt bớt theo cỡ của nó, nên kéo vách chia hay đổi cỡ
+                    // cửa sổ chỉ là đặt lại cỡ. Không dùng tấm màu trơn: nền đặt cho tấm nổi trên Windows không được vẽ ra.
+                    let (png1, png2) = if k >= 4 {
+                        (edge_png(ring, k < 6, 1), edge_png(ring, k < 6, 2))
+                    } else {
+                        (corner_png(rgb, k, radius as u32, ring, 1), corner_png(rgb, k, 2 * radius as u32, ring, 2))
+                    };
                     if let Some(img) = image_create() {
                         img.add_png(1.0, Some(&png1));
                         img.add_png(2.0, Some(&png2));
@@ -2273,8 +2276,10 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                         }
                     }
                     btn.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
-                    btn.set_minimum_size(Some(&Size { width: radius, height: radius }));
-                    btn.set_maximum_size(Some(&Size { width: radius, height: radius }));
+                    if k < 4 {
+                        btn.set_minimum_size(Some(&Size { width: radius, height: radius }));
+                        btn.set_maximum_size(Some(&Size { width: radius, height: radius }));
+                    }
                     btn.set_ink_drop_enabled(0);
                     btn.set_focusable(0);
                     btn.set_background_color(0x00000000);
@@ -6023,6 +6028,15 @@ mod corner_tests {
 
     fn px(png: &[u8], x: u32, y: u32) -> [u8; 4] {
         image::load_from_memory(png).unwrap().to_rgba8().get_pixel(x, y).0
+    }
+
+    #[test]
+    fn edge_is_one_solid_line() {
+        let p = edge_png(0xFF3A63C9, true, 2);
+        assert_eq!(px(&p, 0, 0), [0x3A, 0x63, 0xC9, 255]);
+        assert_eq!(px(&p, 8191, 1), [0x3A, 0x63, 0xC9, 255]);
+        assert_eq!(px(&edge_png(0xFF86A6F0, false, 1), 0, 4095), [0x86, 0xA6, 0xF0, 255]);
+        assert!(p.len() < 4096);
     }
 
     #[test]

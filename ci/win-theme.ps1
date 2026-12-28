@@ -41,6 +41,15 @@ function Shot($name) {
   $f = Join-Path $out $name; $bmp.Save($f, $codec, $ep); $g.Dispose(); $bmp.Dispose()
   "BEGIN-IMAGE $tag-$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
 }
+# Màu thật trên ảnh vừa chụp: mỗi mảnh viền đọc điểm giữa của nó, phải ngả xanh (xanh lam hơn đỏ rõ).
+function RingPainted($name) {
+  $b = New-Object System.Drawing.Bitmap (Join-Path $out $name); $no = @()
+  foreach ($x in Ring) { if ($x -match "([4-7]):(-?\d+),(-?\d+) (\d+)x(\d+)") {
+    $m = $Matches; $px = [int][math]::Floor(([int]$m[2] + [int]$m[4] / 2) * $scale); $py = [int][math]::Floor(([int]$m[3] + [int]$m[5] / 2) * $scale)
+    $best = 0; foreach ($d in -1..1) { $xx = [math]::Min($b.Width - 1, [math]::Max(0, $px + $(if ([int]$m[4] -eq 1) { $d } else { 0 }))); $yy = [math]::Min($b.Height - 1, [math]::Max(0, $py + $(if ([int]$m[5] -eq 1) { $d } else { 0 }))); $c = $b.GetPixel($xx, $yy); $best = [math]::Max($best, $c.B - $c.R) }
+    if ($best -lt 40) { $no += "$($m[1])=$best" } } }
+  $b.Dispose(); $no -join " "
+}
 function Down { [Q]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero) }
 function Up { [Q]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
 # Toạ độ DIP trong cửa sổ Deskway sang điểm ảnh màn hình.
@@ -171,7 +180,7 @@ foreach ($run in @(
   $st = Probe; Check "thả vào cạnh phải thì chia đôi" (@($st.split).Count -eq 2) "$($st.split -join ',')"
   Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 900 60; Start-Sleep 1
   $rg = Ring; Check "viền trang đang tập trung đủ 4 góc 4 cạnh" ($rg.Count -eq 8) "$($rg.Count) | $($rg -join ' ; ')"
-  Shot "calm-8-chia-doi.jpg"
+  Shot "calm-8-chia-doi.jpg"; $np = RingPainted "calm-8-chia-doi.jpg"; Check "bốn cạnh viền vẽ ra thật trên màn hình" (-not $np) $np
   Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2; $r2 = Ring
   Check "bấm sang trang kia thì viền đi theo" ($r2.Count -eq 8 -and ($r2 -join "") -ne ($rg -join "")) "$($r2 -join ' ; ')"
   Shot "calm-8b-trang-kia.jpg"
@@ -195,6 +204,7 @@ foreach ($run in @(
   Cmd '{"cmd":"unsplit"}'; Start-Sleep 2; Check "hết chia thì hết viền" ((Ring).Count -eq 0) ""
   # --- Tab mới, Thư viện, trang cảnh báo, mặt bàn, cột biểu tượng, thanh bên hẹp ---
   Cmd '{"cmd":"new"}'; Start-Sleep 4; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; Shot "calm-10-tab-moi.jpg"
+  Check "số RAM ở trang tab mới khớp thanh bên" ((Note "nt" '(()=>{const s=JSON.parse(sendNewtab.last).stat;const t=$("#mem").innerText;return t.includes(s.mb+" MB")&&(!s.asleep||t.includes(s.asleep+" tab ngủ"))})()') -eq "true") "$(Note 'nt2' '$("#mem").innerText+" | "+JSON.stringify(JSON.parse(sendNewtab.last).stat)')"
   Cmd '{"cmd":"open_library","section":"history"}'; Start-Sleep 3; Shot "calm-11-thu-vien.jpg"
   Cmd ('{"cmd":"activate","tab":' + $vn + '}'); Start-Sleep 2; Ui '__dw.toggleDesk()'; Start-Sleep 3; Shot "calm-12-mat-ban.jpg"; Ui 'closeDesk()'; Start-Sleep 1
   Cmd '{"cmd":"settings","patch":{"sidebar_icons":true}}'; Start-Sleep 2; MoveTo 900 60; Start-Sleep 1; Shot "calm-13-cot-bieu-tuong.jpg"; Cmd '{"cmd":"settings","patch":{"sidebar_icons":false,"sidebar_width":200}}'; Start-Sleep 2; Shot "calm-14-thanh-ben-hep.jpg"
@@ -203,7 +213,13 @@ foreach ($run in @(
   [Q]::MoveWindow($h, 20, 20, [int](1400 * $scale), [int](770 * $scale), $true) | Out-Null; Start-Sleep 2
   Ui 'S.downloads=[{id:1,name:"Deskway-Setup.exe",state:"running",received:52428800,total:142606336,speed:4194304,percent:37,path:""},{id:2,name:"bao-cao-thang-12.pdf",state:"done",received:1048576,total:1048576,path:"C:\\Users\\x\\Downloads\\bao-cao-thang-12.pdf"}];panelMode="downloads";$("#panel").hidden=false;renderDownloads()'; Start-Sleep 1; Shot "calm-16-tai-xuong.jpg"; Ui '$("#panel").hidden=true'
   # --- Bảng web bên cạnh (Zalo, chỉ mở trang đăng nhập) ---
-  Cmd '{"cmd":"panel","index":0}'; Start-Sleep 9; MoveTo 700 60; Shot "calm-17-bang-zalo.jpg"; Cmd '{"cmd":"panel","index":0}'; Start-Sleep 1
+  Cmd '{"cmd":"panel","index":0}'; Start-Sleep 22; MoveTo 700 60; Shot "calm-17-bang-zalo.jpg"; Cmd '{"cmd":"panel","index":0}'; Start-Sleep 1
+  # --- Thẻ xin quyền để nguyên trong lúc mở Boost, mặt bàn, thu thanh bên, chia màn hình ---
+  Cmd ('{"cmd":"new","url":"' + $base + '/quyen.html?geolocation"}'); Start-Sleep 3; PageClick; Start-Sleep 1; "Thẻ xin quyền: $(Card)"
+  Ui 'openBoost("http://127.0.0.1/")'; Start-Sleep 1; Ui 'closeBoost()'; Ui '__dw.toggleDesk()'; Start-Sleep 2; Ui 'closeDesk()'; Start-Sleep 1
+  foreach ($ic in "true", "false") { Cmd ('{"cmd":"settings","patch":{"sidebar_icons":' + $ic + '}}'); Start-Sleep 1 }
+  Cmd ('{"cmd":"split","tab":' + $vn + '}'); Start-Sleep 2; $rh = RingHit; Check "thẻ xin quyền không bị viền đè" ($rh -eq 0) "đè $rh, viền $((Ring).Count) lớp"; Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
+  Cmd ('{"cmd":"close","tab":' + (IdOf (Probe) "*quyen.html*") + '}'); Start-Sleep 1
   # --- Hai cửa sổ, rồi mở lại vẫn nhớ theme ---
   Cmd '{"cmd":"new_window"}'; Start-Sleep 5
   Check "cửa sổ thứ hai cũng là Calm" ((Note "l2" 'document.documentElement.dataset.look') -eq "calm") "$((Probe).test_notes.l2), cửa sổ: $((Probe).test.windows)"
