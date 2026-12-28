@@ -254,6 +254,32 @@ $all = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object {
 Check "vẫn giữ các tab của phiên cũ" (@($all | Where-Object { $_ -like "$ok/b*" }).Count -ge 1) "($($all -join ' , '))"
 } catch { Write-Host "THANH dừng phần liên kết: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+
+# ---------- 6. Săn lỗi khi chia màn hình với Calm Workspace ----------
+try {
+Step "săn lỗi chia màn hình (Calm)"
+Start-Dw "san-chia" "$ok/" $null; Start-Sleep 9; Front
+Cmd '{"cmd":"settings","patch":{"look":"calm","theme":"light","bar_top":false}}'; Start-Sleep 2
+Open "$ok/b"; Open "$ok/c"; Open "$ok/?d"; Start-Sleep 3
+$st = Probe; $tabs = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
+$okH = $true; $steps = 0
+foreach ($round in 1..3) {
+  foreach ($t in $tabs[1..($tabs.Count - 1)]) { Cmd ('{"cmd":"split","tab":' + $t + '}'); Start-Sleep -Milliseconds 400; $steps++ }
+  Cmd '{"cmd":"split_mode","mode":2}'; Start-Sleep -Milliseconds 500
+  foreach ($v in @(@("calm","dark"),@("frost","light"),@("calm","light"),@("frost","dark"))) {
+    Cmd ('{"cmd":"settings","patch":{"look":"' + $v[0] + '","theme":"' + $v[1] + '"}}'); Start-Sleep -Milliseconds 350; $steps++
+    if (-not (Alive "chia màn hình, đổi sang $($v -join ' ')")) { $okH = $false; break }
+  }
+  if (-not $okH) { break }
+  $script:p.Refresh(); [S]::ShowWindowAsync($script:p.MainWindowHandle, 9) | Out-Null; Start-Sleep -Milliseconds 600; Front
+  foreach ($t in $tabs) { Cmd ('{"cmd":"activate","tab":' + $t + '}'); Start-Sleep -Milliseconds 250; $steps++ }
+  foreach ($t in $tabs[1..($tabs.Count - 1)]) { Cmd ('{"cmd":"split_remove","tab":' + $t + '}'); Start-Sleep -Milliseconds 300; $steps++ }
+  if (-not (Alive "chia màn hình lượt $round")) { $okH = $false; break }
+}
+Check "chia màn hình với Calm: chia, đổi theme, đổi cỡ cửa sổ, gỡ chia, 3 lượt ($steps bước)" $okH
+if ($okH) { Cmd '{"cmd":"settings","patch":{"look":"calm","theme":"light"}}'; foreach ($t in $tabs[1..2]) { Cmd ('{"cmd":"split","tab":' + $t + '}') }; Start-Sleep 2; Shot "calm-chia-sau-san-loi.jpg" }
+} catch { Write-Host "THANH dừng phần săn lỗi chia màn hình: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
