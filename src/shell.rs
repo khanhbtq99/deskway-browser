@@ -5039,7 +5039,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                             let sum = sh.session.apply_import(&imp);
                             let report = serde_json::json!({
                                 "source": imp.source, "summary": sum, "notes": imp.notes,
-                                "extensions": imp.extensions,
+                                "extensions": imp.extensions, "report": imp.report,
                             });
                             sh.ui_call(&format!("__dw.imported({report})"));
                             sh.after_change();

@@ -320,7 +320,11 @@ window.deskwayEnglish = {
   "Hãy khởi động lại Deskway để áp dụng ngôn ngữ mới": "Restart Deskway to apply the new language",
   "Microsoft Store tự cập nhật Deskway": "Microsoft Store automatically updates Deskway",
   "Cài đặt": "Settings",
-  "Tìm cài đặt": "Search settings"
+  "Tìm cài đặt": "Search settings",
+  "Không tìm thấy cài đặt nào": "No settings found",
+  "Không hỏi lưu mật khẩu ở trang này": "Do not ask to save passwords on this site",
+  "Hỏi lại": "Ask again",
+  "Xoá mật khẩu đã lưu cho {host} ({user})?": "Delete the saved password for {host} ({user})?"
 };
 
 // Trang lỗi dùng riêng phần này.

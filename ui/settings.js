@@ -12,6 +12,16 @@ let ext = [];
 const imp = { sources: [], scanned: false, busy: null, result: null };
 const pw = { count: 0, sites: [], msg: null, open: false, confirm: false };
 let query = "";
+// Bản nháp CSS sống qua những lần vỏ gửi trạng thái mới; chỉ giữ một chuỗi và một bộ hẹn giờ.
+let cssDraft = null, cssSent = null, cssTimer = 0, restoringCss = false;
+function saveCss() {
+  clearTimeout(cssTimer); cssTimer = 0;
+  if (cssDraft === null || cssDraft === cssSent) return;
+  // Rust có thể chưa trả lại giá trị đã gửi trước đó.
+  if (cssSent === null && cssDraft === (S.settings.ui_css || "")) { cssDraft = null; return; }
+  cssSent = cssDraft;
+  send({ cmd: "settings", patch: { ui_css: cssDraft } });
+}
 
 const NAV = [
   ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
@@ -155,11 +165,13 @@ function adblock() {
 
 function passwords() {
   const st = S.settings;
+  const never = st.never_save_passwords || [];
   let h = `<div class="card">
     ${row(T("Tự điền khi đăng nhập"), pw.count ? T("{n} mật khẩu đã lưu, mã hoá theo tài khoản Windows này. Chỉ điền ở trang https đúng tên miền", { n: num(pw.count) }) : T("Chưa có mật khẩu nào"), sw("autofill_passwords"))}
-    ${row(T("Hỏi lưu mật khẩu khi đăng nhập"), (S.settings.never_save_passwords || []).length ? T("Không hỏi ở {sites}", { sites: (S.settings.never_save_passwords || []).map(esc).join(", ") }) : T("Đăng nhập một trang https thì thanh bên hỏi có lưu không"), sw("offer_save_passwords"))}
+    ${row(T("Hỏi lưu mật khẩu khi đăng nhập"), never.length ? T("Không hỏi ở {sites}", { sites: never.map(esc).join(", ") }) : T("Đăng nhập một trang https thì thanh bên hỏi có lưu không"), sw("offer_save_passwords"))}
     ${row(T("Nhập từ file CSV"), T("File do Opera, Chrome, Edge, Brave, Firefox, Zen hoặc Bitwarden xuất ra"), `<button class="btn primary" data-pw="pick">${T("Chọn file…")}</button><input type="file" id="pw-file" accept=".csv,text/csv" hidden>`)}
   </div>`;
+  if (never.length) h += card(never.map((host) => row(esc(host), T("Không hỏi lưu mật khẩu ở trang này"), `<button class="btn quiet" data-pw-ask="${esc(host)}">${T("Hỏi lại")}</button>`)));
   if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && pw.msg.imported ? T("<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>") : ""}</div></div></div></div>`;
   h += `<p class="note">${T("<b>Lấy mật khẩu từ Opera One:</b> mở Cài đặt của Opera, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu. Deskway không đọc thẳng mật khẩu của trình duyệt khác vì chúng được mã hoá riêng.")}</p>`;
   if (pw.count) {
@@ -298,14 +310,35 @@ function render() {
   setLook(S.settings.look, () => { renderNav(); render(); });
   const main = $("#main");
   const scroll = main.scrollTop;
-  const focus = document.activeElement && document.activeElement.id;
-  main.innerHTML = calm()
+  const active = document.activeElement;
+  const focus = active && active.id;
+  const editingCss = active && active.matches("[data-uicss]");
+  const edit = editingCss ? {
+    value: active.value, start: active.selectionStart, end: active.selectionEnd,
+    direction: active.selectionDirection, scroll: active.scrollTop,
+  } : null;
+  if (cssDraft !== null && (cssSent === null || cssSent === cssDraft) && cssDraft === (S.settings.ui_css || "")) {
+    cssDraft = cssSent = null;
+    clearTimeout(cssTimer); cssTimer = 0;
+  }
+  restoringCss = true;
+  main.innerHTML = (calm()
     ? calmGeneral() + calmLook() + calmTabs() + adblock() + safetySection() + passwords() + calmDownloads() + keys() + panels() + extensions() + importSec() + update()
-    : general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys();
-  main.scrollTop = scroll;
+    : general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys())
+    + `<p id="no-results" class="note" role="status" hidden>${T("Không tìm thấy cài đặt nào")}</p>`;
+  const css = $("[data-uicss]");
+  if (cssDraft !== null) css.value = cssDraft;
+  if (edit) {
+    css.value = edit.value;
+    css.focus({ preventScroll: true });
+    css.setSelectionRange(edit.start, edit.end, edit.direction);
+    css.scrollTop = edit.scroll;
+  }
+  restoringCss = false;
   if (focus && focus !== "q" && $("#" + focus)) $("#" + focus).focus();
   $("#ver").textContent = S.update && S.update.version ? "Deskway " + S.update.version : "";
   applyQuery();
+  main.scrollTop = scroll;
   navState();
 }
 
@@ -315,28 +348,34 @@ function renderNav() {
 
 function applyQuery() {
   const q = query.trim().toLowerCase();
+  let found = false;
   document.querySelectorAll("section").forEach((s) => {
-    if (!q) { s.classList.remove("hide"); s.querySelectorAll(".row").forEach((r) => r.classList.remove("hide")); return; }
-    const title = s.querySelector("h2").textContent.toLowerCase();
-    let any = title.includes(q);
-    s.querySelectorAll(".row").forEach((r) => {
-      const hit = any || r.textContent.toLowerCase().includes(q);
+    const sectionHit = !q || s.querySelector("h2").textContent.toLowerCase().includes(q);
+    let any = sectionHit;
+    s.querySelectorAll(".row, .row-k").forEach((r) => {
+      const hit = sectionHit || r.textContent.toLowerCase().includes(q);
       r.classList.toggle("hide", !hit);
       any = any || hit;
     });
+    // Ô CSS đi kèm dòng ngay trước nó, không để hiện một mình khi lọc.
+    const css = s.querySelector("[data-uicss]");
+    if (css) css.classList.toggle("hide", css.previousElementSibling.classList.contains("hide"));
     s.classList.toggle("hide", !any);
+    found = found || any;
   });
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("dim", !!q && $("#" + a.dataset.nav).classList.contains("hide")));
+  const empty = $("#no-results");
+  if (empty) empty.hidden = found;
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("dim", !!q && !!$("#" + a.dataset.nav)?.classList.contains("hide")));
 }
 
 function navState() {
   const main = $("#main");
-  let cur = nav()[0][0];
-  for (const [id] of nav()) {
-    const el = $("#" + id);
-    if (el && !el.classList.contains("hide") && el.offsetTop - main.scrollTop <= 80) cur = id;
+  const visible = nav().map(([id]) => $("#" + id)).filter((el) => el && !el.classList.contains("hide"));
+  let cur = visible[0]?.id;
+  for (const el of visible) {
+    if (el.offsetTop - main.scrollTop <= 80) cur = el.id;
   }
-  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = [...nav()].reverse().find(([id]) => !$("#" + id).classList.contains("hide"))[0];
+  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = visible[visible.length - 1]?.id;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === cur));
 }
 
@@ -351,14 +390,15 @@ function toast(msg) {
 $("#main").addEventListener("scroll", navState, { passive: true });
 $("#q").addEventListener("input", (e) => { query = e.target.value; applyQuery(); navState(); });
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey && e.key === "f") || (e.key === "/" && document.activeElement.tagName !== "INPUT")) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
-  if (e.key === "Escape" && document.activeElement.id === "q") { $("#q").value = ""; query = ""; applyQuery(); }
+  if ((e.ctrlKey && e.key === "f") || (e.key === "/" && !document.activeElement.matches("input, textarea, [contenteditable]"))) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
+  if (e.key === "Escape" && document.activeElement.id === "q") { $("#q").value = ""; query = ""; applyQuery(); navState(); }
 });
 $("#nav").addEventListener("click", (e) => {
   const a = e.target.closest("[data-nav]");
   if (!a) return;
   e.preventDefault();
-  $("#" + a.dataset.nav).scrollIntoView({ behavior: "smooth", block: "start" });
+  if (a.classList.contains("dim")) return;
+  $("#" + a.dataset.nav)?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 document.addEventListener("click", (e) => {
@@ -366,7 +406,7 @@ document.addEventListener("click", (e) => {
   let el;
   if ((el = at("[data-look-pick]"))) return send({ cmd: "settings", patch: { look: el.dataset.lookPick } });
   if ((el = at("[data-seg]"))) { const v = el.dataset.v; return send({ cmd: "settings", patch: { [el.dataset.seg]: v === "true" ? true : v === "false" ? false : v } }); }
-  if ((el = at("[data-seg]"))) return send({ cmd: "settings", patch: { [el.dataset.seg]: el.dataset.v } });
+  if ((el = at("[data-sw]"))) return send({ cmd: "settings", patch: { [el.dataset.sw]: !S.settings[el.dataset.sw] } });
   if ((el = at("[data-set]"))) return send({ cmd: "settings", patch: JSON.parse(el.dataset.set) });
   if ((el = at("[data-open]"))) return send({ cmd: el.dataset.open });
   if ((el = at("[data-popup]"))) return send({ cmd: "extension_popup", id: el.dataset.popup });
@@ -395,7 +435,25 @@ document.addEventListener("click", (e) => {
     capKey = el.dataset.key; send({ cmd: "keys_capture", on: true }); return render();
   }
   if ((el = at("[data-key-reset]"))) return setKey(el.dataset.keyReset, (S.shortcuts.find((k) => k.name === el.dataset.keyReset) || {}).default);
-  if ((el = at("[data-pw-rm]"))) return send({ cmd: "password_remove", host: el.dataset.pwRm, user: el.dataset.pwUser });
+  if ((el = at("[data-pw-ask]"))) {
+    const list = (S.settings.never_save_passwords || []).filter((host) => host !== el.dataset.pwAsk);
+    return send({ cmd: "settings", patch: { never_save_passwords: list } });
+  }
+  if ((el = at("[data-pw-rm]"))) {
+    const host = el.dataset.pwRm, user = el.dataset.pwUser;
+    if (confirm(T("Xoá mật khẩu đã lưu cho {host} ({user})?", { host, user: user || T("Không có tên đăng nhập") }))) {
+      send({ cmd: "password_remove", host, user });
+    }
+  }
+});
+document.addEventListener("input", (e) => {
+  if (!e.target.matches("[data-uicss]")) return;
+  cssDraft = e.target.value;
+  clearTimeout(cssTimer);
+  cssTimer = setTimeout(saveCss, 600);
+});
+document.addEventListener("focusout", (e) => {
+  if (!restoringCss && e.target.matches("[data-uicss]")) saveCss();
 });
 document.addEventListener("change", (e) => {
   const s = e.target.closest("[data-sel]");
@@ -405,7 +463,7 @@ document.addEventListener("change", (e) => {
     if (changedLanguage) toast(T("Hãy khởi động lại Deskway để áp dụng ngôn ngữ mới"));
     return;
   }
-  if (e.target.matches && e.target.matches("[data-uicss]")) return send({ cmd: "settings", patch: { ui_css: e.target.value } });
+  if (e.target.matches("[data-uicss]")) { if (!restoringCss) saveCss(); return; }
   if (e.target.id === "pw-file" && e.target.files[0]) {
     const f = e.target.files[0];
     if (f.size > 5e6) return toast(T("File quá lớn, không giống file mật khẩu"));
