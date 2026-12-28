@@ -903,7 +903,9 @@ wrap_load_handler! {
                         #details {{ background: ${{c.surf}} !important; border-left: 2px solid ${{c.bad}}; border-radius: 0 ${{r}} ${{r}} 0; padding: 12px 16px !important; }}
                         button.primary-button, #primary-button {{ background: ${{c.acc}} !important; color: ${{c.on}} !important; border: 0 !important; border-radius: ${{r}} !important; height: 40px !important; padding: 0 20px !important; font-weight: 500 !important; box-shadow: none !important; }}
                         button.secondary-button, #details-button {{ background: transparent !important; color: ${{c.acc}} !important; border: 0 !important; box-shadow: none !important; }}
-                        .icon {{ filter: ${{dark ? 'brightness(1.2)' : 'none'}}; }}`;
+                        .icon {{ filter: ${{dark ? 'brightness(1.2)' : 'none'}}; }}
+                        /* Lời mời bật "bảo vệ nâng cao của Chrome": Deskway không có chế độ đó. */
+                        #enhanced-protection-message {{ display: none !important; }}`;
                     try {{
                         const sheet = new CSSStyleSheet();
                         sheet.replaceSync(css);
