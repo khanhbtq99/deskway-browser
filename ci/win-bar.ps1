@@ -127,7 +127,7 @@ if ($go -and $tabs.Count -ge 2) {
 }
 if ($go) { Cmd '{"cmd":"new_window"}'; Start-Sleep 4; Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; $go = ThemeClicks "hai cửa sổ" }
 if ($go) { Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; $go = ThemeClicks "không gian riêng tư" }
-if ($go) { Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 2; Key "^l"; Start-Sleep 900; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 1; Check "đổi nền khi thanh lệnh đang mở" (Alive "đổi nền khi thanh lệnh mở"); Key "{ESC}" }
+if ($go) { Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 2; Key "^l"; Start-Sleep -Milliseconds 900; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 1; Check "đổi nền khi thanh lệnh đang mở" (Alive "đổi nền khi thanh lệnh mở"); Key "{ESC}" }
 
 } catch { Write-Host "THANH dừng phần đổi nền: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
@@ -144,11 +144,11 @@ $script:p.Refresh(); [S]::ShowWindowAsync($script:p.MainWindowHandle, 9) | Out-N
 Front; Start-Sleep 1; $all += OpenBar "sau khi phóng to lại cửa sổ" 600
 Key "^{TAB}"; Start-Sleep 1; $all += OpenBar "sau khi đổi tab" 600
 Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; $r = OpenBar "nền tối" 900 -Keep; Shot "thanh-3-toi.jpg"; Key "{ESC}"; $all += $r
-Step "phóng to trang 125%"; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Key "^{+}"; Start-Sleep 400; $r = OpenBar "trang phóng to" 900 -Keep; Shot "thanh-5-phong-to.jpg"; Key "{ESC}"; $all += $r; Key "^0"; Start-Sleep 500
+Step "phóng to trang 125%"; Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1; Key "^{+}"; Start-Sleep -Milliseconds 400; $r = OpenBar "trang phóng to" 900 -Keep; Shot "thanh-5-phong-to.jpg"; Key "{ESC}"; $all += $r; Key "^0"; Start-Sleep -Milliseconds 500
 Step "gõ chữ"
 # Gõ cho danh sách gợi ý dài ra rồi ngắn lại: khung phải co giãn theo.
-Key "^l"; Start-Sleep 800; Key "d"; Start-Sleep 900; $st = Probe; Write-Host "THANH-ĐO gõ 1 chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"
-Key "{BACKSPACE}"; Start-Sleep 900; $st = Probe; Write-Host "THANH-ĐO xoá chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"; Shot "thanh-4-sau-khi-xoa.jpg"
+Key "^l"; Start-Sleep -Milliseconds 800; Key "d"; Start-Sleep -Milliseconds 900; $st = Probe; Write-Host "THANH-ĐO gõ 1 chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"
+Key "{BACKSPACE}"; Start-Sleep -Milliseconds 900; $st = Probe; Write-Host "THANH-ĐO xoá chữ: thanh=$($st.test.bar_rect -join ',') lệch=$(@($st.test.halo_stale).Count)"; Shot "thanh-4-sau-khi-xoa.jpg"
 $all += @{ open = $true; stale = @($st.test.halo_stale).Count }
 Key "{ESC}"
 # Thu gọn thanh bên (cũng dùng thanh lệnh nổi).

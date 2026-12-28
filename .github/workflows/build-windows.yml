@@ -89,7 +89,7 @@ jobs:
           echo "40c8bf8ca5027dec36fdaaacf455b773d1957685e8b5c620f2f5c3e15c596da4  zen.tar.xz" | sha256sum -c
           tar -xf zen.tar.xz && ls zen | head -3
       - name: Chạy thử
-        timeout-minutes: 20
+        timeout-minutes: 25
         run: bash ci/linux-run.sh
       - name: Thử kho mật khẩu và tự điền
         timeout-minutes: 5
@@ -99,7 +99,7 @@ jobs:
         continue-on-error: true
         run: bash ci/ext-test.sh
       - name: So RAM với các bộ cờ Chromium
-        timeout-minutes: 20
+        timeout-minutes: 25
         continue-on-error: true
         run: bash ci/ram-matrix.sh
 
@@ -238,7 +238,7 @@ jobs:
       - name: Thẻ xin quyền, Dọn, dải RAM, chia màn hình hẹp (chỉ ở nhánh thử)
         if: github.ref_name == 'r2/ui' || github.ref_name == 'shots'
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 25
         shell: pwsh
         run: ./ci/win-r2-ui.ps1 -Dir dist/Deskway
 
@@ -252,7 +252,7 @@ jobs:
       - name: RAM của từng theme (chỉ ở nhánh thử)
         if: github.ref_name == 'r3/theme'
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 25
         shell: pwsh
         run: ./ci/win-ram.ps1 -Dir dist/Deskway -Looks frost,calm
 
@@ -433,7 +433,7 @@ jobs:
       - name: Thanh lệnh nổi và đổi nền trong Cài đặt (chỉ ở nhánh thử)
         if: github.ref_name == 'shots' || github.ref_name == 'bar-before'
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 25
         shell: pwsh
         run: ./ci/win-bar.ps1 -Dir dist/Deskway
 
