@@ -653,7 +653,11 @@ if (-not $p.HasExited -and $spB) {
   Start-Sleep 4
   $sj = Get-Content (Join-Path $env:DESKWAY_PROFILE "session.json") -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json
   "KIỂM-27 phiên đã lưu trước khi tắt: tab $tabB = $(if ($sj -and $tabB) { $sj.tabs."$tabB".url } else { 'không có' })"
-  Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3
+  # Thoát như người dùng (lệnh Thoát Deskway), để Chromium ghi cookie ra đĩa; chỉ ép tắt nếu quá 25 giây.
+  Cmd '{"cmd":"quit"}'
+  $gone = $p.WaitForExit(25000)
+  "KIỂM-27 thoát Deskway: tự thoát $gone"
+  if (-not $gone) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3 }
   Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   Remove-Item (Join-Path $out "cmds.jsonl") -ErrorAction SilentlyContinue
   $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr-mo-lai.txt")
