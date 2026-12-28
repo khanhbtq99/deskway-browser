@@ -18,6 +18,26 @@ pub const FILES: &[(&str, &str)] = &[
     ("fonts.css", include_str!("../ui/fonts.css")),
 ];
 
+/// Một số RequestContext có Accept-Language riêng. Truyền ngôn ngữ hồ sơ
+/// trực tiếp, không phụ thuộc vào navigator.language của từng không gian.
+pub fn install_language(profile: &std::path::Path, english: bool) -> std::io::Result<()> {
+    let dir = profile.join("ui");
+    let install = |name: &str, body: &str| {
+        let path = dir.join(name);
+        if std::fs::read(&path).as_deref().ok() == Some(body.as_bytes()) {
+            return Ok(());
+        }
+        std::fs::write(path, body)
+    };
+    let script = if english {
+        install("en.js", include_str!("../ui/en.js"))?;
+        concat!("window.deskwayLanguage = 'en';\n", include_str!("../ui/i18n.js"))
+    } else {
+        concat!("window.deskwayLanguage = 'vi';\n", include_str!("../ui/i18n.js"))
+    };
+    install("i18n.js", script)
+}
+
 /// Phông chữ giống Deskmark (Inter, Space Grotesk, JetBrains Mono; giấy phép SIL OFL 1.1), chỉ phần Latin và tiếng Việt.
 pub const FONTS: &[(&str, &[u8])] = &[
     ("fonts/inter-latin.woff2", include_bytes!("../ui/fonts/inter-latin.woff2")),
@@ -40,6 +60,36 @@ pub const ICON_64: &[u8] = include_bytes!("../assets/icon/deskway-64.png");
 pub const ICON_256: &[u8] = include_bytes!("../assets/icon/deskway-256.png");
 
 /// Dùng ngay trong tài liệu lỗi của Chromium, không điều hướng tới file cục bộ.
-pub const ERROR_HTML: &str = include_str!("../ui/error.html");
+pub const ERROR_HTML: ErrorPage = ErrorPage(crate::i18n::english);
+
+pub struct ErrorPage(fn() -> bool);
+
+impl serde::Serialize for ErrorPage {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        const HTML: &str = include_str!("../ui/error.html");
+        if !(self.0)() {
+            return serializer.serialize_str(HTML);
+        }
+        // chrome-error không đọc được file://. Chỉ nhúng bảng nhỏ cho trang lỗi.
+        let Some((_, tail)) = include_str!("../ui/en.js")
+            .split_once("Object.assign(window.deskwayEnglish, ")
+        else {
+            return serializer.serialize_str(HTML);
+        };
+        let table = tail.trim().trim_end_matches(");").replace('<', r"\u003c");
+        serializer.serialize_str(&HTML.replace("/* deskway-error */ null", &table))
+    }
+}
 
 pub const ZAP_JS: &str = include_str!("../assets/zap.js");
+
+#[test]
+fn error_language() {
+    let vi = serde_json::json!(ErrorPage(|| false));
+    let en = serde_json::json!(ErrorPage(|| true));
+    assert!(!vi.as_str().unwrap().contains("Retry"));
+    let html = en.as_str().unwrap();
+    assert!(html.contains("Retry"));
+    assert!(!html.contains("/* deskway-error */"));
+    assert!(!html.contains("Bookmarks"));
+}

@@ -2,7 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Trang bị cảnh báo</title>
+<script src="i18n.js"></script>
+<script>document.title = T("Trang bị cảnh báo");</script>
 <link rel="stylesheet" href="fonts.css">
 <style>
   /* Trang cảnh báo, kiểu A "Liền khối": nền như trang tab mới, một màu đỏ chỉ dùng cho dấu cảnh báo và vạch
@@ -60,42 +61,46 @@
   <p id="p"></p>
   <div class="addr" id="a"></div>
   <div class="acts">
-    <a class="btn main" id="back" href="blocked.html?act=back">Quay lại</a>
+    <a class="btn main" id="back" href="blocked.html?act=back"></a>
     <a class="btn" id="real" href="blocked.html?act=real" hidden></a>
   </div>
   <details>
-    <summary>Vì sao có cảnh báo này</summary>
+    <summary></summary>
     <div class="more">
       <p id="w"></p>
-      <label id="keep"><input type="checkbox" id="always">Không cảnh báo trang này nữa</label>
-      <a class="go" id="go" href="blocked.html?act=go">Tôi hiểu rủi ro, vẫn vào trang này</a>
+      <label id="keep"><input type="checkbox" id="always"></label>
+      <a class="go" id="go" href="blocked.html?act=go"></a>
     </div>
   </details>
 </main>
 <script>
   "use strict";
   const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+  $("back").append(T("Quay lại"));
+  $("keep").append(T("Không cảnh báo trang này nữa"));
+  $("go").append(T("Tôi hiểu rủi ro, vẫn vào trang này"));
+  document.querySelector("summary").textContent = T("Vì sao có cảnh báo này");
   const theme = q.get("t"), dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = () => { document.documentElement.dataset.theme = theme === "dark" || (theme !== "light" && dark.matches) ? "dark" : "light"; };
   paint(); dark.addEventListener("change", paint);
   document.documentElement.dataset.look = q.get("l") === "calm" ? "calm" : "frost";
 
   const kind = q.get("k"), name = q.get("n"), real = q.get("o"), site = q.get("d"), url = q.get("u") || "";
-  const care = "Đừng nhập mật khẩu, mã OTP, số thẻ hay tải file từ trang này. Trang chưa được mở.";
-  const T = {
-    list: ["Trang này có thể lừa đảo hoặc chứa mã độc", care,
-      "Tên miền này nằm trong danh sách của HaGeZi, tổng hợp từ nhiều nguồn theo dõi trang lừa đảo và mã độc trên thế giới. Danh sách đôi khi nhầm."],
-    vn: ["Trang này đã bị cảnh báo là lừa đảo", care,
-      "Tên miền này đã được cơ quan chức năng hoặc báo chí Việt Nam nêu là trang giả mạo."],
-    nhai: [`Trang này có thể đang giả ${name}`, `Địa chỉ giống ${name} nhưng không thuộc tên miền của ${name} mà Deskway biết. ${care}`,
-      "Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Nếu nhận được liên kết qua tin nhắn hay cuộc gọi thì càng nên cẩn thận."],
-    gov: ["Trang này có thể đang giả cơ quan nhà nước", `Trang của cơ quan nhà nước có địa chỉ kết thúc bằng .gov.vn, còn trang này thì không. ${care}`,
-      "Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Công an, cơ quan thuế không gửi liên kết để bạn cài ứng dụng hay nhập mã OTP."],
-    thu: ["Đây là trang cảnh báo xem thử", "Khi bạn mở một trang lừa đảo hay chứa mã độc, Deskway dừng lại ở màn hình như thế này.",
-      "Địa chỉ này chỉ dùng để xem thử, không có trang nào ở đó."],
-  }[kind] || ["Trang này có thể gây hại", care, ""];
-  $("h").textContent = T[0]; $("p").textContent = T[1]; $("w").textContent = T[2];
-  document.title = T[0];
+  const care = T("Đừng nhập mật khẩu, mã OTP, số thẻ hay tải file từ trang này. Trang chưa được mở.");
+  const warning = {
+    list: [T("Trang này có thể lừa đảo hoặc chứa mã độc"), care,
+      T("Tên miền này nằm trong danh sách của HaGeZi, tổng hợp từ nhiều nguồn theo dõi trang lừa đảo và mã độc trên thế giới. Danh sách đôi khi nhầm.")],
+    vn: [T("Trang này đã bị cảnh báo là lừa đảo"), care,
+      T("Tên miền này đã được cơ quan chức năng hoặc báo chí Việt Nam nêu là trang giả mạo.")],
+    nhai: [T("Trang này có thể đang giả {name}", { name }), T("Địa chỉ giống {name} nhưng không thuộc tên miền của {name} mà Deskway biết. {care}", { name, care }),
+      T("Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Nếu nhận được liên kết qua tin nhắn hay cuộc gọi thì càng nên cẩn thận.")],
+    gov: [T("Trang này có thể đang giả cơ quan nhà nước"), T("Trang của cơ quan nhà nước có địa chỉ kết thúc bằng .gov.vn, còn trang này thì không. {care}", { care }),
+      T("Deskway đoán từ cách đặt địa chỉ, chưa có ai xác nhận trang này lừa đảo, nên có thể nhầm. Công an, cơ quan thuế không gửi liên kết để bạn cài ứng dụng hay nhập mã OTP.")],
+    thu: [T("Đây là trang cảnh báo xem thử"), T("Khi bạn mở một trang lừa đảo hay chứa mã độc, Deskway dừng lại ở màn hình như thế này."),
+      T("Địa chỉ này chỉ dùng để xem thử, không có trang nào ở đó.")],
+  }[kind] || [T("Trang này có thể gây hại"), care, ""];
+  $("h").textContent = warning[0]; $("p").textContent = warning[1]; $("w").textContent = warning[2];
+  document.title = warning[0];
 
   // Địa chỉ: tô đậm tên miền thật, phần dễ đánh lừa để nhạt.
   let host = ""; try { host = new URL(url).host; } catch (e) {}
@@ -106,7 +111,7 @@
     $("a").append(shown.slice(0, at), b, shown.slice(at + site.length));
   } else $("a").textContent = shown;
 
-  if (real) { $("real").hidden = false; $("real").textContent = "Mở " + real; }
+  if (real) { $("real").hidden = false; $("real").textContent = T("Mở {site}", { site: real }); }
   if (kind === "thu") { $("keep").hidden = true; $("go").hidden = true; }
   $("always").addEventListener("change", (e) => { $("go").href = "blocked.html?act=" + (e.target.checked ? "always" : "go"); });
   $("back").focus({ focusVisible: false });

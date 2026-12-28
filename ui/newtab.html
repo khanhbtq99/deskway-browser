@@ -2,7 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Trang bắt đầu</title>
+<script src="i18n.js"></script>
+<script>document.title = T("Trang bắt đầu");</script>
 <link rel="stylesheet" href="fonts.css">
 <style>
   /* Trang tab mới, kiểu A "Liền khối": nền trắng như mọi trang, ô tìm và ô ghim trên mặt xám nhạt, một màu nhấn. */
@@ -62,24 +63,28 @@
   <div class="date" id="date"></div>
   <form action="newtab.html" method="get" id="f">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input name="q" autofocus placeholder="Tìm trên Google hoặc nhập địa chỉ" autocomplete="off">
+    <input name="q" autofocus autocomplete="off">
     <kbd>Ctrl L</kbd>
   </form>
   <div class="tiles" id="tiles"></div>
   <div class="rec" id="rec"></div>
   <div class="stat" id="stat" hidden></div>
   <div class="hint">
-    <span><kbd>Ctrl T</kbd>tab mới</span>
-    <span><kbd>Ctrl Shift D</kbd>chia đôi</span>
-    <span><kbd>Shift</kbd>bấm liên kết để xem nhanh</span>
+    <span><kbd>Ctrl T</kbd><span id="tip0"></span></span>
+    <span><kbd>Ctrl Shift D</kbd><span id="tip1"></span></span>
+    <span><kbd>Shift</kbd><span id="tip2"></span></span>
   </div>
 </div>
 <script>
+  document.querySelector("[name=q]").placeholder = T("Tìm trên Google hoặc nhập địa chỉ");
+  document.getElementById("tip0").textContent = T("tab mới");
+  document.getElementById("tip1").textContent = T("chia đôi");
+  document.getElementById("tip2").textContent = T("bấm liên kết để xem nhanh");
   const pad = (n) => String(n).padStart(2, "0");
   function tick() {
     const d = new Date();
     document.getElementById("clock").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
-    const s = d.toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long" });
+    const s = d.toLocaleDateString(document.documentElement.lang, { weekday: "long", day: "numeric", month: "long" });
     document.getElementById("date").textContent = s.charAt(0).toUpperCase() + s.slice(1);
   }
   tick(); setInterval(tick, 10000);
@@ -92,7 +97,7 @@
   });
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const name = (p) => { try { return new URL(p.url).hostname.replace(/^www\./, "").split(".")[0]; } catch (e) { return p.title || ""; } };
-  const ago = (t) => { if (!t) return ""; const m = Math.floor((Date.now() / 1000 - t) / 60); return m < 1 ? "vừa xong" : m < 60 ? m + " phút trước" : Math.floor(m / 60) + " giờ trước"; };
+  const ago = (t) => { if (!t) return ""; const m = Math.floor((Date.now() / 1000 - t) / 60); return m < 1 ? T("vừa xong") : m < 60 ? T("{n} phút trước", { n: m }) : T("{n} giờ trước", { n: Math.floor(m / 60) }); };
   // Dữ liệu từ thanh bên: Deskway gửi thẳng vào trang (__dwNt) khi trang tải xong; localStorage chỉ để hiện ngay.
   // Chỉ dựng lại phần thật sự đổi: số RAM cập nhật đều đặn không làm nháy biểu tượng hay mất chỗ đang rê chuột.
   const put = (id, html) => { const el = document.getElementById(id); if (el.dwHtml !== html) { el.dwHtml = html; el.innerHTML = html; } };
@@ -111,17 +116,17 @@
     // Tab dùng gần đây: bấm là chuyển sang tab đó (Deskway bắt địa chỉ ?go= và đóng tab mới này).
     const row = (r) => {
       const ic = r.favicon ? `<img src="${esc(r.favicon)}" alt="" onerror="this.outerHTML='<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>'">` : `<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>`;
-      return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping && !calm() ? "đang ngủ · " : ""}${ago(r.at)}</em></a>`;
+      return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping && !calm() ? T("đang ngủ") + " · " : ""}${ago(r.at)}</em></a>`;
     };
     const rec = (nt.recent || []).map(row).join("");
     // Calm Workspace: tab đang ngủ đứng riêng một cột để mở lại, và một dòng trạng thái ở cuối trang.
     const zz = (nt.asleep || []).map(row).join("");
     const col = (title, list) => (list ? `<section><h4>${title}</h4>${list}</section>` : "");
-    put("rec", calm() ? col("Tab dùng gần đây", rec) + col("Tab đang ngủ, bấm để mở lại", zz)
-      : rec ? `<h4>Tab dùng gần đây</h4>${rec}` : "");
+    put("rec", calm() ? col(T("Tab dùng gần đây"), rec) + col(T("Tab đang ngủ, bấm để mở lại"), zz)
+      : rec ? `<h4>${T("Tab dùng gần đây")}</h4>${rec}` : "");
     const st = document.getElementById("stat"), s = nt.stat;
     st.hidden = !(calm() && s);
-    if (s) st.textContent = [`${s.awake} tab đang mở`, s.asleep && `${s.asleep} tab ngủ`, s.mb && `RAM ${s.mb} MB`].filter(Boolean).join(" · ");
+    if (s) st.textContent = [T("{n} tab đang mở", { n: s.awake }), s.asleep && T("{n} tab ngủ", { n: s.asleep }), s.mb && `RAM ${s.mb} MB`].filter(Boolean).join(" · ");
   }
   window.__dwNt = draw;
   let saved = {};
