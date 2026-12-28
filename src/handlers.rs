@@ -1,5 +1,6 @@
 //! Các handler CEF: tab nội dung, thanh bên, cửa sổ, popup, chặn quảng cáo.
 
+use crate::i18n::{format as trf, tr};
 use crate::model::TabId;
 use crate::shell::{defer, ui_url};
 use crate::tasks::{opt, s};
@@ -340,71 +341,71 @@ wrap_context_menu_handler! {
                 // Ô nhập liệu: giữ menu sẵn có (hoàn tác, cắt, chép, dán, chọn hết, gợi ý chính tả).
                 if !t.selection.is_empty() {
                     m.add_separator();
-                    add(SEARCH, &format!("Tìm “{}”", short(&t.selection, 24)));
+                    add(SEARCH, &trf("Tìm “{selection}”", &[("selection", &short(&t.selection, 24))]));
                 }
                 menu_targets().lock().unwrap().insert(b.identifier(), t);
                 return;
             }
             m.clear();
             if !t.link.is_empty() {
-                add(OPEN_TAB, "Mở liên kết trong tab mới");
-                add(OPEN_BG, "Mở trong tab nền");
-                add(OPEN_SPLIT, "Mở bên cạnh (chia đôi)");
-                add(PEEK, "Xem nhanh");
+                add(OPEN_TAB, tr("Mở liên kết trong tab mới"));
+                add(OPEN_BG, tr("Mở trong tab nền"));
+                add(OPEN_SPLIT, tr("Mở bên cạnh (chia đôi)"));
+                add(PEEK, tr("Xem nhanh"));
                 m.add_separator();
-                add(COPY_LINK, "Chép địa chỉ liên kết");
-                add(SAVE_LINK, "Tải liên kết về máy");
+                add(COPY_LINK, tr("Chép địa chỉ liên kết"));
+                add(SAVE_LINK, tr("Tải liên kết về máy"));
                 m.add_separator();
             }
             if t.is_image && !t.src.is_empty() {
-                add(OPEN_IMAGE, "Mở ảnh trong tab mới");
-                add(SAVE_IMAGE, "Lưu ảnh về máy");
-                add(COPY_IMAGE_URL, "Chép địa chỉ ảnh");
+                add(OPEN_IMAGE, tr("Mở ảnh trong tab mới"));
+                add(SAVE_IMAGE, tr("Lưu ảnh về máy"));
+                add(COPY_IMAGE_URL, tr("Chép địa chỉ ảnh"));
                 m.add_separator();
             }
             if t.is_media {
-                add(PIP, "Xem trong cửa sổ nổi");
+                add(PIP, tr("Xem trong cửa sổ nổi"));
                 if t.src.starts_with("http") {
-                    add(SAVE_IMAGE, "Tải về máy");
+                    add(SAVE_IMAGE, tr("Tải về máy"));
                 }
                 m.add_separator();
             }
             if !t.selection.is_empty() {
-                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_COPY), Some(&CefString::from("Chép")));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_COPY), Some(&CefString::from(tr("Chép"))));
                 let sel = t.selection.trim();
                 if !sel.contains(' ') && (sel.starts_with("http://") || sel.starts_with("https://") || (sel.contains('.') && !sel.ends_with('.'))) {
-                    add(OPEN_TEXT_URL, &format!("Mở {}", short(sel, 28)));
+                    add(OPEN_TEXT_URL, &trf("Mở {url}", &[("url", &short(sel, 28))]));
                 }
-                add(SEARCH, &format!("Tìm “{}”", short(&t.selection, 24)));
-                add(SEARCH_GLANCE, "Tìm xem nhanh (Glance)");
-                add(TRANSLATE_TEXT, "Dịch đoạn này");
+                add(SEARCH, &trf("Tìm “{selection}”", &[("selection", &short(&t.selection, 24))]));
+                add(SEARCH_GLANCE, tr("Tìm xem nhanh (Glance)"));
+                add(TRANSLATE_TEXT, tr("Dịch đoạn này"));
                 m.add_separator();
             }
             if t.link.is_empty() && !t.is_image && t.selection.is_empty() {
-                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_BACK), Some(&CefString::from("Lùi")));
-                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_FORWARD), Some(&CefString::from("Tiến")));
-                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_RELOAD), Some(&CefString::from("Tải lại")));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_BACK), Some(&CefString::from(tr("Lùi"))));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_FORWARD), Some(&CefString::from(tr("Tiến"))));
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_RELOAD), Some(&CefString::from(tr("Tải lại"))));
                 m.set_enabled(builtin(cef::sys::cef_menu_id_t::MENU_ID_BACK), b.can_go_back());
                 m.set_enabled(builtin(cef::sys::cef_menu_id_t::MENU_ID_FORWARD), b.can_go_forward());
                 m.add_separator();
-                add(COPY_PAGE_URL, "Chép địa chỉ trang");
-                add(TRANSLATE_PAGE, "Dịch trang sang tiếng Việt");
-                add(SPLIT_PAGE, "Chia đôi với tab này");
-                add(PIN, "Ghim tab");
+                add(COPY_PAGE_URL, tr("Chép địa chỉ trang"));
+                add(TRANSLATE_PAGE, tr("Dịch trang sang tiếng Việt"));
+                add(SPLIT_PAGE, tr("Chia đôi với tab này"));
+                add(PIN, tr("Ghim tab"));
                 if t.page.starts_with("http") {
-                    add(BOOKMARK, "Thêm hoặc bỏ dấu trang");
+                    add(BOOKMARK, tr("Thêm hoặc bỏ dấu trang"));
                 }
-                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_PRINT), Some(&CefString::from("In…")));
-                add(SCREENSHOT, "Chụp màn hình trang");
+                m.add_item(builtin(cef::sys::cef_menu_id_t::MENU_ID_PRINT), Some(&CefString::from(tr("In…"))));
+                add(SCREENSHOT, tr("Chụp màn hình trang"));
                 if t.page.starts_with("http") {
-                    add(READER, "Chế độ đọc");
+                    add(READER, tr("Chế độ đọc"));
                 }
                 m.add_separator();
-                add(ZAP, "Ẩn phần tử trên trang…");
-                add(ADBLOCK, if crate::blocker::is_allowed_site(&crate::model::host_of(&t.page)) { "Bật lại chặn quảng cáo ở trang này" } else { "Tắt chặn quảng cáo ở trang này" });
-                add(VIEW_SOURCE, "Xem mã nguồn");
+                add(ZAP, tr("Ẩn phần tử trên trang…"));
+                add(ADBLOCK, if crate::blocker::is_allowed_site(&crate::model::host_of(&t.page)) { tr("Bật lại chặn quảng cáo ở trang này") } else { tr("Tắt chặn quảng cáo ở trang này") });
+                add(VIEW_SOURCE, tr("Xem mã nguồn"));
             }
-            add(INSPECT, "Kiểm tra phần tử");
+            add(INSPECT, tr("Kiểm tra phần tử"));
             // Bỏ vạch ngăn thừa ở cuối.
             while m.count() > 0 && m.type_at(m.count() - 1) == MenuItemType::SEPARATOR {
                 m.remove_at(m.count() - 1);
@@ -463,7 +464,7 @@ wrap_download_handler! {
         fn can_download(&self, browser: Option<&mut Browser>, _url: Option<&CefString>, _request_method: Option<&CefString>) -> ::std::os::raw::c_int {
             // Tab AI đang điều khiển không được tải file khi người dùng chưa đồng ý.
             if crate::shell::ai::blocks_download(browser.map(|b| b.identifier()).unwrap_or(-1)) {
-                defer(|sh| sh.ui_call("__dw.toast('Đã chặn trang tự tải file trong lúc AI điều khiển')"));
+                defer(|sh| sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã chặn trang tự tải file trong lúc AI điều khiển")).unwrap_or_default())));
                 return 0;
             }
             1
@@ -1818,7 +1819,7 @@ wrap_window_delegate! {
             let (Some(w), Some(v)) = (window, self.view.borrow().clone()) else { return };
             let mut view = View::from(&v);
             w.add_child_view(Some(&mut view));
-            w.set_title(Some(&CefString::from("Deskway – Tiện ích")));
+            w.set_title(Some(&CefString::from(tr("Deskway – Tiện ích"))));
             w.show();
         }
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {

@@ -13,6 +13,7 @@
 #[path = "update_core.rs"]
 pub mod core;
 pub use self::core::{installed_manifest, keygen, keygen_text, newer, pending, read_removed, sign_dir, take_last, Ready, VERSION};
+use crate::i18n::{format as trf, tr};
 use self::core::*;
 
 use std::io::{Read, Write};
@@ -158,7 +159,7 @@ fn join_url(base: &str, rel: &str) -> String {
 /// Tải một file nhỏ (gói AI) và chữ ký `.sig` của nó. Chưa kiểm chữ ký.
 pub fn fetch_signed(feed: &str, name: &str) -> Result<(Vec<u8>, String), String> {
     if !feed_ok(feed) {
-        return Err("địa chỉ cập nhật phải là https".into());
+        return Err(tr("địa chỉ cập nhật phải là https").into());
     }
     let body = get(&join_url(feed, name), 4 << 20)?;
     let sig = String::from_utf8(get(&join_url(feed, &format!("{name}.sig")), 4096)?).map_err(|e| e.to_string())?;
@@ -188,9 +189,9 @@ fn fetch_into(url: &str, part: &Path, size: u64) -> Result<u64, String> {
             // Máy chủ không nhận vị trí này: bỏ phần dở, lượt sau tải từ đầu.
             let _ = std::fs::remove_file(part);
         }
-        return Err(format!("máy chủ trả lời {status}"));
+        return Err(trf("máy chủ trả lời {status}", &[("status", &status.to_string())]));
     }
-    let mut f = std::fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(part).map_err(|e| format!("không ghi được {}: {e}", part.display()))?;
+    let mut f = std::fs::OpenOptions::new().create(true).write(true).append(resumed).truncate(!resumed).open(part).map_err(|e| trf("không ghi được {path}: {e}", &[("path", &part.display().to_string()), ("e", &e.to_string())]))?;
     // Không nhận quá cỡ đã ghi trong bản kê, để máy chủ lạ không làm đầy ổ đĩa.
     let mut r = res.body_mut().as_reader().take(size + 1 - if resumed { have } else { 0 });
     let mut buf = vec![0u8; 256 * 1024];
@@ -199,7 +200,7 @@ fn fetch_into(url: &str, part: &Path, size: u64) -> Result<u64, String> {
         match r.read(&mut buf) {
             Ok(0) => break Ok(got),
             Ok(n) => {
-                f.write_all(&buf[..n]).map_err(|e| format!("không ghi được {}: {e}", part.display()))?;
+                f.write_all(&buf[..n]).map_err(|e| trf("không ghi được {path}: {e}", &[("path", &part.display().to_string()), ("e", &e.to_string())]))?;
                 got += n as u64;
             }
             Err(e) => break Err(e.to_string()),
@@ -231,7 +232,7 @@ fn download(url: &str, dest: &Path, f: &FileEntry) -> Result<(), String> {
             let _ = std::fs::remove_file(&part);
             wrong += 1;
             if wrong > 1 {
-                return Err(format!("file {} tải về không khớp mã băm", f.path));
+                return Err(trf("file {path} tải về không khớp mã băm", &[("path", &f.path)]));
             }
         }
         match fetch_into(url, &part, f.size) {
@@ -239,7 +240,7 @@ fn download(url: &str, dest: &Path, f: &FileEntry) -> Result<(), String> {
             other => {
                 idle += 1;
                 if idle >= 3 {
-                    return Err(format!("chưa tải xong {}: {}", f.path, other.err().unwrap_or_else(|| "máy chủ không gửi gì".into())));
+                    return Err(trf("chưa tải xong {path}: {reason}", &[("path", &f.path), ("reason", &other.err().unwrap_or_else(|| tr("máy chủ không gửi gì").into()))]));
                 }
                 std::thread::sleep(std::time::Duration::from_secs(2 * idle));
             }
@@ -268,16 +269,16 @@ pub fn check_and_download(feed: &str, manual: bool) -> Result<Check, String> {
 
 fn check_in(install: &Path, feed: &str, keys: &[String], current: &str, manual: bool) -> Result<Check, String> {
     if keys.is_empty() {
-        return Ok(Check::Disabled("bản này chưa có khoá kiểm chữ ký"));
+        return Ok(Check::Disabled(tr("bản này chưa có khoá kiểm chữ ký")));
     }
     if feed.is_empty() {
-        return Ok(Check::Disabled("chưa đặt địa chỉ cập nhật"));
+        return Ok(Check::Disabled(tr("chưa đặt địa chỉ cập nhật")));
     }
     if !feed_ok(feed) {
-        return Err("địa chỉ cập nhật phải là https".into());
+        return Err(tr("địa chỉ cập nhật phải là https").into());
     }
     let Some(_guard) = lock(install, "download.lock") else {
-        return Err("một Deskway khác đang tải bản mới, hoặc không ghi được vào thư mục cài".into());
+        return Err(tr("một Deskway khác đang tải bản mới, hoặc không ghi được vào thư mục cài").into());
     };
     let fetch = || -> Result<(Vec<u8>, String, Manifest), String> {
         let body = get(&join_url(feed, "manifest.json"), 4 << 20)?;
@@ -308,11 +309,11 @@ fn check_in(install: &Path, feed: &str, keys: &[String], current: &str, manual: 
     let staged = staged_files(install, &m.version);
     let base = if m.base_url.is_empty() { feed.to_string() } else { m.base_url.clone() };
     if !feed_ok(&base) {
-        return Err("địa chỉ file cập nhật phải là https".into());
+        return Err(tr("địa chỉ file cập nhật phải là https").into());
     }
     let mut ready = Ready { version: m.version.clone(), notes: m.notes.clone(), feed: feed.into(), ..Default::default() };
     for f in changed_files(install, &m) {
-        let dest = staged.join(safe_rel(&f.path).ok_or("đường dẫn lạ trong bản kê")?);
+        let dest = staged.join(safe_rel(&f.path).ok_or(tr("đường dẫn lạ trong bản kê"))?);
         if sha256_file(&dest).ok().as_deref() != Some(f.sha256.as_str()) {
             let _ = std::fs::remove_file(&dest);
             let remote = if f.name.is_empty() { f.path.as_str() } else { f.name.as_str() };
@@ -441,7 +442,7 @@ pub fn last_failure() -> Option<String> {
         return None;
     }
     let l = take_last(&install_dir()).filter(|l| !l.ok)?;
-    Some(format!("Bản {} không chạy được trên máy này nên Deskway đã quay lại bản {}. Dữ liệu vẫn nguyên.", l.to, l.from))
+    Some(trf("Bản {to} không chạy được trên máy này nên Deskway đã quay lại bản {from}. Dữ liệu vẫn nguyên.", &[("to", &l.to), ("from", &l.from)]))
 }
 
 /// `Deskway.exe --update-health <file>`: chương trình cập nhật gọi ngay sau khi thay file, để biết Deskway.dll

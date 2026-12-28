@@ -17,6 +17,7 @@
 //! sửa gì. Trên Windows file lịch sử bị khoá khi trình duyệt kia đang mở: khi đó báo rõ
 //! để người dùng đóng nó rồi nhập lại.
 
+use crate::i18n::{format as trf, tr};
 use crate::model::HistoryEntry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -189,7 +190,7 @@ fn newest_firefox_profile(base: &Path) -> Option<PathBuf> {
 pub fn import(src: &Source) -> Imported {
     let mut r = Imported { source: src.name.clone(), ..Default::default() };
     if !src.profile.exists() {
-        r.part("Hồ sơ", false, format!("không thấy thư mục {}", src.profile.display()));
+        r.part(tr("Hồ sơ"), false, trf("không thấy thư mục {path}", &[("path", &src.profile.display().to_string())]));
         return r;
     }
     match src.kind {
@@ -197,23 +198,23 @@ pub fn import(src: &Source) -> Imported {
             let bm = src.profile.join("Bookmarks");
             match chromium_bookmarks(&bm) {
                 Ok(b) => {
-                    r.part("Dấu trang", true, format!("{} dấu trang", b.len()));
+                    r.part(tr("Dấu trang"), true, trf("{n} dấu trang", &[("n", &b.len().to_string())]));
                     r.bookmarks = b;
                 }
-                Err(e) if bm.exists() => r.part("Dấu trang", false, e),
-                Err(_) => r.part("Dấu trang", true, "chưa có dấu trang nào"),
+                Err(e) if bm.exists() => r.part(tr("Dấu trang"), false, e),
+                Err(_) => r.part(tr("Dấu trang"), true, tr("chưa có dấu trang nào")),
             }
             let hist = src.profile.join("History");
             match chromium_history(&hist) {
                 Ok(h) => {
-                    r.part("Lịch sử", true, format!("{} trang hay vào", h.len()));
+                    r.part(tr("Lịch sử"), true, trf("{n} trang hay vào", &[("n", &h.len().to_string())]));
                     r.history = h;
                 }
-                Err(e) if hist.exists() => r.part("Lịch sử", false, e),
-                Err(_) => r.part("Lịch sử", true, "chưa có lịch sử"),
+                Err(e) if hist.exists() => r.part(tr("Lịch sử"), false, e),
+                Err(_) => r.part(tr("Lịch sử"), true, tr("chưa có lịch sử")),
             }
             r.extensions = chromium_extensions(&src.profile);
-            r.part("Tiện ích", true, format!("{} tiện ích (cài lại bằng một cú bấm)", r.extensions.len()));
+            r.part(tr("Tiện ích"), true, trf("{n} tiện ích (cài lại bằng một cú bấm)", &[("n", &r.extensions.len().to_string())]));
             if src.kind == Kind::Arc {
                 if let Some(root) = &src.extra {
                     match std::fs::read_to_string(root.join("StorableSidebar.json"))
@@ -222,9 +223,9 @@ pub fn import(src: &Source) -> Imported {
                     {
                         Ok(v) => {
                             r.spaces = arc_spaces(&v);
-                            r.part("Không gian và tab", true, format!("{} không gian", r.spaces.len()));
+                            r.part(tr("Không gian và tab"), true, trf("{n} không gian", &[("n", &r.spaces.len().to_string())]));
                         }
-                        Err(e) => r.part("Không gian và tab", false, format!("không đọc được thanh bên Arc: {e}")),
+                        Err(e) => r.part(tr("Không gian và tab"), false, trf("không đọc được thanh bên Arc: {e}", &[("e", &e.to_string())])),
                     }
                 }
             } else {
@@ -232,25 +233,25 @@ pub fn import(src: &Source) -> Imported {
                     Ok(spaces) => {
                         let tabs: usize = spaces.iter().map(|s| s.pinned.len() + s.items.iter().map(|i| match i { IItem::Tab(_) => 1, IItem::Folder { tabs, .. } => tabs.len() }).sum::<usize>()).sum();
                         let islands: usize = spaces.iter().map(|s| s.items.iter().filter(|i| matches!(i, IItem::Folder { .. })).count()).sum();
-                        r.part("Tab đang mở", true, format!("{tabs} tab, {islands} đảo tab, {} cửa sổ", spaces.len()));
+                        r.part(tr("Tab đang mở"), true, trf("{tabs} tab, {islands} đảo tab, {windows} cửa sổ", &[("tabs", &tabs.to_string()), ("islands", &islands.to_string()), ("windows", &spaces.len().to_string())]));
                         r.spaces = spaces;
                     }
-                    Err(e) => r.part("Tab đang mở", false, e),
+                    Err(e) => r.part(tr("Tab đang mở"), false, e),
                 }
                 if src.id.starts_with("opera") {
-                    r.notes.push("Không gian làm việc (Workspaces) của Opera: chưa đọc được, tab của mọi không gian được gom theo cửa sổ.".into());
+                    r.notes.push(tr("Không gian làm việc (Workspaces) của Opera: chưa đọc được, tab của mọi không gian được gom theo cửa sổ.").into());
                 }
             }
         }
         Kind::Zen => {
             match firefox_places(&src.profile.join("places.sqlite")) {
                 Ok((b, h)) => {
-                    r.part("Dấu trang", true, format!("{} dấu trang", b.len()));
-                    r.part("Lịch sử", true, format!("{} trang hay vào", h.len()));
+                    r.part(tr("Dấu trang"), true, trf("{n} dấu trang", &[("n", &b.len().to_string())]));
+                    r.part(tr("Lịch sử"), true, trf("{n} trang hay vào", &[("n", &h.len().to_string())]));
                     r.bookmarks = b;
                     r.history = h;
                 }
-                Err(e) => r.part("Dấu trang và lịch sử", false, e),
+                Err(e) => r.part(tr("Dấu trang và lịch sử"), false, e),
             }
             let sessions = src.profile.join("zen-sessions.jsonlz4");
             let recovery = src.profile.join("sessionstore-backups/recovery.jsonlz4");
@@ -259,29 +260,29 @@ pub fn import(src: &Source) -> Imported {
             match session {
                 Some(v) => {
                     r.spaces = zen_spaces(&v);
-                    r.part("Không gian và tab", true, format!("{} không gian", r.spaces.len()));
+                    r.part(tr("Không gian và tab"), true, trf("{n} không gian", &[("n", &r.spaces.len().to_string())]));
                 }
-                None => r.part("Không gian và tab", false, "không tìm thấy phiên Zen"),
+                None => r.part(tr("Không gian và tab"), false, tr("không tìm thấy phiên Zen")),
             }
             r.extensions = firefox_extensions(&src.profile);
-            r.part("Tiện ích", true, format!("{} tiện ích Firefox (tìm bản Chrome cùng tên)", r.extensions.len()));
+            r.part(tr("Tiện ích"), true, trf("{n} tiện ích Firefox (tìm bản Chrome cùng tên)", &[("n", &r.extensions.len().to_string())]));
         }
     }
-    r.part("Mật khẩu", false, "không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu bên dưới");
-    r.part("Cookie và phiên đăng nhập", false, "được mã hoá theo máy, cần đăng nhập lại các trang");
+    r.part(tr("Mật khẩu"), false, tr("không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu bên dưới"));
+    r.part(tr("Cookie và phiên đăng nhập"), false, tr("được mã hoá theo máy, cần đăng nhập lại các trang"));
     r
 }
 
 /// Tab đang mở của trình duyệt nhân Chromium, mỗi cửa sổ thành một không gian.
 pub fn chromium_session(profile: &Path) -> Result<Vec<ISpace>, String> {
     let Some(path) = crate::snss::newest_session(profile) else {
-        return Err("không thấy file phiên".into());
+        return Err(tr("không thấy file phiên").into());
     };
     let data = read_shared(&path).map_err(|e| explain(&e))?;
     let windows = crate::snss::parse(&data)?;
     let mut out = vec![];
     for (n, w) in windows.iter().enumerate() {
-        let mut sp = ISpace { name: format!("Cửa sổ {}", n + 1), icon: "folder".into(), ..Default::default() };
+        let mut sp = ISpace { name: trf("Cửa sổ {n}", &[("n", &(n + 1).to_string())]), icon: "folder".into(), ..Default::default() };
         for t in &w.tabs {
             let l = Link { title: t.title.clone(), url: t.url.clone() };
             if t.pinned {
@@ -323,9 +324,9 @@ fn read_shared(path: &Path) -> std::io::Result<Vec<u8>> {
 fn explain(e: &std::io::Error) -> String {
     match e.raw_os_error() {
         // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION trên Windows.
-        Some(32) | Some(33) => "trình duyệt kia đang mở và khoá file này; đóng hẳn nó rồi bấm Nhập lại".into(),
-        _ if e.kind() == std::io::ErrorKind::NotFound => "không thấy file".into(),
-        _ if e.kind() == std::io::ErrorKind::PermissionDenied => "không có quyền đọc file".into(),
+        Some(32) | Some(33) => tr("trình duyệt kia đang mở và khoá file này; đóng hẳn nó rồi bấm Nhập lại").into(),
+        _ if e.kind() == std::io::ErrorKind::NotFound => tr("không thấy file").into(),
+        _ if e.kind() == std::io::ErrorKind::PermissionDenied => tr("không có quyền đọc file").into(),
         _ => e.to_string(),
     }
 }
@@ -354,7 +355,7 @@ fn open_ro(path: &Path) -> Result<rusqlite::Connection, String> {
 
 pub fn chromium_bookmarks(path: &Path) -> Result<Vec<Bookmark>, String> {
     let bytes = read_shared(path).map_err(|e| explain(&e))?;
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("file dấu trang hỏng: {e}"))?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| trf("file dấu trang hỏng: {e}", &[("e", &e.to_string())]))?;
     let mut out = vec![];
     fn walk(node: &Value, folder: &str, out: &mut Vec<Bookmark>) {
         match node["type"].as_str() {
@@ -378,13 +379,13 @@ pub fn chromium_bookmarks(path: &Path) -> Result<Vec<Bookmark>, String> {
     if let Some(roots) = v["roots"].as_object() {
         for (key, node) in roots {
             if key == "custom_root" {
-                // Opera: Speed Dial, "Chưa sắp xếp", thư mục riêng và Thùng rác (bỏ qua thùng rác).
+                // Opera: Speed Dial, tr("Chưa sắp xếp"), thư mục riêng và Thùng rác (bỏ qua thùng rác).
                 if let Some(custom) = node.as_object() {
                     for (k, n) in custom {
                         if k != "trash" && n.is_object() {
                             let name = n["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(match k.as_str() {
                                 "speedDial" => "Speed Dial",
-                                "unsorted" => "Chưa sắp xếp",
+                                "unsorted" => tr("Chưa sắp xếp"),
                                 _ => "Opera",
                             });
                             let mut n = n.clone();
@@ -672,7 +673,7 @@ pub fn arc_spaces(v: &Value) -> Vec<ISpace> {
             } else {
                 let mut tabs = vec![];
                 collect_tabs(ch["id"].as_str().unwrap_or_default(), &children_of, &mut tabs);
-                let name = ch["title"].as_str().unwrap_or("Thư mục").to_string();
+                let name = ch["title"].as_str().unwrap_or(tr("Thư mục")).to_string();
                 match tabs.len() {
                     0 => {}
                     1 => v.push(IItem::Tab(tabs.remove(0))),
@@ -748,7 +749,7 @@ pub fn read_mozlz4(path: &Path) -> Result<Value, String> {
 
 pub fn decode_mozlz4(data: &[u8]) -> Result<Value, String> {
     if data.len() < 12 || &data[..8] != b"mozLz40\0" {
-        return Err("không phải file mozlz4".into());
+        return Err(tr("không phải file mozlz4").into());
     }
     let size = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
     let raw = lz4_flex::block::decompress(&data[12..], size).map_err(|e| e.to_string())?;
@@ -800,7 +801,7 @@ pub fn zen_spaces(v: &Value) -> Vec<ISpace> {
         }
     }
     let folder_name = |id: &str| -> Option<String> {
-        folders_v.iter().find(|f| f["id"].as_str() == Some(id)).map(|f| f["name"].as_str().unwrap_or("Thư mục").to_string())
+        folders_v.iter().find(|f| f["id"].as_str() == Some(id)).map(|f| f["name"].as_str().unwrap_or(tr("Thư mục")).to_string())
     };
     let mut essentials = vec![];
     let mut out = vec![];
