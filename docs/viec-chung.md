@@ -15,7 +15,7 @@ Chưa có việc mới. Việc kế tiếp nằm ở hàng đợi giao diện b�
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 2** (nhận được ngay: PR 1 và gói Microsoft Store đã gộp; làm trên `fix-update` mới nhất). Việc kế tiếp sau việc 1: việc 2.
+Đang mở: **việc 1, giao diện tiếng Anh, PR 3 (thanh bên)** (nhận được ngay: PR 1 và PR 2 đã gộp; làm trên `fix-update` mới nhất). PR 3 bật lại `NEW_PROFILE_FOLLOWS_WINDOWS`. Việc kế tiếp sau việc 1: việc 2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
@@ -90,6 +90,7 @@ PR 3: thanh bên
 - Trong lúc chờ PR: không thêm tính năng, không sửa file đang giữ cho việc 1.
 
 ## Đã xong
+- Giao diện tiếng Anh PR 2 (PR #8): Cài đặt và câu chữ phần Rust, đã gộp; thử trên Windows cùng đợt 4.
 - Đợt 3 phát hành thành 0.2.163 (bản ổn định).
 - Giao diện tiếng Anh PR 1 (PR #7): đã gộp; hồ sơ mới vẫn bắt đầu bằng tiếng Việt (NEW_PROFILE_FOLLOWS_WINDOWS = false) cho tới khi PR 3 xong, PR 3 bật lại.
 - Kiểm thử phần nhập dữ liệu (PR #5) và mô hình tab, phím tắt (PR #6): đã gộp. Lỗi tìm ra, chưa sửa: temp_copy dùng lại file -wal của hồ sơ trước; đặt phím tắt trùng thì hai lệnh cùng một tổ hợp; tạo đảo một tab nhưng kiểm tra coi đảo dưới hai tab là lỗi.

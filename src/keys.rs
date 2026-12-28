@@ -42,6 +42,11 @@ pub const SHORTCUTS: &[(&str, &str, i32, &str)] = &[
     ("devtools", "Công cụ nhà phát triển", acc::DEVTOOLS, "F12"),
 ];
 
+/// Nhãn chỉ dịch khi gửi ra giao diện; tên lệnh và tổ hợp vẫn giữ nguyên.
+pub fn localized_label(key: &str) -> &str {
+    crate::i18n::tr(key)
+}
+
 /// "Ctrl+Shift+K" → (mã phím Windows, shift, ctrl, alt). Phải có Ctrl hoặc Alt, trừ phím F.
 pub fn parse(combo: &str) -> Option<(i32, i32, i32, i32)> {
     let (mut sh, mut ct, mut al) = (0, 0, 0);

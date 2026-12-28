@@ -1,6 +1,7 @@
 //! Vỏ trình duyệt: cửa sổ, thanh bên, khung nội dung, quản lý tab sống / ngủ.
 //! Mọi thứ ở đây chạy trên luồng UI của CEF.
 
+use crate::i18n::{format as trf, tr};
 use crate::handlers::{self, MainWindowDelegate, TabViewDelegate, UiViewDelegate};
 use crate::model::{host_of, now, Session, SpaceId, TabId};
 use crate::protocol::{self, Command, Extra};
@@ -157,8 +158,8 @@ pub const LIBRARY_URL: &str = "deskway://library";
 /// Trang nội bộ của Deskway: địa chỉ thật, tiêu đề tab.
 fn internal_page(url: &str) -> Option<(String, &'static str)> {
     match url {
-        SETTINGS_URL => Some((settings_page_url(), "Cài đặt")),
-        LIBRARY_URL => Some((ui_url().replace("sidebar.html", "library.html"), "Thư viện")),
+        SETTINGS_URL => Some((settings_page_url(), tr("Cài đặt"))),
+        LIBRARY_URL => Some((ui_url().replace("sidebar.html", "library.html"), tr("Thư viện"))),
         ai::AI_URL => Some((ui_url().replace("sidebar.html", "ai.html"), "AI")),
         _ => None,
     }
@@ -498,14 +499,14 @@ struct Prompt {
 /// Tên quyền dễ hiểu.
 fn perm_names(bits: u32, media: bool) -> Vec<&'static str> {
     let table: &[(u32, &str)] = if media {
-        &[(1, "micro"), (2, "camera"), (4, "âm thanh màn hình"), (8, "chia sẻ màn hình")]
+        &[(1, tr("micro")), (2, "camera"), (4, tr("âm thanh màn hình")), (8, tr("chia sẻ màn hình"))]
     } else {
-        &[(4, "camera"), (4096, "micro"), (256, "vị trí"), (32768, "thông báo"), (16, "bộ nhớ tạm"),
-          (16384, "tải nhiều file"), (128, "phông chữ máy"), (8192, "thiết bị MIDI"), (8388608, "quản lý cửa sổ"),
-          (16777216, "đọc ghi file"), (65536, "khoá bàn phím"), (131072, "khoá chuột"), (67108864, "mạng nội bộ"), (268435456, "cảm biến")]
+        &[(4, "camera"), (4096, tr("micro")), (256, tr("vị trí")), (32768, tr("thông báo")), (16, tr("bộ nhớ tạm")),
+          (16384, tr("tải nhiều file")), (128, tr("phông chữ máy")), (8192, tr("thiết bị MIDI")), (8388608, tr("quản lý cửa sổ")),
+          (16777216, tr("đọc ghi file")), (65536, tr("khoá bàn phím")), (131072, tr("khoá chuột")), (67108864, tr("mạng nội bộ")), (268435456, tr("cảm biến"))]
     };
     let v: Vec<&str> = table.iter().filter(|(b, _)| bits & b != 0).map(|(_, n)| *n).collect();
-    if v.is_empty() { vec!["quyền khác"] } else { v }
+    if v.is_empty() { vec![tr("quyền khác")] } else { v }
 }
 
 /// Bit quyền (cef_permission_request_types_t) sang loại cài đặt trang của Chromium, để trả về "hỏi lại".
@@ -1190,7 +1191,7 @@ impl Shell {
             Some(s) => s,
             None => {
                 let n = self.session.spaces.len() + 1;
-                self.session.add_space(&format!("Không gian {n}"), "folder", "blue")
+                self.session.add_space(&trf("Không gian {n}", &[("n", &n.to_string())]), "folder", "blue")
             }
         };
         let id = self.next_win;
@@ -1568,9 +1569,9 @@ impl Shell {
             eprintln!("[deskway-shot] {} {}", saved, path.display());
         }
         let msg = if saved {
-            format!("Đã lưu ảnh vào Tải xuống: {}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+            trf("Đã lưu ảnh vào Tải xuống: {name}", &[("name", &path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())])
         } else {
-            "Không chụp được trang này".to_string()
+            tr("Không chụp được trang này").to_string()
         };
         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
     }
@@ -1697,7 +1698,7 @@ impl Shell {
     pub fn on_zap(&mut self, browser: i32, host: String, sel: String, done: bool) {
         if done {
             crate::handlers::zapping().lock().unwrap().remove(&browser);
-            self.ui_call("__dw.toast('Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này')");
+            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này")).unwrap_or_default()));
             return;
         }
         let h = host.trim_start_matches("www.").to_string();
@@ -1815,7 +1816,7 @@ impl Shell {
         std::thread::spawn(move || {
             // Máy không còn Windows Hello (tắt mã PIN, đổi máy, lỗi dịch vụ): vẫn cho vào để không mất tab.
             let r = if crate::hello::available() {
-                crate::hello::verify(hwnd, &format!("Mở không gian {name} trong Deskway"))
+                crate::hello::verify(hwnd, &trf("Mở không gian {name} trong Deskway", &[("name", &name)]))
             } else {
                 Err(String::from("no-hello"))
             };
@@ -1832,13 +1833,13 @@ impl Shell {
                         }
                         sh.handle(Command::SpaceSwitch { space });
                     }
-                    Ok(false) => sh.ui_call("__dw.toast('Chưa xác nhận Windows Hello, không gian vẫn khoá')"),
+                    Ok(false) => sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Chưa xác nhận Windows Hello, không gian vẫn khoá")).unwrap_or_default())),
                     Err(e) => {
                         // Không hỏi được Windows Hello thì mở luôn, báo rõ là lần này không kiểm tra được.
                         let msg = if e == "no-hello" {
-                            "Máy không còn Windows Hello nên Deskway mở không gian này không cần xác nhận. Bỏ khoá trong menu biểu tượng không gian nếu không cần nữa".to_string()
+                            tr("Máy không còn Windows Hello nên Deskway mở không gian này không cần xác nhận. Bỏ khoá trong menu biểu tượng không gian nếu không cần nữa").to_string()
                         } else {
-                            format!("Không hỏi được Windows Hello ({e}), Deskway mở không gian này không cần xác nhận")
+                            trf("Không hỏi được Windows Hello ({e}), Deskway mở không gian này không cần xác nhận", &[("e", &e.to_string())])
                         };
                         sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
                         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
@@ -1876,7 +1877,7 @@ impl Shell {
             Ok(x) => x,
             Err(e) => {
                 if island.is_none() {
-                    let msg = format!("Không đọc được nguồn tin: {e}");
+                    let msg = trf("Không đọc được nguồn tin: {e}", &[("e", &e.to_string())]);
                     self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
                 }
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
@@ -1897,7 +1898,7 @@ impl Shell {
                     t.title = t0;
                     t.last_active = 0;
                 }
-                let name = if title.is_empty() { "Thư mục sống".to_string() } else { title.chars().take(40).collect() };
+                let name = if title.is_empty() { tr("Thư mục sống").to_string() } else { title.chars().take(40).collect() };
                 let Some(isl) = self.session.group(&[id], &name) else { return };
                 if let Some(i) = self.session.island_mut(isl) {
                     i.feed = url.clone();
@@ -2537,7 +2538,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let settings = RequestContextSettings {
             cache_path: cs(&cache),
             persist_session_cookies: (profile != "private") as i32,
-            accept_language_list: cs("vi-VN,vi,en-US,en"),
+            accept_language_list: cs(if crate::i18n::english() { "en-US,en" } else { "vi-VN,vi,en-US,en" }),
             ..Default::default()
         };
         let c = request_context_create_context(Some(&settings), None)?;
@@ -2787,7 +2788,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         std::thread::spawn(move || {
             // Lỗi bất ngờ trong luồng tải không được làm kẹt trạng thái "đang kiểm tra" mãi mãi.
             let r = std::panic::catch_unwind(|| crate::update::check_and_download(&feed, manual))
-                .unwrap_or_else(|_| Err("lỗi bất ngờ khi tải bản mới".into()));
+                .unwrap_or_else(|_| Err(tr("lỗi bất ngờ khi tải bản mới").into()));
             post_ui(move || defer(move |sh| {
                 sh.update_busy = false;
                 let v = crate::update::VERSION;
@@ -3044,7 +3045,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         if !self.split.is_empty() && self.split.contains(&active) {
             self.split.retain(|t| *t != tab);
             if self.split.len() >= 4 {
-                self.ui_call("__dw.toast&&__dw.toast('Chia màn hình tối đa 4 trang')");
+                self.ui_call(&format!("__dw.toast&&__dw.toast({})", serde_json::to_string(tr("Chia màn hình tối đa 4 trang")).unwrap_or_default()));
                 return;
             }
             if front { self.split.insert(0, tab) } else { self.split.push(tab) }
@@ -3467,11 +3468,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     let host = host_of(&t.page).replace(['.', ':'], "-");
                     let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
                     let _ = std::fs::create_dir_all(&dir);
-                    let name = if host.is_empty() { "trang".to_string() } else { host };
+                    let name = if host.is_empty() { tr("trang").to_string() } else { host };
                     let path = (1..1000)
-                        .map(|n| dir.join(format!("Ảnh chụp {name} {n}.png")))
+                        .map(|n| dir.join(trf("Ảnh chụp {name} {n}.png", &[("name", &name), ("n", &n.to_string())])))
                         .find(|p| !p.exists())
-                        .unwrap_or_else(|| dir.join(format!("Ảnh chụp {name}.png")));
+                        .unwrap_or_else(|| dir.join(trf("Ảnh chụp {name}.png", &[("name", &name)])));
                     crate::cold::screenshot(&b, path);
                 }
             }
@@ -3782,9 +3783,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             // trên lớp nổi, chỉ còn nét mảnh đen trên trang đang làm tối (khó thấy).
             let _ = (bgc, fg, hover);
             let pngs: [(i32, &str, [&[u8]; 6], [&[u8]; 6]); 3] = [
-                (1, "Đóng (Esc)", glance_png!("close", "light"), glance_png!("close", "dark")),
-                (2, "Mở thành tab (Ctrl+O)", glance_png!("open", "light"), glance_png!("open", "dark")),
-                (3, "Chia đôi với tab đang xem", glance_png!("split", "light"), glance_png!("split", "dark")),
+                (1, tr("Đóng (Esc)"), glance_png!("close", "light"), glance_png!("close", "dark")),
+                (2, tr("Mở thành tab (Ctrl+O)"), glance_png!("open", "light"), glance_png!("open", "dark")),
+                (3, tr("Chia đôi với tab đang xem"), glance_png!("split", "light"), glance_png!("split", "dark")),
             ];
             for (id, tip, light, dark_set) in pngs {
                 let set = if dark { dark_set } else { light };
@@ -4210,7 +4211,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let blank = |sh: &Shell, t: &TabId| sh.session.tabs.get(t).map(|t| t.url.is_empty() || t.url == newtab_url()).unwrap_or(true);
                 // Chỉ còn đúng trang trống đang mở: không có gì để dọn.
                 if loose.is_empty() || (loose.len() == 1 && blank(self, &loose[0])) {
-                    self.ui_call("__dw.toast('Không có tab lẻ nào để dọn')");
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Không có tab lẻ nào để dọn")).unwrap_or_default()));
                     return;
                 }
                 // Đóng hết rồi mới hiện tab còn lại, để không đánh thức từng tab sắp bị đóng.
@@ -4350,7 +4351,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         }
                     } else {
                         t.pin_url = t.url.clone();
-                        self.ui_call("__dw.toast('Đã đặt trang này làm trang ghim')");
+                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã đặt trang này làm trang ghim")).unwrap_or_default()));
                     }
                 }
                 self.after_change();
@@ -4365,7 +4366,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let Err(e) = crate::share::share(hwnd, &title, &url) {
                     // Không mở được bảng Chia sẻ: chép địa chỉ để dán.
                     self.ui_call(&format!("__dw.copy({})", serde_json::to_string(&url).unwrap_or_default()));
-                    let msg = format!("Không mở được bảng Chia sẻ ({e}). Đã chép địa chỉ trang");
+                    let msg = trf("Không mở được bảng Chia sẻ ({e}). Đã chép địa chỉ trang", &[("e", &e.to_string())]);
                     self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
                 }
             }
@@ -4664,13 +4665,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::IslandParent { island, parent } => {
                 if !self.session.set_island_parent(island, parent) {
-                    self.ui_call("__dw.toast('Chỉ lồng được một tầng: đảo con không chứa đảo khác')");
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Chỉ lồng được một tầng: đảo con không chứa đảo khác")).unwrap_or_default()));
                 }
                 self.after_change();
             }
             Command::IslandChild { island } => {
                 let id = self.session.open_tab(&newtab_url(), None, true);
-                if let Some(child) = self.session.group(&[id], "Đảo con") {
+                if let Some(child) = self.session.group(&[id], tr("Đảo con")) {
                     self.session.set_island_parent(child, Some(island));
                 }
                 self.show_active();
@@ -4710,7 +4711,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let Some(m) = self.context_for(&prof).and_then(|c| c.cookie_manager(None)) {
                     m.delete_cookies(Some(&cs(&url)), None, None);
                 }
-                self.ui_call("__dw.toast('Đã xoá cookie của trang này. Tải lại trang để đăng nhập lại')");
+                self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã xoá cookie của trang này. Tải lại trang để đăng nhập lại")).unwrap_or_default()));
             }
             Command::Unzap { host } => {
                 self.settings.zapped.remove(&host);
@@ -4764,7 +4765,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         let ok = crate::hello::available();
                         defer(move |sh| {
                             if !ok {
-                                sh.ui_call("__dw.toast('Máy chưa cài Windows Hello (mã PIN, vân tay hoặc khuôn mặt). Cài trong Cài đặt Windows > Tài khoản > Tuỳ chọn đăng nhập')");
+                                sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Máy chưa cài Windows Hello (mã PIN, vân tay hoặc khuôn mặt). Cài trong Cài đặt Windows > Tài khoản > Tuỳ chọn đăng nhập")).unwrap_or_default()));
                                 return;
                             }
                             if let Some(s) = sh.session.spaces.iter_mut().find(|s| s.id == space) {
@@ -4772,7 +4773,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                             }
                             sh.unlocked.insert(space);
                             sh.after_change();
-                            sh.ui_call("__dw.toast('Đã khoá không gian bằng Windows Hello')");
+                            sh.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã khoá không gian bằng Windows Hello")).unwrap_or_default()));
                         });
                     });
                 } else {
@@ -4830,7 +4831,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.handle(Command::SpaceSwitch { space: sp });
                     return;
                 }
-                let id = self.session.add_space("Riêng tư", "private", "violet");
+                let id = self.session.add_space(tr("Riêng tư"), "private", "violet");
                 if let Some(sp) = self.session.space_mut(id) {
                     sp.profile = "private".into();
                 }
@@ -4870,7 +4871,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 apply_safety(&self.settings);
                 if before.launch_on_login != self.settings.launch_on_login {
                     if let Err(e) = crate::default_browser::set_launch_on_login(self.settings.launch_on_login) {
-                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&format!("Không đặt được mở cùng Windows: {e}")).unwrap_or_default()));
+                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&trf("Không đặt được mở cùng Windows: {e}", &[("e", &e.to_string())])).unwrap_or_default()));
                     }
                 }
                 if before.update_channel != self.settings.update_channel {
@@ -5051,18 +5052,19 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let msg = match v.import_csv(&csv) {
                     Ok((added, replaced, skipped)) => match v.save() {
                         Ok(()) => {
-                            let mut m = format!("Đã nhập {added} mật khẩu");
-                            if replaced > 0 {
-                                m += &format!(", cập nhật {replaced}");
-                            }
-                            if skipped > 0 {
-                                m += &format!(", bỏ qua {skipped} dòng không phải trang web");
-                            }
-                            serde_json::json!({"ok": true, "text": m})
+                            let values = [("added", added.to_string()), ("replaced", replaced.to_string()), ("skipped", skipped.to_string())];
+                            let values = [("added", values[0].1.as_str()), ("replaced", values[1].1.as_str()), ("skipped", values[2].1.as_str())];
+                            let m = match (replaced > 0, skipped > 0) {
+                                (false, false) => trf("Đã nhập {added} mật khẩu", &values),
+                                (true, false) => trf("Đã nhập {added} mật khẩu, cập nhật {replaced}", &values),
+                                (false, true) => trf("Đã nhập {added} mật khẩu, bỏ qua {skipped} dòng không phải trang web", &values),
+                                (true, true) => trf("Đã nhập {added} mật khẩu, cập nhật {replaced}, bỏ qua {skipped} dòng không phải trang web", &values),
+                            };
+                            serde_json::json!({"ok": true, "imported": true, "text": m})
                         }
-                        Err(e) => serde_json::json!({"ok": false, "text": format!("Không lưu được: {e}")}),
+                        Err(e) => serde_json::json!({"ok": false, "text": trf("Không lưu được: {e}", &[("e", &e.to_string())])}),
                     },
-                    Err(e) => serde_json::json!({"ok": false, "text": format!("Không đọc được file: {e}")}),
+                    Err(e) => serde_json::json!({"ok": false, "text": trf("Không đọc được file: {e}", &[("e", &e.to_string())])}),
                 };
                 let sum = self.vault().summary();
                 self.ui_call(&format!("__dw.passwords({sum},{msg})"));
@@ -5310,9 +5312,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 match crate::default_browser::register() {
                     Ok(()) => {
                         crate::default_browser::open_settings();
-                        self.ui_call("window.__dw&&__dw.toast('Đã đăng ký với Windows. Trong cửa sổ vừa mở, chọn Deskway cho HTTP và HTTPS')");
+                        self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(tr("Đã đăng ký với Windows. Trong cửa sổ vừa mở, chọn Deskway cho HTTP và HTTPS")).unwrap_or_default()));
                     }
-                    Err(e) => self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&format!("Không đăng ký được: {e}")).unwrap())),
+                    Err(e) => self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&trf("Không đăng ký được: {e}", &[("e", &e.to_string())])).unwrap())),
                 }
                 self.schedule_push();
             }
@@ -5338,11 +5340,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let Some(t) = tab.or_else(|| self.session.active_tab()) else { return };
                 let Some((url, title)) = self.session.tabs.get(&t).map(|x| (x.url.clone(), x.title.clone())) else { return };
                 if url.starts_with("deskway:") || url.is_empty() {
-                    self.ui_call("window.__dw&&__dw.toast('Trang này không thêm dấu trang được')");
+                    self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(tr("Trang này không thêm dấu trang được")).unwrap_or_default()));
                     return;
                 }
                 let added = self.session.toggle_bookmark(&url, &title);
-                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(if added { "Đã thêm dấu trang. Xem tất cả: Ctrl+Shift+O" } else { "Đã bỏ dấu trang" }).unwrap()));
+                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(if added { tr("Đã thêm dấu trang. Xem tất cả: Ctrl+Shift+O") } else { tr("Đã bỏ dấu trang") }).unwrap()));
                 self.schedule_save();
                 self.schedule_push();
             }
@@ -5363,7 +5365,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let since = if hours == 0 { 0 } else { crate::model::now().saturating_sub(hours * 3600) };
                     self.session.clear_history_since(since);
                     self.schedule_save();
-                    done.push("lịch sử");
+                    done.push(tr("lịch sử"));
                 }
                 if cookies {
                     if let Some(m) = cookie_manager_get_global_manager(None) {
@@ -5377,15 +5379,15 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         let mut dict = dictionary_value_create();
                         h.execute_dev_tools_method(21, Some(&cs("Network.clearBrowserCache")), dict.as_mut());
                     }
-                    done.push("bộ nhớ đệm");
+                    done.push(tr("bộ nhớ đệm"));
                 }
                 if site_data {
                     // Dữ liệu trang (localStorage, IndexedDB, Service Worker) đang được Chromium giữ mở:
                     // đánh dấu, xoá lúc Deskway khởi động lại.
                     let _ = std::fs::write(profile().join("clear-site-data"), b"1");
-                    done.push("dữ liệu trang (khi mở lại Deskway)");
+                    done.push(tr("dữ liệu trang (khi mở lại Deskway)"));
                 }
-                let msg = if done.is_empty() { "Chưa chọn gì để xoá".to_string() } else { format!("Đã xoá {}", done.join(", ")) };
+                let msg = if done.is_empty() { tr("Chưa chọn gì để xoá").to_string() } else { trf("Đã xoá {items}", &[("items", &done.join(", "))]) };
                 self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&msg).unwrap()));
             }
             Command::Print => {
@@ -5450,7 +5452,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                                 let pass = strong_password();
                                 f.execute_java_script(Some(&cs(&fill_js("", &pass, true))), Some(&cs("deskway://passwords")), 0);
                                 self.gen_pass = Some((crate::vault::norm_host(&url), pass));
-                                self.ui_call("__dw.toast('Đã điền mật khẩu mạnh. Bấm đăng ký là Deskway lưu lại')");
+                                self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã điền mật khẩu mạnh. Bấm đăng ký là Deskway lưu lại")).unwrap_or_default()));
                             }
                         }
                     }
@@ -5470,8 +5472,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         v.logins.push(crate::vault::Login { url: origin, username: user, password: pass, note: String::new() });
                         let r = v.save();
                         self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&match r {
-                            Ok(()) => format!("Đã lưu mật khẩu cho {host}"),
-                            Err(e) => format!("Không lưu được mật khẩu: {e}"),
+                            Ok(()) => trf("Đã lưu mật khẩu cho {host}", &[("host", &host)]),
+                            Err(e) => trf("Không lưu được mật khẩu: {e}", &[("e", &e.to_string())]),
                         }).unwrap_or_default()));
                     } else if never && !self.settings.never_save_passwords.contains(&host) {
                         self.settings.never_save_passwords.push(host);
@@ -5537,7 +5539,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 v.logins.clear();
                 let _ = v.save();
                 let sum = v.summary();
-                self.ui_call(&format!("__dw.passwords({sum},{{\"ok\":true,\"text\":\"Đã xoá hết mật khẩu đã lưu\"}})"));
+                let msg = serde_json::json!({"ok": true, "text": tr("Đã xoá hết mật khẩu đã lưu")});
+                self.ui_call(&format!("__dw.passwords({sum},{msg})"));
             }
             Command::Permission { id, allow, remember } => self.answer_prompt(id, allow, remember),
             Command::DownloadOpen { id } => {
@@ -5583,7 +5586,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Panel { index } => {
                 if self.cur_win != 0 {
-                    self.ui_call("__dw.toast('Bảng web mở ở cửa sổ chính')");
+                    self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Bảng web mở ở cửa sổ chính")).unwrap_or_default()));
                 } else {
                     self.toggle_panel(index)
                 }
@@ -6015,7 +6018,17 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             default_browser: serde_json::json!({ "registered": crate::default_browser::registered(), "is_default": crate::default_browser::is_default() }),
             zoom: self.zoom_now(),
         };
-        let v = protocol::snapshot(&self.session, &x);
+        let mut v = protocol::snapshot(&self.session, &x);
+        v["update"]["store"] = serde_json::json!(crate::store::packaged());
+        if crate::i18n::english() {
+            if let Some(shortcuts) = v["shortcuts"].as_array_mut() {
+                for shortcut in shortcuts {
+                    if let Some(label) = shortcut["label"].as_str() {
+                        shortcut["label"] = serde_json::json!(crate::keys::localized_label(label));
+                    }
+                }
+            }
+        }
         if self.extra_push {
             // Thanh bên của cửa sổ khác: chỉ gửi cho thanh bên đó.
             if let Some(f) = self.sidebar.as_ref().and_then(|v| v.browser()).and_then(|b| b.main_frame()) {

@@ -4,6 +4,7 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const native = window.deskway;
+const num = (n) => `<span class="num">${esc(n)}</span>`;
 function send(cmd) { if (native) native.send(JSON.stringify(cmd)); else demo(cmd); }
 
 let S = null;
@@ -13,28 +14,28 @@ const pw = { count: 0, sites: [], msg: null, open: false, confirm: false };
 let query = "";
 
 const NAV = [
-  ["general", "Chung", '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
-  ["memory", "Tab và bộ nhớ", '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>'],
-  ["adblock", "Chặn quảng cáo", '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>'],
-  ["safety", "An toàn", '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>'],
-  ["passwords", "Mật khẩu", '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
-  ["import", "Nhập dữ liệu", '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
-  ["panels", "Bảng web bên cạnh", '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'],
-  ["extensions", "Tiện ích mở rộng", '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>'],
-  ["update", "Cập nhật", '<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/>'],
-  ["keys", "Phím tắt", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'],
+  ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
+  ["memory", T("Tab và bộ nhớ"), '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>'],
+  ["adblock", T("Chặn quảng cáo"), '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>'],
+  ["safety", T("An toàn"), '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>'],
+  ["passwords", T("Mật khẩu"), '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
+  ["import", T("Nhập dữ liệu"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
+  ["panels", T("Bảng web bên cạnh"), '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'],
+  ["extensions", T("Tiện ích mở rộng"), '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>'],
+  ["update", T("Cập nhật"), '<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/>'],
+  ["keys", T("Phím tắt"), '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'],
 ];
 
 // Calm Workspace: thứ tự và tên mục theo việc muốn làm. Địa chỉ mục (#memory, #adblock...) giữ nguyên.
 const NAV_CALM = [
-  ["general", "Chung"],
-  ["look", "Giao diện", '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>'],
-  ["memory", "Tab và không gian"],
-  ["adblock", "Riêng tư"],
+  ["general", T("Chung")],
+  ["look", T("Giao diện"), '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>'],
+  ["memory", T("Tab và không gian")],
+  ["adblock", T("Riêng tư")],
   ["safety"], ["passwords"],
-  ["downloads", "Tải xuống", '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
+  ["downloads", T("Tải xuống"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
   ["keys"], ["panels"], ["extensions"],
-  ["import", "Nhập dữ liệu", '<path d="M4 12h11M10 7l5 5-5 5M20 5v14"/>'],
+  ["import", T("Nhập dữ liệu"), '<path d="M4 12h11M10 7l5 5-5 5M20 5v14"/>'],
   ["update"],
 ].map(([id, label, icon]) => { const o = NAV.find(([x]) => x === id) || []; return [id, label || o[1], icon || o[2]]; });
 const nav = () => (calm() ? NAV_CALM : NAV);
@@ -63,76 +64,77 @@ const sec = (id, title, lead, body) => `<section id="${id}"><h2>${title}</h2>${l
 // Chọn theme: hai ô có hình thu nhỏ. Tên và mô tả lấy từ look.js.
 function lookRow() {
   const now = lookOf(S.settings.look);
-  return `<div class="row looks"><div class="txt"><b>Theme</b><small>Đổi ngay ở mọi cửa sổ. Sáng hay tối chọn riêng, theme nào cũng có cả hai</small></div>
+  return `<div class="row looks"><div class="txt"><b>${T("Theme")}</b><small>${T("Đổi ngay ở mọi cửa sổ. Sáng hay tối chọn riêng, theme nào cũng có cả hai")}</small></div>
     <div class="look-grid" role="radiogroup" aria-label="Theme">${LOOKS.map(([id, name, help]) => `<button class="look ${id}${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-look-pick="${id}">
       <span class="lp" aria-hidden="true"><span class="ls"><i class="b"></i><i class="h"></i><i class="t on"></i><i class="t"></i><i class="t z"></i><i class="r"></i></span><span class="lw"></span></span>
-      <b>${name}</b><small>${help}</small></button>`).join("")}</div></div>`;
+      <b>${name}</b><small>${T(help)}</small></button>`).join("")}</div></div>`;
 }
 
 function rows() {
   const st = S.settings;
   const db = S.defaultBrowser || {};
-  const dbRow = row("Trình duyệt mặc định", db.is_default ? "Deskway đang là trình duyệt mặc định của Windows" : "Liên kết từ Zalo, Outlook, Word sẽ mở trong Deskway. Windows sẽ hỏi bạn chọn Deskway",
-    db.is_default ? `<span class="tag">Đang dùng</span>` : `<button class="btn" data-open="default_browser">Đặt làm mặc định</button>`);
+  const dbRow = row(T("Trình duyệt mặc định"), db.is_default ? T("Deskway đang là trình duyệt mặc định của Windows") : T("Liên kết từ Zalo, Outlook, Word sẽ mở trong Deskway. Windows sẽ hỏi bạn chọn Deskway"),
+    db.is_default ? `<span class="tag">${T("Đang dùng")}</span>` : `<button class="btn" data-open="default_browser">${T("Đặt làm mặc định")}</button>`);
   // Mỗi dòng có tên, để hai theme xếp cùng một bộ dòng theo hai cách (Calm Workspace gom theo việc muốn làm).
   return {
     db: dbRow,
+    language: row(T("Ngôn ngữ"), T("Đổi ngôn ngữ cần khởi động lại Deskway"), sel("language", [["vi", T("Tiếng Việt")], ["en", "English"]])),
     look: lookRow(),
-    theme: row(calm() ? "Sáng hay tối" : "Giao diện", "Theo Windows sẽ tự đổi sáng tối cùng hệ thống", seg("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]])),
-    bar_top: row("Thanh địa chỉ", "Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại", seg("bar_top", [["false", "Trong thanh bên"], ["true", "Trên trang"]])),
-    search: row("Công cụ tìm kiếm", "Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh", sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])),
-    suggest: row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions")),
-    restore: row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session")),
-    login: row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login")),
-    floating: row("Thanh lệnh nổi giữa màn hình", "Khi thanh bên thu gọn, Ctrl+L và Ctrl+T mở ô lệnh ở giữa, như Zen", sw("floating_bar")),
-    ctrl_tab: row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent")),
-    close_back: row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back")),
-    right: row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right")),
-    css: row("Tự chỉnh giao diện (CSS)", "Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ", "") +
+    theme: row(calm() ? T("Sáng hay tối") : T("Giao diện"), T("Theo Windows sẽ tự đổi sáng tối cùng hệ thống"), seg("theme", [["auto", T("Theo Windows")], ["dark", T("Tối")], ["light", T("Sáng")]])),
+    bar_top: row(T("Thanh địa chỉ"), T("Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại"), seg("bar_top", [["false", T("Trong thanh bên")], ["true", T("Trên trang")]])),
+    search: row(T("Công cụ tìm kiếm"), T("Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh"), sel("search", [["google", "Google"], ["coccoc", T("Cốc Cốc")], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])),
+    suggest: row(T("Gợi ý tìm kiếm"), T("Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)"), sw("search_suggestions")),
+    restore: row(T("Mở lại các tab lần trước"), T("Tab mở lại ở trạng thái ngủ, bấm vào mới tải"), sw("restore_session")),
+    login: row(T("Mở cùng Windows"), T("Deskway tự mở khi bạn đăng nhập Windows"), sw("launch_on_login")),
+    floating: row(T("Thanh lệnh nổi giữa màn hình"), T("Khi thanh bên thu gọn, Ctrl+L và Ctrl+T mở ô lệnh ở giữa, như Zen"), sw("floating_bar")),
+    ctrl_tab: row(T("Ctrl+Tab theo lần dùng gần nhất"), T("Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách"), sw("ctrl_tab_recent")),
+    close_back: row(T("Lùi hết trang thì đóng tab"), T("Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ"), sw("close_on_back")),
+    right: row(T("Thanh bên bên phải"), T("Đặt thanh bên ở mép phải cửa sổ"), sw("sidebar_right")),
+    css: row(T("Tự chỉnh giao diện (CSS)"), T("Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ"), "") +
       `<textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>`,
-    glance_key: row("Phím xem nhanh liên kết", "Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được", seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
-    pinned_glance: row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance")),
-    little: row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window")),
-    icons: row("Thanh bên chỉ còn biểu tượng", "Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ", sw("sidebar_icons")),
-    fold: row("Thu thanh bên khi chia màn hình hẹp", "Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại", sw("split_fold")),
-    pip: row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip")),
-    compact: row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact")),
-    width: row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`),
+    glance_key: row(T("Phím xem nhanh liên kết"), T("Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được"), seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
+    pinned_glance: row(T("Liên kết từ tab ghim mở bằng Glance"), T("Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên"), sw("pinned_glance")),
+    little: row(T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ"), T("Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên"), sw("little_window")),
+    icons: row(T("Thanh bên chỉ còn biểu tượng"), T("Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ"), sw("sidebar_icons")),
+    fold: row(T("Thu thanh bên khi chia màn hình hẹp"), T("Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại"), sw("split_fold")),
+    pip: row(T("Video tự nổi khi rời tab"), T("Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về"), sw("auto_pip")),
+    compact: row(T("Thanh bên thu gọn"), T("Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S"), sw("compact")),
+    width: row(T("Độ rộng thanh bên"), T("Kéo mép phải thanh bên để chỉnh. Đang là {n} px", { n: num(st.sidebar_width) }), `<button class="btn quiet" data-set='{"sidebar_width":264}'>${T("Về mặc định")}</button>`),
   };
 }
 // Frost: như trước nay, mọi dòng chung một mục.
 function general() {
   const r = rows();
-  return sec("general", "Chung", "", card(Object.values(r)));
+  return sec("general", T("Chung"), "", card(Object.values(r)));
 }
 const card = (list) => `<div class="card">${list.join("")}</div>`;
 // Calm Workspace: chia theo việc người dùng muốn làm.
-function calmGeneral() { const r = rows(); return sec("general", "Chung", "", card([r.db, r.search, r.login])); }
-function calmLook() { const r = rows(); return sec("look", "Giao diện", "", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css])); }
+function calmGeneral() { const r = rows(); return sec("general", T("Chung"), "", card([r.db, r.language, r.search, r.login])); }
+function calmLook() { const r = rows(); return sec("look", T("Giao diện"), "", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css])); }
 function calmTabs() {
   const r = rows();
-  return memory("Tab và không gian", card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip]));
+  return memory(T("Tab và không gian"), card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip]));
 }
-function calmDownloads() { return sec("downloads", "Tải xuống", "", card([SAFE_DL_ROW()])); }
+function calmDownloads() { return sec("downloads", T("Tải xuống"), "", card([SAFE_DL_ROW()])); }
 
-function memory(title = "Tab và bộ nhớ", more = "") {
+function memory(title = T("Tab và bộ nhớ"), more = "") {
   const s = S.stats || { tabs: 0, awake: 0, cold: 0 };
   const sleeping = Math.max(0, s.tabs - s.awake), awake = Math.max(0, s.awake - (s.cold || 0));
   const pct = (n) => (s.tabs ? (n / s.tabs) * 100 : 0).toFixed(1);
-  return sec("memory", title, "Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại).", `
+  return sec("memory", title, T("Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại)."), `
     <div class="card"><div class="row" style="display:block">
-      <div class="txt"><b><span class="num">${s.tabs}</span> tab đang có</b></div>
+      <div class="txt"><b>${T("{n} tab đang có", { n: num(s.tabs) })}</b></div>
       <div class="meter"><i class="a" style="width:${pct(awake)}%"></i><i class="c" style="width:${pct(s.cold || 0)}%"></i></div>
-      <div class="legend"><span class="a">Đang chạy <span class="num">${awake}</span></span><span class="c">Đã nén <span class="num">${s.cold || 0}</span></span><span>Đang ngủ <span class="num">${sleeping}</span></span></div>
+      <div class="legend"><span class="a">${T("Đang chạy {n}", { n: num(awake) })}</span><span class="c">${T("Đã nén {n}", { n: num(s.cold || 0) })}</span><span>${T("Đang ngủ {n}", { n: num(sleeping) })}</span></div>
     </div></div>
     <div class="card">
-      ${row("Nén tab ẩn sau", "Tab không xem được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ", sel("cold_seconds", [[10, "10 giây"], [30, "30 giây"], [120, "2 phút"], [600, "10 phút"], [0, "Tắt"]]))}
-      ${calm() ? row("Dòng RAM ở chân thanh bên", "RAM các tab đang giữ và số tab đang ngủ. Bấm vào để xem từng tab", sw("tab_temps"))
-        : row("Tab nóng lạnh", "Chấm cam cho tab đang dùng, nhạt dần khi để yên, lớp băng cho tab ngủ; dải RAM ở chân thanh bên", sw("tab_temps"))}
-      ${row("Cho tab ngủ sau", "Tab ngủ không còn tiến trình nào", sel("sleep_minutes", [[5, "5 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [240, "4 giờ"], [0, "Không bao giờ"]]))}
-      ${row("Số tab chạy cùng lúc", "Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính", sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, "Không giới hạn"]]))}
-      ${row("Tự lưu trữ tab lâu không dùng", `Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ <span class="num">${S.archived || 0}</span> tab`, sel("archive_hours", [[0, "Tắt"], [12, "12 giờ"], [24, "1 ngày"], [168, "7 ngày"], [720, "30 ngày"]]))}
-      ${row("Chế độ bộ nhớ", "Tiết kiệm thu nhỏ bộ nhớ đệm của Chromium. Cần mở lại Deskway", sel("memory_mode", [["balanced", "Cân bằng"], ["saver", "Tiết kiệm"]]))}
+      ${row(T("Nén tab ẩn sau"), T("Tab không xem được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ"), sel("cold_seconds", [[10, T("10 giây")], [30, T("30 giây")], [120, T("2 phút")], [600, T("10 phút")], [0, T("Tắt")]]))}
+      ${calm() ? row(T("Dòng RAM ở chân thanh bên"), T("RAM các tab đang giữ và số tab đang ngủ. Bấm vào để xem từng tab"), sw("tab_temps"))
+        : row(T("Tab nóng lạnh"), T("Chấm cam cho tab đang dùng, nhạt dần khi để yên, lớp băng cho tab ngủ; dải RAM ở chân thanh bên"), sw("tab_temps"))}
+      ${row(T("Cho tab ngủ sau"), T("Tab ngủ không còn tiến trình nào"), sel("sleep_minutes", [[5, T("5 phút")], [15, T("15 phút")], [30, T("30 phút")], [60, T("1 giờ")], [240, T("4 giờ")], [0, T("Không bao giờ")]]))}
+      ${row(T("Số tab chạy cùng lúc"), T("Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính"), sel("max_awake", [[3, T("3 tab")], [5, T("5 tab")], [8, T("8 tab")], [12, T("12 tab")], [0, T("Không giới hạn")]]))}
+      ${row(T("Tự lưu trữ tab lâu không dùng"), T("Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ {n} tab", { n: num(S.archived || 0) }), sel("archive_hours", [[0, T("Tắt")], [12, T("12 giờ")], [24, T("1 ngày")], [168, T("7 ngày")], [720, T("30 ngày")]]))}
+      ${row(T("Chế độ bộ nhớ"), T("Tiết kiệm thu nhỏ bộ nhớ đệm của Chromium. Cần mở lại Deskway"), sel("memory_mode", [["balanced", T("Cân bằng")], ["saver", T("Tiết kiệm")]]))}
     </div>${more}`);
 }
 
@@ -140,112 +142,113 @@ function adblock() {
   const st = S.settings;
   const allowed = st.allow_sites || [];
   const zapped = Object.entries(st.zapped || {});
-  return sec("adblock", calm() ? "Riêng tư" : "Chặn quảng cáo", `Đã chặn <span class="num">${(S.adblock && S.adblock.total) || 0}</span> yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.`, `
+  return sec("adblock", calm() ? T("Riêng tư") : T("Chặn quảng cáo"), T("Đã chặn {n} yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.", { n: num((S.adblock && S.adblock.total) || 0) }), `
     <div class="card">
-      ${row("Chặn quảng cáo và theo dõi", "Danh sách EasyList, EasyPrivacy, uBlock và ABPVN cho trang Việt", sw("adblock"))}
-      ${row("SponsorBlock trên YouTube", "Tự bỏ qua đoạn tài trợ, tự quảng cáo và lời kêu gọi đăng ký, theo dữ liệu cộng đồng sponsor.ajay.app", sw("sponsorblock"))}
+      ${row(T("Chặn quảng cáo và theo dõi"), T("Danh sách EasyList, EasyPrivacy, uBlock và ABPVN cho trang Việt"), sw("adblock"))}
+      ${row(T("SponsorBlock trên YouTube"), T("Tự bỏ qua đoạn tài trợ, tự quảng cáo và lời kêu gọi đăng ký, theo dữ liệu cộng đồng sponsor.ajay.app"), sw("sponsorblock"))}
       ${calm() ? rows().suggest : ""}
     </div>
-    ${allowed.length ? `<div class="card">${allowed.map((h, i) => row(esc(h), "Đang tắt chặn quảng cáo", `<button class="btn quiet" data-allow-rm="${i}">Bật lại</button>`)).join("")}</div>` : ""}
-    ${zapped.length ? `<div class="card">${zapped.map(([h, l]) => row(esc(h), `<span class="num">${l.length}</span> phần tử đã ẩn`, `<button class="btn quiet" data-unzap="${esc(h)}">Hiện lại</button>`)).join("")}</div>` : ""}
-    <p class="note">Bấm chuột phải lên trang và chọn <b>Ẩn phần tử trên trang</b> để tự ẩn quảng cáo còn sót.</p>`);
+    ${allowed.length ? `<div class="card">${allowed.map((h, i) => row(esc(h), T("Đang tắt chặn quảng cáo"), `<button class="btn quiet" data-allow-rm="${i}">${T("Bật lại")}</button>`)).join("")}</div>` : ""}
+    ${zapped.length ? `<div class="card">${zapped.map(([h, l]) => row(esc(h), T("{n} phần tử đã ẩn", { n: num(l.length) }), `<button class="btn quiet" data-unzap="${esc(h)}">${T("Hiện lại")}</button>`)).join("")}</div>` : ""}
+    <p class="note">${T("Bấm chuột phải lên trang và chọn <b>Ẩn phần tử trên trang</b> để tự ẩn quảng cáo còn sót.")}</p>`);
 }
 
 function passwords() {
   const st = S.settings;
   let h = `<div class="card">
-    ${row("Tự điền khi đăng nhập", pw.count ? `<span class="num">${pw.count}</span> mật khẩu đã lưu, mã hoá theo tài khoản Windows này. Chỉ điền ở trang https đúng tên miền` : "Chưa có mật khẩu nào", sw("autofill_passwords"))}
-    ${row("Hỏi lưu mật khẩu khi đăng nhập", (S.settings.never_save_passwords || []).length ? `Không hỏi ở ${(S.settings.never_save_passwords || []).map(esc).join(", ")}` : "Đăng nhập một trang https thì thanh bên hỏi có lưu không", sw("offer_save_passwords"))}
-    ${row("Nhập từ file CSV", "File do Opera, Chrome, Edge, Brave, Firefox, Zen hoặc Bitwarden xuất ra", `<button class="btn primary" data-pw="pick">Chọn file…</button><input type="file" id="pw-file" accept=".csv,text/csv" hidden>`)}
+    ${row(T("Tự điền khi đăng nhập"), pw.count ? T("{n} mật khẩu đã lưu, mã hoá theo tài khoản Windows này. Chỉ điền ở trang https đúng tên miền", { n: num(pw.count) }) : T("Chưa có mật khẩu nào"), sw("autofill_passwords"))}
+    ${row(T("Hỏi lưu mật khẩu khi đăng nhập"), (S.settings.never_save_passwords || []).length ? T("Không hỏi ở {sites}", { sites: (S.settings.never_save_passwords || []).map(esc).join(", ") }) : T("Đăng nhập một trang https thì thanh bên hỏi có lưu không"), sw("offer_save_passwords"))}
+    ${row(T("Nhập từ file CSV"), T("File do Opera, Chrome, Edge, Brave, Firefox, Zen hoặc Bitwarden xuất ra"), `<button class="btn primary" data-pw="pick">${T("Chọn file…")}</button><input type="file" id="pw-file" accept=".csv,text/csv" hidden>`)}
   </div>`;
-  if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && /nhập/i.test(pw.msg.text) ? "<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>" : ""}</div></div></div></div>`;
-  h += `<p class="note"><b>Lấy mật khẩu từ Opera One:</b> mở Cài đặt của Opera, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu. Deskway không đọc thẳng mật khẩu của trình duyệt khác vì chúng được mã hoá riêng.</p>`;
+  if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && pw.msg.imported ? T("<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>") : ""}</div></div></div></div>`;
+  h += `<p class="note">${T("<b>Lấy mật khẩu từ Opera One:</b> mở Cài đặt của Opera, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu. Deskway không đọc thẳng mật khẩu của trình duyệt khác vì chúng được mã hoá riêng.")}</p>`;
   if (pw.count) {
-    h += `<div class="card">${row(`<span class="num">${pw.count}</span> trang đã lưu`, "", `<button class="btn quiet" data-pw="toggle">${pw.open ? "Ẩn" : "Xem"}</button><button class="btn danger" data-pw="clear">${pw.confirm ? "Bấm lần nữa để xoá hết" : "Xoá hết"}</button>`)}
-      ${pw.open ? pw.sites.map((x) => row(esc(x.host), esc(x.user || "Không có tên đăng nhập"), `<button class="btn quiet" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">Xoá</button>`)).join("") : ""}</div>`;
+    h += `<div class="card">${row(T("{n} trang đã lưu", { n: num(pw.count) }), "", `<button class="btn quiet" data-pw="toggle">${pw.open ? T("Ẩn") : T("Xem")}</button><button class="btn danger" data-pw="clear">${pw.confirm ? T("Bấm lần nữa để xoá hết") : T("Xoá hết")}</button>`)}
+      ${pw.open ? pw.sites.map((x) => row(esc(x.host), esc(x.user || T("Không có tên đăng nhập")), `<button class="btn quiet" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">${T("Xoá")}</button>`)).join("") : ""}</div>`;
   }
-  return sec("passwords", "Mật khẩu", "", h);
+  return sec("passwords", T("Mật khẩu"), "", h);
 }
 
 function importSec() {
-  const CAN = ["Tab đang mở, tab ghim và đảo tab của Opera, Chrome, Edge, Brave, Cốc Cốc", "Không gian và thư mục của Arc và Zen, thành đảo tab", "Dấu trang, cả Speed Dial của Opera", "Lịch sử các trang hay vào", "Danh sách tiện ích, bấm để cài lại"];
-  const CANNOT = ["Mật khẩu đọc thẳng: dùng file CSV ở mục Mật khẩu", "Cookie và phiên đăng nhập: cần đăng nhập lại", "Workspaces của Opera: tab vẫn sang, gom theo cửa sổ", "Cài đặt riêng của trình duyệt cũ"];
-  let h = `<div class="card"><div class="cols"><div><h3>Nhập được</h3><ul>${CAN.map((x) => `<li>${x}</li>`).join("")}</ul></div><div><h3>Chưa nhập được</h3><ul>${CANNOT.map((x) => `<li>${x}</li>`).join("")}</ul></div></div></div>`;
-  if (!imp.scanned) h += `<div class="card">${row("Tìm trình duyệt trên máy", "Opera One, Opera GX, Arc, Zen, Chrome, Edge, Brave, Vivaldi, Cốc Cốc. Không sửa gì ở trình duyệt cũ", `<button class="btn primary" data-imp="scan">Tìm</button>`)}</div>`;
-  else if (!imp.sources.length) h += `<div class="card">${row("Không thấy trình duyệt nào khác trên máy", "", `<button class="btn" data-imp="scan">Tìm lại</button>`)}</div>`;
-  else h += `<div class="card">${imp.sources.map((s) => row(esc(s.name), esc(s.path), `<button class="btn ${imp.busy === s.id ? "" : "primary"}" data-imp="${esc(s.id)}">${imp.busy === s.id ? "Đang nhập…" : "Nhập"}</button>`)).join("")}</div>`;
+  const CAN = [T("Tab đang mở, tab ghim và đảo tab của Opera, Chrome, Edge, Brave, Cốc Cốc"), T("Không gian và thư mục của Arc và Zen, thành đảo tab"), T("Dấu trang, cả Speed Dial của Opera"), T("Lịch sử các trang hay vào"), T("Danh sách tiện ích, bấm để cài lại")];
+  const CANNOT = [T("Mật khẩu đọc thẳng: dùng file CSV ở mục Mật khẩu"), T("Cookie và phiên đăng nhập: cần đăng nhập lại"), T("Workspaces của Opera: tab vẫn sang, gom theo cửa sổ"), T("Cài đặt riêng của trình duyệt cũ")];
+  let h = `<div class="card"><div class="cols"><div><h3>${T("Nhập được")}</h3><ul>${CAN.map((x) => `<li>${x}</li>`).join("")}</ul></div><div><h3>${T("Chưa nhập được")}</h3><ul>${CANNOT.map((x) => `<li>${x}</li>`).join("")}</ul></div></div></div>`;
+  if (!imp.scanned) h += `<div class="card">${row(T("Tìm trình duyệt trên máy"), T("Opera One, Opera GX, Arc, Zen, Chrome, Edge, Brave, Vivaldi, Cốc Cốc. Không sửa gì ở trình duyệt cũ"), `<button class="btn primary" data-imp="scan">${T("Tìm")}</button>`)}</div>`;
+  else if (!imp.sources.length) h += `<div class="card">${row(T("Không thấy trình duyệt nào khác trên máy"), "", `<button class="btn" data-imp="scan">${T("Tìm lại")}</button>`)}</div>`;
+  else h += `<div class="card">${imp.sources.map((s) => row(esc(s.name), esc(s.path), `<button class="btn ${imp.busy === s.id ? "" : "primary"}" data-imp="${esc(s.id)}">${imp.busy === s.id ? T("Đang nhập…") : T("Nhập")}</button>`)).join("")}</div>`;
   const r = imp.result;
   if (r) {
     const s = r.summary;
-    h += `<div class="card"><div class="row" style="display:block"><div class="txt"><b>Đã nhập từ ${esc(r.source)}</b><small>Thêm <span class="num">${s.spaces}</span> không gian, <span class="num">${s.tabs}</span> tab đang ngủ, <span class="num">${s.islands}</span> đảo, <span class="num">${s.bookmarks}</span> dấu trang và <span class="num">${s.history}</span> mục lịch sử mới</small></div></div>
+    h += `<div class="card"><div class="row" style="display:block"><div class="txt"><b>${T("Đã nhập từ {source}", { source: esc(r.source) })}</b><small>${T("Thêm {spaces} không gian, {tabs} tab đang ngủ, {islands} đảo, {bookmarks} dấu trang và {history} mục lịch sử mới", { spaces: num(s.spaces), tabs: num(s.tabs), islands: num(s.islands), bookmarks: num(s.bookmarks), history: num(s.history) })}</small></div></div>
       ${(r.report || []).map((p) => `<div class="row"><div class="part ${p.ok ? "ok" : "no"}"><i>${p.ok ? "✓" : "✕"}</i><div><b>${esc(p.what)}</b><small>${esc(p.detail)}</small></div></div></div>`).join("")}
       ${(r.notes || []).map((n) => `<div class="row"><div class="txt"><small>${esc(n)}</small></div></div>`).join("")}</div>`;
     if (r.extensions && r.extensions.length) {
-      h += `<div class="card">${r.extensions.map((x) => row(esc(x.name), x.store_url ? "Tiện ích Chrome" : "Tiện ích Firefox, tìm bản Chrome cùng tên", x.store_url ? `<button class="btn" data-ext="${esc(x.store_url)}">Cài lại</button>` : "")).join("")}</div>`;
+      h += `<div class="card">${r.extensions.map((x) => row(esc(x.name), x.store_url ? T("Tiện ích Chrome") : T("Tiện ích Firefox, tìm bản Chrome cùng tên"), x.store_url ? `<button class="btn" data-ext="${esc(x.store_url)}">${T("Cài lại")}</button>` : "")).join("")}</div>`;
     }
   }
-  return sec("import", "Nhập dữ liệu", "", h);
+  return sec("import", T("Nhập dữ liệu"), "", h);
 }
 
 function panels() {
   const list = S.settings.panels || [];
-  return sec("panels", "Bảng web bên cạnh", "Mở Zalo, Messenger, Telegram và trang tuỳ ý ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập.", `<div class="card">
-    ${list.map((p, i) => row(esc(p.name), esc(p.url), `<button class="btn quiet" data-panel-rm="${i}">Bỏ</button>`)).join("")}
-    <div class="row"><input class="input" id="pn-url" placeholder="Địa chỉ, ví dụ web.whatsapp.com"><button class="btn" data-panel-add>Thêm</button></div>
+  return sec("panels", T("Bảng web bên cạnh"), T("Mở Zalo, Messenger, Telegram và trang tuỳ ý ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập."), `<div class="card">
+    ${list.map((p, i) => row(esc(p.name), esc(p.url), `<button class="btn quiet" data-panel-rm="${i}">${T("Bỏ")}</button>`)).join("")}
+    <div class="row"><input class="input" id="pn-url" placeholder="${esc(T("Địa chỉ, ví dụ web.whatsapp.com"))}"><button class="btn" data-panel-add>${T("Thêm")}</button></div>
   </div>`);
 }
 
 function extensions() {
-  return sec("extensions", "Tiện ích mở rộng", "Cài từ Cửa hàng Chrome. Tiện ích đã cài chạy trong mọi tab.", `<div class="card">
-    ${row("Cửa hàng Chrome", "", `<button class="btn" data-open="web_store">Mở</button>`)}
-    ${row("Quản lý tiện ích", "Bật, tắt, gỡ và cấp quyền", `<button class="btn" data-open="extensions">Mở</button>`)}
-    ${ext.map((x) => row(esc(x.name), "", x.popup ? `<button class="btn quiet" data-popup="${esc(x.id)}">Bảng điều khiển</button>` : "")).join("")}
+  return sec("extensions", T("Tiện ích mở rộng"), T("Cài từ Cửa hàng Chrome. Tiện ích đã cài chạy trong mọi tab."), `<div class="card">
+    ${row(T("Cửa hàng Chrome"), "", `<button class="btn" data-open="web_store">${T("Mở")}</button>`)}
+    ${row(T("Quản lý tiện ích"), T("Bật, tắt, gỡ và cấp quyền"), `<button class="btn" data-open="extensions">${T("Mở")}</button>`)}
+    ${ext.map((x) => row(esc(x.name), "", x.popup ? `<button class="btn quiet" data-popup="${esc(x.id)}">${T("Bảng điều khiển")}</button>` : "")).join("")}
   </div>`);
 }
 
 function update() {
   const u = S.update || {};
+  if (u.store === true) return sec("update", T("Cập nhật"), "", card([row(`Deskway <span class="num">${esc(u.version || "")}</span>`, T("Microsoft Store tự cập nhật Deskway"), "")]));
   // Bản không tự cập nhật được thì công tắc tắt và khoá, để chữ và công tắc nói cùng một điều.
   const broken = u.status === "off";
   const auto = !!S.settings.auto_update && !broken;
   const beta = S.settings.update_channel === "beta";
   const line = broken
-    ? `Bản này không tự cập nhật được${u.message ? " (" + esc(u.message) + ")" : ""}. Tải bản mới một lần ở trang phát hành, các bản sau sẽ tự cập nhật`
+    ? T("Bản này không tự cập nhật được{reason}. Tải bản mới một lần ở trang phát hành, các bản sau sẽ tự cập nhật", { reason: u.message ? " (" + esc(u.message) + ")" : "" })
     : {
-        idle: auto ? "Tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt, bấm Kiểm tra để xem có bản mới không",
-        checking: "Đang kiểm tra bản mới",
-        latest: beta ? "Đang dùng bản thử mới nhất" : "Đang dùng bản mới nhất",
-        ahead: `Bản bạn đang dùng mới hơn bản ổn định (${esc(u.new)}). Deskway giữ nguyên bản này tới khi có bản ổn định mới hơn`,
-        held: `Bản ${esc(u.new)} không chạy được trên máy này nên Deskway đã quay lại bản cũ và sẽ đợi bản kế tiếp. Bấm Kiểm tra để thử lại bản đó`,
-        ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
-        error: `Không kiểm tra được: ${esc(u.message || "")}`,
+        idle: auto ? T("Tự kiểm tra bản mới khi mở và mỗi 6 giờ") : T("Tự tải đang tắt, bấm Kiểm tra để xem có bản mới không"),
+        checking: T("Đang kiểm tra bản mới"),
+        latest: beta ? T("Đang dùng bản thử mới nhất") : T("Đang dùng bản mới nhất"),
+        ahead: T("Bản bạn đang dùng mới hơn bản ổn định ({version}). Deskway giữ nguyên bản này tới khi có bản ổn định mới hơn", { version: esc(u.new) }),
+        held: T("Bản {version} không chạy được trên máy này nên Deskway đã quay lại bản cũ và sẽ đợi bản kế tiếp. Bấm Kiểm tra để thử lại bản đó", { version: esc(u.new) }),
+        ready: T("Bản {version} đã tải xong{size}, sẽ cài khi tắt Deskway", { version: esc(u.new), size: u.mb ? ` (${esc(u.mb)} MB)` : "" }),
+        error: T("Không kiểm tra được: {reason}", { reason: esc(u.message || "") }),
       }[u.status] || "";
-  const chan = broken || S.settings.update_url ? "" : row("Kênh cập nhật", beta
-    ? "Nhận bản mới ngay khi dựng xong, trước khi được duyệt. Có thể còn lỗi"
-    : "Chỉ nhận bản đã được duyệt sau khi chạy thử",
-    seg("update_channel", [["stable", "Ổn định"], ["beta", "Thử"]]));
+  const chan = broken || S.settings.update_url ? "" : row(T("Kênh cập nhật"), beta
+    ? T("Nhận bản mới ngay khi dựng xong, trước khi được duyệt. Có thể còn lỗi")
+    : T("Chỉ nhận bản đã được duyệt sau khi chạy thử"),
+    seg("update_channel", [["stable", T("Ổn định")], ["beta", T("Thử")]]));
   const swHtml = broken
-    ? `<button class="switch" role="switch" aria-checked="false" disabled title="Bản này không tự cập nhật được"></button>`
+    ? `<button class="switch" role="switch" aria-checked="false" disabled title="${esc(T("Bản này không tự cập nhật được"))}"></button>`
     : sw("auto_update");
-  return sec("update", "Cập nhật", "", `<div class="card">
-    ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">Khởi động lại</button>` : `<button class="btn" data-open="update_check">Kiểm tra</button>`)}
-    ${row("Tự tải bản mới", auto ? "Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway" : broken ? "Không dùng được ở bản này" : "Đang tắt", swHtml)}
+  return sec("update", T("Cập nhật"), "", `<div class="card">
+    ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">${T("Khởi động lại")}</button>` : `<button class="btn" data-open="update_check">${T("Kiểm tra")}</button>`)}
+    ${row(T("Tự tải bản mới"), auto ? T("Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway") : broken ? T("Không dùng được ở bản này") : T("Đang tắt"), swHtml)}
     ${chan}
-    ${u.status === "ready" && u.notes ? row("Có gì mới", esc(u.notes), "") : ""}
+    ${u.status === "ready" && u.notes ? row(T("Có gì mới"), esc(u.notes), "") : ""}
   </div>`);
 }
 
 let capKey = null;
-const kbds = (combo) => combo ? combo.split("+").map((x) => `<kbd>${esc(x === "Left" ? "←" : x === "Right" ? "→" : x === "Up" ? "↑" : x === "Down" ? "↓" : x)}</kbd>`).join("") : `<span class="muted">Tắt</span>`;
+const kbds = (combo) => combo ? combo.split("+").map((x) => `<kbd>${esc(x === "Left" ? "←" : x === "Right" ? "→" : x === "Up" ? "↑" : x === "Down" ? "↓" : x)}</kbd>`).join("") : `<span class="muted">${T("Tắt")}</span>`;
 function keys() {
-  const fixed = [["Tới tab thứ n", "Ctrl 1…9"], ["Đổi không gian", "Alt 1…9"], ["Đổi không gian bằng chuột", "Ctrl + lăn chuột"], ["Xem nhanh liên kết", "Shift + bấm"], ["Mở xem nhanh thành tab", "Ctrl O"]];
+  const fixed = [[T("Tới tab thứ n"), "Ctrl 1…9"], [T("Đổi không gian"), "Alt 1…9"], [T("Đổi không gian bằng chuột"), T("Ctrl + lăn chuột")], [T("Xem nhanh liên kết"), T("Shift + bấm")], [T("Mở xem nhanh thành tab"), "Ctrl O"]];
   const list = (S.shortcuts || []).map((k) => `<div class="row-k ${capKey === k.name ? "cap" : ""}"><span>${esc(k.label)}</span><span class="kc">
-      ${capKey === k.name ? `<span class="muted">Bấm tổ hợp mới… Esc để thôi, Backspace để tắt</span>` : kbds(k.combo)}
-      <button class="btn sm" data-key="${k.name}">${capKey === k.name ? "Thôi" : "Đổi"}</button>
-      ${k.combo !== k.default && capKey !== k.name ? `<button class="btn sm" data-key-reset="${k.name}" title="Về ${esc(k.default)}">Mặc định</button>` : ""}
+      ${capKey === k.name ? `<span class="muted">${T("Bấm tổ hợp mới… Esc để thôi, Backspace để tắt")}</span>` : kbds(k.combo)}
+      <button class="btn sm" data-key="${k.name}">${capKey === k.name ? T("Thôi") : T("Đổi")}</button>
+      ${k.combo !== k.default && capKey !== k.name ? `<button class="btn sm" data-key-reset="${k.name}" title="${esc(T("Về {combo}", { combo: k.default }))}">${T("Mặc định")}</button>` : ""}
     </span></div>`).join("");
   const fx = fixed.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("");
-  return sec("keys", "Phím tắt", "Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12.", `<div class="card"><div class="keys">${list}${fx}</div></div>`);
+  return sec("keys", T("Phím tắt"), T("Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12."), `<div class="card"><div class="keys">${list}${fx}</div></div>`);
 }
 // Tên phím theo e.code, cùng cách viết với keys.rs.
 function keyName(e) {
@@ -272,12 +275,12 @@ document.addEventListener("keydown", (e) => {
   const name = capKey;
   if (e.key === "Backspace" && !e.ctrlKey && !e.altKey) { stopCapture(); return setKey(name, ""); }
   const k = keyName(e);
-  if (!k) return toast("Phím này không dùng được");
+  if (!k) return toast(T("Phím này không dùng được"));
   const isF = /^F\d+$/.test(k);
-  if (!isF && !e.ctrlKey && !e.altKey) return toast("Cần thêm Ctrl hoặc Alt");
+  if (!isF && !e.ctrlKey && !e.altKey) return toast(T("Cần thêm Ctrl hoặc Alt"));
   const combo = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
   const other = S.shortcuts.find((x) => x.name !== name && x.combo === combo);
-  if (other && !confirm(`${combo} đang dùng cho “${other.label}”. Chuyển sang lệnh này? Lệnh kia sẽ không còn phím tắt.`)) return;
+  if (other && !confirm(T("{combo} đang dùng cho “{label}”. Chuyển sang lệnh này? Lệnh kia sẽ không còn phím tắt.", { combo, label: other.label }))) return;
   stopCapture();
   const keysNow = Object.assign({}, S.settings.keys || {});
   if (other) keysNow[other.name] = "";
@@ -396,11 +399,16 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const s = e.target.closest("[data-sel]");
-  if (s) return send({ cmd: "settings", patch: { [s.dataset.sel]: /^\d+$/.test(s.value) ? +s.value : s.value } });
+  if (s) {
+    const changedLanguage = s.dataset.sel === "language" && s.value !== S.settings.language;
+    send({ cmd: "settings", patch: { [s.dataset.sel]: /^\d+$/.test(s.value) ? +s.value : s.value } });
+    if (changedLanguage) toast(T("Hãy khởi động lại Deskway để áp dụng ngôn ngữ mới"));
+    return;
+  }
   if (e.target.matches && e.target.matches("[data-uicss]")) return send({ cmd: "settings", patch: { ui_css: e.target.value } });
   if (e.target.id === "pw-file" && e.target.files[0]) {
     const f = e.target.files[0];
-    if (f.size > 5e6) return toast("File quá lớn, không giống file mật khẩu");
+    if (f.size > 5e6) return toast(T("File quá lớn, không giống file mật khẩu"));
     const rd = new FileReader();
     rd.onload = () => { send({ cmd: "passwords_import", csv: String(rd.result) }); e.target.value = ""; };
     rd.readAsText(f);
@@ -421,14 +429,14 @@ function demo(cmd) {
   if (cmd.cmd === "settings") { Object.assign(S.settings, cmd.patch); return render(); }
   if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
   if (cmd.cmd === "import_scan") return __dw.importers([{ id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
-  if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 2, tabs: 23, islands: 3, bookmarks: 214, history: 2980 }, notes: [], report: [{ what: "Dấu trang", ok: true, detail: "214 dấu trang" }, { what: "Lịch sử", ok: true, detail: "2980 trang hay vào" }, { what: "Tab đang mở", ok: true, detail: "23 tab, 3 đảo tab, 2 cửa sổ" }, { what: "Mật khẩu", ok: false, detail: "Không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu" }, { what: "Cookie và phiên đăng nhập", ok: false, detail: "Được mã hoá theo máy, cần đăng nhập lại các trang" }], extensions: [{ name: "uBlock Origin Lite", store_url: "x" }] }), 300);
+  if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 2, tabs: 23, islands: 3, bookmarks: 214, history: 2980 }, notes: [], report: [{ what: T("Dấu trang"), ok: true, detail: T("{n} dấu trang", { n: 214 }) }, { what: T("Lịch sử"), ok: true, detail: T("{n} trang hay vào", { n: 2980 }) }, { what: T("Tab đang mở"), ok: true, detail: T("{tabs} tab, {islands} đảo tab, {windows} cửa sổ", { tabs: 23, islands: 3, windows: 2 }) }, { what: T("Mật khẩu"), ok: false, detail: T("Không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu") }, { what: T("Cookie và phiên đăng nhập"), ok: false, detail: T("Được mã hoá theo máy, cần đăng nhập lại các trang") }], extensions: [{ name: "uBlock Origin Lite", store_url: "x" }] }), 300);
 }
 
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
-    stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
+  S = { settings: { language: document.documentElement.lang, theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
+    stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest", store: new URLSearchParams(location.search).get("store") === "true" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });
   const sec = new URLSearchParams(location.search).get("sec");
