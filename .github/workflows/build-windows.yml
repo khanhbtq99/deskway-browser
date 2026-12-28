@@ -346,8 +346,16 @@ jobs:
           $ver = $env:DESKWAY_BUILD_VERSION
           $app = Join-Path $env:LOCALAPPDATA "Programs\Deskway"
           $uk = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C9B2E-6D41-4A57-9E0C-DE5C0A7B2D11}_is1"
-          # Deskway đã tự cập nhật thì mục gỡ cài đặt phải báo phiên bản mới (Deskway tự sửa khi mở).
-          "Phiên bản trong mục gỡ cài đặt sau khi tự cập nhật: $((Get-ItemProperty $uk).DisplayVersion)"
+          # Máy này chưa cài gì (bài tự cập nhật chạy ở máy khác): cài bản 0.2.115 đã phát hành, rồi cài đè bản mới lên.
+          if (-not (Test-Path $uk)) {
+            $old = Join-Path $env:RUNNER_TEMP "Deskway-Setup-0.2.115.exe"
+            Invoke-WebRequest "https://github.com/khanhbtq99/deskway-releases/releases/download/v0.2.115/Deskway-Setup.exe" -OutFile $old
+            $h = (Get-FileHash $old -Algorithm SHA256).Hash
+            if ($h -ne "B121BB25D211923C2BA055C6029846BF3A4AA77191209A75D5828C4BE8579CDA") { throw "Bộ cài 0.2.115 khác mã băm đã ghim: $h" }
+            Start-Process -Wait -FilePath $old -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          "Phiên bản trong mục gỡ cài đặt trước khi cài đè: $((Get-ItemProperty $uk).DisplayVersion)"
           # Dữ liệu người dùng: đặt một file đánh dấu, gỡ xong phải còn.
           $data = Join-Path $env:LOCALAPPDATA "Deskway"; New-Item -ItemType Directory -Force $data | Out-Null
           Set-Content (Join-Path $data "ci-giu-lai.txt") "x"
