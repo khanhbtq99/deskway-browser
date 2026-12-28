@@ -19,7 +19,7 @@ let clearOpt = { hours: 1, history: true, cookies: false, cache: true, site_data
 let confirmClear = false;
 
 window.__dw = new Proxy({
-  update(state) { S = state; theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
+  update(state) { S = state; setLook(state.settings.look); theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
   library(r) { data[r.kind] = r; if (r.kind === sec) render(); },
   section(s) { if (s) go(s); },
   toast(m) { toast(m); if (sec !== "clear") load(); },
@@ -167,6 +167,6 @@ function demo(cmd) {
   }
   if (cmd.cmd === "clear_data") return toast("Đã xoá lịch sử, bộ nhớ đệm");
 }
-if (!native) { S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark" }, update: { version: "0.1.32" } }; __dw.update(S); }
+if (!native) { S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost" }, update: { version: "0.1.32" } }; __dw.update(S); }
 go(sec);
 if (native) send({ cmd: "library_query", kind: "section" });

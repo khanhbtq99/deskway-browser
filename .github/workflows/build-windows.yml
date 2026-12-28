@@ -222,6 +222,20 @@ jobs:
         shell: pwsh
         run: ./ci/win-r2-ui.ps1 -Dir dist/Deskway
 
+      - name: Hai theme Frost và Calm Workspace (chỉ ở nhánh thử)
+        if: github.ref_name == 'r3/theme' || github.ref_name == 'shots'
+        continue-on-error: true
+        timeout-minutes: 24
+        shell: pwsh
+        run: ./ci/win-theme.ps1 -Dir dist/Deskway
+
+      - name: RAM của từng theme (chỉ ở nhánh thử)
+        if: github.ref_name == 'r3/theme'
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: pwsh
+        run: ./ci/win-ram.ps1 -Dir dist/Deskway -Looks frost,calm
+
       - name: Kiểm tra số phiên bản trong file chạy
         shell: pwsh
         run: |

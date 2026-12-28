@@ -1,0 +1,70 @@
+/* Theme "Calm Workspace" cho Cài đặt và Thư viện. Chồng lên settings.css, chỉ được nạp khi đang chọn theme này.
+   Cột trái cùng nền với thanh bên, nội dung trên mặt sáng hơn; mỗi nhóm là một khung viền mảnh, mỗi cài đặt một dòng. */
+:root {
+  --bg: #1c1d22;
+  --side: #17181c;
+  --card: rgba(235, 238, 245, .03);
+  --raised: #24262c;
+  --hover: rgba(235, 238, 245, .05);
+  --line: rgba(235, 238, 245, .09);
+  --fg: #eceef3;
+  --fg-dim: #a8acb8;
+  --fg-faint: #8c919e;
+  --accent: #86a6f0;
+  --accsoft: rgba(134, 166, 240, .15);
+  --danger: #f0877f;
+  --ease: cubic-bezier(.25, .1, .25, 1);
+}
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --side: #eceef2;
+  --card: #ffffff;
+  --raised: #ffffff;
+  --hover: rgba(20, 24, 40, .04);
+  --line: rgba(20, 24, 40, .11);
+  --fg: #171a21;
+  --fg-dim: #4d525e;
+  --fg-faint: #636874;
+  --accent: #3a63c9;
+  --accsoft: rgba(58, 99, 201, .11);
+  --danger: #b42318;
+}
+.nav { background: var(--side); border-right: 0; padding: 24px 12px 16px; gap: 12px; }
+.nav h1 { padding-left: 8px; font: 600 16px/24px var(--font); letter-spacing: 0; }
+.nav h1 img { width: 24px; height: 24px; }
+.search { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); border-radius: 10px; }
+.search:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+#nav a { height: 34px; border-radius: 9px; font-size: 13px; color: var(--fg-dim); }
+#nav a.on { background: var(--accsoft); color: var(--fg); font-weight: 550; }
+#nav a.on svg { color: var(--accent); }
+main { padding: 28px 48px 96px; }
+section { margin-bottom: 44px; max-width: 780px; }
+section > h2 { font: 600 17px/24px var(--font); letter-spacing: 0; }
+section > p.lead { margin-top: -6px; color: var(--fg-dim); }
+.card { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.row { min-height: 58px; }
+.row .txt b { font-weight: 550; }
+.row .txt small, .note, .part small { font-size: 12.5px; color: var(--fg-dim); }
+select, .btn, .input { background-color: var(--raised); }
+.input:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.btn:hover { background: var(--hover); }
+.btn.primary, .btn.primary:hover { background: var(--accent); }
+.btn:active { opacity: .85; }
+:focus-visible { outline: 2px solid var(--accent); }
+.seg { background: var(--side); box-shadow: none; padding: 3px; border-radius: 9px; }
+.seg button { border-radius: 7px; height: 26px; font-size: 13px; }
+.seg button.on { background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgba(20, 24, 40, .06); }
+:root:not([data-theme="light"]) .seg { background: rgba(235, 238, 245, .06); }
+:root:not([data-theme="light"]) .seg button.on { background: #34373f; }
+.switch { background: color-mix(in srgb, var(--fg) 24%, transparent); }
+.toast { background: var(--raised); color: var(--fg); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 10px 28px rgba(0, 0, 0, .18); }
+.look { background: none; }
+/* Nút xoá luôn đỏ. */
+[data-pw-rm], [data-goclear], .lib .actions [data-clear="ask"] { color: var(--danger) !important; }
+.lib .actions [data-clear="ask"] { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+.lib .actions [data-clear="go"] { background: #b42318; color: #fff; }
+.lib .item .rm:hover { color: var(--danger); background: var(--hover); }
+.lib h3 { color: var(--fg-dim); }
+.lib .item .meta { font-family: var(--font); }
+@media (max-width: 900px) { .nav { padding: 20px 8px 12px; } main { padding: 24px 24px 64px; } }
+@media (max-width: 560px) { main { padding: 16px 16px 64px; } }

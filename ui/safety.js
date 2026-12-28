@@ -30,6 +30,9 @@ function safetyStatus() {
   return `${n(x.count)} tên miền, cập nhật lúc ${safetyTime(x.updated)}${old ? ". Danh sách đã cũ" : ""}${x.error ? `. Lần thử gần nhất lỗi: ${esc(x.error)}` : ""}`;
 }
 
+// Trong Calm Workspace dòng này nằm ở mục Tải xuống.
+const SAFE_DL_ROW = () => row("Hỏi trước khi giữ file dễ gây hại", "Chương trình, file lệnh, lối tắt, ổ đĩa ảo, file Office có macro. File PDF, ảnh, tài liệu thường thì tải thẳng", sw("safe_downloads"));
+
 function safetySection() {
   const sites = S.settings.safe_sites || [];
   const busy = S.safety && S.safety.busy;
@@ -37,7 +40,7 @@ function safetySection() {
     <div class="card">
       ${row("Cảnh báo trang lừa đảo, mã độc", "Hiện cảnh báo trước khi vào trang có trong danh sách, hoặc trang có địa chỉ nhái ngân hàng, cơ quan nhà nước", sw("safe_browsing"))}
       ${row("Danh sách trang xấu", safetyStatus(), `<button class="btn" data-open="safety_update" ${busy || !S.settings.safe_browsing ? "disabled" : ""}>${busy ? "Đang tải" : "Cập nhật ngay"}</button>`)}
-      ${row("Hỏi trước khi giữ file dễ gây hại", "Chương trình, file lệnh, lối tắt, ổ đĩa ảo, file Office có macro. File PDF, ảnh, tài liệu thường thì tải thẳng", sw("safe_downloads"))}
+      ${calm() ? "" : SAFE_DL_ROW()}
     </div>
     ${sites.length ? `<div class="card">${sites.map((h) => row(esc(h), "Bạn đã chọn không cảnh báo trang này", `<button class="btn quiet" data-set="${esc(JSON.stringify({ safe_sites: sites.filter((y) => y !== h) }))}">Cảnh báo lại</button>`)).join("")}</div>` : ""}
     <p class="note">Danh sách do dự án mở HaGeZi (GPL-3.0) và PhishFinder (MIT) tổng hợp, Deskway tải lại mỗi ngày. Không danh sách nào đủ hết trang lừa đảo, nên vẫn cần nhìn kỹ địa chỉ trước khi nhập mật khẩu, mã OTP.</p>`);

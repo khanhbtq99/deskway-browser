@@ -70,6 +70,7 @@ Chạy thật (CEF 158 trên Linux, đảo tab và chia đôi màn hình VnExpre
 | Khoá không gian bằng Windows Hello | Zen | Menu biểu tượng không gian: mỗi lần mở Deskway, vào không gian khoá phải xác nhận mã PIN, vân tay hoặc khuôn mặt |
 | Xem trước tab ghim | Arc | Rê chuột lên ô ghim: ảnh phần đầu trang chụp lần cuối tab hiện, kèm tiêu đề |
 | Tự chỉnh giao diện | Zen (Mods) | Cài đặt > Chung: CSS riêng áp lên thanh bên |
+| Chọn theme | | Cài đặt > Chung > Theme: Frost (mặc định) hoặc Calm Workspace, mỗi theme có sáng và tối, đổi ngay ở mọi cửa sổ |
 | Chủ đề sáng / tối theo Windows, tiếng Việt toàn bộ | Deskmark | Cùng bảng màu than chì, phông Inter, Space Grotesk, JetBrains Mono với Deskmark |
 
 Phím tắt: Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+F tìm trong trang · Ctrl+D dấu trang · Ctrl+H lịch sử · Ctrl+Shift+O dấu trang · Ctrl+P in · Ctrl+W đóng · Ctrl+Shift+T mở lại tab vừa đóng · Ctrl+Tab / Ctrl+Shift+Tab · Ctrl+1…9 · Alt+1…9 hoặc Ctrl+Alt+1…9 đổi không gian · Ctrl+Alt+→/← không gian kế, trước · Ctrl+Shift+K dọn tab chưa ghim · Alt+←/→ · Ctrl+R, F5 · Ctrl+Shift+D chia đôi · Ctrl+Alt+G/V/H/U chia lưới, cột, hàng, thôi chia · Ctrl+Shift+N không gian riêng tư · Ctrl+Alt+Shift+C chép địa chỉ dạng Markdown · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+= / Ctrl+- / Ctrl+0 phóng to · F11 toàn màn hình · F12 công cụ nhà phát triển · Shift+bấm liên kết để xem nhanh, Ctrl+O mở thành tab, Esc đóng.
@@ -232,6 +233,8 @@ Mỗi lần đẩy lên `main`, trước khi đăng bản thử:
 Chưa kiểm tra được trên máy của GitHub (không có card đồ hoạ, không có tài khoản): video H.264 thật, đăng nhập Google, YouTube thật, passkey, in ra máy in.
 
 ## Thiết kế giao diện
+
+Hai theme: **Frost** là giao diện gốc trong `ui/sidebar.css`, `ui/settings.css`, `ui/newtab.html`; **Calm Workspace** là các file `ui/calm*.css` chồng lên, chỉ được nạp khi đang chọn. Tên và cách áp theme ở `ui/look.js`. Phần vẽ bằng Rust (bán kính góc trang, viền trang đang tập trung khi chia màn hình, nhãn vùng thả) theo trường `look` trong cài đặt.
 
 Giao diện làm lại theo skill [unslop](https://github.com/heydamir/unslop) của Damir Sokolovsky (giấy phép CC BY 4.0, chép trong `.claude/skills/unslop`): bỏ nền chuyển màu tím, emoji làm biểu tượng, chữ in hoa giãn cách, ánh sáng phát quang; giữ vỏ màu xám than chì và màu mực như Deskmark, màu chỉ dùng cho chấm của đảo tab và trạng thái. Dấu riêng của Deskway là vạch thẻ phân trang 2 px ở mép trái tab đang mở. Phông Inter, Space Grotesk và JetBrains Mono (SIL OFL 1.1) đi kèm trong `ui/fonts`, chỉ phần Latin và tiếng Việt (khoảng 135 KB).
 

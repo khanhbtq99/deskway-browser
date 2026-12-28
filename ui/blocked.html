@@ -17,6 +17,12 @@
     --bg: #1d1f24; --surf: #17181c; --line: rgba(235, 238, 245, .09); --hover: rgba(235, 238, 245, .05);
     --ink: #eceef3; --ink-2: #a8acb8; --mute: #868b98; --acc: #86a6f0; --on-acc: #0d1424; --bad: #f0877f;
   }
+  /* Calm Workspace: cùng bộ màu với các trang khác của theme (ui/calm-newtab.css). */
+  :root[data-look="calm"] { --surf: #f4f5f8; --ink: #171a21; --mute: #636874; }
+  :root[data-look="calm"][data-theme="dark"] { --bg: #1c1d22; --surf: #23252b; --ink: #eceef3; --mute: #8c919e; }
+  :root[data-look="calm"] .addr { border-radius: 0 12px 12px 0; }
+  :root[data-look="calm"] .btn { border-radius: 10px; }
+  :root[data-look="calm"] h1 { font-size: 24px; font-weight: 600; letter-spacing: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
   body { font: 15px/24px "Inter Variable", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
@@ -72,6 +78,7 @@
   const theme = q.get("t"), dark = matchMedia("(prefers-color-scheme: dark)");
   const paint = () => { document.documentElement.dataset.theme = theme === "dark" || (theme !== "light" && dark.matches) ? "dark" : "light"; };
   paint(); dark.addEventListener("change", paint);
+  document.documentElement.dataset.look = q.get("l") === "calm" ? "calm" : "frost";
 
   const kind = q.get("k"), name = q.get("n"), real = q.get("o"), site = q.get("d"), url = q.get("u") || "";
   const care = "Đừng nhập mật khẩu, mã OTP, số thẻ hay tải file từ trang này. Trang chưa được mở.";

@@ -1,7 +1,8 @@
 # Đo RAM thật trên máy Windows của GitHub Actions, như ci/ram-matrix.sh trên Linux.
 # RAM = tổng "Working Set - Private" của các tiến trình Deskway, cộng phần tiến trình
 # Memory Compression của Windows tăng thêm (trang bị đẩy ra vẫn nằm trong RAM ở dạng nén).
-param([string]$Dir)
+# -Looks frost,calm: thay vào đó so RAM giữa các theme, cùng một bộ trang trên máy (ít nhiễu) rồi với trang thật.
+param([string]$Dir, [string[]]$Looks = @())
 $ErrorActionPreference = "Continue"
 $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 $urls = "https://vnexpress.net/ https://dantri.com.vn/ https://www.youtube.com/ https://vi.wikipedia.org/wiki/Vi%E1%BB%87t_Nam https://github.com/"
@@ -17,11 +18,12 @@ function CompMB {
   if ($p) { [math]::Round($p.WorkingSet64 / 1MB) } else { 0 }
 }
 
-function Run($name, $mode, $flags, $extra) {
+function Run($name, $mode, $flags, $extra, $look = "") {
   # Một Deskway còn sót từ bước trước sẽ giữ khoá một phiên và làm lần đo này hỏng.
   Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
   $out = Join-Path $env:RUNNER_TEMP "wm-$name"; Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue; New-Item -ItemType Directory $out | Out-Null
   $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "wp-$name"
+  if ($look) { New-Item -ItemType Directory -Force $env:DESKWAY_PROFILE | Out-Null; [IO.File]::WriteAllText((Join-Path $env:DESKWAY_PROFILE "settings.json"), ('{"look":"' + $look + '"}')) }
   $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_QUICK = "1"; $env:DESKWAY_SELFTEST_MODE = $mode
   $env:DESKWAY_SELFTEST_URLS = $urls; $env:DESKWAY_SELFTEST_WAIT = "40"
   # Gán chuỗi rỗng cho biến môi trường không chắc xoá được biến trên mọi bản PowerShell: xoá hẳn.
@@ -51,5 +53,15 @@ function Run($name, $mode, $flags, $extra) {
 . (Join-Path $PSScriptRoot "win-dumps.ps1")
 Enable-DwDumps
 
+if ($Looks.Count) {
+  $server = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @("-m", "http.server", "8793", "--bind", "127.0.0.1", "--directory", (Resolve-Path ci/test-pages).Path)
+  $real = $urls
+  $urls = (1..5 | ForEach-Object { "http://127.0.0.1:8793/chu.html?$_" }) -join " "
+  foreach ($i in 1..2) { foreach ($l in $Looks) { Run "trang-may-$l-$i" "sleep" "" "" $l } }
+  $urls = $real
+  foreach ($l in $Looks) { Run "trang-that-$l" "sleep" "" "" $l }
+  Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+  exit 0
+}
 Run "ngu" "sleep" "" ""
 Run "lanh" "cold" "" ""

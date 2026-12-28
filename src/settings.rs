@@ -21,6 +21,8 @@ pub struct Settings {
     pub sidebar_width: i32,
     /// auto, light, dark
     pub theme: String,
+    /// Theme giao diện: "frost" (gốc) hoặc "calm" (Calm Workspace). Giá trị lạ thì dùng Frost. Tên hiện ở ui/look.js.
+    pub look: String,
     /// Hiện thanh tiện ích mở rộng của Chromium phía trên trang.
     pub extension_bar: bool,
     /// balanced: như Chrome. saver: gộp tiến trình cho cùng một trang (ít RAM hơn khi mở nhiều tab cùng trang).
@@ -123,6 +125,7 @@ impl Default for Settings {
             compact: false,
             sidebar_width: 264,
             theme: "auto".into(),
+            look: "frost".into(),
             extension_bar: false,
             memory_mode: "balanced".into(),
             restore_session: true,
@@ -432,5 +435,28 @@ mod boost_tests {
         s.boosts.insert("vnexpress.net".into(), b);
         assert!(s.boost_css("www.vnexpress.net").is_some());
         assert!(s.boost_css("example.com").is_none());
+    }
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    #[test]
+    fn old_settings_file_keeps_frost() {
+        // File của bản trước chưa có trường "look": đọc được, theme là Frost, các lựa chọn cũ còn nguyên.
+        let s: Settings = serde_json::from_str(r#"{"theme":"dark","sidebar_width":300}"#).unwrap();
+        assert_eq!((s.look.as_str(), s.theme.as_str(), s.sidebar_width), ("frost", "dark", 300));
+    }
+
+    #[test]
+    fn look_and_theme_are_separate() {
+        let mut s = Settings::default();
+        s.patch(&serde_json::json!({"look": "calm"}));
+        assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "auto"));
+        s.patch(&serde_json::json!({"theme": "light"}));
+        assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "light"));
+        // Bản cũ hơn đọc file mới: trường lạ bị bỏ qua, không hỏng file.
+        assert!(serde_json::to_string(&s).unwrap().contains(r#""look":"calm""#));
     }
 }

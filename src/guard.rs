@@ -34,7 +34,8 @@ pub fn on_browse(b: &Browser, frame: &Frame, url: &str) -> bool {
     if std::env::var_os("DESKWAY_SELFTEST").is_some() {
         eprintln!("[deskway-safety] chặn {url} ({why:?})");
     }
-    load(b, safety::page_url(url, &why, &crate::settings_global().theme));
+    let st = crate::settings_global();
+    load(b, safety::page_url(url, &why, &st.theme, &st.look));
     true
 }
 

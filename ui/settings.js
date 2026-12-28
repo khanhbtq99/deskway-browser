@@ -25,6 +25,20 @@ const NAV = [
   ["keys", "Phím tắt", '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'],
 ];
 
+// Calm Workspace: thứ tự và tên mục theo việc muốn làm. Địa chỉ mục (#memory, #adblock...) giữ nguyên.
+const NAV_CALM = [
+  ["general", "Chung"],
+  ["look", "Giao diện", '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>'],
+  ["memory", "Tab và không gian"],
+  ["adblock", "Riêng tư"],
+  ["safety"], ["passwords"],
+  ["downloads", "Tải xuống", '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
+  ["keys"], ["panels"], ["extensions"],
+  ["import", "Nhập dữ liệu", '<path d="M4 12h11M10 7l5 5-5 5M20 5v14"/>'],
+  ["update"],
+].map(([id, label, icon]) => { const o = NAV.find(([x]) => x === id) || []; return [id, label || o[1], icon || o[2]]; });
+const nav = () => (calm() ? NAV_CALM : NAV);
+
 window.__dw = new Proxy({
   update(state) { S = state; render(); },
   extensions(list) { ext = list; render(); },
@@ -46,41 +60,66 @@ const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class
 const row = (title, help, control) => `<div class="row"><div class="txt"><b>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
 const sec = (id, title, lead, body) => `<section id="${id}"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
 
-function general() {
+// Chọn theme: hai ô có hình thu nhỏ. Tên và mô tả lấy từ look.js.
+function lookRow() {
+  const now = lookOf(S.settings.look);
+  return `<div class="row looks"><div class="txt"><b>Theme</b><small>Đổi ngay ở mọi cửa sổ. Sáng hay tối chọn riêng, theme nào cũng có cả hai</small></div>
+    <div class="look-grid" role="radiogroup" aria-label="Theme">${LOOKS.map(([id, name, help]) => `<button class="look ${id}${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-look-pick="${id}">
+      <span class="lp" aria-hidden="true"><span class="ls"><i class="b"></i><i class="h"></i><i class="t on"></i><i class="t"></i><i class="t z"></i><i class="r"></i></span><span class="lw"></span></span>
+      <b>${name}</b><small>${help}</small></button>`).join("")}</div></div>`;
+}
+
+function rows() {
   const st = S.settings;
   const db = S.defaultBrowser || {};
   const dbRow = row("Trình duyệt mặc định", db.is_default ? "Deskway đang là trình duyệt mặc định của Windows" : "Liên kết từ Zalo, Outlook, Word sẽ mở trong Deskway. Windows sẽ hỏi bạn chọn Deskway",
     db.is_default ? `<span class="tag">Đang dùng</span>` : `<button class="btn" data-open="default_browser">Đặt làm mặc định</button>`);
-  return sec("general", "Chung", "", `<div class="card">
-    ${dbRow}
-    ${row("Giao diện", "Theo Windows sẽ tự đổi sáng tối cùng hệ thống", seg("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]]))}
-    ${row("Thanh địa chỉ", "Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại", seg("bar_top", [["false", "Trong thanh bên"], ["true", "Trên trang"]]))}
-    ${row("Công cụ tìm kiếm", "Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh", sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]]))}
-    ${row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions"))}
-    ${row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session"))}
-    ${row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login"))}
-    ${row("Thanh lệnh nổi giữa màn hình", "Khi thanh bên thu gọn, Ctrl+L và Ctrl+T mở ô lệnh ở giữa, như Zen", sw("floating_bar"))}
-    ${row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent"))}
-    ${row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back"))}
-    ${row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right"))}
-    ${row("Tự chỉnh giao diện (CSS)", "Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ", "")}
-    <textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>
-    ${row("Phím xem nhanh liên kết", "Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được", seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]]))}
-    ${row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance"))}
-    ${row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window"))}
-    ${row("Thanh bên chỉ còn biểu tượng", "Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ", sw("sidebar_icons"))}
-    ${row("Thu thanh bên khi chia màn hình hẹp", "Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại", sw("split_fold"))}
-    ${row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip"))}
-    ${row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact"))}
-    ${row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`)}
-  </div>`);
+  // Mỗi dòng có tên, để hai theme xếp cùng một bộ dòng theo hai cách (Calm Workspace gom theo việc muốn làm).
+  return {
+    db: dbRow,
+    look: lookRow(),
+    theme: row(calm() ? "Sáng hay tối" : "Giao diện", "Theo Windows sẽ tự đổi sáng tối cùng hệ thống", seg("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]])),
+    bar_top: row("Thanh địa chỉ", "Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại", seg("bar_top", [["false", "Trong thanh bên"], ["true", "Trên trang"]])),
+    search: row("Công cụ tìm kiếm", "Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh", sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])),
+    suggest: row("Gợi ý tìm kiếm", "Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)", sw("search_suggestions")),
+    restore: row("Mở lại các tab lần trước", "Tab mở lại ở trạng thái ngủ, bấm vào mới tải", sw("restore_session")),
+    login: row("Mở cùng Windows", "Deskway tự mở khi bạn đăng nhập Windows", sw("launch_on_login")),
+    floating: row("Thanh lệnh nổi giữa màn hình", "Khi thanh bên thu gọn, Ctrl+L và Ctrl+T mở ô lệnh ở giữa, như Zen", sw("floating_bar")),
+    ctrl_tab: row("Ctrl+Tab theo lần dùng gần nhất", "Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách", sw("ctrl_tab_recent")),
+    close_back: row("Lùi hết trang thì đóng tab", "Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ", sw("close_on_back")),
+    right: row("Thanh bên bên phải", "Đặt thanh bên ở mép phải cửa sổ", sw("sidebar_right")),
+    css: row("Tự chỉnh giao diện (CSS)", "Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ", "") +
+      `<textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>`,
+    glance_key: row("Phím xem nhanh liên kết", "Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được", seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
+    pinned_glance: row("Liên kết từ tab ghim mở bằng Glance", "Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên", sw("pinned_glance")),
+    little: row("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ", "Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên", sw("little_window")),
+    icons: row("Thanh bên chỉ còn biểu tượng", "Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ", sw("sidebar_icons")),
+    fold: row("Thu thanh bên khi chia màn hình hẹp", "Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại", sw("split_fold")),
+    pip: row("Video tự nổi khi rời tab", "Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về", sw("auto_pip")),
+    compact: row("Thanh bên thu gọn", "Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S", sw("compact")),
+    width: row("Độ rộng thanh bên", `Kéo mép phải thanh bên để chỉnh. Đang là <span class="num">${st.sidebar_width}</span> px`, `<button class="btn quiet" data-set='{"sidebar_width":264}'>Về mặc định</button>`),
+  };
 }
+// Frost: như trước nay, mọi dòng chung một mục.
+function general() {
+  const r = rows();
+  return sec("general", "Chung", "", card(Object.values(r)));
+}
+const card = (list) => `<div class="card">${list.join("")}</div>`;
+// Calm Workspace: chia theo việc người dùng muốn làm.
+function calmGeneral() { const r = rows(); return sec("general", "Chung", "", card([r.db, r.search, r.login])); }
+function calmLook() { const r = rows(); return sec("look", "Giao diện", "", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css])); }
+function calmTabs() {
+  const r = rows();
+  return memory("Tab và không gian", card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip]));
+}
+function calmDownloads() { return sec("downloads", "Tải xuống", "", card([SAFE_DL_ROW()])); }
 
-function memory() {
+function memory(title = "Tab và bộ nhớ", more = "") {
   const s = S.stats || { tabs: 0, awake: 0, cold: 0 };
   const sleeping = Math.max(0, s.tabs - s.awake), awake = Math.max(0, s.awake - (s.cold || 0));
   const pct = (n) => (s.tabs ? (n / s.tabs) * 100 : 0).toFixed(1);
-  return sec("memory", "Tab và bộ nhớ", "Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại).", `
+  return sec("memory", title, "Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại).", `
     <div class="card"><div class="row" style="display:block">
       <div class="txt"><b><span class="num">${s.tabs}</span> tab đang có</b></div>
       <div class="meter"><i class="a" style="width:${pct(awake)}%"></i><i class="c" style="width:${pct(s.cold || 0)}%"></i></div>
@@ -88,22 +127,24 @@ function memory() {
     </div></div>
     <div class="card">
       ${row("Nén tab ẩn sau", "Tab không xem được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ", sel("cold_seconds", [[10, "10 giây"], [30, "30 giây"], [120, "2 phút"], [600, "10 phút"], [0, "Tắt"]]))}
-      ${row("Tab nóng lạnh", "Chấm cam cho tab đang dùng, nhạt dần khi để yên, lớp băng cho tab ngủ; dải RAM ở chân thanh bên", sw("tab_temps"))}
+      ${calm() ? row("Dòng RAM ở chân thanh bên", "RAM các tab đang giữ và số tab đang ngủ. Bấm vào để xem từng tab", sw("tab_temps"))
+        : row("Tab nóng lạnh", "Chấm cam cho tab đang dùng, nhạt dần khi để yên, lớp băng cho tab ngủ; dải RAM ở chân thanh bên", sw("tab_temps"))}
       ${row("Cho tab ngủ sau", "Tab ngủ không còn tiến trình nào", sel("sleep_minutes", [[5, "5 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [240, "4 giờ"], [0, "Không bao giờ"]]))}
       ${row("Số tab chạy cùng lúc", "Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính", sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, "Không giới hạn"]]))}
       ${row("Tự lưu trữ tab lâu không dùng", `Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ <span class="num">${S.archived || 0}</span> tab`, sel("archive_hours", [[0, "Tắt"], [12, "12 giờ"], [24, "1 ngày"], [168, "7 ngày"], [720, "30 ngày"]]))}
       ${row("Chế độ bộ nhớ", "Tiết kiệm thu nhỏ bộ nhớ đệm của Chromium. Cần mở lại Deskway", sel("memory_mode", [["balanced", "Cân bằng"], ["saver", "Tiết kiệm"]]))}
-    </div>`);
+    </div>${more}`);
 }
 
 function adblock() {
   const st = S.settings;
   const allowed = st.allow_sites || [];
   const zapped = Object.entries(st.zapped || {});
-  return sec("adblock", "Chặn quảng cáo", `Đã chặn <span class="num">${(S.adblock && S.adblock.total) || 0}</span> yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.`, `
+  return sec("adblock", calm() ? "Riêng tư" : "Chặn quảng cáo", `Đã chặn <span class="num">${(S.adblock && S.adblock.total) || 0}</span> yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.`, `
     <div class="card">
       ${row("Chặn quảng cáo và theo dõi", "Danh sách EasyList, EasyPrivacy, uBlock và ABPVN cho trang Việt", sw("adblock"))}
       ${row("SponsorBlock trên YouTube", "Tự bỏ qua đoạn tài trợ, tự quảng cáo và lời kêu gọi đăng ký, theo dữ liệu cộng đồng sponsor.ajay.app", sw("sponsorblock"))}
+      ${calm() ? rows().suggest : ""}
     </div>
     ${allowed.length ? `<div class="card">${allowed.map((h, i) => row(esc(h), "Đang tắt chặn quảng cáo", `<button class="btn quiet" data-allow-rm="${i}">Bật lại</button>`)).join("")}</div>` : ""}
     ${zapped.length ? `<div class="card">${zapped.map(([h, l]) => row(esc(h), `<span class="num">${l.length}</span> phần tử đã ẩn`, `<button class="btn quiet" data-unzap="${esc(h)}">Hiện lại</button>`)).join("")}</div>` : ""}
@@ -251,10 +292,13 @@ function render() {
   if (!S) return;
   const t = S.settings.theme;
   document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
+  setLook(S.settings.look, () => { renderNav(); render(); });
   const main = $("#main");
   const scroll = main.scrollTop;
   const focus = document.activeElement && document.activeElement.id;
-  main.innerHTML = general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys();
+  main.innerHTML = calm()
+    ? calmGeneral() + calmLook() + calmTabs() + adblock() + safetySection() + passwords() + calmDownloads() + keys() + panels() + extensions() + importSec() + update()
+    : general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys();
   main.scrollTop = scroll;
   if (focus && focus !== "q" && $("#" + focus)) $("#" + focus).focus();
   $("#ver").textContent = S.update && S.update.version ? "Deskway " + S.update.version : "";
@@ -263,7 +307,7 @@ function render() {
 }
 
 function renderNav() {
-  $("#nav").innerHTML = NAV.map(([id, label, icon]) => `<a href="#${id}" data-nav="${id}"><svg viewBox="0 0 24 24">${icon}</svg>${label}</a>`).join("");
+  $("#nav").innerHTML = nav().map(([id, label, icon]) => `<a href="#${id}" data-nav="${id}"><svg viewBox="0 0 24 24">${icon}</svg>${label}</a>`).join("");
 }
 
 function applyQuery() {
@@ -284,12 +328,12 @@ function applyQuery() {
 
 function navState() {
   const main = $("#main");
-  let cur = NAV[0][0];
-  for (const [id] of NAV) {
+  let cur = nav()[0][0];
+  for (const [id] of nav()) {
     const el = $("#" + id);
     if (el && !el.classList.contains("hide") && el.offsetTop - main.scrollTop <= 80) cur = id;
   }
-  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = [...NAV].reverse().find(([id]) => !$("#" + id).classList.contains("hide"))[0];
+  if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = [...nav()].reverse().find(([id]) => !$("#" + id).classList.contains("hide"))[0];
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === cur));
 }
 
@@ -317,6 +361,7 @@ $("#nav").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const at = (sel) => e.target.closest(sel);
   let el;
+  if ((el = at("[data-look-pick]"))) return send({ cmd: "settings", patch: { look: el.dataset.lookPick } });
   if ((el = at("[data-seg]"))) { const v = el.dataset.v; return send({ cmd: "settings", patch: { [el.dataset.seg]: v === "true" ? true : v === "false" ? false : v } }); }
   if ((el = at("[data-seg]"))) return send({ cmd: "settings", patch: { [el.dataset.seg]: el.dataset.v } });
   if ((el = at("[data-set]"))) return send({ cmd: "settings", patch: JSON.parse(el.dataset.set) });
@@ -382,7 +427,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
+  S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

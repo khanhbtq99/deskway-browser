@@ -54,6 +54,7 @@
   .hint { margin-top: 36px; font-size: 13px; color: var(--mute); display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
   .hint kbd { margin-right: 6px; }
 </style>
+<script src="look.js" data-calm="calm-newtab.css"></script>
 </head>
 <body>
 <div class="wrap">
@@ -66,6 +67,7 @@
   </form>
   <div class="tiles" id="tiles"></div>
   <div class="rec" id="rec"></div>
+  <div class="stat" id="stat" hidden></div>
   <div class="hint">
     <span><kbd>Ctrl T</kbd>tab mới</span>
     <span><kbd>Ctrl Shift D</kbd>chia đôi</span>
@@ -94,6 +96,7 @@
   // Dữ liệu từ thanh bên: Deskway gửi thẳng vào trang (__dwNt) khi trang tải xong; localStorage chỉ để hiện ngay.
   function draw(nt) {
     nt = nt || {};
+    setLook(nt.look, () => draw(nt));
     const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     document.getElementById("tiles").innerHTML = (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {
@@ -104,11 +107,19 @@
       return `<a class="tile" href="${esc(p.url)}" title="${esc(p.title)}"><i>${icon}</i><span>${esc(label)}</span></a>`;
     }).join("");
     // Tab dùng gần đây: bấm là chuyển sang tab đó (Deskway bắt địa chỉ ?go= và đóng tab mới này).
-    const rec = (nt.recent || []).map((r) => {
+    const row = (r) => {
       const ic = r.favicon ? `<img src="${esc(r.favicon)}" alt="" onerror="this.outerHTML='<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>'">` : `<b>${esc((r.title || "?").charAt(0).toUpperCase())}</b>`;
-      return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping ? "đang ngủ · " : ""}${ago(r.at)}</em></a>`;
-    }).join("");
-    document.getElementById("rec").innerHTML = rec ? `<h4>Tab dùng gần đây</h4>${rec}` : "";
+      return `<a class="${r.sleeping ? "zz" : ""}" href="newtab.html?go=${r.id}" title="${esc(r.url)}">${ic}<span>${esc(r.title || r.url)}</span><em>${r.sleeping && !calm() ? "đang ngủ · " : ""}${ago(r.at)}</em></a>`;
+    };
+    const rec = (nt.recent || []).map(row).join("");
+    // Calm Workspace: tab đang ngủ đứng riêng một cột để mở lại, và một dòng trạng thái ở cuối trang.
+    const zz = (nt.asleep || []).map(row).join("");
+    const col = (title, list) => (list ? `<section><h4>${title}</h4>${list}</section>` : "");
+    document.getElementById("rec").innerHTML = calm() ? col("Tab dùng gần đây", rec) + col("Tab đang ngủ, bấm để mở lại", zz)
+      : rec ? `<h4>Tab dùng gần đây</h4>${rec}` : "";
+    const st = document.getElementById("stat"), s = nt.stat;
+    st.hidden = !(calm() && s);
+    if (s) st.textContent = [`${s.awake} tab đang mở`, s.asleep && `${s.asleep} tab ngủ`, s.mb && `RAM ${s.mb} MB`].filter(Boolean).join(" · ");
   }
   window.__dwNt = draw;
   let saved = {};

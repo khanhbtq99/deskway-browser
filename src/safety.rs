@@ -360,7 +360,7 @@ fn enc(v: &str) -> String {
     url::form_urlencoded::byte_serialize(v.as_bytes()).collect()
 }
 
-pub fn page_url(url: &str, why: &Why, theme: &str) -> String {
+pub fn page_url(url: &str, why: &Why, theme: &str, look: &str) -> String {
     let (k, name, real) = match why {
         Why::List => ("list", "", ""),
         Why::Vietnam => ("vn", "", ""),
@@ -368,7 +368,7 @@ pub fn page_url(url: &str, why: &Why, theme: &str) -> String {
         Why::Government(r) => ("gov", "", *r),
         Why::Test => ("thu", "", ""),
     };
-    format!("{}?u={}&k={k}&n={}&o={}&t={}&d={}", page_base(), enc(url), enc(name), enc(real), enc(theme), enc(&site_of(url).unwrap_or_default()))
+    format!("{}?u={}&k={k}&n={}&o={}&t={}&l={}&d={}", page_base(), enc(url), enc(name), enc(real), enc(theme), enc(look), enc(&site_of(url).unwrap_or_default()))
 }
 
 fn page_params(page: &str) -> Option<Vec<(String, String)>> {

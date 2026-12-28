@@ -51,8 +51,9 @@ fn mouse_held() -> bool {
 }
 
 /// Ảnh khung xem trước khi kéo tab vào trang: nền xanh nhạt trong suốt, viền xanh, góc bo.
-fn drop_preview_png(w: u32, h: u32) -> Vec<u8> {
-    let (r, g, b) = (0x4c, 0x7d, 0xff);
+/// `calm`: màu nhấn của Calm Workspace; `hint`: thêm nhãn "Thả để chia đôi" ở giữa vùng.
+fn drop_preview_png(w: u32, h: u32, calm: bool, hint: bool) -> Vec<u8> {
+    let (r, g, b) = if calm { (0x3a, 0x63, 0xc9) } else { (0x4c, 0x7d, 0xff) };
     let rad = 12.0f32;
     let mut img = image::RgbaImage::new(w.max(1), h.max(1));
     let (fw, fh) = (w as f32, h as f32);
@@ -70,6 +71,14 @@ fn drop_preview_png(w: u32, h: u32) -> Vec<u8> {
             let border = d > rad - 2.5 || edge < 2.5;
             let a = if border { 220.0 } else { 46.0 } * inside;
             img.put_pixel(x, y, image::Rgba([r, g, b, a as u8]));
+        }
+    }
+    if calm && hint {
+        if let Ok(label) = image::load_from_memory(include_bytes!("../assets/theme/drop-hint.png")) {
+            let (lw, lh) = (label.width(), label.height());
+            if lw + 16 < w && lh + 16 < h {
+                image::imageops::overlay(&mut img, &label.to_rgba8(), ((w - lw) / 2) as i64, ((h - lh) / 2) as i64);
+            }
         }
     }
     let mut out = Vec::new();
@@ -216,6 +225,20 @@ const CARD_GAP: i32 = 8;
 const HOVER_STRIP: i32 = 14;
 /// Bán kính bo góc khung trang (px ở tỉ lệ 1x).
 const CORNER_R: i32 = 8;
+/// Bán kính của Calm Workspace.
+const CORNER_R_CALM: i32 = 12;
+
+/// Một lớp nổi ở viền khung trang.
+struct Corner {
+    /// 0..3: góc trên trái, trên phải, dưới trái, dưới phải. 4..7: cạnh trên, dưới, trái, phải của viền trang đang tập trung.
+    kind: u8,
+    /// Màu nền quanh trang và bán kính lúc tạo; khác hiện tại thì phải tạo lại.
+    rgb: u32,
+    radius: i32,
+    /// Màu viền trang đang tập trung (Calm Workspace, khi chia màn hình); 0 là không viền.
+    ring: u32,
+    oc: OverlayController,
+}
 
 /// Mã điền một lần (không để lại hàm trên trang). `new_pw`: điền mật khẩu mới vào các ô mật khẩu (trang đăng ký).
 fn fill_js(user: &str, pass: &str, new_pw: bool) -> String {
@@ -248,27 +271,40 @@ fn strong_password() -> String {
     p
 }
 
+/// Màu nền này là của giao diện tối?
+fn is_dark(rgb: u32) -> bool {
+    ((rgb >> 16) & 255) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 < 128_000
+}
+
 /// Ảnh một góc bo: phần ngoài cung tròn tô màu nền, phần trong trong suốt, khử răng cưa 4x4 mẫu mỗi điểm.
 /// Góc: 0 trên trái, 1 trên phải, 2 dưới trái, 3 dưới phải.
-fn corner_png(rgb: u32, corner: u8, px: u32) -> Vec<u8> {
+/// `ring` khác 0: thêm một nét màu đó dày `line` điểm ảnh, sát phía trong cung.
+fn corner_png(rgb: u32, corner: u8, px: u32, ring: u32, line: u32) -> Vec<u8> {
     let r = px as f32;
     let (cx, cy) = match corner { 0 => (r, r), 1 => (0.0, r), 2 => (r, 0.0), _ => (0.0, 0.0) };
-    let (cr, cg, cb) = (((rgb >> 16) & 255) as u8, ((rgb >> 8) & 255) as u8, (rgb & 255) as u8);
+    let ch = |c: u32| [(c >> 16) & 255, (c >> 8) & 255, c & 255];
+    let (bg, rc) = (ch(rgb), ch(ring));
+    let inner = (r - line as f32).max(0.0);
     let mut img = image::RgbaImage::new(px, px);
     const SS: u32 = 4;
     for y in 0..px {
         for x in 0..px {
-            let mut out = 0u32;
+            let (mut out, mut on) = (0u32, 0u32);
             for sy in 0..SS {
                 for sx in 0..SS {
                     let fx = x as f32 + (sx as f32 + 0.5) / SS as f32;
                     let fy = y as f32 + (sy as f32 + 0.5) / SS as f32;
-                    if (fx - cx).powi(2) + (fy - cy).powi(2) > r * r {
+                    let d = (fx - cx).powi(2) + (fy - cy).powi(2);
+                    if d > r * r {
                         out += 1;
+                    } else if ring != 0 && d > inner * inner {
+                        on += 1;
                     }
                 }
             }
-            img.put_pixel(x, y, image::Rgba([cr, cg, cb, (out * 255 / (SS * SS)) as u8]));
+            let n = (out + on).max(1);
+            let mix = |i: usize| if on == 0 { bg[i] as u8 } else { ((bg[i] * out + rc[i] * on) / n) as u8 };
+            img.put_pixel(x, y, image::Rgba([mix(0), mix(1), mix(2), ((out + on) * 255 / (SS * SS)) as u8]));
         }
     }
     let mut buf = std::io::Cursor::new(Vec::new());
@@ -479,8 +515,8 @@ pub struct Shell {
     sidebar_ctrl: Option<OverlayController>,
     content: Option<Panel>,
     /// Góc bo của khung trang: lớp nổi nhỏ ở bốn góc mỗi trang, vẽ phần ngoài cung tròn bằng màu nền
-    /// (trang Chromium là một lớp riêng, không bo bằng CSS được). (góc 0..3, màu, lớp nổi)
-    corners: Vec<(u8, u32, OverlayController)>,
+    /// (trang Chromium là một lớp riêng, không bo bằng CSS được).
+    corners: Vec<Corner>,
     corners_dead: Vec<OverlayController>,
     corner_build_pending: bool,
     corner_build_now: bool,
@@ -634,7 +670,7 @@ struct WinCtx {
     sidebar: Option<BrowserView>,
     sidebar_ctrl: Option<OverlayController>,
     content: Option<Panel>,
-    corners: Vec<(u8, u32, OverlayController)>,
+    corners: Vec<Corner>,
     slot: Option<Panel>,
     drag_regions: Vec<DraggableRegion>,
     content_layout: Option<BoxLayout>,
@@ -2127,28 +2163,51 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     fn place_corners(&mut self, visible: &[TabId]) {
         let Some(w) = self.window.clone() else { return };
         let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar;
-        let mut want: Vec<(u8, Rect)> = vec![];
+        let calm = self.settings.look == "calm";
+        let radius = if calm { CORNER_R_CALM } else { CORNER_R };
+        let rgb = self.chrome_rgb;
+        // Calm Workspace, đang chia màn hình: trang đang tập trung có viền nhấn 1 px. Có khung nào khác nổi trên trang
+        // (thẻ xin quyền, menu, xem nhanh, bảng web) thì thôi, để viền không vẽ đè lên khung đó.
+        let focused = if calm
+            && visible.len() > 1
+            && self.peek_view.is_none()
+            && self.panel_open.is_none()
+            && !self.pops.iter().any(|p| p.shown && p.name != "dw-top" && p.name != "dw-div")
+        {
+            self.session.active_tab()
+        } else {
+            None
+        };
+        let ring_color = if is_dark(rgb) { 0xFF86A6F0u32 } else { 0xFF3A63C9u32 };
+        let mut want: Vec<(u8, u32, Rect)> = vec![];
         if !hide_all {
             for t in visible {
                 let Some(view) = self.live.get(t) else { continue };
                 let v = View::from(view);
                 let b = v.bounds();
-                if b.width < 4 * CORNER_R || b.height < 4 * CORNER_R {
+                if b.width < 4 * radius || b.height < 4 * radius {
                     continue;
                 }
                 let o = Self::view_origin_in_window(&w, &v);
-                let (x0, y0, x1, y1) = (o.x, o.y, o.x + b.width - CORNER_R, o.y + b.height - CORNER_R);
+                let (x0, y0, x1, y1) = (o.x, o.y, o.x + b.width - radius, o.y + b.height - radius);
+                let ring = if focused == Some(*t) { ring_color } else { 0 };
                 for (k, x, y) in [(0u8, x0, y0), (1, x1, y0), (2, x0, y1), (3, x1, y1)] {
-                    want.push((k, Rect { x, y, width: CORNER_R, height: CORNER_R }));
+                    want.push((k, ring, Rect { x, y, width: radius, height: radius }));
+                }
+                if ring != 0 {
+                    let (len_x, len_y) = (b.width - 2 * radius, b.height - 2 * radius);
+                    want.push((4, ring, Rect { x: x0 + radius, y: y0, width: len_x, height: 1 }));
+                    want.push((5, ring, Rect { x: x0 + radius, y: o.y + b.height - 1, width: len_x, height: 1 }));
+                    want.push((6, ring, Rect { x: x0, y: y0 + radius, width: 1, height: len_y }));
+                    want.push((7, ring, Rect { x: o.x + b.width - 1, y: y0 + radius, width: 1, height: len_y }));
                 }
             }
         }
-        let rgb = self.chrome_rgb;
-        // Bỏ lớp nổi khác màu nền (đổi giao diện sáng tối) để tạo lại với ảnh đúng màu.
+        // Bỏ lớp nổi khác màu nền hay khác bán kính (đổi sáng tối, đổi theme) để tạo lại với ảnh đúng.
         // Hàm này có thể chạy giữa lúc Chromium đang xếp bố cục (on_layout_changed); gỡ lớp nổi lúc đó
         // làm Chromium dừng hẳn (CHECK trong View::DoRemoveChildView). Nên chỉ ẩn, gỡ ở lượt sau.
-        if self.corners.iter().any(|(_, c, _)| *c != rgb) {
-            for (_, _, oc) in self.corners.drain(..) {
+        if self.corners.iter().any(|c| c.rgb != rgb || c.radius != radius) {
+            for Corner { oc, .. } in self.corners.drain(..) {
                 if oc.is_visible() != 0 {
                     oc.set_visible(0);
                 }
@@ -2157,17 +2216,30 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             self.schedule_corner_build();
         }
         let mut used = vec![false; self.corners.len()];
-        for (k, r) in want {
-            let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].0 == k) {
+        for (k, ring, r) in want {
+            let idx = match (0..self.corners.len()).find(|i| !used[*i] && self.corners[*i].kind == k && self.corners[*i].ring == ring) {
                 Some(i) => i,
                 None => {
                     if !self.corner_build_now {
                         self.schedule_corner_build();
                         continue;
                     }
+                    if k >= 4 {
+                        // Cạnh của viền: một tấm màu mảnh, đặt lại cỡ được nên không phải tạo lại khi kéo vách chia.
+                        let Some(line) = panel_create(None) else { continue };
+                        line.set_background_color(ring);
+                        let mut lv = View::from(&line);
+                        let Some(oc) = w.add_overlay_view(Some(&mut lv), DockingMode::CUSTOM, 0) else { continue };
+                        self.corners.push(Corner { kind: k, rgb, radius, ring, oc });
+                        used.push(true);
+                        let oc = &self.corners[self.corners.len() - 1].oc;
+                        oc.set_bounds(Some(&r));
+                        oc.set_visible(1);
+                        continue;
+                    }
                     let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(k)), Some(&cs(""))) else { continue };
-                    let png1 = corner_png(rgb, k, CORNER_R as u32);
-                    let png2 = corner_png(rgb, k, 2 * CORNER_R as u32);
+                    let png1 = corner_png(rgb, k, radius as u32, ring, 1);
+                    let png2 = corner_png(rgb, k, 2 * radius as u32, ring, 2);
                     if let Some(img) = image_create() {
                         img.add_png(1.0, Some(&png1));
                         img.add_png(2.0, Some(&png2));
@@ -2177,20 +2249,20 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                         }
                     }
                     btn.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
-                    btn.set_minimum_size(Some(&Size { width: CORNER_R, height: CORNER_R }));
-                    btn.set_maximum_size(Some(&Size { width: CORNER_R, height: CORNER_R }));
+                    btn.set_minimum_size(Some(&Size { width: radius, height: radius }));
+                    btn.set_maximum_size(Some(&Size { width: radius, height: radius }));
                     btn.set_ink_drop_enabled(0);
                     btn.set_focusable(0);
                     btn.set_background_color(0x00000000);
                     let mut bv = View::from(&btn);
                     let Some(oc) = w.add_overlay_view(Some(&mut bv), DockingMode::CUSTOM, 0) else { continue };
-                    self.corners.push((k, rgb, oc));
+                    self.corners.push(Corner { kind: k, rgb, radius, ring, oc });
                     used.push(false);
                     self.corners.len() - 1
                 }
             };
             used[idx] = true;
-            let oc = &self.corners[idx].2;
+            let oc = &self.corners[idx].oc;
             let cur = oc.bounds();
             if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
                 oc.set_bounds(Some(&r));
@@ -2199,7 +2271,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 oc.set_visible(1);
             }
         }
-        for (i, (_, _, oc)) in self.corners.iter().enumerate() {
+        for (i, Corner { oc, .. }) in self.corners.iter().enumerate() {
             if !used[i] && oc.is_visible() != 0 {
                 oc.set_visible(0);
             }
@@ -2208,9 +2280,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             let list: Vec<String> = self
                 .corners
                 .iter()
-                .map(|(k, _, oc)| {
-                    let b = oc.bounds();
-                    format!("{k}:{},{} {}x{} hien={}", b.x, b.y, b.width, b.height, oc.is_visible())
+                .map(|c| {
+                    let (k, b) = (c.kind, c.oc.bounds());
+                    format!("{k}:{},{} {}x{} hien={}{}", b.x, b.y, b.width, b.height, c.oc.is_visible(), if c.ring != 0 { " vien" } else { "" })
                 })
                 .collect();
             let _ = std::fs::write(
@@ -2878,7 +2950,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 oc.destroy();
             }
             let Some(btn) = label_button_create(Some(&mut handlers::CornerButton::new(9)), Some(&cs(""))) else { return };
-            let png = drop_preview_png(r.width.max(1) as u32, r.height.max(1) as u32);
+            // Nhãn chỉ đúng khi thả ra hai trang; đang chia sẵn thì thả là thêm một ô.
+            let png = drop_preview_png(r.width.max(1) as u32, r.height.max(1) as u32, self.settings.look == "calm", self.split.is_empty());
             if let Some(img) = image_create() {
                 img.add_png(1.0, Some(&png));
                 let mut img = Some(img);
@@ -4746,6 +4819,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let r = self.drag_regions.clone();
                     self.set_drag_regions(id, r);
                 }
+                if before.look != self.settings.look {
+                    // Ảnh vùng thả thuộc theme cũ thì bỏ; góc bo và viền trang đặt lại ở mọi cửa sổ.
+                    if let Some((oc, _, _)) = self.drag_preview.take() {
+                        oc.destroy();
+                    }
+                    self.regrid();
+                }
                 if before.keys != self.settings.keys {
                     for (_, c) in &self.wins {
                         if let Some(w) = &c.window {
@@ -4971,6 +5051,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if p.ctrl.is_visible() == 0 {
                         p.ctrl.set_visible(1);
                     }
+                }
+                if show != was_shown && self.settings.look == "calm" && self.split.len() > 1 {
+                    let v = self.visible_tabs();
+                    self.place_corners(&v);
                 }
                 if show && focus {
                     self.pops[i].view.request_focus();
@@ -5840,6 +5924,39 @@ mod tests {
         assert!(!super::is_ui_page("https://example.com/sidebar.html", sb));
         assert!(!super::is_ui_page(sb, ""));
         assert!(super::is_ui_page("file:///C:/Users/k/AppData/Local/Deskway/ui/library.html", sb));
+    }
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+
+    fn px(png: &[u8], x: u32, y: u32) -> [u8; 4] {
+        image::load_from_memory(png).unwrap().to_rgba8().get_pixel(x, y).0
+    }
+
+    #[test]
+    fn frost_corner_has_no_ring() {
+        let p = corner_png(0xFFECEDF1, 0, 8, 0, 1);
+        assert_eq!(px(&p, 0, 0), [0xEC, 0xED, 0xF1, 255]); // ngoài cung: màu nền
+        assert_eq!(px(&p, 7, 7)[3], 0); // trong cung: trong suốt
+    }
+
+    #[test]
+    fn calm_corner_ring_meets_the_edges() {
+        // Góc trên trái: nét viền chạm hai đầu ảnh, nơi hai cạnh thẳng bắt đầu.
+        let p = corner_png(0xFFECEEF2, 0, 12, 0xFF3A63C9, 1);
+        assert_eq!(px(&p, 0, 0), [0xEC, 0xEE, 0xF2, 255]);
+        assert!(px(&p, 11, 0)[2] > 0xB0 && px(&p, 11, 0)[0] < 0x50 && px(&p, 11, 0)[3] > 200);
+        assert!(px(&p, 0, 11)[0] < 0x50 && px(&p, 0, 11)[3] > 200);
+        assert_eq!(px(&p, 11, 11)[3], 0);
+    }
+
+    #[test]
+    fn drop_hint_only_in_calm() {
+        let mid = |calm, hint| { let p = drop_preview_png(400, 300, calm, hint); px(&p, 140, 150)[3] };
+        assert_eq!(mid(true, true), 255);
+        assert!(mid(true, false) < 60 && mid(false, true) < 60);
     }
 }
 

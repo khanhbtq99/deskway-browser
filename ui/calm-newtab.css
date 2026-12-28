@@ -1,0 +1,34 @@
+/* Theme "Calm Workspace" cho trang tab mới: một bàn làm việc yên. Ô tìm lớn, trang hay dùng dạng thẻ nhỏ,
+   tab vừa dùng và tab đang ngủ, một dòng trạng thái ở cuối. Chỉ được nạp khi đang chọn theme này. */
+:root {
+  --bg: #ffffff; --surf: #f4f5f8; --tile: #e9ebf0; --line: rgba(20, 24, 40, .10);
+  --ink: #171a21; --ink-2: #4d525e; --mute: #636874; --acc: #3a63c9;
+}
+:root[data-theme="dark"] {
+  --bg: #1c1d22; --surf: #23252b; --tile: #2e3037; --line: rgba(235, 238, 245, .09);
+  --ink: #eceef3; --ink-2: #a8acb8; --mute: #8c919e; --acc: #86a6f0;
+}
+body { font-size: 14px; line-height: 20px; }
+.wrap { width: min(720px, 88vw); min-height: 100vh; box-sizing: border-box; padding: 13vh 0 24px; align-items: stretch; }
+.clock { font: 600 22px/28px "Inter Variable", "Segoe UI", sans-serif; letter-spacing: 0; }
+.date { margin: 0 0 20px; }
+form { height: 56px; border-radius: 14px; padding: 0 18px; background: var(--surf); box-shadow: inset 0 0 0 1px var(--line); }
+form:focus-within { background: var(--bg); box-shadow: inset 0 0 0 1px var(--acc); }
+input { font-size: 16px; }
+.tiles { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin-top: 16px; }
+.tile { flex-direction: row; gap: 10px; height: 44px; padding: 0 12px; border-radius: 11px; box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; color: var(--ink); transition: background-color .14s; min-width: 0; }
+.tile:hover { background: var(--surf); }
+.tile i, .tile:hover i { width: 20px; height: 20px; border-radius: 0; background: none; box-shadow: none; flex: none; }
+.tile img, .tile b { width: 20px; height: 20px; }
+.tile span { max-width: none; min-width: 0; }
+.rec { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px; margin-top: 32px; }
+.rec:empty { display: none; }
+.rec section { min-width: 0; }
+.rec h4 { margin-bottom: 4px; padding-left: 8px; font-weight: 550; }
+.rec a { height: 38px; border-top: 0; padding: 0 8px; margin: 0; border-radius: 9px; font-size: 13px; }
+.rec a:hover { background: var(--surf); }
+.rec a:hover span { color: inherit; }
+.rec a.zz img { filter: grayscale(.8); opacity: .7; }
+.hint { display: none; }
+.stat { margin-top: auto; padding-top: 32px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+a:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
