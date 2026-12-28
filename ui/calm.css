@@ -236,6 +236,9 @@ svg { stroke-width: 1.6; }
 .icons .tab, .icons .island .tab { padding-left: 0; }
 .icons .space-head.plain { display: none !important; }
 .icons .spn { display: none; }
+/* Cột chỉ còn biểu tượng: nhiều tab thì cuộn, nhưng không chừa chỗ cho thanh cuộn để biểu tượng thẳng hàng với ứng dụng ghim. */
+.icons .list { scrollbar-width: none; }
+.icons .list::-webkit-scrollbar { width: 0; }
 .icons .sp.active { width: 32px; padding: 0; justify-content: center; }
 .icons .foot { flex-wrap: nowrap; }
 .icons .spaces { flex: none; }
