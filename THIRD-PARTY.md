@@ -9,6 +9,7 @@ Mã của Deskway theo giấy phép MIT (LICENSE). Các phần dưới đây gi�
 | Bản dựng CEF của vetra-browser/cef-builds | Bản CEF đóng gói cho Windows, bật giải mã H.264/AAC của Windows | BSD 3 điều (theo CEF và Chromium) | như trên |
 | FFmpeg (trong Chromium) | Giải mã WebM, Opus, VP9... | LGPL 2.1 | như trên |
 | Thư viện Rust | Vỏ Deskway và bộ cập nhật | Chủ yếu MIT, Apache 2.0; adblock (Brave) MPL 2.0 | `licenses/RUST.txt` |
+| Thư viện C++ của Microsoft (`vcruntime140.dll` và các file cùng bộ) | Cần để `Deskway.dll` và bộ cập nhật chạy trên máy chưa cài Visual C++ | Được phép phân phối kèm ứng dụng theo điều khoản Visual Studio (danh sách redist của Microsoft) | Điều khoản Visual Studio của Microsoft |
 | Inter, Space Grotesk, JetBrains Mono | Phông chữ giao diện | SIL OFL 1.1 | `licenses/LICENSE-*.txt` |
 | Skill unslop của Damir Sokolovsky | Hướng dẫn thiết kế, chỉ có trong repo, không có trong gói cài | CC BY 4.0 | `.claude/skills/unslop/LICENSE` |
 

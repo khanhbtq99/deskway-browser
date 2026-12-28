@@ -893,16 +893,17 @@ impl Shell {
         self.build_window(window);
 
         // Chỉ tạo trình duyệt cho tab đang mở; các tab khác ngủ đến khi được bấm.
-        if self.session.active_tab().is_none() {
-            let url = std::env::args()
-                .skip(1)
-                .find(|a| !a.starts_with('-'))
-                .map(|a| to_url(&a, &self.settings))
-                .unwrap_or_else(newtab_url);
-            self.session.open_tab(&url, None, true);
+        // Liên kết bấm từ ứng dụng khác lúc Deskway chưa chạy: mở như khi Deskway đang chạy (relaunch), để
+        // "không gian cho liên kết từ ứng dụng khác" và "cửa sổ nhỏ" vẫn đúng. Trước đây liên kết bị bỏ khi phiên cũ có tab.
+        let arg = std::env::args().skip(1).find(|a| !a.starts_with('-')).filter(|a| !a.trim().is_empty());
+        if self.session.active_tab().is_none() && (arg.is_none() || self.settings.little_window) {
+            self.session.open_tab(&newtab_url(), None, true);
+        }
+        match arg {
+            Some(a) => self.relaunch(a),
+            None => self.show_active(),
         }
         self.last_space = self.session.active_space;
-        self.show_active();
         if std::env::var("DESKWAY_SELFTEST").is_ok() {
             self.selftest_start();
         }

@@ -228,6 +228,19 @@ $h2 = @(Leftovers $prof)
 Check "tắt ngang rồi mở lại: không còn dấu vết trang riêng tư" ($h2.Count -eq 0) "($($h2 -join ' ; '))"
 } catch { Write-Host "THANH dừng phần riêng tư: $_" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+
+# ---------- 5. Liên kết bấm từ ứng dụng khác khi Deskway đang tắt ----------
+try {
+Step "liên kết khi Deskway đang tắt"
+Start-Dw "lien-ket" "$ok/" $null; Start-Sleep 9; Open "$ok/b"; Start-Sleep 3
+$script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null; Start-Sleep 2
+$script:p = Start-Process -PassThru -FilePath $exe -ArgumentList "$ok/c?dw-lien-ket-1" -RedirectStandardError (Join-Path $script:out "stderr2.txt"); Start-Sleep 10
+$st = Until { param($x) (Act $x).url -like "*dw-lien-ket-1*" } 10
+Check "mở liên kết khi Deskway chưa chạy (phiên cũ có tab)" ((Act $st).url -like "*dw-lien-ket-1*") "(tab đang mở: $((Act $st).url))"
+$all = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.url })
+Check "vẫn giữ các tab của phiên cũ" (@($all | Where-Object { $_ -like "$ok/b*" }).Count -ge 1) "($($all -join ' , '))"
+} catch { Write-Host "THANH dừng phần liên kết: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
