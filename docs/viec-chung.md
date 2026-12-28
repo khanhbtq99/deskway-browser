@@ -14,9 +14,16 @@ Mọi PR vào `fix-update`. Bản phát hành được dựng theo đợt, sau k
 
 ### Đổi nền sáng tối trong Cài đặt không được làm sập
 - Ai: Claude
-- Nhánh: r3/theme
-- File: `src/shell.rs` (góc bo khung trang, đổi màu nền), `ui/settings.js` (phần Giao diện), `ci/win-bar.ps1`
+- Nhánh: fix-update (bản sửa đã có trong đợt 2, đang thử thêm trên Windows)
+- File: `src/shell.rs` (góc bo khung trang, đổi màu nền), `ci/win-bar.ps1`, `ci/win-r2-merge.ps1`
 - Xong khi: bấm Sáng, Tối, Theo Windows qua lại nhiều lần ngay trong trang Cài đặt, cả khi đang chia màn hình, có hai cửa sổ, có tab ngủ, trong không gian riêng tư, mà Deskway không tắt.
+
+### Chọn giao diện: Frost và Calm Workspace
+- Ai: Claude
+- Nhánh: r3/theme
+- File: `ui/sidebar.*`, `ui/settings.*`, `ui/newtab.html`, `ui/library.*`, `ui/blocked.html`, `ui/safety.js`, `src/settings.rs`, phần vẽ khung trang trong `src/shell.rs`
+- Nội dung: đặt tên giao diện hiện có là Frost, thêm giao diện thứ hai Calm Workspace, cho chọn trong Cài đặt.
+- Xong khi: cả hai giao diện đúng ở mọi trang của Deskway, nền sáng và tối, đổi qua lại không sập; ghép vào `fix-update` ở đợt sau.
 
 ### Gói AI điều khiển trình duyệt
 - Ai: Claude
@@ -28,6 +35,7 @@ Mọi PR vào `fix-update`. Bản phát hành được dựng theo đợt, sau k
 - Ai: Codex
 - Nhánh: codex/trang-loi
 - File: `ui/error.html` (mới), `src/ui.rs` (nhúng trang), `src/handlers.rs` (chỉ phần xử lý tải trang lỗi, `on_load_error`)
+- Màu và chữ: chép kiểu từ `ui/blocked.html` vào `ui/error.html`, không sửa `ui/blocked.html` (file đó đang thuộc việc chọn giao diện).
 - Nội dung: khi trang không mở được thì hiện trang lỗi tiếng Việt thay cho trang lỗi tiếng Anh của Chromium, cho các trường hợp: mất mạng, tên miền sai hoặc không tồn tại, hết thời gian chờ, lỗi chứng chỉ bảo mật. Mỗi trang nói ngắn chuyện gì xảy ra và người dùng có thể làm gì.
 - Có nút "Thử lại" (tải lại đúng địa chỉ đó).
 - Lỗi chứng chỉ: KHÔNG có nút vào tiếp hay bỏ qua cảnh báo.
@@ -38,18 +46,30 @@ Mọi PR vào `fix-update`. Bản phát hành được dựng theo đợt, sau k
 ## Còn trống
 
 ### Tìm tab đang mở
-- Ai: trống
+- Ai: trống, chờ việc chọn giao diện gộp xong mới nhận (cùng file `ui/sidebar.*`)
 - File: `ui/sidebar.js`, `ui/sidebar.css`, `src/keys.rs` (phím tắt mới)
 - Nội dung: một phím tắt mở ô tìm theo tên và địa chỉ của mọi tab trong mọi không gian (cả tab ngủ), Enter thì chuyển tới tab đó. Không tạo tiến trình mới, không làm thức tab ngủ khi chỉ tìm.
 - Xong khi: tìm được tab ngủ và tab ở không gian khác, phím mũi tên chọn được, Esc đóng.
 
 ### Trợ năng bàn phím cho thanh bên
-- Ai: trống
+- Ai: trống, chờ việc chọn giao diện gộp xong mới nhận (cùng file `ui/sidebar.*`)
 - File: `ui/sidebar.html`, `ui/sidebar.js`, `ui/sidebar.css`
 - Nội dung: mọi nút trong thanh bên có nhãn `aria-label` tiếng Việt; Tab đi qua các nút theo thứ tự hợp lý; vòng sáng khi nút đang nhận bàn phím nhìn rõ ở cả nền sáng và tối.
 - Xong khi: đi hết thanh bên chỉ bằng bàn phím được, không có nút nào thiếu nhãn.
 
 ### Gợi ý một lần cho tính năng mới
-- Ai: trống, làm sau khi có màn chào lần đầu
+- Ai: trống, chờ việc chọn giao diện gộp xong và có màn chào lần đầu mới nhận
 - File: `ui/sidebar.js`, `ui/sidebar.css`, `src/settings.rs` (nhớ gợi ý đã xem)
 - Nội dung: lần đầu dùng chia màn hình, xem nhanh (Shift+click), mặt bàn thì hiện một gợi ý ngắn, đóng rồi thì không hiện lại.
+
+### Kiểm thử cho phần nhập dữ liệu từ trình duyệt khác
+- Ai: trống
+- File: `src/import.rs`, `src/snss.rs` (chỉ thêm kiểm thử trong `#[cfg(test)]`, không đổi cách chạy), file mẫu mới trong `tests/import/`
+- Nội dung: thêm kiểm thử cho việc đọc dấu trang, lịch sử, file phiên và thư mục Arc, gồm cả file hỏng, file rỗng, tên có dấu tiếng Việt. File mẫu phải tự tạo, không lấy dữ liệu thật của ai.
+- Xong khi: `cargo test --release --features dox` qua, có ít nhất một kiểm thử cho mỗi kiểu file; nếu tìm ra lỗi thì ghi trong PR, chưa sửa.
+
+### Kiểm thử cho mô hình tab và phím tắt
+- Ai: trống
+- File: `src/model.rs`, `src/keys.rs` (chỉ thêm kiểm thử trong `#[cfg(test)]`)
+- Nội dung: thêm kiểm thử cho chuyển tab giữa không gian, đảo tab lồng nhau, tab ghim, và việc đổi phím tắt bị trùng.
+- Xong khi: `cargo test --release --features dox` qua; nếu tìm ra lỗi thì ghi trong PR, chưa sửa.
