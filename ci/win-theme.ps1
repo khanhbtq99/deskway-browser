@@ -202,6 +202,8 @@ foreach ($run in @(
   [Q]::MoveWindow($h, 20, 20, [int](760 * $scale), [int](640 * $scale), $true) | Out-Null; Start-Sleep 2; Shot "calm-15-cua-so-hep.jpg"
   [Q]::MoveWindow($h, 20, 20, [int](1400 * $scale), [int](770 * $scale), $true) | Out-Null; Start-Sleep 2
   Ui 'S.downloads=[{id:1,name:"Deskway-Setup.exe",state:"running",received:52428800,total:142606336,speed:4194304,percent:37,path:""},{id:2,name:"bao-cao-thang-12.pdf",state:"done",received:1048576,total:1048576,path:"C:\\Users\\x\\Downloads\\bao-cao-thang-12.pdf"}];panelMode="downloads";$("#panel").hidden=false;renderDownloads()'; Start-Sleep 1; Shot "calm-16-tai-xuong.jpg"; Ui '$("#panel").hidden=true'
+  # --- Bảng web bên cạnh (Zalo, chỉ mở trang đăng nhập) ---
+  Cmd '{"cmd":"panel","index":0}'; Start-Sleep 9; MoveTo 700 60; Shot "calm-17-bang-zalo.jpg"; Cmd '{"cmd":"panel","index":0}'; Start-Sleep 1
   # --- Hai cửa sổ, rồi mở lại vẫn nhớ theme ---
   Cmd '{"cmd":"new_window"}'; Start-Sleep 5
   Check "cửa sổ thứ hai cũng là Calm" ((Note "l2" 'document.documentElement.dataset.look') -eq "calm") "$((Probe).test_notes.l2), cửa sổ: $((Probe).test.windows)"
