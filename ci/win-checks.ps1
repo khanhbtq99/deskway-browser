@@ -4,6 +4,9 @@ function Cmd($line) { Add-Content -Path (Join-Path $out "cmds.jsonl") -Value $li
 function Probe { Remove-Item (Join-Path $out "state.json") -ErrorAction SilentlyContinue; Cmd "probe"; Start-Sleep 1; Get-Content (Join-Path $out "state.json") -Raw -Encoding utf8 | ConvertFrom-Json }
 function TabsOf($st) { $l = @(); foreach ($t in $st.space.pinned) { $l += $t }; foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $l += $it.tab } else { foreach ($t in $it.tabs) { $l += $t } } }; $l }
 $base = "http://127.0.0.1:8770/test-pages"
+# Mỗi phép thử có kết quả mong đợi: in "KIỂM-ĐẠT" hay "KIỂM-SAI", và cuối bài SAI nào cũng làm bài hỏng.
+$script:sai = 0
+function Expect($name, $ok) { if ($ok) { "  KIỂM-ĐẠT $name" } else { $script:sai++; "  KIỂM-SAI $name" } }
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
 
@@ -16,15 +19,24 @@ $st = Probe
 $sp1 = $st.test.active_space
 Cmd ('{"cmd":"space_profile","space":' + $sp1 + ',"own":true}'); Start-Sleep 1
 # Không gian mới chưa có tab nên đang mở tab ghim dùng chung (luôn ở hồ sơ chung): mở tab mới của chính không gian này.
-Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html"}'); Start-Sleep 4
-$st = Probe
-$t1 = (TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title
+Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html"}')
+# Hồ sơ riêng tạo mới trên đĩa nên trang có thể tải chậm: chờ tới 15 giây.
+for ($i = 0; $i -lt 15; $i++) {
+  Start-Sleep 1; $st = Probe
+  $c1 = TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1
+  if ($c1.title -like "cookie:*") { break }
+}
+$t1 = $c1.title
+"KIỂM-1 chi tiết: tab $($c1.id), không gian đang xem $($st.test.active_space) (cần $sp1), đang tải $($c1.loading), ngủ $($c1.sleeping), đang xem $($st.active), địa chỉ $($c1.url)"
+"KIỂM-1 nhật ký: $((Select-String -Path (Join-Path $out 'stderr.txt') -Pattern 'Space-kg|profile|request_context|deskway-space' | Select-Object -Last 6 | ForEach-Object { $_.Line }) -join ' / ')"
 "KIỂM-1 đăng nhập riêng: tab ở không gian riêng thấy '$t1' (đúng là cookie:trong); thư mục hồ sơ có trên đĩa: $(Test-Path (Join-Path $env:DESKWAY_PROFILE "User Data\Space-kg$sp1"))"
+Expect "1 đăng nhập riêng: không thấy cookie của không gian thường" ($t1 -like "*cookie:trong")
 Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
 Cmd ('{"cmd":"go","text":"' + $base + '/cookie.html"}'); Start-Sleep 3
 $st = Probe
 $t0 = (TabsOf $st | Where-Object { $_.url -like "*cookie.html" } | Select-Object -First 1).title
 "KIỂM-1b không gian thường vẫn thấy cookie: '$t0' (đúng là cookie:dw=1)"
+Expect "1b không gian thường vẫn thấy cookie" ($t0 -like "*cookie:dw=1")
 
 # 2. Cho cả không gian ngủ.
 Cmd ('{"cmd":"new","url":"' + $base + '/article.html?k=2"}'); Start-Sleep 2
@@ -33,6 +45,7 @@ $st = Probe; $before = $st.test.live.Count
 Cmd ('{"cmd":"sleep_space","space":' + $sp0 + ',"others":false}'); Start-Sleep 2
 $st = Probe; $after = $st.test.live.Count
 "KIỂM-2 cho không gian ngủ: tab đang chạy $before -> $after"
+Expect "2 cho không gian ngủ" ($after -lt $before)
 
 # 3. Ctrl+lăn chuột trên thanh bên đổi không gian.
 $st = Probe; $a0 = $st.test.active_space
@@ -42,6 +55,7 @@ $st = Probe; $a0 = $st.test.active_space
 [W]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero); Start-Sleep 2
 $st = Probe
 "KIỂM-3 Ctrl+lăn chuột: không gian $a0 -> $($st.test.active_space)"
+Expect "3 Ctrl+lăn chuột đổi không gian" ($st.test.active_space -ne $a0)
 Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
 
 # 4. Phím xem nhanh Alt: Alt+bấm liên kết mở Glance.
@@ -54,6 +68,7 @@ Cmd ('{"cmd":"go","text":"' + $base + '/links.html"}'); Start-Sleep 3
 [W]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero); Start-Sleep 3
 $st = Probe
 "KIỂM-4 Alt+bấm liên kết: khung xem nhanh = '$($st.peek)'"
+Expect "4 Alt+bấm mở xem nhanh" ([bool]$st.peek)
 Shot "kiem-4-alt-xem-nhanh.jpg"
 Cmd '{"cmd":"peek_close"}'
 Cmd '{"cmd":"settings","patch":{"glance_key":"shift"}}'
@@ -68,6 +83,7 @@ if ($pin) {
   Cmd ('{"cmd":"pin_url","tab":' + $pin.id + ',"reset":true}'); Start-Sleep 3
   $st = Probe; $back = ($st.space.pinned | Where-Object { $_.id -eq $pin.id })
   "KIỂM-5 tab ghim: đi sang '$moved', về lại '$($back.url)', trang ghim '$($back.pinUrl)'"
+  Expect "5 tab ghim về trang ghim" ($back.url -eq $back.pinUrl -and $moved -ne $back.url)
 } else { "KIỂM-5 không có tab ghim" }
 
 # 6. Ctrl+Tab theo lần dùng gần nhất.
@@ -80,6 +96,7 @@ if ($ids.Count -ge 3) {
   [System.Windows.Forms.SendKeys]::SendWait("^{TAB}"); Start-Sleep 2
   $st = Probe
   "KIỂM-6 Ctrl+Tab gần nhất: mở lần lượt $($ids -join ','), sau Ctrl+Tab đang ở $($st.active) (đúng là $($ids[1]))"
+  Expect "6 Ctrl+Tab về tab vừa dùng" ("$($st.active)" -eq "$($ids[1])")
 } else { "KIỂM-6 không đủ tab" }
 Cmd '{"cmd":"settings","patch":{"ctrl_tab_recent":false}}'
 
@@ -93,6 +110,7 @@ Cmd '{"cmd":"settings","patch":{"keys":{"new_tab":"Ctrl+Shift+Y"}}}'; Start-Slee
 [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 2.5
 $st = Probe; $n1 = (TabsOf $st).Count
 "KIỂM-7 phím tắt đổi: số tab $n0 -> $n1"
+Expect "7 phím tắt đã đổi mở được tab" ($n1 -eq $n0 + 1)
 Cmd '{"cmd":"settings","patch":{"keys":{}}}'
 Start-Sleep 1
 # 7b. Phím mặc định có Ctrl+Alt (chia lưới Ctrl+Alt+G) có ăn không.
@@ -100,15 +118,18 @@ Start-Sleep 1
 [System.Windows.Forms.SendKeys]::SendWait("^%g"); Start-Sleep 2
 $st = Probe
 "KIỂM-7b Ctrl+Alt+G: chia màn hình = '$($st.split -join ',')', kiểu $($st.splitMode)"
+Expect "7b Ctrl+Alt+G chia màn hình" (@($st.split).Count -ge 2)
 Cmd '{"cmd":"unsplit"}'
 
 # 8. Mở cùng Windows.
 Cmd '{"cmd":"settings","patch":{"launch_on_login":true}}'; Start-Sleep 1
 $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -like "*Deskway*" } | ForEach-Object { "$($_.Name)=$($_.Value)" }
 "KIỂM-8 mở cùng Windows: $run"
+Expect "8 bật mở cùng Windows" ([bool]$run)
 Cmd '{"cmd":"settings","patch":{"launch_on_login":false}}'; Start-Sleep 1
 $run2 = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -like "*Deskway*" }
 "KIỂM-8b tắt lại thì gỡ: $(-not $run2)"
+Expect "8b tắt mở cùng Windows" (-not $run2)
 
 # 9. Gợi ý tìm kiếm khi gõ.
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
@@ -116,6 +137,7 @@ $run2 = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" 
 [System.Windows.Forms.SendKeys]::SendWait("thoi tiet ha"); Start-Sleep 3
 Shot "kiem-9-goi-y-tim-kiem.jpg"
 "KIỂM-9 gợi ý tìm kiếm: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-suggest" | Select-Object -Last 3 | ForEach-Object { $_.Line }) -join ' / ')"
+Expect "9 có gợi ý tìm kiếm" (@(Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-suggest").Count -gt 0)
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 
 # 10. Đổi chỗ trang khi chia màn hình (lệnh mà kéo thả trong thanh bên gửi).
@@ -128,6 +150,7 @@ if ($ids.Count -ge 2) {
   Cmd ('{"cmd":"split_swap","a":' + $ids[1] + ',"b":' + $ids[0] + '}'); Start-Sleep 2
   $st = Probe; $s1 = $st.split -join ','
   "KIỂM-10 đổi chỗ trang chia: $s0 -> $s1"
+  Expect "10 đổi chỗ trang chia" ($s1 -and $s0 -ne $s1)
   Shot "kiem-10-doi-cho-chia.jpg"
   Cmd '{"cmd":"unsplit"}'
 }
@@ -153,10 +176,12 @@ if ([W]::IsZoomed($h)) { [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 1 }
 DragFrom ($r.L + 250) ($r.T + 22)
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "KIỂM-12a kéo ở hàng trên thanh bên: cửa sổ dời ($($r.L - $l0), $($r.T - $t0))"
+Expect "12a kéo cửa sổ ở hàng trên thanh bên" (($r.L - $l0) -ne 0 -or ($r.T - $t0) -ne 0)
 $l0 = $r.L; $t0 = $r.T
 DragFrom ($r.L + 700) ($r.T + 3)
 [W]::GetWindowRect($h, [ref]$r) | Out-Null
 "KIỂM-12b kéo ở dải trên trang: cửa sổ dời ($($r.L - $l0), $($r.T - $t0))"
+Expect "12b kéo cửa sổ ở dải trên trang" (($r.L - $l0) -ne 0 -or ($r.T - $t0) -ne 0)
 
 # 13. Đảo lồng nhau: tạo đảo con trong một đảo có sẵn, xem đảo con có ghi đảo cha và nằm trong đảo cha.
 $st = Probe
@@ -167,6 +192,7 @@ if ($isl.Count -ge 1) {
   $st = Probe
   $kids = @($st.space.items | Where-Object { $_.kind -ne "tab" -and $_.parent -eq $pid13 })
   "KIỂM-13 đảo con: đảo cha $pid13 có $($kids.Count) đảo con"
+  Expect "13 tạo đảo con" ($kids.Count -ge 1)
   Shot "kiem-13-dao-con.jpg"
   if ($kids.Count -ge 1) { Cmd ('{"cmd":"island_parent","island":' + $kids[0].id + '}'); Start-Sleep 1; $st = Probe; "KIỂM-13b tách ra: còn $(@($st.space.items | Where-Object { $_.kind -ne 'tab' -and $_.parent -eq $pid13 }).Count) đảo con" }
 } else { "KIỂM-13 đảo con: không có đảo nào để thử" }
@@ -224,24 +250,30 @@ Start-Sleep 3; $m1 = DwMem
 $st = Probe
 $w2 = if ($st.test.cur_win -ne 0) { $st.test.cur_win } else { @($st.test.win_spaces)[0][0] }
 "KIỂM-17a mở cửa sổ mới: $($st.test.windows) cửa sổ, đang dùng $($st.test.cur_win), không gian $($st.test.active_space) (cửa sổ chính $mainSpace), cửa sổ khác: $((@($st.test.win_spaces) | ForEach-Object { $_ -join ':' }) -join ',')"
+Expect "17a mở cửa sổ thứ hai" ($st.test.windows -eq 2)
 Shot "kiem-17-hai-cua-so.jpg"
 Cmd ('{"cmd":"focus_window","win":' + $w2 + '}'); Start-Sleep 1.5
 Cmd ('{"cmd":"new","url":"' + $base + '/links.html?cuaso=2"}'); Start-Sleep 3
 $st = Probe; $t2 = $st.active
 "KIỂM-17b tab mới ở cửa sổ $w2 : tab $t2, nằm ở cửa sổ $(TabWin $st $t2), đang dùng $($st.test.cur_win)"
+Expect "17b tab mới nằm ở cửa sổ thứ hai" ((TabWin $st $t2) -eq "$w2")
 Cmd '{"cmd":"focus_window","win":0}'; Start-Sleep 1.5
 $st = Probe; "KIỂM-17c về cửa sổ chính: đang dùng $($st.test.cur_win), không gian $($st.test.active_space) (đúng là $mainSpace)"
+Expect "17c về cửa sổ chính" ($st.test.cur_win -eq 0 -and "$($st.test.active_space)" -eq "$mainSpace")
 Shot "kiem-17b-ve-cua-so-chinh.jpg"
 Cmd ('{"cmd":"close_window","win":' + $w2 + '}'); Start-Sleep 3
 $st = Probe
 "KIỂM-17d đóng cửa sổ $w2 : còn $($st.test.windows) cửa sổ, đang dùng $($st.test.cur_win); tab $t2 nằm ở cửa sổ $(TabWin $st $t2); Deskway chạy: $(-not $p.HasExited)"
+Expect "17d đóng cửa sổ thứ hai" ($st.test.windows -eq 1 -and -not $p.HasExited)
 "KIỂM-17 nhật ký: $((Select-String -Path (Join-Path $out "stderr.txt") -Pattern "deskway-win" | Select-Object -Last 6 | ForEach-Object { $_.Line }) -join ' / ')"
 [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
 [System.Windows.Forms.SendKeys]::SendWait("^n"); Start-Sleep 5
 $st = Probe; "KIỂM-17e Ctrl+N: $($st.test.windows) cửa sổ"
+Expect "17e Ctrl+N mở cửa sổ" ($st.test.windows -eq 2)
 $w3 = @($st.test.win_spaces | ForEach-Object { $_[0] }) + @($st.test.cur_win) | Where-Object { $_ -ne 0 } | Select-Object -First 1
 if ($w3) { Cmd ('{"cmd":"close_window","win":' + $w3 + '}'); Start-Sleep 3 }
 $st = Probe; "KIỂM-17f đóng lại: $($st.test.windows) cửa sổ; Deskway chạy: $(-not $p.HasExited)"
+Expect "17f đóng cửa sổ" ($st.test.windows -eq 1)
 Start-Sleep 3; "KIỂM-17 RAM sau khi đóng: $(DwMem) MB"
 Cmd '{"cmd":"focus_window","win":0}'; Start-Sleep 1
 
@@ -249,6 +281,7 @@ Cmd '{"cmd":"focus_window","win":0}'; Start-Sleep 1
 Start-Sleep 6
 $st = Probe
 "KIỂM-18 RAM theo tab: $($st.mem_entries) tab báo số, tổng $($st.mem_total) MB (Deskway tổng $(DwMem) MB); nóng lạnh bật: $($st.settings.tab_temps)"
+Expect "18 tab báo RAM" ($st.mem_entries -ge 1)
 $ids = @(TabsOf $st | Where-Object { -not $_.sleeping } | ForEach-Object { $_.id })
 if ($ids.Count -ge 2) { Cmd ("age " + $ids[1] + " 25") }
 Cmd 'ui:document.getElementById("mem").click()'; Start-Sleep 2
@@ -261,9 +294,11 @@ $m0 = DwMem
 Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 3
 $st = Probe; $m1 = DwMem
 "KIỂM-19 mở mặt bàn: $($st.desk); ảnh tab trên đĩa: $($st.thumb_files); RAM trước $m0 MB, khi mở $m1 MB"
+Expect "19 mở mặt bàn" ($st.desk -eq $true)
 Shot "kiem-19-mat-ban.jpg"
 Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 2
 $st = Probe; "KIỂM-19 đóng mặt bàn: $($st.desk); Deskway chạy: $(-not $p.HasExited)"
+Expect "19 đóng mặt bàn" ($st.desk -eq $false)
 
 
 # ---------------- Bấm chuột thật vào các nút Khánh dùng hằng ngày ----------------
@@ -316,6 +351,7 @@ foreach ($u in $pages) {
   }
 }
 "KIỂM-21 nút xem nhanh bấm chuột thật: $ok21/$tries21 lần đóng đúng; Deskway chạy: $(-not $p.HasExited)"
+Expect "21 nút xem nhanh đóng đúng" ($tries21 -gt 0 -and $ok21 -eq $tries21)
 # Đóng bằng bấm ra vùng tối, và bằng Ctrl+O.
 if (-not $p.HasExited) {
   Cmd ('{"cmd":"glance","url":"' + $base + '/links.html"}'); Start-Sleep 3
@@ -324,10 +360,12 @@ if (-not $p.HasExited) {
   if ($av) { Click ([int]$av[0] + 30) ([int]($av[1] + $av[3] - 30)) } else { [W]::GetWindowRect($h, [ref]$r) | Out-Null; Click ($r.R - 60) ($r.B - 30) }
   Start-Sleep 2; Alive "bấm vùng tối"
   "KIỂM-21b bấm vùng tối quanh khung: khung còn mở = $((Probe).peek_open)"
+  Expect "21b bấm ra ngoài đóng khung" (-not (Probe).peek_open)
   Cmd ('{"cmd":"glance","url":"' + $base + '/links.html"}'); Start-Sleep 3
   [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
   [System.Windows.Forms.SendKeys]::SendWait("^o"); Start-Sleep 2.5; Alive "Ctrl+O"
   $st = Probe; "KIỂM-21c Ctrl+O: khung còn mở = $($st.peek_open)"
+  Expect "21c Ctrl+O đóng khung" (-not $st.peek_open)
   if (-not $st.peek_open) { Cmd ('{"cmd":"close","tab":' + $st.active + '}'); Start-Sleep 1 }
 }
 
@@ -341,6 +379,7 @@ if (-not $p.HasExited) {
   if ($other) {
     $null = ClickSel ('#spaces [data-space="' + $other + '"]'); Start-Sleep 1.5; Alive "bấm biểu tượng không gian"
     "KIỂM-22a bấm biểu tượng không gian: $sp0 -> $((Probe).space.id) (đúng là $other)"
+    Expect "22a bấm biểu tượng không gian" ("$((Probe).space.id)" -eq "$other")
     $null = ClickSel ('#spaces [data-space="' + $sp0 + '"]'); Start-Sleep 1.5
   }
   $null = ClickSel '.island-head'; Start-Sleep 1; Alive "bấm đầu đảo"
@@ -350,6 +389,7 @@ if (-not $p.HasExited) {
   $null = ClickSel '#app [data-act="desk"]'; Start-Sleep 3; Alive "nút mặt bàn"
   Shot "kiem-22c-nut-mat-ban.jpg"
   $st = Probe; "KIỂM-22c nút mặt bàn: mở = $($st.desk)"
+  Expect "22c nút mặt bàn" ($st.desk -eq $true)
   $sheet = SelRect '.dgrid .dsheet[data-desk-tab]'
   if ($sheet) {
     $want = $null
@@ -357,6 +397,7 @@ if (-not $p.HasExited) {
     $want = (Probe).test_notes.sheet
     $null = ClickSel '.dgrid .dsheet[data-desk-tab]'; Start-Sleep 2.5; Alive "bấm tờ trên mặt bàn"
     $st = Probe; "KIỂM-22d bấm tờ: mặt bàn mở = $($st.desk), tab đang xem $($st.active) (đúng là $want)"
+    Expect "22d bấm tờ mở đúng tab" ($want -and "$($st.active)" -eq "$want")
   }
   if ((Probe).desk) { Cmd 'ui:__dw.toggleDesk()'; Start-Sleep 1 }
   $null = ClickSel '#mem'; Start-Sleep 1.5; Alive "bấm dải RAM"
@@ -364,16 +405,23 @@ if (-not $p.HasExited) {
   $null = ClickSel '#mempop [data-sleep]'; Start-Sleep 2; Alive "nút cho ngủ trong bảng RAM"
   $n1 = @(TabsOf (Probe) | Where-Object { $_.sleeping }).Count
   "KIỂM-22e bảng RAM, nút cho ngủ: tab ngủ $n0 -> $n1"
+  Expect "22e nút cho ngủ" ($n1 -gt $n0)
   [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 0.5
   $wt = TabsOf (Probe) | Where-Object { -not $_.sleeping -and $_.url -like "http*" } | Select-Object -First 1
   $tsel = if ($wt) { '.tab[data-tab="' + $wt.id + '"]' } else { '.tab[data-tab]:not(.sleeping)' }
+  # Đếm sự kiện chuột phải mà thanh bên nhận được, để biết menu không hiện là do chuột hay do thanh bên.
+  Cmd 'ui:if(!window.__dwCtx){window.__dwCtx={n:0,last:""};document.addEventListener("contextmenu",e=>{__dwCtx.n++;__dwCtx.last=(e.target&&e.target.className)||"";},true);}'
   $null = ClickSel $tsel $true; Start-Sleep 1; Alive "chuột phải trên tab"
   $m = SelRect '#menu:not([hidden])'
+  Cmd 'ui:send({cmd:"test_note",key:"ctx",value:JSON.stringify({n:__dwCtx.n,last:String(__dwCtx.last).slice(0,60),hidden:$("#menu").hidden,html:$("#menu").innerHTML.length,focus:document.hasFocus()})})'
+  "KIỂM-22f chi tiết: chọn $tsel; thanh bên nhận: $((Probe).test_notes.ctx)"
   "KIỂM-22f chuột phải trên tab: có menu = $([bool]$m)"
+  Expect "22f chuột phải trên tab có menu" ([bool]$m)
   $null = ClickSel '#menu [data-m^="boost:"]'; Start-Sleep 3; Alive "mục Boost trong menu"
   $b = SelRect '#boost'
   $cp = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
   "KIỂM-22g Boost từ menu chuột phải: bảng hiện = $([bool]$b -or [bool]$cp.visible) (trong thanh bên $([bool]$b), nổi bên ngoài $([bool]$cp.visible))"
+  Expect "22g Boost từ menu chuột phải" ([bool]$b -or [bool]$cp.visible)
   Shot "kiem-22-boost.jpg"
   $null = ClickSel '#boost [data-boost-hue="210"]'; Start-Sleep 1; Alive "đổi màu Boost"
   $null = ClickSel '#boost [data-act="boost-reset"]'; Start-Sleep 1; Alive "Bỏ Boost"
@@ -396,7 +444,8 @@ if (-not $p.HasExited) {
     Click ([int]($r.L + $cp.rect[0] + $a[0] + $a[2] / 2)) ([int]($r.T + $cp.rect[1] + $a[1] + $a[3] / 2)); Start-Sleep 2
     $cp2 = (Probe).pops | Where-Object { $_.name -eq "dw-card" }
     "KIỂM-24 bấm Xong trong bảng Boost nổi: bảng còn hiện = $($cp2.visible) (đúng là False)"
-  } else { "KIỂM-24 không mở được bảng Boost nổi (hiện $($cp.visible), nút $dn)"; Cmd 'ui:closeBoost&&closeBoost()' }
+    Expect "24 nút Xong đóng bảng Boost nổi" (-not $cp2.visible)
+  } else { "KIỂM-24 không mở được bảng Boost nổi (hiện $($cp.visible), nút $dn)"; Expect "24 mở được bảng Boost nổi" $false; Cmd 'ui:closeBoost&&closeBoost()' }
   Alive "bấm trong bảng nổi"
 }
 
@@ -405,6 +454,7 @@ if (-not $p.HasExited) {
   Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4
   $st = Probe; $top = $st.pops | Where-Object { $_.name -eq "dw-top" }
   "KIỂM-23 thanh trên: có = $([bool]$top), hiện = $($top.visible), mép trang $($st.top_inset)"
+  Expect "23 thanh địa chỉ trên trang hiện" ([bool]$top -and $top.visible)
   if ($top) {
     [W]::GetWindowRect($h, [ref]$r) | Out-Null
     Click ($r.L + $top.rect[0] + 200) ($r.T + 22); Start-Sleep 0.6
@@ -415,6 +465,7 @@ if (-not $p.HasExited) {
     Shot "kiem-23-thanh-tren-dang-go.jpg"
     [System.Windows.Forms.SendKeys]::SendWait("/deskway-browser{ENTER}"); Start-Sleep 5; Alive "gõ ở thanh trên"
     "KIỂM-23 gõ địa chỉ ở thanh trên: trang đang mở $((Probe).activeUrl)"
+    Expect "23 gõ địa chỉ ở thanh trên" ("$((Probe).activeUrl)" -like "*github.com/khanhbtq99/deskway-browser*")
     # Bấm chuột thật vào nút Lùi trong thanh trên (cửa sổ con phải nhận chuột).
     $u0 = (Probe).activeUrl
     Cmd ('{"cmd":"go","text":"' + $base + '/article.html?k=lui"}'); Start-Sleep 3
@@ -425,7 +476,8 @@ if (-not $p.HasExited) {
       [W]::GetWindowRect($h, [ref]$r) | Out-Null
       Click ([int]($r.L + $top.rect[0] + $a[0] + $a[2] / 2)) ([int]($r.T + $top.rect[1] + $a[1] + $a[3] / 2)); Start-Sleep 3
       "KIỂM-23 bấm nút Lùi ở thanh trên: trước $u0, giờ $((Probe).activeUrl) (đúng là quay về trang trước)"
-    } else { "KIỂM-23 không thấy nút Lùi ở thanh trên" }
+      Expect "23 nút Lùi ở thanh trên" ("$((Probe).activeUrl)" -eq "$u0")
+    } else { "KIỂM-23 không thấy nút Lùi ở thanh trên"; Expect "23 có nút Lùi ở thanh trên" $false }
   }
   for ($i = 0; $i -lt 3; $i++) { Cmd '{"cmd":"settings","patch":{"bar_top":false}}'; Start-Sleep 1.5; Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 1.5 }
   Alive "đổi chỗ thanh địa chỉ nhiều lần"
@@ -510,7 +562,30 @@ Cmd ('{"cmd":"activate","tab":' + $red + '}'); Start-Sleep 70
 if (-not (PageFull "sau 70 giây (lần chụp định kỳ)")) { $bad++ }
 Shot "kiem-20-trang-mau.jpg"
 "KIỂM-20 tổng: $bad lần trang bị thu nhỏ; Deskway chạy: $(-not $p.HasExited)"
+Expect "20 trang không bị thu nhỏ" ($bad -eq 0)
 if ($p.HasExited -and $dead -eq 0) { $dead++; Show-DwCrash "KIỂM-20" }
 }
+# KIỂM-25: công tắc trong trang Cài đặt, bấm chuột thật (bản 0.2.101 đến 0.2.163 bấm không ăn).
+if (-not $p.HasExited) {
+  Cmd '{"cmd":"go","text":"deskway://settings"}'; Start-Sleep 3
+  foreach ($k in "search_suggestions", "adblock") {
+    $v0 = (Probe).settings.$k
+    # Trang Cài đặt có cầu nối riêng (send): báo chỗ của công tắc qua test_note.
+    Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
+    Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})})()'); Start-Sleep 1
+    $st = Probe; $rt = $st.test_notes.sw
+    if (-not $rt -or $rt -eq "none" -or -not $st.active_view) { "KIỂM-25 không thấy công tắc $k (tiêu đề $rt)"; Expect "25 thấy công tắc $k trong Cài đặt" $false; continue }
+    $a = $rt | ConvertFrom-Json; $av = $st.active_view
+    [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
+    Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)); Start-Sleep 1.5
+    $v1 = (Probe).settings.$k
+    "KIỂM-25 công tắc $k trong Cài đặt: $v0 -> $v1"
+    Expect "25 bấm công tắc $k trong Cài đặt đổi được cài đặt" ([bool]$v0 -ne [bool]$v1)
+    Cmd ('{"cmd":"settings","patch":{"' + $k + '":' + $(if ($v0) { "true" } else { "false" }) + '}}'); Start-Sleep 0.5
+  }
+  Shot "kiem-25-cong-tac-cai-dat.jpg"
+}
+
 "KIỂM-CHUỘT tổng: $dead lần tắt ngang"
+"KIỂM tổng: $($script:sai) phép thử SAI (bài sẽ hỏng ở cuối win-ui.ps1 nếu khác 0)"
 if ($dead -gt 0 -or $p.HasExited) { Write-Host "::error::Deskway tắt ngang khi bấm chuột thật (KIỂM-21/22)"; exit 1 }

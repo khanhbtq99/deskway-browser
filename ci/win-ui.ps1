@@ -455,3 +455,5 @@ if (Test-Path (Join-Path $defp "Extensions\$ub")) {
   }
 }
 "--- deskway.log ảnh giới thiệu"; Get-Content (Join-Path $show "deskway.log") -Tail 20 -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch "account_consistency|discovery_network|sqlite_persistent|StackChildLayer" }
+# Phép thử có kết quả mong đợi trong win-checks.ps1: SAI nào cũng làm bài hỏng (trước đây chỉ in ra).
+if ($script:sai -gt 0) { Write-Host "::error::Giao diện trên Windows: $($script:sai) phép thử SAI (xem các dòng KIỂM-SAI)"; exit 1 }
