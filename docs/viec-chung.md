@@ -7,27 +7,15 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/sidebar.js`, `ui/settings.js`: giữ cho việc giao diện tiếng Anh (hàng đợi bên dưới, việc 1) đến khi nó gộp xong.
+- `ui/sidebar.js`, `ui/settings.js`, `ui/settings.*`, `src/shell.rs` (chỉ bọc chữ): giữ cho việc giao diện tiếng Anh (việc 1) đến khi PR 3 gộp xong.
 
 ## Codex: nhận được ngay (làm song song được)
 
-### Kiểm thử cho phần nhập dữ liệu từ trình duyệt khác
-- Ai: Codex
-- Nhánh: codex/kiem-thu-nhap
-- File: `src/import.rs`, `src/snss.rs` (chỉ thêm kiểm thử trong `#[cfg(test)]`, không đổi cách chạy), file mẫu mới trong `tests/import/`
-- Nội dung: kiểm thử việc đọc dấu trang, lịch sử, file phiên và thư mục Arc, gồm cả file hỏng, file rỗng, tên có dấu tiếng Việt. File mẫu tự tạo, không lấy dữ liệu thật của ai.
-- Xong khi: `cargo test --release --features dox` qua, mỗi kiểu file có ít nhất một kiểm thử; lỗi tìm ra thì ghi trong PR, chưa sửa.
-
-### Kiểm thử cho mô hình tab và phím tắt
-- Ai: Codex
-- Nhánh: codex/kiem-thu-tab
-- File: `src/model.rs`, `src/keys.rs` (chỉ thêm kiểm thử trong `#[cfg(test)]`)
-- Nội dung: chuyển tab giữa không gian, đảo tab lồng nhau, tab ghim, không gian riêng tư, đổi phím tắt bị trùng.
-- Xong khi: `cargo test --release --features dox` qua; lỗi tìm ra thì ghi trong PR, chưa sửa.
+Chưa có việc mới. Việc kế tiếp nằm ở hàng đợi giao diện bên dưới.
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 1** (nhận được ngay). Gói Microsoft Store đã gộp vào `fix-update`, nên PR 2 nhận được ngay khi PR 1 đã gộp. Việc kế tiếp sau việc 1: việc 2.
+Đang mở: **việc 1, giao diện tiếng Anh, PR 2** (nhận được ngay; PR 1 đã gộp). Việc kế tiếp sau việc 1: việc 2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
@@ -102,4 +90,7 @@ PR 3: thanh bên
 - Đo RAM với hồ sơ đã dùng, thử đầy đủ trên Windows, rồi hỏi trước khi phát hành.
 
 ## Đã xong
+- Giao diện tiếng Anh PR 1 (PR #7): đã gộp; hồ sơ mới vẫn bắt đầu bằng tiếng Việt (NEW_PROFILE_FOLLOWS_WINDOWS = false) cho tới khi PR 3 xong, PR 3 bật lại.
+- Kiểm thử phần nhập dữ liệu (PR #5) và mô hình tab, phím tắt (PR #6): đã gộp. Lỗi tìm ra, chưa sửa: temp_copy dùng lại file -wal của hồ sơ trước; đặt phím tắt trùng thì hai lệnh cùng một tổ hợp; tạo đảo một tab nhưng kiểm tra coi đảo dưới hai tab là lỗi.
+- Gói AI điều khiển trình duyệt: đã gộp vào đợt này.
 - Trang lỗi tiếng Việt (PR #4): ghép vào `fix-update`, thêm lỗi kết nối chung.

@@ -339,6 +339,8 @@ jobs:
       - name: Chuẩn bị file cho bản phát hành
         if: ${{ env.HAS_KEY == 'true' }}
         shell: pwsh
+        env:
+          DESKWAY_UPDATE_KEY: ${{ secrets.DESKWAY_UPDATE_KEY }}
         run: |
           $assets = "dist/assets"
           New-Item -ItemType Directory -Force $assets | Out-Null
@@ -347,6 +349,11 @@ jobs:
             $rel = $_.FullName.Substring((Resolve-Path dist/Deskway).Path.Length + 1).Replace('\', '/')
             Copy-Item $_.FullName (Join-Path $assets ($rel.Replace('/', '--')))
           }
+          # Gói AI rời (ai-addon.json và chữ ký), ký bằng khoá cập nhật. Thiếu thì nút "Bật AI" báo không tải được.
+          # dist/Deskway đã ký và đóng gói xong ở trên, nên lệnh này có tạo thư mục .update cũng không ảnh hưởng.
+          Start-Process -Wait -NoNewWindow -FilePath dist/Deskway/Deskway.exe -ArgumentList @("--ai-pack", (Resolve-Path addon-ai).Path, (Resolve-Path $assets).Path, $env:DESKWAY_BUILD_VERSION)
+          if (-not (Test-Path "$assets/ai-addon.json.sig")) { throw "Không ký được gói AI" }
+          "Gói AI: {0:N0} KB" -f ((Get-Item "$assets/ai-addon.json").Length / 1KB)
 
       - name: Ảnh giới thiệu (chỉ ở nhánh shots)
         if: ${{ (github.ref == 'refs/heads/shots') && inputs.quick != true }}
