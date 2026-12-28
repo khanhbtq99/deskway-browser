@@ -134,6 +134,44 @@ Check "khung bo tròn luôn đúng chỗ dưới thanh lệnh" ($bad -eq 0) "($b
 Check "Deskway còn chạy sau khi mở thanh lệnh" (Alive "thanh lệnh")
 
 } catch { Write-Host "THANH dừng phần thanh lệnh: $_" }
+
+# ---------- 3. Trang lỗi tiếng Việt ----------
+try {
+Step "trang lỗi"; Start-Dw "trang-loi" "$ok/" $null; Start-Sleep 9; Front
+Cmd '{"cmd":"settings","patch":{"bar_top":false,"compact":false,"theme":"light"}}'; Start-Sleep 1
+function ErrCase($label, $url, $want, $shot) {
+  Cmd ('{"cmd":"go","text":"' + $url + '"}')
+  $st = Until { param($x) (Act $x).title -eq $want } 25
+  $t = (Act $st).title
+  Check "trang lỗi: $label" ($t -eq $want) "(tiêu đề: $t)"
+  if ($shot) { Shot $shot }
+}
+ErrCase "không kết nối được" "http://127.0.0.1:9/" "Không kết nối được tới trang này" "loi-1-ket-noi.jpg"
+ErrCase "tên miền sai" "http://khong-co-trang-nay.invalid/" "Không tìm thấy tên miền" "loi-2-ten-mien.jpg"
+ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Không xác minh được chứng chỉ bảo mật" "loi-3-chung-chi.jpg"
+$st = Probe; $hasBypass = $false
+Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...document.querySelectorAll('a,button')].map(e=>e.textContent.trim()).join(',')"; Start-Sleep 1
+$st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
+Check "trang chứng chỉ không có lối vào tiếp" ($t -eq "1|Thử lại") "($t)"
+# Thử lại nhiều lần, đổi nền, chia màn hình, quay lại trang trước.
+ErrCase "trang lỗi lần nữa" "http://127.0.0.1:9/" "Không kết nối được tới trang này" $null
+foreach ($i in 1..5) { Cmd "page:document.querySelector('button').click()"; Start-Sleep -Milliseconds 700 }
+$st = Until { param($x) (Act $x).title -eq "Không kết nối được tới trang này" } 10
+Check "bấm Thử lại 5 lần" ((Alive "thử lại") -and (Act $st).title -eq "Không kết nối được tới trang này")
+Cmd '{"cmd":"settings","patch":{"theme":"dark"}}'; Start-Sleep 2; Shot "loi-4-nen-toi.jpg"
+Cmd '{"cmd":"settings","patch":{"theme":"light"}}'; Start-Sleep 1
+Check "đổi nền khi đang ở trang lỗi" (Alive "đổi nền ở trang lỗi")
+Cmd ('{"cmd":"go","text":"' + "$ok/b" + '"}'); Start-Sleep 2
+ErrCase "trang lỗi sau một trang thường" "http://127.0.0.1:9/" "Không kết nối được tới trang này" $null
+Key "%{LEFT}"; $st = Until { param($x) (Act $x).url -like "$ok/b*" } 10
+Check "Quay lại từ trang lỗi về trang trước" ((Act $st).url -like "$ok/b*") "(địa chỉ: $((Act $st).url))"
+Open "http://127.0.0.1:9/"; Start-Sleep 3; $st = Probe; $tabs = @($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.id })
+Cmd ('{"cmd":"split","tab":' + $tabs[0] + '}'); Start-Sleep 2; Shot "loi-5-chia-man-hinh.jpg"
+Check "chia màn hình với trang lỗi" (Alive "chia màn hình trang lỗi")
+Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd ('{"cmd":"go","text":"http://127.0.0.1:9/"}'); Start-Sleep 3
+Check "trang lỗi trong không gian riêng tư" (Alive "trang lỗi riêng tư")
+} catch { Write-Host "THANH dừng phần trang lỗi: $_" }
+Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 "THANH tổng: $script:sai phép thử SAI"
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
