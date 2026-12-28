@@ -50,6 +50,15 @@ pub fn keygen_makes_spare(spare: bool, main: bool) -> bool {
     spare || (!main && PUBKEY.is_some())
 }
 
+/// Nơi đặt gói AI: cùng chỗ với file của đúng bản Deskway đang chạy, nên cả hai kênh đều lấy được gói khớp phiên bản.
+pub fn addon_feed(user: &str, channel: &str) -> String {
+    let feed = feed_for(user, channel);
+    if feed == OFFICIAL_FEED || feed == OFFICIAL_BETA_FEED {
+        return format!("https://github.com/khanhbtq99/deskway-releases/releases/download/v{VERSION}");
+    }
+    feed
+}
+
 fn current_feed() -> String {
     let s = crate::settings_global();
     feed_for(&s.update_url, &s.update_channel)
@@ -144,6 +153,16 @@ fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
 fn join_url(base: &str, rel: &str) -> String {
     let rel: String = rel.split('/').map(|s| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>().replace('+', "%20")).collect::<Vec<_>>().join("/");
     format!("{}/{}", base.trim_end_matches('/'), rel)
+}
+
+/// Tải một file nhỏ (gói AI) và chữ ký `.sig` của nó. Chưa kiểm chữ ký.
+pub fn fetch_signed(feed: &str, name: &str) -> Result<(Vec<u8>, String), String> {
+    if !feed_ok(feed) {
+        return Err("địa chỉ cập nhật phải là https".into());
+    }
+    let body = get(&join_url(feed, name), 4 << 20)?;
+    let sig = String::from_utf8(get(&join_url(feed, &format!("{name}.sig")), 4096)?).map_err(|e| e.to_string())?;
+    Ok((body, sig))
 }
 
 /// Một lượt tải, nối tiếp vào `part` nếu máy chủ cho phép. Trả về số byte vừa nhận.

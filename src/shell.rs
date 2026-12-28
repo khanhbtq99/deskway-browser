@@ -12,6 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+/// Phần nối AI với CEF (nút, bảng, tab AI đang điều khiển).
+#[path = "ai/glue.rs"]
+pub mod ai;
+
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
 
@@ -155,6 +159,7 @@ fn internal_page(url: &str) -> Option<(String, &'static str)> {
     match url {
         SETTINGS_URL => Some((settings_page_url(), "Cài đặt")),
         LIBRARY_URL => Some((ui_url().replace("sidebar.html", "library.html"), "Thư viện")),
+        ai::AI_URL => Some((ui_url().replace("sidebar.html", "ai.html"), "AI")),
         _ => None,
     }
 }
@@ -204,7 +209,7 @@ pub fn is_ui_page(url: &str, sidebar_url: &str) -> bool {
     }
     let base = sidebar_url.trim_end_matches("sidebar.html");
     let path = url.split(['?', '#']).next().unwrap_or("");
-    path == sidebar_url || path == format!("{base}settings.html") || path == format!("{base}library.html")
+    path == sidebar_url || path == format!("{base}settings.html") || path == format!("{base}library.html") || path == format!("{base}ai.html")
 }
 
 fn apply_safety(s: &crate::settings::Settings) {
@@ -452,6 +457,7 @@ pub mod acc {
     pub const UNSPLIT: i32 = 1035;
     pub const NEW_WINDOW: i32 = 1036;
     pub const DESK: i32 = 1037;
+    pub const AI: i32 = 1038;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -675,6 +681,8 @@ pub struct Shell {
     drag_preview: Option<(OverlayController, i32, i32)>,
     /// Bảng web đã mở (giữ đăng nhập và thông báo), theo chỉ số trong settings.panels.
     panels: HashMap<usize, (BrowserView, OverlayController)>,
+    /// Bảng AI, chỉ có khi đang mở (xem ai/glue.rs).
+    ai: Option<ai::AiPanel>,
     panel_open: Option<usize>,
     /// Các cửa sổ khác (không đang dùng). Các trường cửa sổ ở trên luôn là của cửa sổ đang dùng (`cur_win`).
     wins: Vec<(u32, WinCtx)>,
@@ -886,6 +894,7 @@ pub fn start() {
         nav_gen: HashMap::new(),
         drag_preview: None,
         panels: HashMap::new(),
+        ai: None,
         panel_open: None,
         wins: Vec::new(),
         cur_win: 0,
@@ -1226,6 +1235,7 @@ impl Shell {
                 self.focus_window(b);
             }
         }
+        self.ai_window_gone(win, false);
         let Some((main, layout)) = self.content_of(0) else { return };
         let moving: Vec<TabId> = self.view_win.iter().filter(|(_, w)| **w == win).map(|(t, _)| *t).collect();
         for t in moving {
@@ -1481,6 +1491,7 @@ impl Shell {
         self.swap_ctx(0);
         self.save_now();
         // CEF đã huỷ các view nổi cùng cửa sổ: chỉ bỏ tham chiếu.
+        self.ai_window_gone(0, true);
         self.peek_view = None;
         self.panels.clear();
         self.panel_open = None;
@@ -1912,6 +1923,8 @@ impl Shell {
                         } else if let Some(js) = line.strip_prefix("ui:") {
                             // Chỉ trong bài thử: chạy JS trên thanh bên (mở bảng RAM để chụp ảnh...).
                             self.ui_call(js);
+                        } else if let Some(js) = line.strip_prefix("ai:") {
+                            self.ai_test(js);
                         } else if let Some(js) = line.strip_prefix("page:") {
                             // Chỉ trong bài thử: chạy JS trên trang đang mở (đọc trạng thái video, ghi vào tiêu đề).
                             if let Some(b) = self.active_browser() {
@@ -4060,6 +4073,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             BOOKMARK => self.handle(Command::BookmarkToggle { tab: None }),
+            AI => self.ai_toggle(),
             HISTORY => self.handle(Command::OpenLibrary { section: "history".into() }),
             BOOKMARKS => self.handle(Command::OpenLibrary { section: "bookmarks".into() }),
             PRINT => self.handle(Command::Print),
@@ -4250,6 +4264,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 match text.trim().trim_end_matches('/').to_ascii_lowercase().as_str() {
                     SETTINGS_URL => return self.handle(Command::OpenSettings),
                     LIBRARY_URL => return self.handle(Command::OpenLibrary { section: "history".into() }),
+                    ai::AI_URL => return self.open_internal(ai::AI_URL),
                     "deskway://desk" => return self.ui_call("openDesk()"),
                     "deskway://spaces" => return self.ui_call("openOverview()"),
                     _ => {}
@@ -5063,6 +5078,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::OpenSettings => self.open_settings(),
+            Command::Ai { op, data } => self.ai_command(op, data),
             Command::Desk { on } => {
                 if on != self.desk {
                     self.desk = on;
@@ -5272,6 +5288,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let Some(c) = protocol::css_rgb(&color) {
                     self.chrome_rgb = c;
                     self.apply_halo();
+                    self.ai_theme();
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
                     }
@@ -5736,6 +5753,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     fn layout_sidebar(&self) {
         self.layout_top();
+        self.ai_layout();
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
         let size = w.size();
         if self.desk {

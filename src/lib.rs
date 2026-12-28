@@ -1,6 +1,7 @@
 //! Deskway: trình duyệt nhẹ, tab dọc, đảo tab, chặn quảng cáo sẵn.
 //! Vỏ viết bằng Rust, nhân Chromium qua CEF (Chromium Embedded Framework).
 
+pub mod ai;
 pub mod app;
 pub mod blocker;
 mod cold;
@@ -146,6 +147,19 @@ fn release_tools() -> bool {
                     eprintln!("Lỗi: {e}");
                     std::process::exit(1);
                 }
+            }
+            true
+        }
+        Some("--ai-pack") => {
+            // Cho CI: dựng và ký gói AI rời, khoá lấy từ DESKWAY_UPDATE_KEY như bản cập nhật.
+            let (Some(src), Some(out), Some(ver)) = (a.get(2), a.get(3), a.get(4)) else {
+                eprintln!("dùng: deskway --ai-pack <thư mục nguồn> <thư mục ra> <phiên bản>");
+                std::process::exit(2);
+            };
+            let key = std::env::var("DESKWAY_UPDATE_KEY").unwrap_or_default();
+            if let Err(e) = ai::pack::build(std::path::Path::new(src), std::path::Path::new(out), ver, &key) {
+                eprintln!("Lỗi: {e}");
+                std::process::exit(1);
             }
             true
         }
