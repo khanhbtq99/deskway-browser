@@ -173,7 +173,8 @@ function ErrCase($label, $url, $want, $shot) {
 }
 ErrCase "không kết nối được" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" "loi-1-ket-noi.jpg"
 ErrCase "tên miền sai" "http://khong-co-trang-nay.invalid/" "Không tìm thấy tên miền" "loi-2-ten-mien.jpg"
-ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Không xác minh được chứng chỉ bảo mật" "loi-3-chung-chi.jpg"
+# Trang cảnh báo chứng chỉ là của Chromium (chữ tiếng Việt của Chromium), chỉ đổi màu: xem bước dưới.
+ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Lỗi bảo mật" "loi-3-chung-chi.jpg"
 $st = Probe; $hasBypass = $false
 Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...document.querySelectorAll('a,button')].map(e=>e.textContent.trim()).join(',')"; Start-Sleep 1
 $st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
@@ -251,6 +252,7 @@ Step "liên kết khi Deskway đang tắt"
 Start-Dw "lien-ket" "$ok/" $null; Start-Sleep 9; Open "$ok/b"; Start-Sleep 3
 $script:p.CloseMainWindow() | Out-Null; $script:p.WaitForExit(20000) | Out-Null; Start-Sleep 2
 $env:DESKWAY_SELFTEST_URLS = ""  # chỉ liên kết, không mở thêm trang thử
+Remove-Item (Join-Path $script:out "cmds.jsonl") -ErrorAction SilentlyContinue  # lệnh của lần chạy trước (mở /b) không được chạy lại
 $script:p = Start-Process -PassThru -FilePath $exe -ArgumentList "$ok/c?dw-lien-ket-1" -RedirectStandardError (Join-Path $script:out "stderr2.txt"); Start-Sleep 10
 $st = Until { param($x) (Act $x).url -like "*dw-lien-ket-1*" } 10
 Check "mở liên kết khi Deskway chưa chạy (phiên cũ có tab)" ((Act $st).url -like "*dw-lien-ket-1*") "(tab đang mở: $((Act $st).url))"
