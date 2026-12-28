@@ -78,6 +78,19 @@ if (-not $Quick) {
   $r = Browse "lan2" ""
   Check "mở lại vẫn còn tab" (@($r.tabs | Where-Object { $_.url -match "wikipedia" }).Count -eq 1)
 
+  # Nhân Chromium tự nối tới đâu khi chỉ mở một trang trống trơn (để đối chiếu với chính sách riêng tư). Hồ sơ mới.
+  # Yêu cầu do mã Rust gửi (danh sách chặn, trang lừa đảo) không đi qua nhân nên không có ở đây.
+  $net = Join-Path $out "net.json"
+  $env:DESKWAY_PROFILE = Join-Path $out "ho-so-mang"; $env:DESKWAY_CHROMIUM_FLAGS = "--log-net-log=$net"
+  $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_QUICK = "1"; $env:DESKWAY_SELFTEST_WAIT = "60"; $env:DESKWAY_SELFTEST_URLS = "https://example.com/"
+  Start-Process -FilePath $alias | Out-Null
+  for ($k = 0; $k -lt 110 -and ($k -lt 10 -or (Get-Process Deskway -ErrorAction SilentlyContinue)); $k++) { Start-Sleep 1 }
+  Clear-DwEnv; Kill-Dw
+  if (Test-Path $net) {
+    $hosts = [regex]::Matches((Get-Content -Raw $net), '"url":"(https?|wss?)://([^/"\\:]+)') | ForEach-Object { $_.Groups[2].Value } | Group-Object | Sort-Object Name
+    "STORE nhân nối tới: $(($hosts | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join ', ')"
+  } else { "STORE không có nhật ký mạng" }
+
   # Liên kết và file từ ứng dụng khác, cả khi Deskway chưa mở và đang mở.
   $l1 = Launch "uri" "https://example.com/?dw-lien-ket-1" $fam; Start-Sleep 15
   $l2 = Launch "uri" "https://example.com/?dw-lien-ket-2" $fam; Start-Sleep 6
@@ -85,6 +98,8 @@ if (-not $Quick) {
   $l3 = Launch "file" $html $fam; Start-Sleep 6
   "STORE mở từ ứng dụng khác: $l1, $l2, $l3; tiến trình Deskway: $(@(Get-Process Deskway -ErrorAction SilentlyContinue).Count)"
   $w = Get-Process Deskway -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+  $crt = @($w.Modules | Where-Object { $_.ModuleName -eq "vcruntime140.dll" } | ForEach-Object FileName)
+  Check "dùng vcruntime140.dll đi kèm gói, không nhờ máy có sẵn" ($crt.Count -gt 0 -and $crt[0] -like "$($pkg.InstallLocation)*") "$crt"
   if ($w) { [void]$w.CloseMainWindow() }
   for ($k = 0; $k -lt 25 -and (Get-Process Deskway -ErrorAction SilentlyContinue); $k++) { Start-Sleep 1 }
   $n = @(Get-Process Deskway -ErrorAction SilentlyContinue).Count; Kill-Dw

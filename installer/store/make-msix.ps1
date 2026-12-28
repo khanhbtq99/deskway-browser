@@ -29,6 +29,12 @@ Copy-Item (Join-Path $Dir "*") $root -Recurse
 foreach ($x in "deskway-update.exe", "manifest.json", "manifest.json.sig", ".update", "deskway-version.txt", "deskway-build.json") {
   Remove-Item -Recurse -Force (Join-Path $root $x) -ErrorAction SilentlyContinue
 }
+# Deskway.dll cần VCRUNTIME140.dll. Máy mới cài Windows chưa chắc có, thiếu là Deskway không mở được: mang theo bản của Microsoft.
+if (-not (Test-Path (Join-Path $root "vcruntime140.dll"))) {
+  $crt = Get-ChildItem "$env:ProgramFiles\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT\vcruntime140.dll" -ErrorAction SilentlyContinue | Sort-Object { [version]$_.VersionInfo.FileVersionRaw } | Select-Object -Last 1
+  if (-not $crt) { throw "Không thấy vcruntime140.dll của Visual Studio" }
+  Copy-Item $crt.FullName $root
+}
 Copy-Item (Join-Path $here "Assets") $root -Recurse
 $esc = { param($s) [Security.SecurityElement]::Escape($s) }
 $m = [IO.File]::ReadAllText((Join-Path $here "AppxManifest.xml"))
