@@ -1,5 +1,5 @@
 # Chạy một nhóm bài thử Windows trên bản đã dựng ở job windows (tải về dist/). Mỗi nhóm chạy trên một máy riêng, song song.
-# Nhóm chặn phát hành: update115, update140, update163, update201, ui, reopen, tabclick. Các nhóm khác chỉ để xem, hỏng không chặn.
+# Nhóm chặn phát hành: update115, update140, update163, update201, update220, ui, reopen, tabclick. Các nhóm khác chỉ để xem, hỏng không chặn.
 param([Parameter(Mandatory)][string]$Group, [string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Stop"
 # Lượt dò lỗi (DESKWAY_SOFT_FAIL=1, chỉ khi bấm chạy tay và chọn "soft"): nhóm hỏng ghi vào bản tóm tắt, không làm lượt hỏng.
@@ -12,6 +12,7 @@ switch ($Group) {
   "update140" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.140 -OldSha 3CAD300B16467C1483E1DB297F92231D4559F1BA0D2EF2EAC38A37FB663CDB67 -OldZipSha A1B9A083D62F00933D9B85F6FB14F1FBDE8C4BAEAD0FBC0C0BFFFB821C4AE4F4 }
   "update163" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.163 -OldSha 7262652B8025110C6A92C63EFBC94D88DAE8EC57CC33E3AC6E708ACF02508AFB -OldZipSha D46633A81B772F00CEDB3ED94DE03A61C76BF61B1513CBCD350230E4A3A49167 }
   "update201" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.201 -OldSha E2E79B8F231B240853EA4E533CE8C42808A184993549783AD14581231997EAD8 -OldZipSha 883A41EF4E25A2E24D0A364F586F948D93A240AC53517202B053536D92826E08 }
+  "update220" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.220 -OldSha 174AD241E8D769506D73B9CD5F47D3D9D549E8FB50E08679CB9EFB90A51F8171 -OldZipSha 7D481960126C39513492CB43993D3B438256465BC2DCF34BFCBC52251D008F79 }
   "ui"        { ./ci/win-ui.ps1 -Dir $Dir }
   "reopen"    { ./ci/win-reopen.ps1 -Dir $Dir }
   "mp4"       { ./ci/win-mp4.ps1 -Dir $Dir }
