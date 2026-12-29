@@ -89,7 +89,7 @@ fn observe(browser: &Browser, host: &BrowserHost) {
         return;
     }
     let id = browser.identifier();
-    OBSERVERS.with(|o| {
+    let _ = OBSERVERS.try_with(|o| {
         let mut o = o.borrow_mut();
         if !o.contains_key(&id) {
             let mut obs = ColdObserver::new();
@@ -170,7 +170,7 @@ pub fn trim_self() -> usize {
         let ok = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
         let after = ws();
         // Tiến trình render chạy trong sandbox không ghi được file: số liệu cho bài thử gửi về tiến trình chính.
-        LAST_TRIM.with(|c| c.set((ok != 0, before >> 20, after >> 20)));
+        let _ = LAST_TRIM.try_with(|c| c.set((ok != 0, before >> 20, after >> 20)));
         return before.saturating_sub(after);
     }
     #[cfg(target_os = "linux")]
@@ -249,7 +249,7 @@ pub fn screenshot(browser: &Browser, path: std::path::PathBuf) -> bool {
     let mut obs = ShotObserver::new(path);
     if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
         // Chỉ giữ một đăng ký: lần chụp trước đã xong, bỏ đi để kết quả mới không ghi đè ảnh cũ.
-        SHOTS.with(|s| {
+        let _ = SHOTS.try_with(|s| {
             let mut s = s.borrow_mut();
             s.clear();
             s.push(reg);
@@ -261,7 +261,7 @@ pub fn screenshot(browser: &Browser, path: std::path::PathBuf) -> bool {
     }
     // Mỗi lần chụp một mã mới, tăng dần (CEF đòi mã không trùng trong một trình duyệt), ở dải riêng
     // để không đụng mã 42 của ảnh nhỏ tab ghim.
-    let id = SHOT_ID.with(|s| { let n = s.get().max(100_000) + 1; s.set(n); n });
+    let id = SHOT_ID.try_with(|s| { let n = s.get().max(100_000) + 1; s.set(n); n }).unwrap_or(100_001);
     host.execute_dev_tools_method(id, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut()) != 0
 }
 
@@ -320,7 +320,7 @@ pub fn thumb(browser: &Browser, tab: crate::model::TabId, _width: f64, _height: 
     let id = browser.identifier();
     let mut obs = ThumbObserver::new(tab);
     if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
-        THUMBS.with(|t| {
+        let _ = THUMBS.try_with(|t| {
             t.borrow_mut().insert(id, reg);
         });
     }

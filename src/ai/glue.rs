@@ -125,7 +125,7 @@ impl Host for CefHost {
         let sent = on_shell(move |sh| {
             let Some(b) = sh.browser(id) else { return false };
             let Some(h) = b.host() else { return false };
-            OBSERVERS.with(|o| {
+            let _ = OBSERVERS.try_with(|o| {
                 let mut o = o.borrow_mut();
                 if !o.contains_key(&b.identifier()) {
                     if let Some(r) = h.add_dev_tools_message_observer(Some(&mut AiObserver::new())) {
@@ -204,7 +204,7 @@ impl Shell {
         let old = DRIVING.swap(b, Ordering::SeqCst);
         if b < 0 {
             // Xong việc: bỏ hết liên lạc DevTools với các tab.
-            OBSERVERS.with(|o| o.borrow_mut().clear());
+            let _ = OBSERVERS.try_with(|o| o.borrow_mut().clear());
         }
         if old != b {
             self.ui_call(&format!("window.__dwAi&&__dwAi.mark({})", id.map(|t| t.to_string()).unwrap_or("null".into())));

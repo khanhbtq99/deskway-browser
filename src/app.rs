@@ -111,7 +111,7 @@ wrap_v8_handler! {
             let Some(ctx) = v8_context_get_current_context() else { return 1 };
             let Some(frame) = ctx.frame() else { return 1 };
             if kind == "config" {
-                let cfg = PAGE_CONFIG.with(|c| c.borrow().get(&s(&frame.identifier())).cloned().unwrap_or_default());
+                let cfg = PAGE_CONFIG.try_with(|c| c.borrow().get(&s(&frame.identifier())).cloned().unwrap_or_default()).unwrap_or_default();
                 if let Some(ret) = retval {
                     *ret = v8_value_create_string(Some(&CefString::from(cfg.as_str())));
                 }
@@ -300,7 +300,7 @@ wrap_render_process_handler! {
             }
             if source_process == ProcessId::BROWSER && s(&msg.name()) == MSG_CONFIG {
                 if let (Some(frame), Some(a)) = (frame, msg.argument_list()) {
-                    PAGE_CONFIG.with(|c| c.borrow_mut().insert(s(&frame.identifier()), s(&a.string(0))));
+                    let _ = PAGE_CONFIG.try_with(|c| c.borrow_mut().insert(s(&frame.identifier()), s(&a.string(0))));
                 }
                 return 1;
             }
@@ -326,7 +326,7 @@ wrap_render_process_handler! {
             // Tiến trình render trong sandbox không thấy biến môi trường chạy thử, nên luôn báo kết quả về;
             // tiến trình chính chỉ ghi ra file khi đang chạy thử.
             {
-                let (ok, before, after) = crate::cold::LAST_TRIM.with(|c| c.get());
+                let (ok, before, after) = crate::cold::LAST_TRIM.try_with(|c| c.get()).unwrap_or((false, 0, 0));
                 if let (Some(frame), Some(mut r)) = (frame, process_message_create(Some(&CefString::from(crate::cold::MSG_TRIM_REPLY)))) {
                     if let Some(a) = r.argument_list() {
                         a.set_int(0, std::process::id() as i32);

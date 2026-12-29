@@ -1814,7 +1814,7 @@ wrap_life_span_handler! {
                     eprintln!("[deskway-pop] xin mở {name} từ {from}: {}", if from_sidebar { "cho" } else { "không cho" });
                 }
                 if from_sidebar {
-                    PENDING_POP.with(|p| *p.borrow_mut() = Some(name));
+                    let _ = PENDING_POP.try_with(|p| *p.borrow_mut() = Some(name));
                     return 0;
                 }
                 // Tên cửa sổ con của Deskway mà không phải từ thanh bên: không mở thành tab trống.
@@ -2140,13 +2140,13 @@ wrap_browser_view_delegate! {
             popup_browser_view: Option<&mut BrowserView>,
             _is_devtools: ::std::os::raw::c_int,
         ) -> ::std::os::raw::c_int {
-            let name = PENDING_POP.with(|p| p.borrow_mut().take());
+            let name = PENDING_POP.try_with(|p| p.borrow_mut().take()).ok().flatten();
             if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                 eprintln!("[deskway-pop] view cửa sổ con: {:?}", name);
             }
             let (Some(pv), Some(name)) = (popup_browser_view, name) else { return 0 };
             let parent = browser_view.and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
-            NEW_POPS.with(|q| q.borrow_mut().push((parent, name, pv.clone())));
+            let _ = NEW_POPS.try_with(|q| q.borrow_mut().push((parent, name, pv.clone())));
             defer(|sh| sh.attach_pops());
             1
         }
@@ -2161,7 +2161,7 @@ thread_local! {
 }
 
 pub fn take_new_pops() -> Vec<(i32, String, BrowserView)> {
-    NEW_POPS.with(|q| std::mem::take(&mut *q.borrow_mut()))
+    NEW_POPS.try_with(|q| std::mem::take(&mut *q.borrow_mut())).unwrap_or_default()
 }
 
 /// Số cửa sổ thêm đang mở (Ctrl+N).

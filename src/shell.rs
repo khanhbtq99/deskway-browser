@@ -999,7 +999,8 @@ pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
         return;
     }
     let mut f = Some(f);
-    let ran = SHELL.with(|cell| match cell.try_borrow_mut() {
+    // Lúc thoát, bộ nhớ riêng của luồng có thể đã bị dọn: bỏ qua việc thay vì làm Deskway tắt ngang.
+    let Ok(ran) = SHELL.try_with(|cell| match cell.try_borrow_mut() {
         Ok(mut g) => {
             if let Some(sh) = g.as_mut() {
                 (f.take().unwrap())(sh);
@@ -1007,7 +1008,7 @@ pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
             true
         }
         Err(_) => false,
-    });
+    }) else { return };
     if !ran {
         if let Some(f) = f {
             post_ui(move || defer(f));
