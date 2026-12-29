@@ -612,9 +612,14 @@ if (-not $p.HasExited) {
   foreach ($k in "search_suggestions", "adblock") {
     $v0 = (Probe).settings.$k
     # Trang Cài đặt có cầu nối riêng (send): báo chỗ của công tắc qua test_note.
-    Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
-    Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center",behavior:"instant"});setTimeout(()=>{const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})},400)})()'); Start-Sleep 1.2
-    $st = Probe; $rt = $st.test_notes.sw
+    # Đo trúng lúc mục đang dựng lại thì chỗ ra 0: đo lại (tới 3 lần) trước khi bấm.
+    foreach ($m in 1..3) {
+      Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
+      Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center",behavior:"instant"});setTimeout(()=>{const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})},400)})()'); Start-Sleep 1.2
+      $st = Probe; $rt = $st.test_notes.sw
+      if ($rt -and $rt -ne "none" -and ($rt | ConvertFrom-Json)[2] -gt 0) { break }
+      "KIỂM-25 đo chỗ công tắc $k ra $rt, đo lại"
+    }
     if (-not $rt -or $rt -eq "none" -or -not $st.active_view) { "KIỂM-25 không thấy công tắc $k (tiêu đề $rt)"; Expect "25 thấy công tắc $k trong Cài đặt" $false; continue }
     $a = $rt | ConvertFrom-Json; $av = $st.active_view
     Front

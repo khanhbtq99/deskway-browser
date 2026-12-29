@@ -36,20 +36,27 @@ foreach ($look in "frost", "calm") {
     foreach ($k in "adblock", "search_suggestions") {
       $key = "$look $k"; $tries[$key] = 1 + [int]$tries[$key]
       $v0 = (Probe).settings.$k
-      Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
-      Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center",behavior:"instant"});setTimeout(()=>{const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})},400)})()'); Start-Sleep 1
-      $st = Probe; $a = $st.test_notes.sw | ConvertFrom-Json; $av = $st.active_view
-      if (-not $a -or $a[2] -eq 0) { $miss[$key] = 1 + [int]$miss[$key]; "SWITCH $key lượt ${r}: đo chỗ công tắc ra 0 (mục vừa dựng lại)"; continue }
+      # Đo lại tới 3 lần: đo trúng lúc mục đang dựng lại thì chỗ ra 0 (lỗi của bài đo, đếm riêng).
+      $a = $null
+      foreach ($m in 1..3) {
+        Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
+        Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center",behavior:"instant"});setTimeout(()=>{const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})},400)})()'); Start-Sleep 1
+        $st = Probe; $a = $st.test_notes.sw | ConvertFrom-Json; $av = $st.active_view
+        if ($a -and $a[2] -gt 0) { break }
+        $remeasure = 1 + [int]$remeasure
+      }
+      if (-not $a -or $a[2] -eq 0) { $miss[$key] = 1 + [int]$miss[$key]; "SWITCH $key lượt ${r}: ba lần đo đều ra 0"; continue }
       [S]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
       [S]::SetCursorPos([int]($av[0] + $a[0] + $a[2] / 2), [int]($av[1] + $a[1] + $a[3] / 2)) | Out-Null; Start-Sleep -Milliseconds 150
       [S]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120; [S]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
       $v1 = (Probe).settings.$k
       if ([bool]$v0 -eq [bool]$v1) { $miss[$key] = 1 + [int]$miss[$key]; "SWITCH $key lượt ${r}: bấm không ăn" }
-      Cmd ('{"cmd":"settings","patch":{"' + $k + '":' + $(if ($v0) { "true" } else { "false" }) + '}}'); Start-Sleep 0.4
+      Cmd ('{"cmd":"settings","patch":{"' + $k + '":' + $(if ($v0) { "true" } else { "false" }) + '}}'); Start-Sleep 1.5
     }
   }
   "SWITCH ${look}: số đã chặn tăng từ $b0 lên $((Probe).adblock.total) trong lúc thử"
 }
+"SWITCH số lần phải đo lại (đo trúng lúc mục dựng lại): $([int]$remeasure)"
 $bad = 0
 foreach ($key in $tries.Keys | Sort-Object) { "SWITCH tổng $key`: sai $([int]$miss[$key]) / $($tries[$key])"; $bad += [int]$miss[$key] }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
