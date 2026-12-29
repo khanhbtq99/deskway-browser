@@ -500,6 +500,36 @@ function renderDesk() {
     <div class="dhint${deskHintGone ? " gone" : ""}">${T("Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn")}</div>`;
   el.querySelector(".dscroll").scrollTop = scroll;
 }
+// Thanh bên vẽ lại cả danh sách mỗi khi có tin mới (tab vừa dậy vì rê chuột, trang bắt đầu tải). Nếu lần vẽ đó
+// rơi vào giữa lúc nhấn và nhả chuột thì phần tử lúc nhấn đã bị thay, trình duyệt gửi cú bấm cho khung cha và cú bấm
+// mất (tab ngủ phải bấm hai lần). Nhớ chỗ nhấn; lúc nhả, nếu phần tử đó đã bị thay mà chuột gần như không dời,
+// bấm hộ vào phần tử mới cùng loại, cùng số, trong cùng khung, và bỏ cú bấm lạc của trình duyệt.
+const PRESS_ATTRS = ["data-close", "data-mute", "data-desk-close", "data-tab", "data-desk-tab", "data-ov-tab", "data-island-head", "data-island-add", "data-space"];
+const PRESS_SEL = PRESS_ATTRS.map((a) => `[${a}]`).join(",");
+let pressAt = null, pressEat = 0;
+document.addEventListener("pointerdown", (e) => {
+  pressAt = null;
+  if (e.button !== 0 || !e.isPrimary || !e.target.closest) return;
+  const el = e.target.closest(PRESS_SEL);
+  if (!el || e.target.closest("input, textarea")) return;
+  const attr = PRESS_ATTRS.find((a) => el.hasAttribute(a));
+  const box = el.parentElement && el.parentElement.closest("[id]");
+  pressAt = { el, attr, val: el.getAttribute(attr), box: box ? box.id : "", x: e.clientX, y: e.clientY, t: performance.now() };
+}, true);
+document.addEventListener("pointerup", (e) => {
+  const p = pressAt; pressAt = null;
+  if (!p || e.button !== 0 || p.el.isConnected) return;
+  if (Math.abs(e.clientX - p.x) > 6 || Math.abs(e.clientY - p.y) > 6 || performance.now() - p.t > 1500) return;
+  const box = p.box ? document.getElementById(p.box) : document;
+  const twin = box && box.querySelector(`[${p.attr}="${CSS.escape(p.val)}"]`);
+  if (!twin) return;
+  // Cú bấm lạc của trình duyệt đến ngay sau pointerup, trong cùng lượt; hết lượt thì thôi nuốt.
+  pressEat = 1; setTimeout(() => { pressEat = 0; }, 0);
+  twin.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY, button: 0, detail: 1, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey }));
+}, true);
+document.addEventListener("click", (e) => {
+  if (e.isTrusted && pressEat) { pressEat = 0; e.stopImmediatePropagation(); e.preventDefault(); }
+}, true);
 document.addEventListener("click", (e) => {
   if (!deskOpen) return;
   const x = e.target.closest("[data-desk-close]");
