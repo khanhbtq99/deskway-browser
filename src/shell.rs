@@ -661,6 +661,11 @@ pub struct Shell {
     thumbs: HashMap<TabId, String>,
     /// Chạy thử tự động: đã đọc tới đâu trong file lệnh cmds.jsonl.
     test_cmd_off: usize,
+    /// Chỉ trong bài thử (DESKWAY_SELFTEST): đo thời gian đánh thức tab ngủ. Tab -> (lúc bắt đầu, ms tạo trang,
+    /// ms tới lúc bắt đầu tải, ms tới DOMContentLoaded). Không ghi địa chỉ hay tên trang.
+    wake_t0: HashMap<TabId, (std::time::Instant, u128, Option<u128>, Option<u128>)>,
+    wake_log: Vec<serde_json::Value>,
+    show_log: Vec<u128>,
     hello_busy: bool,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
@@ -902,6 +907,9 @@ pub fn start() {
         unlocked: HashSet::new(),
         thumbs: HashMap::new(),
         test_cmd_off: 0,
+        wake_t0: HashMap::new(),
+        wake_log: vec![],
+        show_log: vec![],
         hello_busy: false,
         video: Default::default(),
         mru_cycle: None,
@@ -2018,6 +2026,8 @@ impl Shell {
         // Tab nào đã có trình duyệt thật (-1: view có nhưng CEF chưa tạo trình duyệt).
         v["pip"] = serde_json::json!(self.pip.iter().collect::<Vec<_>>());
         v["video"] = serde_json::json!(self.video.iter().collect::<Vec<_>>());
+        v["wake_ms"] = serde_json::json!(self.wake_log);
+        v["show_us"] = serde_json::json!(self.show_log);
         v["live_browser"] = serde_json::json!(self.live.iter().map(|(t, w)| (*t, w.browser().map(|b| b.identifier()).unwrap_or(-1))).collect::<Vec<_>>());
         v["pops"] = serde_json::json!(self.pops.iter().map(|p| { let b = p.ctrl.bounds(); serde_json::json!({"name": p.name, "shown": p.shown, "visible": p.ctrl.is_visible() != 0, "rect": [b.x, b.y, b.width, b.height]}) }).collect::<Vec<_>>());
         v["top_inset"] = serde_json::json!(top_inset());
@@ -2502,6 +2512,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         if self.live.contains_key(&tab) {
             return;
         }
+        let timing = std::env::var_os("DESKWAY_SELFTEST").is_some();
+        let w0 = std::time::Instant::now();
         let Some(t) = self.session.tabs.get_mut(&tab) else { return };
         t.sleeping = false;
         t.loading = true;
@@ -2546,6 +2558,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             return;
         };
         view.set_prefer_accelerators(1);
+        if timing {
+            self.wake_t0.insert(tab, (w0, w0.elapsed().as_micros(), None, None));
+        }
         if self.session.tabs.get(&tab).map(|t| t.muted).unwrap_or(false) {
             // Áp lại tắt tiếng khi trình duyệt sẵn sàng.
             let id = tab;
@@ -2676,6 +2691,17 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
     fn show_active(&mut self) {
+        let s0 = std::time::Instant::now();
+        self.show_active_inner();
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            self.show_log.push(s0.elapsed().as_micros());
+            if self.show_log.len() > 200 {
+                self.show_log.remove(0);
+            }
+        }
+    }
+
+    fn show_active_inner(&mut self) {
         // Không gian vừa chọn đang hiện ở cửa sổ khác: hai cửa sổ đổi không gian cho nhau.
         let now_space = self.session.active_space;
         let prev_space = self.last_space;
@@ -3397,6 +3423,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.halo_done.borrow_mut().remove(&tab);
         self.loaded_ui.remove(&tab);
         *self.nav_gen.entry(tab).or_insert(0) += 1;
+        if let Some(w) = self.wake_t0.get_mut(&tab) {
+            if w.2.is_none() {
+                w.2 = Some(w.0.elapsed().as_millis());
+            }
+        }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.loading = true;
         }
@@ -3406,6 +3437,12 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// Khung chính đã tải xong (sự kiện load): dừng vòng quay dù trang còn tải phụ.
     pub fn on_main_loaded(&mut self, browser_id: i32) {
         if let Some(tab) = self.tab_of(browser_id) {
+            if let Some((t0, create_us, start, dcl)) = self.wake_t0.remove(&tab) {
+                self.wake_log.push(serde_json::json!({"tab": tab, "create_us": create_us as u64, "start_ms": start.map(|x| x as u64), "dcl_ms": dcl.map(|x| x as u64), "load_ms": t0.elapsed().as_millis() as u64}));
+                if self.wake_log.len() > 60 {
+                    self.wake_log.remove(0);
+                }
+            }
             self.mark_loaded(tab);
         }
     }
@@ -3414,6 +3451,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// trừ khi trang đã sang địa chỉ khác trong lúc đó.
     pub fn on_main_dcl(&mut self, browser_id: i32) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        if let Some(w) = self.wake_t0.get_mut(&tab) {
+            if w.3.is_none() {
+                w.3 = Some(w.0.elapsed().as_millis());
+            }
+        }
         // Trang mới dựng xong: khung dưới thanh lệnh (nếu đang mở) đã mất theo trang cũ, vẽ lại.
         self.halo_done.borrow_mut().remove(&tab);
         self.apply_halo();
