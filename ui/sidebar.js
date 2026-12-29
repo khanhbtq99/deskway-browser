@@ -68,16 +68,19 @@ function spaceIcon(sp) {
 // Cầu nối tới vỏ Rust. Không có (mở file trong trình duyệt thường) thì chạy chế độ xem thử.
 const native = window.deskway;
 function send(cmd) {
+  if (cmd.cmd === "panel" || cmd.cmd === "open_settings") closeSidebarMenu();
   if (native) native.send(JSON.stringify(cmd));
   else demo.handle(cmd);
 }
 
 // trạng thái mới nhất từ vỏ
-let S = null;
+let S = null, barContext = null;
 let barMode = null;     // null | "go" | "new" | "find"
 let lastFind = "";
 let sugItems = [];
 let sugSel = 0;
+let barEpoch = 0, barBlurT = 0;
+let sugEpoch = 0, sugQuery = null, sugReady = -1, sugInFlight = null, sugQueued = null;
 let dragTab = null;
 // id đảo đang đổi tên
 let renaming = null;
@@ -91,25 +94,40 @@ window.__dw = {
   mem(d) { MEM = d || { tabs: {}, total: 0 }; renderMem(); if (S && calm()) sendNewtab(); },
   closeBar: () => { $("#bar-input").blur(); closeBar(); },
   update(state) {
+    const context = { active: state.active, space: state.space?.id, panel: state.panel ?? null };
+    const tabChanged = !!barContext && (barContext.active !== context.active || barContext.space !== context.space);
+    const panelChanged = !!barContext && barContext.panel !== context.panel;
+    barContext = context;
     S = state;
+    if (tabChanged || panelChanged) closeSidebarMenu();
+    if (tabChanged && barMode === "new") closeBar(false);
+    else if (tabChanged && barMode === "go") {
+      // Gợi ý cũ có thể thuộc không gian khác; không giữ danh sách qua đổi tab.
+      resetSuggestions($("#bar-input").value.trim());
+    }
     try { for (const t of deskTabs()) if (t && t.favicon) favLearn(t.url, t.favicon); } catch (e) {}
     if (deskOpen && deskMode === "all") { clearTimeout(window.__ovReq); window.__ovReq = setTimeout(() => send({ cmd: "overview" }), 250); }
     if (dragTab || renaming) { pendingRender = true; return; }
     render();
   },
   suggestions(list) {
-    lastList = list;
-    sugItems = buildSuggestions(list);
-    sugSel = 0;
-    renderSuggest();
+    // Rust trả danh sách local không kèm q. Chỉ gửi một yêu cầu local mỗi lúc,
+    // nên xác định được phản hồi thuộc chữ nào mà không phải đổi cầu IPC.
+    const request = sugInFlight;
+    sugInFlight = null;
+    if (request && currentSuggestionRequest(request)) {
+      lastList = Array.isArray(list) ? list : [];
+      sugReady = request.epoch;
+      refreshSuggestions(true);
+    }
+    pumpSuggestions();
   },
   engineSuggest(q, list) {
-    if (!barMode || barMode === "find" || $("#bar-input").value.trim() !== q) return;
+    // Phản hồi mạng có q, chỉ nhận cho phiên/chữ hiện tại sau danh sách local.
+    if (!barMode || barMode === "find" || sugReady !== sugEpoch ||
+        sugQuery !== q || $("#bar-input").value.trim() !== q || !Array.isArray(list)) return;
     engine = { q, list };
-    const keep = sugItems[sugSel];
-    sugItems = buildSuggestions(lastList);
-    sugSel = Math.max(0, sugItems.indexOf(keep));
-    renderSuggest();
+    refreshSuggestions(true);
   },
   focusBar(mode) { openBar(mode); },
   toast(msg) { toast(msg); },
@@ -121,7 +139,7 @@ window.__dw = {
   },
   deskThumb(tab, img) { THUMBS[tab] = img || ""; deskSetThumb(tab); },
   toggleDesk() { toggleDesk(); },
-  windowActive(on) { document.body.classList.toggle("inactive", !on); },
+  windowActive(on) { document.body.classList.toggle("inactive", !on); if (!on) closeSidebarMenu(); },
   copy(text) {
     const ta = document.createElement("textarea");
     ta.value = text; document.body.append(ta); ta.select();
@@ -335,7 +353,7 @@ function renderMem() {
 }
 function renderMemPop() {
   let el = $("#mempop");
-  if (!el) { el = document.createElement("div"); el.id = "mempop"; el.className = "mempop"; document.body.appendChild(el); }
+  if (!el) { closeSidebarMenu(); el = document.createElement("div"); el.id = "mempop"; el.className = "mempop"; document.body.appendChild(el); }
   document.body.classList.add("mem-open");
   const tabs = spaceTabs();
   const live = tabs.filter((t) => !t.sleeping).sort((a, b) => ((MEM.tabs[b.id] || {}).mb || 0) - ((MEM.tabs[a.id] || {}).mb || 0));
@@ -958,9 +976,12 @@ function topFloatOff() {
   if (topOn && p && p.doc && wrap) { park("bar", wrap); p.doc.querySelector(".tb-bar").appendChild(wrap); }
 }
 function openBar(mode) {
+  closeSidebarMenu();
+  clearTimeout(barBlurT);
+  const epoch = ++barEpoch;
   window.__dw.closeTabSearch?.(false);
   if (topOn && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("openBar " + mode);
-  if (topOn) { topFloatOn(); setTimeout(() => { if (barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
+  if (topOn) { topFloatOn(); setTimeout(() => { if (barEpoch === epoch && barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
   barMode = mode;
   if (!topOn) document.body.classList.remove("compact", "icons");
   if (folded() && !topOn) {
@@ -975,65 +996,123 @@ function openBar(mode) {
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
   input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
-  if (mode === "find") { input.value = lastFind; input.focus(); input.select(); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
   input.focus();
   input.select();
-  sugItems = buildSuggestions([]);
-  renderSuggest();
+  resetSuggestions(input.value.trim());
 }
 
-function closeBar() {
+function closeBar(redraw = true) {
   if (!barMode) return;
+  clearTimeout(barBlurT);
+  ++barEpoch;
   if (barMode === "find") { send({ cmd: "find_stop" }); }
   const wasCompact = folded() && !topOn;
   barMode = null;
+  resetSuggestions(null);
+  $("#bar-input").placeholder = T("Tìm kiếm hoặc nhập địa chỉ");
   $("#bar").classList.remove("focus");
   $("#suggest").hidden = true;
   const wasCenter = document.body.classList.contains("centerbar");
   if (topFloatOn.on && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("closeBar " + ((new Error().stack || "").split("\n").slice(2, 5).join(" < ")));
-  if (topFloatOn.on) { topFloatOn.on && topFloatOff(); render(); return; }
+  if (topFloatOn.on) { topFloatOff(); if (redraw) render(); return; }
   document.body.classList.remove("centerbar");
   if (wasCompact && (!hover || wasCenter)) { if (wasCenter) hover = false; send({ cmd: "peek", on: false }); }
-  render();
+  if (redraw) render();
 }
 
 let lastList = [], engine = { q: "", list: [] };
 
+function suggestionKey(s) {
+  if (!s) return null;
+  const id = s.type === "tab" ? s.tab
+    : s.type === "action" ? (s.internal ?? s.command)
+    : s.type === "kw" ? s.kw
+    : s.type === "calc" ? s.value
+    : s.type === "go" ? (s.query ?? s.title)
+    : s.type === "search" ? s.title : s.url;
+  return JSON.stringify([s.type, id]);
+}
+function refreshSuggestions(preserve) {
+  const key = preserve ? suggestionKey(sugItems[sugSel]) : null;
+  sugItems = buildSuggestions(lastList);
+  const index = key === null ? -1 : sugItems.findIndex((s) => suggestionKey(s) === key);
+  sugSel = index < 0 ? 0 : index;
+  renderSuggest();
+}
+function resetSuggestions(q) {
+  ++sugEpoch;
+  sugQuery = q;
+  sugReady = -1;
+  sugQueued = null;
+  lastList = [];
+  engine = { q: "", list: [] };
+  sugSel = 0;
+  if (q === null || !barMode || barMode === "find") {
+    sugItems = [];
+    $("#suggest").hidden = true;
+  } else {
+    refreshSuggestions(false);
+  }
+}
+function currentSuggestionRequest(request) {
+  return barMode && barMode !== "find" && request.epoch === sugEpoch &&
+    request.q === sugQuery && $("#bar-input").value.trim() === request.q;
+}
+function pumpSuggestions() {
+  if (sugInFlight || !sugQueued) return;
+  const request = sugQueued;
+  sugQueued = null;
+  if (!currentSuggestionRequest(request)) return;
+  const cmd = { cmd: "suggest", q: request.q };
+  // Cầu Rust bỏ tin trên 64 KiB; đừng giữ một yêu cầu sẽ không bao giờ có phản hồi.
+  if (request.q.length > 64 * 1024 || new TextEncoder().encode(JSON.stringify(cmd)).length > 64 * 1024) return;
+  sugInFlight = request;
+  send(cmd);
+}
+function requestSuggestions(q) {
+  if (q === sugQuery) return;
+  resetSuggestions(q);
+  // Trong lúc chờ phản hồi local, chỉ giữ chữ mới nhất, không giữ hàng đợi dài.
+  sugQueued = { q, epoch: sugEpoch };
+  pumpSuggestions();
+}
+
 // Bảng lệnh như Zen: gõ tên việc muốn làm ở thanh lệnh (không dấu cũng được).
 const ACTIONS = [
-  [T("Không gian mới"), "tao them khong gian moi space new", () => doAct("space-add")],
-  [T("Cửa sổ mới"), "cua so moi new window ctrl n", () => send({ cmd: "new_window" })],
+  [T("Không gian mới"), "tao them khong gian moi space new", () => doAct("space-add"), ["khong gian moi", "tao khong gian", "new space"]],
+  [T("Cửa sổ mới"), "cua so moi new window ctrl n", () => send({ cmd: "new_window" }), ["cua so moi", "new window"]],
   [T("Thoát Deskway"), "thoat tat han dong het quit exit", () => send({ cmd: "quit" })],
   [T("Đóng cửa sổ này"), "dong cua so nay close window", () => send({ cmd: "close_window" })],
-  [T("Không gian riêng tư"), "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
-  [T("Chia đôi màn hình"), "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
-  [T("Thôi chia màn hình"), "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
-  [T("Thanh bên chỉ còn biểu tượng hoặc đầy đủ"), "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
-  [T("Boost trang này: màu, nền tối, phông, CSS"), "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
+  [T("Không gian riêng tư"), "rieng tu an danh private incognito", () => send({ cmd: "space_private" }), ["rieng tu", "an danh", "private", "incognito", "private space"]],
+  [T("Chia đôi màn hình"), "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active }), ["chia doi", "chia doi man hinh", "split", "split view"]],
+  [T("Thôi chia màn hình"), "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" }), ["thoi chia", "thoi chia man hinh", "bo chia", "unsplit"]],
+  [T("Thanh bên chỉ còn biểu tượng hoặc đầy đủ"), "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } }), ["thanh ben bieu tuong", "sidebar icons"]],
+  [T("Boost trang này: màu, nền tối, phông, CSS"), "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }, ["boost", "boost trang"]],
   [T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)"), "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
   [T("Thêm đảo con vào đảo đang mở"), "dao con thu muc con long nhau nested folder subfolder", () => { const isl = S.space.items.find((i) => i.kind !== "tab" && i.tabs.some((t) => t.id === S.active)); if (isl) send({ cmd: "island_child", island: isl.parent != null ? isl.parent : isl.id }); else toast(T("Tab đang mở không nằm trong đảo nào")); }],
   [T("Thư mục sống từ nguồn tin RSS…"), "thu muc song rss atom nguon tin feed bao", () => { const u = prompt(T("Địa chỉ nguồn tin RSS hoặc Atom"), "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
   [T("Khoá không gian này bằng Windows Hello (bật/tắt)"), "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
-  [T("Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie"), "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo()],
+  [T("Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie"), "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo(), ["thong tin trang", "site info", "page info"]],
   [T("Chia sẻ trang này (bảng Chia sẻ của Windows)"), "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
-  [T("Đổi thanh bên sang phải hoặc trái"), "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
-  [T("Tách tab ra cửa sổ riêng"), "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
-  [T("Chia lưới 4 ô"), "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
-  [T("Chia cột cạnh nhau"), "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
-  [T("Chia hàng chồng nhau"), "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
-  [T("Ghim hoặc bỏ ghim tab"), "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) })],
-  [T("Ghim tab ở mọi không gian"), "essentials ghim chung moi khong gian", () => S.active && send({ cmd: "share", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active && t.shared) })],
-  [T("Thu gọn thanh bên"), "thu gon an thanh ben compact", () => doAct("compact")],
+  [T("Đổi thanh bên sang phải hoặc trái"), "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } }), ["doi ben", "doi thanh ben", "switch sidebar side"]],
+  [T("Tách tab ra cửa sổ riêng"), "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active }), ["tach tab", "detach tab"]],
+  [T("Chia lưới 4 ô"), "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 }), ["chia luoi", "chia luoi 4 o", "grid", "split grid"]],
+  [T("Chia cột cạnh nhau"), "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 }), ["chia cot", "chia doc", "vertical", "split columns"]],
+  [T("Chia hàng chồng nhau"), "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 }), ["chia hang", "chia ngang", "horizontal", "split rows"]],
+  [T("Ghim hoặc bỏ ghim tab"), "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) }), ["ghim tab", "pin tab"]],
+  [T("Ghim tab ở mọi không gian"), "essentials ghim chung moi khong gian", () => S.active && send({ cmd: "share", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active && t.shared) }), ["ghim chung", "essentials"]],
+  [T("Thu gọn thanh bên"), "thu gon an thanh ben compact", () => doAct("compact"), ["thu gon thanh ben", "thu gon", "compact sidebar"]],
   [T("Chụp màn hình trang"), "chup man hinh anh trang screenshot", () => send({ cmd: "screenshot" })],
-  [T("Chế độ đọc"), "che do doc bai viet reader", () => send({ cmd: "reader" })],
+  [T("Chế độ đọc"), "che do doc bai viet reader", () => send({ cmd: "reader" }), ["che do doc", "reader", "reader mode"]],
   [T("Dọn tab chưa ghim"), "don dong tab clear", () => send({ cmd: "clear_space" })],
-  [T("Mở lại tab vừa đóng"), "mo lai tab vua dong reopen", () => send({ cmd: "reopen_closed" })],
-  [T("Lịch sử"), "lich su history", () => send({ cmd: "open_library", section: "history" })],
-  [T("Dấu trang"), "dau trang bookmark", () => send({ cmd: "open_library", section: "bookmarks" })],
-  [T("Cài đặt"), "cai dat settings tuy chon", () => doAct("settings")],
-  [T("Tiện ích Chrome"), "tien ich extension", () => send({ cmd: "extensions" })],
-  [T("Cửa hàng Chrome"), "cua hang chrome web store", () => send({ cmd: "web_store" })],
-  [T("Mặt bàn"), "mat ban desk tong quan tat ca tab", () => openDesk()],
+  [T("Mở lại tab vừa đóng"), "mo lai tab vua dong reopen", () => send({ cmd: "reopen_closed" }), ["mo lai tab", "reopen tab"]],
+  [T("Lịch sử"), "lich su history", () => send({ cmd: "open_library", section: "history" }), ["lich su", "history"]],
+  [T("Dấu trang"), "dau trang bookmark", () => send({ cmd: "open_library", section: "bookmarks" }), ["dau trang", "bookmark", "bookmarks"]],
+  [T("Cài đặt"), "cai dat settings tuy chon", () => doAct("settings"), ["cai dat", "settings", "tuy chon"]],
+  [T("Tiện ích Chrome"), "tien ich extension", () => send({ cmd: "extensions" }), ["tien ich", "extensions"]],
+  [T("Cửa hàng Chrome"), "cua hang chrome web store", () => send({ cmd: "web_store" }), ["cua hang chrome", "web store"]],
+  [T("Mặt bàn"), "mat ban desk tong quan tat ca tab", () => openDesk(), ["mat ban", "desk", "overview"]],
   [T("In trang"), "in trang print", () => send({ cmd: "print" })],
   [T("Cho các tab khác ngủ"), "ngu tab khac giai phong ram bo nho", () => send({ cmd: "sleep_space", space: S.space.id })],
 ];
@@ -1092,11 +1171,24 @@ function buildSuggestions(list) {
   const inn = internalOf(q) || (q.toLowerCase().startsWith("deskway://") ? INTERNAL.find(([u]) => u.startsWith(q.toLowerCase().replace(/\/+$/, ""))) : null);
   if (inn) { out.push({ type: "action", title: inn[1], run: inn[3], internal: inn[0] }); }
   else if (q) out.push({ type: "go", title: q, url: "" });
+  let exactCommand = -1;
   if (q.length >= 2 && barMode !== "find") {
-    const f = fold(q).replace(/^>\s*/, "");
-    const words = f.split(/\s+/).filter(Boolean);
-    ACTIONS.filter(([name, kw]) => { const hay = fold(name) + " " + kw; return words.every((w) => hay.includes(w)); })
-      .slice(0, 3).forEach(([name, , run]) => out.push({ type: "action", title: name, run }));
+    const f = fold(q).replace(/^>\s*/, "").trim().replace(/\s+/g, " ");
+    const words = f.split(" ").filter(Boolean);
+    // Chỉ lệnh có danh sách alias an toàn được ưu tiên khi khớp chính xác.
+    // Thoát, đóng cửa sổ, dọn tab, xoá hoặc thao tác nhạy cảm vẫn phải chọn rõ.
+    const matches = [];
+    ACTIONS.forEach(([name, kw, run, aliases], command) => {
+      const exact = !!aliases && (fold(name) === f || aliases.includes(f));
+      const hay = fold(name) + " " + kw + " " + (aliases || []).join(" ");
+      if (exact && exactCommand < 0) exactCommand = command;
+      if (words.length && (exact || words.every((w) => hay.includes(w)))) {
+        matches.push({ type: "action", title: name, run, command });
+      }
+    });
+    const exact = matches.find((s) => s.command === exactCommand);
+    if (exact) out.push(exact);
+    out.push(...matches.filter((s) => s.command !== exactCommand).slice(0, exact ? 2 : 3));
   }
   // Tab đang mở, trang hay vào khớp đầu tên miền hay tiêu đề lên trước các dòng tìm kiếm; bỏ trang trùng,
   // mỗi tên miền tối đa 2 dòng lịch sử.
@@ -1122,10 +1214,9 @@ function buildSuggestions(list) {
   for (const s of lead) out.push(s);
   if (q && engine.q === q) for (const t of engine.list.slice(0, lead.length ? 3 : 5)) out.push({ type: "search", title: t, url: "" });
   for (const s of rest) out.push(s);
-  // Gõ đúng trọn tên một việc (như "thoát deskway"): việc đó lên đầu, Enter làm luôn.
-  const fqa = fold(q || "").trim();
-  if (fqa.length >= 4) {
-    const ai = out.findIndex((x) => x.type === "action" && fold(x.title) === fqa);
+  // Tên/alias khớp chính xác của lệnh an toàn được đưa lên đầu ngay cả khi chưa có gợi ý mạng.
+  if (exactCommand >= 0) {
+    const ai = out.findIndex((x) => x.type === "action" && x.command === exactCommand);
     if (ai > 0) out.unshift(out.splice(ai, 1)[0]);
   }
   return calm() ? groupSuggestions(out) : out;
@@ -1158,7 +1249,8 @@ function renderSuggest() {
   box.hidden = false;
   box.innerHTML = sugItems.map((s, i) => sugHead(i) + sugRow(s, i)).join("");
   // Danh sách theo nhóm có thể dài hơn khung: dòng đang chọn luôn ở trong tầm nhìn.
-  if (calm()) { const el = box.querySelector(".sug.sel"); if (el) el.scrollIntoView({ block: "nearest" }); }
+  const el = box.querySelector(".sug.sel");
+  if (el) el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function sugRow(s, i) {
     const sel = i === sugSel ? "sel" : "";
@@ -1213,10 +1305,7 @@ $("#bar-input").addEventListener("input", () => {
   // Đang gõ chữ khác địa chỉ trang: biểu tượng kính lúp (ổ khoá chỉ đúng với trang đang mở).
   $("#bar-ico").innerHTML = q && q !== S.activeUrl && q !== prettyUrl(S.activeUrl) ? '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'
     : (S.activeUrl.startsWith("https://") ? ICON.lock : '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>');
-  sugItems = buildSuggestions([]);
-  sugSel = 0;
-  renderSuggest();
-  send({ cmd: "suggest", q });
+  requestSuggestions(q.trim());
 });
 $("#bar-input").addEventListener("keydown", (e) => {
   if (barMode === "find") {
@@ -1224,7 +1313,7 @@ $("#bar-input").addEventListener("keydown", (e) => {
     else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
     return;
   }
-  if (e.key === "ArrowDown") { sugSel = Math.min(sugSel + 1, sugItems.length - 1); renderSuggest(); e.preventDefault(); }
+  if (e.key === "ArrowDown") { sugSel = Math.max(0, Math.min(sugSel + 1, sugItems.length - 1)); renderSuggest(); e.preventDefault(); }
   else if (e.key === "ArrowUp") { sugSel = Math.max(sugSel - 1, 0); renderSuggest(); e.preventDefault(); }
   else if (e.key === "Enter") { pickSuggestion(sugSel); e.preventDefault(); }
   else if (e.key === "Tab" && !e.shiftKey) {
@@ -1233,7 +1322,11 @@ $("#bar-input").addEventListener("keydown", (e) => {
   }
   else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
 });
-$("#bar-input").addEventListener("blur", () => setTimeout(closeBar, 120));
+$("#bar-input").addEventListener("blur", () => {
+  const epoch = barEpoch;
+  clearTimeout(barBlurT);
+  barBlurT = setTimeout(() => { if (barEpoch === epoch && !$("#bar-input").matches(":focus")) closeBar(); }, 120);
+});
 $("#suggest").addEventListener("mousedown", (e) => {
   const el = e.target.closest("[data-sug]");
   if (el) { e.preventDefault(); pickSuggestion(+el.dataset.sug); }
@@ -1429,7 +1522,7 @@ function finishRename(save) {
 
 const menu = $("#menu");
 // Menu tab có các trang con ngay trong cùng khung: không mở lớp nổi mới, không tràn khỏi thanh bên.
-let tabMenu = null;
+let tabMenu = null, menuOpenSerial = 0;
 function tabMenuLink(page, label, arrow = "") {
   return `<button type="button" data-tab-menu-page="${page}" title="${esc(label)}"><span>${esc(label)}</span>${arrow ? `<span class="tm-arrow" aria-hidden="true">${arrow}</span>` : ""}</button>`;
 }
@@ -1471,12 +1564,26 @@ menu.addEventListener("click", (e) => {
   const [page, index] = b.dataset.tabMenuPage.split(":");
   showTabMenuPage(page, Number(index || 0));
 });
-menu.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || !tabMenu) return;
+function closeSidebarMenu() {
+  const m = $("#menu");
+  if (m && !m.hidden) m.hidden = true;
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || menu.hidden) return;
   e.preventDefault();
-  e.stopPropagation();
-  if (tabMenu.page !== "root") showTabMenuPage("root");
-  else menu.hidden = true;
+  e.stopImmediatePropagation();
+  closeSidebarMenu();
+}, true);
+// Khi cửa sổ con menu nhận bàn phím, blur thanh bên không phải bấm ra ngoài.
+// Chờ focus chuyển xong, kiểm tra menu hiện tại (không đụng menu vừa mở lại).
+window.addEventListener("blur", () => {
+  if (menu.hidden) return;
+  const opened = menuOpenSerial;
+  setTimeout(() => {
+    const pop = POPS["dw-menu"];
+    if (opened === menuOpenSerial && !menu.hidden &&
+        !document.hasFocus() && !(pop?.shown && pop.doc?.hasFocus())) closeSidebarMenu();
+  }, 60);
 });
 new MutationObserver(() => {
   if (menu.hidden) { tabMenu = null; delete menu.dataset.tabMenu; }
@@ -1615,10 +1722,12 @@ document.addEventListener("contextmenu", (e) => {
   }
   if (!html) return;
   menu.innerHTML = html;
+  ++menuOpenSerial;
   menu.hidden = false;
   // Bấm chuột phải ở thanh địa chỉ trên trang: menu hiện ngay chỗ bấm, trong một cửa sổ con.
   if (e.target.ownerDocument !== document && menuFloat(e)) return;
   if (HOME.menu) { unpark("menu", menu); popShow("dw-menu", null); }
+  menu.querySelector("button")?.focus({ preventScroll: true });
   if (tabMenu) { menu.scrollTop = 0; placeTabMenu(); return; }
   const r = menu.getBoundingClientRect();
   // Menu nằm gọn trong thanh bên (thanh bên là một khung riêng, phần tràn ra sẽ bị cắt).
@@ -1644,7 +1753,7 @@ function moveToSpaceItems(id) {
     .map((s) => item(`tospace:${id}:${s.id}`, T("Chuyển sang {space}", { space: s.name })));
 }
 document.addEventListener("mousedown", (e) => {
-  if (!menu.hidden && !e.target.closest("#menu")) menu.hidden = true;
+  if (!menu.hidden && !e.target.closest("#menu")) closeSidebarMenu();
 });
 menu.addEventListener("click", (e) => {
   const el = e.target.closest("[data-m]");
@@ -2558,7 +2667,7 @@ function menuFloat(e) {
   const p = popOpen("dw-menu");
   if (!p || !p.ready) { if (p) p.onready = () => {}; return false; }
   if (menu.ownerDocument !== p.doc) { park("menu", menu); p.doc.body.appendChild(menu); }
-  p.win.onblur = () => { menu.hidden = true; };
+  p.win.onblur = closeSidebarMenu;
   menu.style.left = "0px"; menu.style.top = "0px";
   const r = menu.getBoundingClientRect();
   const doc = e.target.ownerDocument;
