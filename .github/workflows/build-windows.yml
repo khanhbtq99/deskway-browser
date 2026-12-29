@@ -448,7 +448,7 @@ jobs:
         run: |
           # Chặn phát hành: tự cập nhật từ hai bản đã phát hành, giao diện bằng chuột thật, đóng mở lại.
           blocking="ui reopen tabclick"
-          [ "$HAS_KEY" = true ] && blocking="update115 update140 $blocking"
+          [ "$HAS_KEY" = true ] && blocking="update115 update140 update163 $blocking"
           # Chỉ để xem. Đo RAM và săn lỗi không chạy lúc phát hành.
           extra="mp4 english"
           [ "$IS_MAIN" = true ] || extra="$extra ram crash"
