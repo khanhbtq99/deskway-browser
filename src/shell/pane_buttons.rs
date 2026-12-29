@@ -52,10 +52,10 @@ fn next_key(tabs: &[TabId], calm: bool, current: (TabId, usize), reverse: bool) 
 // Khớp cờ của cef_event_flags_t; không nuốt Ctrl+Tab, Alt+Tab hay phím hệ thống.
 fn key_command(code: i32, flags: u32, system: bool) -> Option<i32> {
     use cef::sys::cef_event_flags_t as F;
-    let modified = F::EVENTFLAG_CONTROL_DOWN.0 | F::EVENTFLAG_ALT_DOWN.0
-        | F::EVENTFLAG_COMMAND_DOWN.0 | F::EVENTFLAG_ALTGR_DOWN.0;
+    let modified = F::EVENTFLAG_CONTROL_DOWN.0 as u32 | F::EVENTFLAG_ALT_DOWN.0 as u32
+        | F::EVENTFLAG_COMMAND_DOWN.0 as u32 | F::EVENTFLAG_ALTGR_DOWN.0 as u32;
     if system || flags & modified != 0 { return None; }
-    let shift = flags & F::EVENTFLAG_SHIFT_DOWN.0 != 0;
+    let shift = flags & F::EVENTFLAG_SHIFT_DOWN.0 as u32 != 0;
     match (code, shift) {
         (0x09, false) => Some(acc::PANE_NEXT),
         (0x09, true) => Some(acc::PANE_PREV),
@@ -82,7 +82,7 @@ impl PaneKeyGate {
             return (self.held.contains_key(&code) || self.held.contains_key(&(e.character as i32)), None);
         }
         if e.type_ != KeyEventType::RAWKEYDOWN && e.type_ != KeyEventType::KEYDOWN { return (false, None); }
-        let repeat = e.modifiers & cef::sys::cef_event_flags_t::EVENTFLAG_IS_REPEAT.0 != 0;
+        let repeat = e.modifiers & cef::sys::cef_event_flags_t::EVENTFLAG_IS_REPEAT.0 as u32 != 0;
         if let Some(first) = self.held.get(&code) {
             if repeat || (*first == KeyEventType::RAWKEYDOWN && e.type_ == KeyEventType::KEYDOWN) {
                 return (true, None);
@@ -589,9 +589,9 @@ mod tests {
     fn pane_key_route_and_one_press_only() {
         use cef::sys::cef_event_flags_t as F;
         assert_eq!(key_command(9, 0, false), Some(acc::PANE_NEXT));
-        assert_eq!(key_command(9, F::EVENTFLAG_SHIFT_DOWN.0, false), Some(acc::PANE_PREV));
-        assert_eq!(key_command(9, F::EVENTFLAG_CONTROL_DOWN.0, false), None);
-        assert_eq!(key_command(9, F::EVENTFLAG_ALT_DOWN.0, true), None);
+        assert_eq!(key_command(9, F::EVENTFLAG_SHIFT_DOWN.0 as u32, false), Some(acc::PANE_PREV));
+        assert_eq!(key_command(9, F::EVENTFLAG_CONTROL_DOWN.0 as u32, false), None);
+        assert_eq!(key_command(9, F::EVENTFLAG_ALT_DOWN.0 as u32, true), None);
         assert_eq!(key_command(13, 0, false), Some(acc::PANE_PRESS));
         assert_eq!(key_command(32, 0, false), Some(acc::PANE_PRESS));
         assert_eq!(key_command(27, 0, false), Some(acc::PANE_ESCAPE));
@@ -603,7 +603,7 @@ mod tests {
         e.type_ = KeyEventType::CHAR;
         assert_eq!(gate.route(&e, false), (true, None));
         e.type_ = KeyEventType::RAWKEYDOWN;
-        e.modifiers = F::EVENTFLAG_IS_REPEAT.0;
+        e.modifiers = F::EVENTFLAG_IS_REPEAT.0 as u32;
         assert_eq!(gate.route(&e, false), (true, None));
         e.type_ = KeyEventType::KEYUP;
         assert_eq!(gate.route(&e, false), (true, None));
