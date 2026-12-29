@@ -234,6 +234,18 @@ impl Settings {
             }
         }
         if let Ok(mut next) = serde_json::from_value::<Settings>(cur) {
+            // Ba chế độ thanh bên loại trừ nhau. Lệnh bật chỉ biểu tượng thắng
+            // tự ẩn cũ; nếu cả hai cùng true (hồ sơ cũ/lệnh trùng), ưu tiên tự ẩn
+            // như cách xếp thanh bên trước đây. Ctrl+Shift+S vẫn bật/tắt compact.
+            if next.compact && next.sidebar_icons {
+                if v.get("sidebar_icons").and_then(serde_json::Value::as_bool) == Some(true)
+                    && v.get("compact").and_then(serde_json::Value::as_bool) != Some(true)
+                {
+                    next.compact = false;
+                } else {
+                    next.sidebar_icons = false;
+                }
+            }
             crate::keys::normalize(&mut next.keys, Some(&self.keys));
             *self = next;
         }
@@ -366,6 +378,31 @@ mod tests {
         assert_eq!(to_url("@maps hồ gươm", &s), "https://www.google.com/maps/search/h%E1%BB%93%20g%C6%B0%C6%A1m");
         assert_eq!(to_url("@khong co", &s), "https://www.google.com/search?q=%40khong+co");
         assert_eq!(to_url("v1.2", &s), "https://www.google.com/search?q=v1.2");
+    }
+
+    #[test]
+    fn sidebar_modes_cannot_both_be_enabled() {
+        let mut s = Settings::default();
+        let mode = |s: &Settings| (s.compact, s.sidebar_icons);
+        s.patch(&serde_json::json!({"compact": true}));
+        assert_eq!(mode(&s), (true, false));
+        s.patch(&serde_json::json!({"sidebar_icons": true}));
+        assert_eq!(mode(&s), (false, true));
+        s.patch(&serde_json::json!({"compact": true}));
+        assert_eq!(mode(&s), (true, false));
+        s.patch(&serde_json::json!({"compact": false}));
+        assert_eq!(mode(&s), (false, false));
+        s.patch(&serde_json::json!({"compact": true, "sidebar_icons": true}));
+        assert_eq!(mode(&s), (true, false));
+        // Chỉnh trường khác trên hồ sơ cũ có cả hai giữ chế độ hiệu lực cũ.
+        s.sidebar_icons = true;
+        s.patch(&serde_json::json!({"split_fold": false}));
+        assert_eq!(mode(&s), (true, false));
+        assert!(!s.split_fold);
+        s.patch(&serde_json::json!({"compact": false, "sidebar_icons": true}));
+        assert_eq!(mode(&s), (false, true));
+        s.patch(&serde_json::json!({"compact": false, "sidebar_icons": false}));
+        assert_eq!(mode(&s), (false, false));
     }
 
     #[test]

@@ -32,6 +32,7 @@ function theme() {
 
 function go(s) {
   if (!NAV.some(([id]) => id === s)) s = "history";
+  if (sec !== s) confirmClear = false;
   sec = s; history.replaceState(null, "", "#" + s);
   $("#q").placeholder = s === "bookmarks" ? T("Tìm dấu trang") : T("Tìm trong lịch sử");
   $("#q").parentElement.style.visibility = s === "clear" ? "hidden" : "";

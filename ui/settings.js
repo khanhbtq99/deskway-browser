@@ -12,6 +12,8 @@ let ext = [];
 const imp = { sources: [], scanned: false, busy: null, result: null };
 const pw = { count: 0, sites: [], msg: null, open: false, confirm: false };
 let query = "";
+// Chỉ thay mục có nội dung đổi; giữ DOM, focus và chữ đang nhập ở các mục còn lại.
+const sectionMarkup = new Map();
 // Bản nháp CSS sống qua những lần vỏ gửi trạng thái mới; chỉ giữ một chuỗi và một bộ hẹn giờ.
 let cssDraft = null, cssSent = null, cssTimer = 0, restoringCss = false;
 function saveCss() {
@@ -29,7 +31,7 @@ const SECTIONS = [
   ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     (r) => sectionBody("", card([r.db, r.language, r.search, r.login]))],
   ["look", T("Giao diện"), '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>',
-    (r) => sectionBody("", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css]))],
+    (r) => sectionBody("", card([r.look, r.theme, r.bar_top, r.right, r.sidebarMode, r.width, r.floating, r.css]))],
   ["memory", T("Tab và không gian"), '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>', memory],
   ["adblock", T("Riêng tư"), '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>', adblock],
   ["safety", T("An toàn"), '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>', safetySection],
@@ -57,10 +59,13 @@ window.__dw = new Proxy({
 
 // ---------------- Khối dựng ----------------
 
-const sw = (k) => `<button class="switch ${S.settings[k] ? "on" : ""}" data-sw="${k}" role="switch" aria-checked="${!!S.settings[k]}"></button>`;
+const sw = (k) => `<button class="switch ${S.settings[k] ? "on" : ""}" data-sw="${k}" role="switch" aria-labelledby="sw-label-${k}" aria-checked="${!!S.settings[k]}"></button>`;
 const sel = (k, opts) => `<select data-sel="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S.settings[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(S.settings[k]) === String(v) ? "on" : ""}" data-seg="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
-const row = (title, help, control) => `<div class="row"><div class="txt"><b>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
+const row = (title, help, control) => {
+  const key = (control || "").match(/data-sw="([^"]+)"/)?.[1];
+  return `<div class="row"><div class="txt"><b${key ? ` id="sw-label-${esc(key)}"` : ""}>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
+};
 const sectionBody = (lead, body) => ({ lead, body });
 const sec = (id, title, lead, body) => `<section id="${id}"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
 
@@ -75,6 +80,11 @@ function lookRow() {
 
 function rows() {
   const st = S.settings;
+  // Hồ sơ cũ có thể bật cả hai: hiện theo cách Rust đang chọn (ưu tiên tự ẩn).
+  const mode = st.compact ? "compact" : st.sidebar_icons ? "icons" : "full";
+  const sidebarModes = [["full", T("Đầy đủ")], ["icons", T("Chỉ biểu tượng")], ["compact", T("Tự ẩn")]];
+  const modeControl = `<div class="seg sidebar-mode" role="group" aria-label="${esc(T("Chế độ thanh bên"))}">${sidebarModes.map(([v, label]) =>
+    `<button type="button" class="${mode === v ? "on" : ""}" data-sidebar-mode="${v}" aria-pressed="${mode === v}">${label}</button>`).join("")}</div>`;
   const db = S.defaultBrowser || {};
   const dbRow = row(T("Trình duyệt mặc định"), db.is_default ? T("Deskway đang là trình duyệt mặc định của Windows") : T("Liên kết từ Zalo, Outlook, Word sẽ mở trong Deskway. Windows sẽ hỏi bạn chọn Deskway"),
     db.is_default ? `<span class="tag">${T("Đang dùng")}</span>` : `<button class="btn" data-open="default_browser">${T("Đặt làm mặc định")}</button>`);
@@ -98,10 +108,9 @@ function rows() {
     glance_key: row(T("Phím xem nhanh liên kết"), T("Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được"), seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
     pinned_glance: row(T("Liên kết từ tab ghim mở bằng Glance"), T("Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên"), sw("pinned_glance")),
     little: row(T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ"), T("Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên"), sw("little_window")),
-    icons: row(T("Thanh bên chỉ còn biểu tượng"), T("Thanh bên chỉ còn cột biểu tượng hẹp, rê chuột vào thì hiện đầy đủ"), sw("sidebar_icons")),
+    sidebarMode: row(T("Chế độ thanh bên"), T("Chỉ biểu tượng và Tự ẩn: rê chuột vào mép cửa sổ để hiện đầy đủ. Ctrl+Shift+S bật hoặc tắt Tự ẩn."), modeControl),
     fold: row(T("Thu thanh bên khi chia màn hình hẹp"), T("Hai trang cạnh nhau mà mỗi trang dưới 600 px thì thanh bên tạm còn cột biểu tượng, hết chia thì trở lại"), sw("split_fold")),
     pip: row(T("Video tự nổi khi rời tab"), T("Đang xem video mà chuyển tab thì video nổi ở góc màn hình; quay lại tab thì thu về"), sw("auto_pip")),
-    compact: row(T("Thanh bên thu gọn"), T("Ẩn thanh bên để trang rộng hết cỡ, rê chuột ra mép cửa sổ để hiện, như Zen. Phím tắt Ctrl+Shift+S"), sw("compact")),
     width: row(T("Độ rộng thanh bên"), T("Kéo mép phải thanh bên để chỉnh. Đang là {n} px", { n: num(st.sidebar_width) }), `<button class="btn quiet" data-set='{"sidebar_width":264}'>${T("Về mặc định")}</button>`),
   };
 }
@@ -220,7 +229,7 @@ function update() {
     : T("Chỉ nhận bản đã được duyệt sau khi chạy thử"),
     seg("update_channel", [["stable", T("Ổn định")], ["beta", T("Thử")]]));
   const swHtml = broken
-    ? `<button class="switch" role="switch" aria-checked="false" disabled title="${esc(T("Bản này không tự cập nhật được"))}"></button>`
+    ? `<button class="switch" data-sw="auto_update" role="switch" aria-labelledby="sw-label-auto_update" aria-checked="false" disabled title="${esc(T("Bản này không tự cập nhật được"))}"></button>`
     : sw("auto_update");
   return sectionBody("", `<div class="card">
     ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">${T("Khởi động lại")}</button>` : `<button class="btn" data-open="update_check">${T("Kiểm tra")}</button>`)}
@@ -283,44 +292,76 @@ document.addEventListener("keydown", (e) => {
 
 // ---------------- Vẽ ----------------
 
+// Khoá của control phải ổn định qua lần vẽ, kể cả nút trong nhóm nhiều lựa chọn.
+function focusSelector(el) {
+  if (!el) return null;
+  if (el.id) return "#" + CSS.escape(el.id);
+  const data = [...el.attributes].filter(a => a.name.startsWith("data-"));
+  return data.length ? el.localName + data.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("") : null;
+}
+function textEdit(el) {
+  if (!el || !el.matches("textarea, input:not([type]), input[type=text], input[type=search], input[type=url]")) return null;
+  return { value: el.value, start: el.selectionStart, end: el.selectionEnd,
+    direction: el.selectionDirection, top: el.scrollTop, left: el.scrollLeft };
+}
+function restoreText(el, saved) {
+  if (el.value !== saved.value) el.value = saved.value;
+  if (saved.start !== null && saved.end !== null) el.setSelectionRange(saved.start, saved.end, saved.direction);
+  el.scrollTop = saved.top;
+  el.scrollLeft = saved.left;
+}
+
 function render() {
   if (!S) return;
   const t = S.settings.theme;
   document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
   setLook(S.settings.look, render);
   const main = $("#main");
-  const scroll = main.scrollTop;
-  const active = document.activeElement;
-  const focus = active && active.id;
-  const editingCss = active && active.matches("[data-uicss]");
-  const edit = editingCss ? {
-    value: active.value, start: active.selectionStart, end: active.selectionEnd,
-    direction: active.selectionDirection, scroll: active.scrollTop,
-  } : null;
+  const scroll = main.scrollTop, pageScroll = window.scrollY;
+  const active = main.contains(document.activeElement) ? document.activeElement : null;
+  const focus = focusSelector(active);
+  const sectionId = active?.closest("section")?.id;
+  const edit = textEdit(active);
+  // Ô địa chỉ chưa gửi: giữ cả khi người dùng tạm chuyển sang mục khác.
+  const oldPanel = $("#pn-url");
+  const panelEdit = textEdit(oldPanel);
   if (cssDraft !== null && (cssSent === null || cssSent === cssDraft) && cssDraft === (S.settings.ui_css || "")) {
     cssDraft = cssSent = null;
     clearTimeout(cssTimer); cssTimer = 0;
   }
   restoringCss = true;
   const r = rows();
-  main.innerHTML = SECTIONS.map(([id, label, , build]) => {
+  for (const [id, label, , build] of SECTIONS) {
     const { lead, body } = build(r);
-    return sec(id, label, lead, body);
-  }).join("")
-    + `<p id="no-results" class="note" role="status" hidden>${T("Không tìm thấy cài đặt nào")}</p>`;
+    const html = sec(id, label, lead, body);
+    const old = document.getElementById(id);
+    if (old && sectionMarkup.get(id) === html) continue;
+    if (old) old.outerHTML = html;
+    else main.insertAdjacentHTML("beforeend", html);
+    sectionMarkup.set(id, html);
+  }
+  if (!$("#no-results")) main.insertAdjacentHTML("beforeend",
+    `<p id="no-results" class="note" role="status" hidden>${T("Không tìm thấy cài đặt nào")}</p>`);
   const css = $("[data-uicss]");
-  if (cssDraft !== null) css.value = cssDraft;
-  if (edit) {
-    css.value = edit.value;
-    css.focus({ preventScroll: true });
-    css.setSelectionRange(edit.start, edit.end, edit.direction);
-    css.scrollTop = edit.scroll;
+  if (cssDraft !== null && css.value !== cssDraft) css.value = cssDraft;
+  const panel = $("#pn-url");
+  if (panelEdit && panel && panel !== oldPanel) restoreText(panel, panelEdit);
+  applyQuery();
+  // Mục không đổi: không chạm vào focus hay vùng chọn. Nếu mục phải đổi,
+  // tìm control tương ứng trong chính mục đó, không lấy nhầm nút ở mục khác.
+  if (active && !active.isConnected && focus) {
+    const target = document.getElementById(sectionId)?.querySelector(focus);
+    if (target && target.getClientRects().length && !target.disabled) {
+      if (edit) restoreText(target, edit);
+      target.focus({ preventScroll: true });
+      if (edit) restoreText(target, edit);
+    } else if (panelEdit && focus === "#pn-url" && panel) restoreText(panel, panelEdit);
   }
   restoringCss = false;
-  if (focus && focus !== "q" && $("#" + focus)) $("#" + focus).focus();
   $("#ver").textContent = S.update && S.update.version ? "Deskway " + S.update.version : "";
-  applyQuery();
-  main.scrollTop = scroll;
+  // Không khởi động cuộn mượt mới ở mỗi snapshot, nhất là khi người dùng đang bấm nút.
+  if (main.scrollTop !== scroll) main.scrollTo({ top: scroll, behavior: "instant" });
+  if (window.scrollY !== pageScroll) window.scrollTo({ top: pageScroll, behavior: "instant" });
   navState();
 }
 
@@ -328,14 +369,16 @@ function renderNav() {
   $("#nav").innerHTML = SECTIONS.map(([id, label, icon]) => `<a href="#${id}" data-nav="${id}"><svg viewBox="0 0 24 24">${icon}</svg>${label}</a>`).join("");
 }
 
+const foldQuery = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\u0111/g, "d");
 function applyQuery() {
-  const q = query.trim().toLowerCase();
+  const words = foldQuery(query).trim().split(/\s+/).filter(Boolean);
+  const hitText = (s) => { const hay = foldQuery(s); return words.every(w => hay.includes(w)); };
   let found = false;
   document.querySelectorAll("section").forEach((s) => {
-    const sectionHit = !q || s.querySelector("h2").textContent.toLowerCase().includes(q);
+    const sectionHit = hitText(s.querySelector("h2").textContent);
     let any = sectionHit;
     s.querySelectorAll(".row, .row-k").forEach((r) => {
-      const hit = sectionHit || r.textContent.toLowerCase().includes(q);
+      const hit = sectionHit || hitText(r.textContent);
       r.classList.toggle("hide", !hit);
       any = any || hit;
     });
@@ -347,7 +390,8 @@ function applyQuery() {
   });
   const empty = $("#no-results");
   if (empty) empty.hidden = found;
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("dim", !!q && !!$("#" + a.dataset.nav)?.classList.contains("hide")));
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("dim", words.length > 0 && !!$("#" + a.dataset.nav)?.classList.contains("hide")));
+  clearSearch.hidden = !query;
 }
 
 function navState() {
@@ -369,11 +413,34 @@ function toast(msg) {
 
 // ---------------- Thao tác ----------------
 
+// Nút xoá nằm cạnh ô tìm; không cần đổi HTML của trang.
+const clearSearch = document.createElement("button");
+clearSearch.type = "button";
+clearSearch.className = "search-clear";
+clearSearch.textContent = "×";
+clearSearch.title = T("Xoá tìm kiếm");
+clearSearch.setAttribute("aria-label", T("Xoá tìm kiếm"));
+clearSearch.hidden = true;
+$("#q").setAttribute("aria-label", T("Tìm cài đặt"));
+const searchLabel = $("#q").parentElement;
+const searchBox = document.createElement("div");
+searchBox.className = searchLabel.className;
+searchBox.append(...searchLabel.childNodes, clearSearch);
+searchLabel.replaceWith(searchBox);
+// Giữ hành vi bấm biểu tượng/khoảng trống của ô tìm là đưa bàn phím vào ô nhập.
+searchBox.addEventListener("click", e => { if (!e.target.closest("button")) $("#q").focus(); });
+function resetSearch() {
+  $("#q").value = query = "";
+  applyQuery();
+  navState();
+  $("#q").focus();
+}
+clearSearch.addEventListener("click", resetSearch);
 $("#main").addEventListener("scroll", navState, { passive: true });
 $("#q").addEventListener("input", (e) => { query = e.target.value; applyQuery(); navState(); });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey && e.key === "f") || (e.key === "/" && !document.activeElement.matches("input, textarea, [contenteditable]"))) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
-  if (e.key === "Escape" && document.activeElement.id === "q") { $("#q").value = ""; query = ""; applyQuery(); navState(); }
+  if (e.key === "Escape" && document.activeElement.id === "q") resetSearch();
 });
 $("#nav").addEventListener("click", (e) => {
   const a = e.target.closest("[data-nav]");
@@ -388,6 +455,10 @@ document.addEventListener("click", (e) => {
   let el;
   if ((el = at("[data-look-pick]"))) return send({ cmd: "settings", patch: { look: el.dataset.lookPick } });
   if ((el = at("[data-seg]"))) { const v = el.dataset.v; return send({ cmd: "settings", patch: { [el.dataset.seg]: v === "true" ? true : v === "false" ? false : v } }); }
+  if ((el = at("[data-sidebar-mode]"))) {
+    const mode = el.dataset.sidebarMode;
+    return send({ cmd: "settings", patch: { compact: mode === "compact", sidebar_icons: mode === "icons" } });
+  }
   if ((el = at("[data-sw]"))) return send({ cmd: "settings", patch: { [el.dataset.sw]: !S.settings[el.dataset.sw] } });
   if ((el = at("[data-set]"))) return send({ cmd: "settings", patch: JSON.parse(el.dataset.set) });
   if ((el = at("[data-open]"))) return send({ cmd: el.dataset.open });
@@ -398,7 +469,10 @@ document.addEventListener("click", (e) => {
     const list = (S.settings.allow_sites || []).filter((_, i) => i !== +el.dataset.allowRm);
     return send({ cmd: "settings", patch: { allow_sites: list } });
   }
-  if ((el = at("[data-panel-rm]"))) return send({ cmd: "panel_remove", index: +el.dataset.panelRm });
+  if ((el = at("[data-panel-rm]"))) {
+    if (confirm(T("Bỏ bảng web này?"))) return send({ cmd: "panel_remove", index: +el.dataset.panelRm });
+    return;
+  }
   if (at("[data-panel-add]")) return addPanel();
   if ((el = at("[data-imp]"))) {
     if (el.dataset.imp === "scan") return send({ cmd: "import_scan" });
@@ -459,6 +533,8 @@ function addPanel() {
   const u = $("#pn-url").value.trim();
   if (!u) return;
   let name = u.replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, "");
+  // Chỉ bỏ nháp khi người dùng chủ động gửi địa chỉ.
+  $("#pn-url").value = "";
   send({ cmd: "panel_add", name, url: /^https?:\/\//.test(u) ? u : "https://" + u });
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
