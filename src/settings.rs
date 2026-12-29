@@ -329,10 +329,42 @@ pub fn keyword_url(t: &str) -> Option<String> {
 }
 
 /// Biến chữ người dùng gõ thành địa chỉ: có dạng tên miền thì mở, không thì tìm kiếm.
+/// Đường dẫn tệp Windows (D:\\thư mục\\tệp.html, D:/..., \\\\máy\\chia sẻ\\...), có thể có ngoặc kép bao quanh
+/// như khi dán từ "Copy as path": đổi thành file:///. Trước đây "D:\\x.html" bị coi là tên miền.
+pub fn windows_path_url(input: &str) -> Option<String> {
+    let t = input.trim();
+    let t = t.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(t).trim();
+    let b = t.as_bytes();
+    let drive = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/');
+    let unc = t.starts_with("\\\\") && t[2..].split('\\').next().is_some_and(|h| !h.is_empty()) && t[2..].contains('\\');
+    if !drive && !unc {
+        return None;
+    }
+    let mut out = String::from(if drive { "file:///" } else { "file://" });
+    let body = if drive { t } else { &t[2..] };
+    for (i, ch) in body.chars().enumerate() {
+        match ch {
+            '\\' => out.push('/'),
+            ':' if drive && i == 1 => out.push(':'),
+            'A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | '/' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '@' => out.push(ch),
+            _ => {
+                let mut buf = [0u8; 4];
+                for byte in ch.encode_utf8(&mut buf).bytes() {
+                    out.push_str(&format!("%{byte:02X}"));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
 pub fn to_url(input: &str, settings: &Settings) -> String {
     let t = input.trim();
     if t.is_empty() {
         return String::new();
+    }
+    if let Some(u) = windows_path_url(t) {
+        return u;
     }
     if let Some(u) = keyword_url(t) {
         return u;
@@ -381,6 +413,13 @@ mod tests {
         assert_eq!(to_url("@maps hồ gươm", &s), "https://www.google.com/maps/search/h%E1%BB%93%20g%C6%B0%C6%A1m");
         assert_eq!(to_url("@khong co", &s), "https://www.google.com/search?q=%40khong+co");
         assert_eq!(to_url("v1.2", &s), "https://www.google.com/search?q=v1.2");
+        assert_eq!(to_url(r"D:\workspace\Projects\deskway\thu-trackpad.html", &s), "file:///D:/workspace/Projects/deskway/thu-trackpad.html");
+        assert_eq!(to_url("D:/a/b.html", &s), "file:///D:/a/b.html");
+        assert_eq!(to_url(r#""C:\Users\Khánh\Tài liệu\báo cáo #2 (100%).pdf""#, &s), "file:///C:/Users/Kh%C3%A1nh/T%C3%A0i%20li%E1%BB%87u/b%C3%A1o%20c%C3%A1o%20%232%20(100%25).pdf");
+        assert_eq!(to_url(r"\\may-chu\chung\tep.txt", &s), "file://may-chu/chung/tep.txt");
+        assert_eq!(to_url(r"  e:\x y.html  ", &s), "file:///e:/x%20y.html");
+        assert_eq!(to_url("D:", &s), "https://www.google.com/search?q=D%3A");
+        assert_eq!(to_url(r"\\", &s), "https://www.google.com/search?q=%5C%5C");
     }
 
     #[test]

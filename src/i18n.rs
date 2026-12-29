@@ -212,6 +212,9 @@ fn english_text(key: &str) -> &str {
         "Không xoá được mô hình dịch" => "Could not delete translation models",
         "micro" => "microphone",
         "trang" => "page",
+        // muse (M4): danh sách chặn quảng cáo tải hụt, tên file ảnh chụp.
+        "Chưa tải được {n} danh sách chặn quảng cáo. Deskway sẽ thử lại khi mở lần sau" => "Could not download {n} ad-blocking lists. Deskway will try again next time it opens",
+        "Ảnh chụp {name} {stamp}.png" => "Screenshot {name} {stamp}.png",
         _ => key,
     }
 }

@@ -316,11 +316,18 @@ fn tab_json(s: &Session, id: TabId) -> Value {
     }
 }
 
-/// Không để kết quả tìm tab lộ nội dung không gian khoá. Không gian đang xem
+/// Không gian riêng tư chỉ hiện trong kết quả tìm khi đang đứng trong chính nó (người đứng cạnh không thấy
+/// tên tab riêng tư khi mình đang ở không gian thường).
+fn search_hides_space(s: &Session, unlocked: &std::collections::HashSet<SpaceId>, sp: &crate::model::Space) -> bool {
+    let here = sp.id == s.active_space;
+    (sp.locked && !(here && unlocked.contains(&sp.id))) || (sp.profile == "private" && !here)
+}
+
+/// Không để kết quả tìm tab lộ nội dung không gian khoá hay không gian riêng tư khác. Không gian đang xem
 /// chỉ được tìm khi nó thực sự đã mở khoá, như thanh bên hiện tại.
 pub fn tab_search_allowed(s: &Session, unlocked: &std::collections::HashSet<SpaceId>, tab: TabId) -> bool {
     s.tabs.contains_key(&tab) && s.space_of(tab).and_then(|id| s.space(id)).is_some_and(|sp| {
-        s.is_shared(tab) || !sp.locked || (sp.id == s.active_space && unlocked.contains(&sp.id))
+        s.is_shared(tab) || !search_hides_space(s, unlocked, sp)
     })
 }
 
@@ -336,7 +343,7 @@ pub fn tab_search(s: &Session, unlocked: &std::collections::HashSet<SpaceId>) ->
     };
     let mut tabs: Vec<Value> = s.shared.iter().filter_map(|id| row(*id, None)).collect();
     for sp in &s.spaces {
-        if sp.locked && (sp.id != s.active_space || !unlocked.contains(&sp.id)) { continue; }
+        if search_hides_space(s, unlocked, sp) { continue; }
         tabs.extend(s.own_order(sp.id).into_iter().filter_map(|id| row(id, Some(&sp.name))));
     }
     json!({"tabs": tabs, "locked": s.spaces.iter().any(|sp| sp.locked && (sp.id != s.active_space || !unlocked.contains(&sp.id)))})
@@ -539,6 +546,26 @@ mod tests {
         );
         assert_eq!(parse(r#"{"cmd":"new"}"#), Some(Command::New { url: None, background: false, island: None }));
         assert_eq!(parse(r#"{"cmd":"rm -rf"}"#), None);
+    }
+
+    #[test]
+    fn tab_search_shows_private_tabs_only_inside_that_private_space() {
+        let mut s = Session::new();
+        let normal = s.active_space;
+        s.open_tab("https://normal.test", None, true);
+        let private = s.add_space("Riêng tư", "eye", "gray");
+        s.space_mut(private).unwrap().profile = "private".into();
+        s.active_space = private;
+        let secret = s.open_tab("https://secret.test", None, true);
+        let unlocked = std::collections::HashSet::new();
+        s.active_space = normal;
+        let r = tab_search(&s, &unlocked);
+        assert!(!r["tabs"].as_array().unwrap().iter().any(|t| t["id"] == secret));
+        assert!(!tab_search_allowed(&s, &unlocked, secret));
+        s.active_space = private;
+        let r = tab_search(&s, &unlocked);
+        assert!(r["tabs"].as_array().unwrap().iter().any(|t| t["id"] == secret));
+        assert!(tab_search_allowed(&s, &unlocked, secret));
     }
 
     #[test]

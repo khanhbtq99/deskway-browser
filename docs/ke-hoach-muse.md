@@ -93,6 +93,20 @@ Nhánh `muse/m5-khung`. Lý do chờ: #15 (đầu bảng web) sửa cùng phần
 
 **Xong khi.** Có bài `cargo test` cho phần mô hình (đảo con, chỉ số bảng); các lệnh thử chung qua.
 
+### M6. Chọn chỗ lưu tệp tải xuống (Khánh nhờ 29/12; nhận sau M5 và sau khi #20 gộp, vì cùng phần Tải xuống)
+
+Khánh muốn có cài đặt để chọn: mỗi lần tải thì hỏi chỗ lưu, hay lưu vào thư mục mặc định.
+
+1. **Cài đặt, mục Tải xuống:** thư mục lưu mặc định (nút "Đổi…" mở hộp chọn thư mục của Windows, có nút về mặc định là Tải xuống của hệ thống) và công tắc "Hỏi chỗ lưu mỗi lần tải", tắt sẵn. Bố cục như nhau ở Frost và Calm Workspace. Trường mới trong `Settings` có mặc định, để file cài đặt cũ vẫn đọc được.
+2. **Tải xuống:** hiện `unique_download_path` trong `src/handlers.rs` luôn dùng `dirs::download_dir()` và `on_before_download` không hiện hộp nào. Dùng thư mục đã chọn; khi bật hỏi thì truyền show_dialog cho callback. Bấm Huỷ trong hộp là huỷ tải, không để dòng treo trong danh sách Tải xuống.
+3. **Tệp nguy hiểm được giữ lại** (`src/guard.rs`, cũng gọi `unique_download_path`): theo cùng cài đặt và không bỏ qua cảnh báo.
+4. **Ảnh chụp màn hình** (`Shell::on_screenshot` và chỗ lưu ảnh trong `src/shell.rs`): lưu vào thư mục mặc định đã chọn, không hỏi.
+5. **Thư mục không còn** (như rút USB) hoặc không ghi được: về Tải xuống của hệ thống và báo cho người dùng.
+6. **Mở tệp và Mở thư mục** trong danh sách Tải xuống mở đúng chỗ đã lưu thật.
+7. Chữ mới có bản tiếng Anh (`ui/en.js`, `src/i18n.rs`, thêm vào cuối bảng).
+
+**Xong khi.** Có bài `cargo test` cho phần chọn đường dẫn (thư mục đã chọn, thư mục mất, tên trùng); `cargo test --release --features dox` qua, biên dịch không có `error[E...]`, `node --check` và `python3 tools/check-i18n.py` qua. Ghi trong PR là chưa thử trên Windows; Claude thử hộp chọn và tải thật trên Windows khi gộp.
+
 ## Không đụng tới (Codex hoặc Claude đang làm)
 
 - `ui/settings.*`, `ui/safety.js`, `ui/newtab.html`, `ui/library.js`: Codex (K1). Việc hỏi trước khi Bỏ bảng web trong Cài đặt cũng là của Codex.

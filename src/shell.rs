@@ -520,6 +520,117 @@ pub struct Download {
     pub state: String,
 }
 
+/// Làm sạch tên trang để đặt tên file ảnh chụp: bỏ ký tự Windows cấm, ký tự ẩn/điều khiển,
+/// gộp khoảng trắng, cắt ngắn; tên rỗng trả về rỗng để nơi gọi tự thay bằng tên miền.
+fn clean_page_name(raw: &str) -> String {
+    let mut out = String::new();
+    for c in raw.chars() {
+        if crate::safety::is_hidden_char(c) {
+            continue;
+        }
+        let c = if "\\/:*?\"<>|".contains(c) || c.is_control() { ' ' } else { c };
+        if c.is_whitespace() {
+            if !out.is_empty() && !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else {
+            out.push(c);
+        }
+        if out.chars().count() >= 60 {
+            break;
+        }
+    }
+    let out = out.trim().trim_end_matches(['.', ' ']).to_string();
+    // Tên Windows dành riêng (CON, NUL, COM1...) không đặt làm tên file được.
+    let upper = out.to_ascii_uppercase();
+    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ((upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.len() == 4
+            && upper.as_bytes()[3].is_ascii_digit());
+    if reserved { format!("{out}_") } else { out }
+}
+
+fn format_stamp(y: i64, mo: u32, d: u32, h: u32, mi: u32, sec: u32) -> String {
+    format!("{y:04}-{mo:02}-{d:02} {h:02}-{mi:02}-{sec:02}")
+}
+
+/// Ngày giờ UTC từ giây Unix (thuật toán lịch dân sự), chỉ dùng khi không hỏi được giờ máy.
+fn stamp_from_epoch(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let tod = secs % 86_400;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    format_stamp(if mo <= 2 { y + 1 } else { y }, mo, d, (tod / 3600) as u32, (tod % 3600 / 60) as u32, (tod % 60) as u32)
+}
+
+/// Ngày giờ của máy cho tên file ảnh chụp, dạng "2026-12-29 14-36-05" (không có dấu hai chấm).
+fn local_stamp() -> String {
+    #[cfg(windows)]
+    {
+        #[repr(C)]
+        struct SystemTime {
+            year: u16,
+            month: u16,
+            _day_of_week: u16,
+            day: u16,
+            hour: u16,
+            minute: u16,
+            second: u16,
+            _millis: u16,
+        }
+        extern "system" {
+            fn GetLocalTime(out: *mut SystemTime);
+        }
+        let mut t = SystemTime { year: 0, month: 0, _day_of_week: 0, day: 0, hour: 0, minute: 0, second: 0, _millis: 0 };
+        // GetLocalTime chỉ ghi vào cấu trúc vừa cấp, không giữ con trỏ.
+        unsafe { GetLocalTime(&mut t) };
+        if t.year > 0 {
+            return format_stamp(t.year as i64, t.month as u32, t.day as u32, t.hour as u32, t.minute as u32, t.second as u32);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let secs = crate::model::now() as libc::time_t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        // localtime_r ghi vào tm vừa cấp; trả null thì rơi xuống giờ UTC ở dưới.
+        if !unsafe { libc::localtime_r(&secs, &mut tm) }.is_null() {
+            return format_stamp(
+                tm.tm_year as i64 + 1900,
+                (tm.tm_mon + 1) as u32,
+                tm.tm_mday as u32,
+                tm.tm_hour as u32,
+                tm.tm_min as u32,
+                tm.tm_sec as u32,
+            );
+        }
+    }
+    stamp_from_epoch(crate::model::now())
+}
+
+/// Đường dẫn chưa bị dùng trong `dir`: trùng tên thì thêm " (2)", " (3)"... trước đuôi .png.
+/// `taken` xét cả file đã có trên đĩa lẫn ảnh đang chụp dở chưa ghi xong.
+fn unique_screenshot_path(dir: &std::path::Path, file_name: &str, taken: impl Fn(&std::path::Path) -> bool) -> PathBuf {
+    let stem = file_name.strip_suffix(".png").unwrap_or(file_name);
+    let first = dir.join(file_name);
+    if !taken(&first) {
+        return first;
+    }
+    for n in 2..10_000 {
+        let p = dir.join(format!("{stem} ({n}).png"));
+        if !taken(&p) {
+            return p;
+        }
+    }
+    dir.join(format!("{stem} {}.png", crate::model::now()))
+}
+
 enum PromptCb {
     Media(MediaAccessCallback),
     Prompt(PermissionPromptCallback),
@@ -641,6 +752,14 @@ pub struct Shell {
     center_bar: bool,
     downloads: Vec<Download>,
     download_cbs: HashMap<u32, DownloadItemCallback>,
+    /// Ảnh chụp đang chờ kết quả: đường dẫn -> địa chỉ trang. Xong thì đưa vào Tải xuống;
+    /// quá hạn mà DevTools không trả lời thì báo lỗi thay vì im lặng.
+    shot_pending: HashMap<PathBuf, String>,
+    /// Mã cho mục Tải xuống tự tạo (ảnh chụp): dải cao để không trùng mã CEF cấp cho file tải.
+    next_shot_id: u32,
+    /// Toast chờ thanh bên tải xong mới hiện (như thông báo file hỏng trong push_now).
+    pending_toasts: Vec<String>,
+    pending_toast_retries: u32,
     prompts: HashMap<u64, Prompt>,
     /// RAM riêng của tiến trình render theo mã trình duyệt: (pid, MB). Đọc mỗi 5 giây.
     mem: HashMap<i32, (i32, u32)>,
@@ -828,6 +947,14 @@ pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {
     }
 }
 
+/// Điểm nối cho việc chạy nền (ví dụ danh sách chặn quảng cáo tải hụt trong blocker.rs):
+/// gọi từ luồng nào cũng được, thông báo được xếp hàng và hiện một lần bằng toast khi
+/// thanh bên đã tải xong, giống mẫu safefile::take_notices() + push_now. Nơi gọi tự
+/// quyết định chỉ báo một lần; hàm này không tự gộp hay lặp lại thông báo.
+pub fn notify(msg: String) {
+    defer(move |sh| sh.toast(&msg));
+}
+
 /// Gọi khi CEF sẵn sàng (on_context_initialized).
 pub fn start() {
     let profile = profile();
@@ -916,6 +1043,10 @@ pub fn start() {
         center_bar: false,
         downloads: vec![],
         download_cbs: HashMap::new(),
+        shot_pending: HashMap::new(),
+        next_shot_id: 0xF000_0000,
+        pending_toasts: vec![],
+        pending_toast_retries: 0,
         prompts: HashMap::new(),
         mem: HashMap::new(),
         mem_flush: false,
@@ -1045,6 +1176,9 @@ impl Shell {
             None => self.show_active(),
         }
         self.last_space = self.session.active_space;
+        if crate::trace_input::on() {
+            crate::tasks::post_ui_delayed(3000, || defer(|sh| sh.trace_tree("mo")));
+        }
         if std::env::var("DESKWAY_SELFTEST").is_ok() {
             self.selftest_start();
         }
@@ -1662,17 +1796,132 @@ impl Shell {
         }
     }
 
-    /// Ảnh chụp trang đã ghi (hoặc lỗi): báo và đưa vào danh sách tải xuống để mở được.
+    /// Hiện thông báo ngắn trên thanh bên. Thanh bên chưa tải xong thì xếp hàng,
+    /// push_now rút ra hiện một lần (mẫu safefile::take_notices), không để mất báo lỗi.
+    pub fn toast(&mut self, msg: &str) {
+        let ready = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.is_loading() == 0).unwrap_or(false);
+        if ready {
+            self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(msg).unwrap_or_default()));
+        } else {
+            if self.pending_toasts.len() < 8 && self.pending_toasts.last().map(|m| m.as_str()) != Some(msg) {
+                self.pending_toasts.push(msg.to_string());
+            }
+            self.schedule_push();
+        }
+    }
+
+    /// Ảnh chụp trang đã ghi (hoặc lỗi): luôn báo; lưu được thì đưa vào danh sách
+    /// Tải xuống (mở được, hiện trong thư mục bằng DownloadOpen/DownloadShow sẵn có).
     pub fn on_screenshot(&mut self, path: PathBuf, saved: bool) {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-shot] {} {}", saved, path.display());
         }
-        let msg = if saved {
-            trf("Đã lưu ảnh vào Tải xuống: {name}", &[("name", &path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())])
-        } else {
-            tr("Không chụp được trang này").to_string()
+        let pending = self.shot_pending.remove(&path);
+        let was_pending = pending.is_some();
+        let url = pending.unwrap_or_default();
+        let size = std::fs::metadata(&path).map(|m| m.len() as i64).unwrap_or(0);
+        if !saved || size <= 0 {
+            // File ghi dở của chính lần chụp này: xoá để không để lại ảnh hỏng trong Tải xuống.
+            if was_pending && path.exists() {
+                let _ = std::fs::remove_file(&path);
+            }
+            self.toast(tr("Không chụp được trang này"));
+            return;
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        // Cùng một file báo hai lần (kết quả đến sau khi đã hết hạn chờ) thì không nhân đôi mục.
+        if !self.downloads.iter().any(|d| d.path == path.to_string_lossy()) {
+            let mut id = self.next_shot_id;
+            while self.downloads.iter().any(|d| d.id == id) {
+                id = id.wrapping_add(1).max(0xF000_0000);
+            }
+            self.next_shot_id = id.wrapping_add(1).max(0xF000_0000);
+            self.downloads.insert(0, Download {
+                id,
+                name: name.clone(),
+                path: path.to_string_lossy().to_string(),
+                url,
+                percent: 100,
+                received: size,
+                total: size,
+                speed: 0,
+                state: "done".into(),
+            });
+            self.downloads.truncate(30);
+        }
+        self.schedule_push();
+        let msg = trf("Đã lưu ảnh vào Tải xuống: {name}", &[("name", &name)]);
+        self.toast(&msg);
+    }
+
+    /// Hết hạn chờ kết quả chụp: DevTools không trả lời (bảng web phủ trang, trang treo)
+    /// thì báo lỗi một lần. Kết quả đến muộn sau đó vẫn vào Tải xuống qua on_screenshot.
+    fn screenshot_timed_out(&mut self, path: &std::path::Path) {
+        if self.shot_pending.remove(path).is_some() {
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-shot] timeout {}", path.display());
+            }
+            self.toast(tr("Không chụp được trang này"));
+        }
+    }
+
+    /// Trình duyệt để chụp theo mã: tab thường, bảng web và khung xem nhanh đều chụp được.
+    /// (browser_by_id chỉ biết tab, nên chụp từ bảng web trước đây trượt im lặng.)
+    fn browser_for_screenshot(&self, id: i32) -> Option<Browser> {
+        if let Some(b) = self.browser_by_id(id) {
+            return Some(b);
+        }
+        for (view, _) in self.panels.values() {
+            if let Some(b) = view.browser() {
+                if b.identifier() == id {
+                    return Some(b);
+                }
+            }
+        }
+        self.peek_view.as_ref().and_then(|(v, _, _)| v.browser()).filter(|b| b.identifier() == id)
+    }
+
+    /// Bắt đầu chụp một trang: đặt tên có ngày giờ và tên trang đã làm sạch, tránh trùng,
+    /// hẹn hết hạn chờ. Không chụp được ở bất kỳ bước nào cũng báo lỗi bằng toast.
+    fn start_screenshot(&mut self, browser: i32, page: &str) {
+        let Some(b) = self.browser_for_screenshot(browser) else {
+            self.toast(tr("Không chụp được trang này"));
+            return;
         };
-        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
+        if b.host().is_none() {
+            self.toast(tr("Không chụp được trang này"));
+            return;
+        }
+        let title = self
+            .tab_of(browser)
+            .and_then(|t| self.session.tabs.get(&t))
+            .map(|t| t.title.clone())
+            .or_else(|| {
+                self.panels.iter().find_map(|(i, (view, _))| {
+                    let is = view.browser().map(|x| x.identifier() == browser).unwrap_or(false);
+                    is.then(|| self.settings.panels.get(*i).map(|p| p.name.clone()).unwrap_or_default())
+                })
+            })
+            .unwrap_or_default();
+        let mut name = clean_page_name(&title);
+        if name.is_empty() {
+            name = clean_page_name(&host_of(page));
+        }
+        if name.is_empty() {
+            name = tr("trang").to_string();
+        }
+        let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
+        if std::fs::create_dir_all(&dir).is_err() {
+            self.toast(tr("Không chụp được trang này"));
+            return;
+        }
+        let file_name = trf("Ảnh chụp {name} {stamp}.png", &[("name", &name), ("stamp", &local_stamp())]);
+        let pending = &self.shot_pending;
+        let path = unique_screenshot_path(&dir, &file_name, |p| p.exists() || pending.contains_key(p));
+        self.shot_pending.insert(path.clone(), page.to_string());
+        let wait = path.clone();
+        post_ui_delayed(15_000, move || defer(move |sh| sh.screenshot_timed_out(&wait)));
+        crate::cold::screenshot(&b, path);
     }
 
     /// Video trong tab bắt đầu hoặc thôi nổi (picture-in-picture).
@@ -2899,6 +3148,10 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     fn show_active(&mut self) {
+        if crate::trace_input::on() {
+            // Chẩn đoán cuộn: ghi cây cửa sổ con sau khi đổi tab (đợi bố cục xong).
+            crate::tasks::post_ui_delayed(400, || defer(|sh| sh.trace_tree("doi tab")));
+        }
         // Không gian vừa chọn đang hiện ở cửa sổ khác: hai cửa sổ đổi không gian cho nhau.
         let now_space = self.session.active_space;
         let prev_space = self.last_space;
@@ -3767,19 +4020,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     f.execute_java_script(Some(&cs(include_str!("../assets/reader.js"))), Some(&cs("deskway://reader")), 0);
                 }
             }
-            SCREENSHOT => {
-                if let Some(b) = self.browser_by_id(browser) {
-                    let host = host_of(&t.page).replace(['.', ':'], "-");
-                    let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
-                    let _ = std::fs::create_dir_all(&dir);
-                    let name = if host.is_empty() { tr("trang").to_string() } else { host };
-                    let path = (1..1000)
-                        .map(|n| dir.join(trf("Ảnh chụp {name} {n}.png", &[("name", &name), ("n", &n.to_string())])))
-                        .find(|p| !p.exists())
-                        .unwrap_or_else(|| dir.join(trf("Ảnh chụp {name}.png", &[("name", &name)])));
-                    crate::cold::screenshot(&b, path);
-                }
-            }
+            SCREENSHOT => self.start_screenshot(browser, &t.page),
             TRANSLATE_PAGE => self.translate_start(browser, None, t.x, t.y),
             ZAP => {
                 if let Some(tab) = tab {
@@ -5375,11 +5616,20 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::Screenshot => {
-                let page = self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()).unwrap_or_default();
-                if let Some(b) = self.active_browser() {
-                    let id = b.identifier();
-                    let t = handlers::MenuTarget { link: String::new(), link_text: String::new(), src: String::new(), is_image: false, is_media: false, selection: String::new(), page, x: 0, y: 0 };
-                    self.on_page_menu(id, handlers::menu_id::SCREENSHOT, t);
+                // Bảng web đang phủ trang thì chụp bảng đang thấy; không có trang nào
+                // chụp được (tab đang ngủ, chưa có tab) thì báo lỗi, không im lặng.
+                let panel = self.panel_open.and_then(|i| self.panels.get(&i)).and_then(|(v, _)| v.browser());
+                match panel.or_else(|| self.active_browser()) {
+                    Some(b) => {
+                        let page = b.main_frame().map(|f| crate::tasks::s(&f.url())).unwrap_or_default();
+                        let page = if page.is_empty() {
+                            self.session.active_tab().and_then(|t| self.session.tabs.get(&t)).map(|t| t.url.clone()).unwrap_or_default()
+                        } else {
+                            page
+                        };
+                        self.start_screenshot(b.identifier(), &page);
+                    }
+                    None => self.toast(tr("Không chụp được trang này")),
                 }
             }
             Command::DevTools => {
@@ -6437,10 +6687,23 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         self.push_pending = false;
         self.expire_once();
         // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
+        // Toast xếp hàng (ảnh chụp hỏng, danh sách chặn quảng cáo tải hụt qua notify)
+        // cũng rút ở đây khi thanh bên đã tải xong; chưa xong thì hẹn đẩy lại sau 1 giây.
         if self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.is_loading() == 0).unwrap_or(false) {
             for n in crate::safefile::take_notices() {
                 self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&n).unwrap_or_default()));
             }
+            for n in crate::blocker::take_notices() {
+                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&n).unwrap_or_default()));
+            }
+            self.pending_toast_retries = 0;
+            for n in std::mem::take(&mut self.pending_toasts) {
+                self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&n).unwrap_or_default()));
+            }
+        } else if !self.pending_toasts.is_empty() && self.pending_toast_retries < 30 {
+            // Thanh bên thường tải xong trong vài giây; quá 30 lần thì thôi hẹn lại.
+            self.pending_toast_retries += 1;
+            post_ui_delayed(1000, || defer(|sh| sh.schedule_push()));
         }
         // Mặt bàn, thanh bên nổi, toàn màn hình hay màu nền vừa đổi: đặt lại góc bo khung trang.
         if !self.temp_ctx {
@@ -6718,6 +6981,35 @@ fn site_of(host: &str) -> String {
 }
 
 #[cfg(test)]
+mod shot_tests {
+    use super::*;
+
+    #[test]
+    fn page_name_is_cleaned_for_a_file_name() {
+        assert_eq!(clean_page_name("  Tin   tức: hôm nay?  "), "Tin tức hôm nay");
+        assert_eq!(clean_page_name("a/b\\c*d"), "a b c d");
+        assert_eq!(clean_page_name("..."), "");
+        assert_eq!(clean_page_name("CON"), "CON_");
+        assert_eq!(clean_page_name("com1"), "com1_");
+        assert!(clean_page_name(&"x".repeat(200)).chars().count() <= 60);
+    }
+
+    #[test]
+    fn screenshot_name_has_stamp_and_avoids_taken_paths() {
+        assert_eq!(stamp_from_epoch(0), "1970-01-01 00-00-00");
+        assert_eq!(stamp_from_epoch(1_767_000_000), "2025-12-29 09-20-00");
+        let dir = std::path::Path::new("/tmp");
+        let name = "Ảnh chụp example.com 2026-12-29 14-36-05.png";
+        assert_eq!(unique_screenshot_path(dir, name, |_| false), dir.join(name));
+        let taken = [dir.join(name), dir.join("Ảnh chụp example.com 2026-12-29 14-36-05 (2).png")];
+        assert_eq!(
+            unique_screenshot_path(dir, name, |p| taken.contains(&p.to_path_buf())),
+            dir.join("Ảnh chụp example.com 2026-12-29 14-36-05 (3).png")
+        );
+    }
+}
+
+#[cfg(test)]
 mod site_tests {
     #[test]
     fn same_site() {
@@ -6725,6 +7017,17 @@ mod site_tests {
         assert_eq!(super::site_of("www.vnexpress.net"), "vnexpress.net");
         assert_eq!(super::site_of("dichvucong.gov.vn"), "dichvucong.gov.vn");
         assert_eq!(super::site_of("a.b.com.vn"), "b.com.vn");
+    }
+}
+
+impl Shell {
+    fn trace_tree(&mut self, why: &str) {
+        #[cfg(windows)]
+        if let Some(w) = &self.window {
+            crate::trace_input::snapshot(raw_hwnd(w) as _, why);
+        }
+        #[cfg(not(windows))]
+        let _ = why;
     }
 }
 

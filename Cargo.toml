@@ -40,11 +40,11 @@ url = "2"
 # Tên miền đăng ký được và chữ trong tên miền quốc tế, cho cảnh báo trang giả (đã có sẵn trong cây phụ thuộc).
 addr = { version = "0.15", default-features = false, features = ["psl"] }
 idna = "1"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 lz4_flex = { version = "0.11", default-features = false, features = ["safe-decode", "std"] }
 # Tự cập nhật: băm file và kiểm chữ ký bản cập nhật.
 sha2 = "0.10"
-ed25519-dalek = { version = "2", features = ["rand_core"] }
+ed25519-dalek = "3"
 rand_core = { version = "0.6", features = ["getrandom"] }
 
 # Tab lạnh: tiến trình render tự đẩy bộ nhớ của mình ra vùng nén của hệ điều hành.
@@ -54,7 +54,7 @@ mslnk = "0.1"
 # Bảng Chia sẻ của Windows cho nút Chia sẻ trang.
 windows = { version = "0.61", features = ["ApplicationModel_DataTransfer", "Foundation", "Win32_Foundation", "Win32_UI_Shell", "Security_Credentials_UI", "Win32_System_WinRT"] }
 windows-future = "0.2"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Diagnostics_Debug", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_Pointer", "Win32_System_Console", "Win32_Security", "Win32_Security_Cryptography", "Win32_UI_Shell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
