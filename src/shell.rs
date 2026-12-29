@@ -991,6 +991,18 @@ wrap_request_context_handler! {
     }
 }
 
+/// Lúc thoát: bỏ vỏ trình duyệt mà không dọn. Dọn nó khi tiến trình đang tắt (lúc đó CEF còn
+/// trang mở) làm CEF gọi ngược vào Deskway và có thể treo hoặc tắt ngang.
+pub fn leak_at_exit() {
+    let _ = SHELL.try_with(|c| {
+        if let Ok(mut g) = c.try_borrow_mut() {
+            if let Some(sh) = g.take() {
+                std::mem::forget(sh);
+            }
+        }
+    });
+}
+
 /// Chạy `f` với vỏ trình duyệt. Nếu vỏ đang bận (gọi lồng từ một callback của CEF)
 /// thì để sang lượt sau, tránh mượn RefCell hai lần.
 pub fn defer(f: impl FnOnce(&mut Shell) + Send + 'static) {

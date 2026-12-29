@@ -281,6 +281,19 @@ fn finish(exe_path: Option<std::path::PathBuf>) {
             }
         }
     }
+    // Mọi việc cần ghi đã xong (phiên, cookie, cập nhật). Thoát thẳng, không chạy phần dọn của các
+    // thư viện: CEF còn trang mở thì phần dọn đó có thể gọi ngược vào Deskway rồi treo hoặc tắt ngang.
+    shell::leak_at_exit();
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        let _ = std::io::stderr().flush();
+    }
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        TerminateProcess(GetCurrentProcess(), 0);
+    }
     std::process::exit(0);
 }
 
