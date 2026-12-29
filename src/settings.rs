@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 /// Hồ sơ mới theo ngôn ngữ của Windows. Tắt cho tới khi thanh bên và Cài đặt dịch xong (giao diện tiếng Anh phần 3):
 /// nếu bật sớm, máy Windows tiếng Anh sẽ có trang nhỏ tiếng Anh nằm trong thanh bên tiếng Việt.
-pub const NEW_PROFILE_FOLLOWS_WINDOWS: bool = false;
+pub const NEW_PROFILE_FOLLOWS_WINDOWS: bool = true;
 
 /// Ngôn ngữ cho hồ sơ mới theo LANGID của Windows: tiếng Việt thì "vi", còn lại "en". 10 bit thấp là mã ngôn ngữ.
 pub fn language_for(langid: u16) -> &'static str {
@@ -497,7 +497,7 @@ fn profile_language() {
     assert_eq!(language_for(0x042a), "vi");
     assert_eq!(language_for(0x0409), "en");
     assert_eq!(load(0x042a), "vi");
-    assert_eq!(load(0x0409), if NEW_PROFILE_FOLLOWS_WINDOWS { "en" } else { "vi" });
+    assert_eq!(load(0x0409), "en");
     let path = Settings::path(&dir);
     std::fs::write(&path, "{}").unwrap();
     assert_eq!(load(0x0409), "vi");

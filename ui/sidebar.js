@@ -72,13 +72,15 @@ function send(cmd) {
   else demo.handle(cmd);
 }
 
-let S = null;           // trạng thái mới nhất từ vỏ
+// trạng thái mới nhất từ vỏ
+let S = null;
 let barMode = null;     // null | "go" | "new" | "find"
 let lastFind = "";
 let sugItems = [];
 let sugSel = 0;
 let dragTab = null;
-let renaming = null;    // id đảo đang đổi tên
+// id đảo đang đổi tên
+let renaming = null;
 let pendingRender = false;
 let extList = [];
 let panelMode = "settings";
@@ -126,7 +128,7 @@ window.__dw = {
     let ok = false;
     try { ok = document.execCommand("copy"); } catch (e) {}
     ta.remove();
-    toast(ok ? "Đã chép địa chỉ" : "Không chép được");
+    toast(ok ? T("Đã chép địa chỉ") : T("Không chép được"));
   },
   findResult(count, active) {
     if (barMode !== "find") return;
@@ -139,18 +141,18 @@ window.__dw = {
     importState.busy = null;
     importState.result = r;
     const s = r.summary;
-    toast(`Đã nhập từ ${r.source}: ${s.spaces} không gian, ${s.tabs} tab, ${s.bookmarks} dấu trang, ${s.history} mục lịch sử`);
+    toast(T("Đã nhập từ {source}: {spaces} không gian, {tabs} tab, {bookmarks} dấu trang, {history} mục lịch sử", { source: r.source, spaces: s.spaces, tabs: s.tabs, bookmarks: s.bookmarks, history: s.history }));
     if (!$("#panel").hidden) renderSettings();
   },
   passwords(sum, msg) {
     Object.assign(pwState, { loaded: true, count: sum.count, sites: sum.sites, confirm: false });
     if (msg) {
       pwState.msg = msg;
-      toast(msg.ok && /nhập/i.test(msg.text) ? msg.text + ". Nhớ xoá file CSV vì nó chứa mật khẩu ở dạng chữ thường" : msg.text);
+      toast(msg.ok && msg.imported ? msg.text + T(". Nhớ xoá file CSV vì nó chứa mật khẩu ở dạng chữ thường") : msg.text);
     }
     if (!$("#panel").hidden && panelMode === "settings") renderSettings();
   },
-  find() { toast("Tìm trong trang: dùng Ctrl+F khi đang ở trang (đang hoàn thiện)"); },
+  find() { toast(T("Tìm trong trang: dùng Ctrl+F khi đang ở trang (đang hoàn thiện)")); },
 };
 
 // ---------------- Vẽ ----------------
@@ -213,7 +215,7 @@ function fav(t, size = 16) {
 
 // Trang trống có tên riêng, khác chữ trên nút "Tab mới" ngay phía trên nó (phiên cũ còn lưu tên "Tab mới").
 const isBlank = (t) => !t.url || /newtab\.html/.test(t.url);
-const tabName = (t) => t.label || (isBlank(t) ? "Trang bắt đầu" : t.title || hostOf(t.url) || t.url);
+const tabName = (t) => t.label || (isBlank(t) ? T("Trang bắt đầu") : t.title || hostOf(t.url) || t.url);
 
 function tabRow(t, ctx) {
   if (!t) return "";
@@ -226,9 +228,9 @@ function tabRow(t, ctx) {
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
     <span class="title">${esc(tabName(t))}</span>
-    ${t.muted ? `<span class="snd" data-mute="${t.id}" title="Đã tắt tiếng, bấm để bật">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="Đang phát âm thanh, bấm để tắt tiếng">${ICON.sound}</span>` : ""}
-    ${t.sleeping ? `<span class="zz ice" title="Đang ngủ, không giữ RAM. Bấm vào là mở lại">${sleepIcon()}</span>` : temp ? `<i class="tdot" title="${esc(tempText(t, temp))}"></i>` : ""}
-    <button class="x" data-close="${t.id}" title="Đóng (Ctrl+W)">${ICON.close}</button>
+    ${t.muted ? `<span class="snd" data-mute="${t.id}" title="${T("Đã tắt tiếng, bấm để bật")}">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="${T("Đang phát âm thanh, bấm để tắt tiếng")}">${ICON.sound}</span>` : ""}
+    ${t.sleeping ? `<span class="zz ice" title="${T("Đang ngủ, không giữ RAM. Bấm vào là mở lại")}">${sleepIcon()}</span>` : temp ? `<i class="tdot" title="${esc(tempText(t, temp))}"></i>` : ""}
+    <button class="x" data-close="${t.id}" title="${T("Đóng (Ctrl+W)")}">${ICON.close}</button>
   </div>`;
 }
 
@@ -277,7 +279,7 @@ function tempOf(t) {
 function agoText(t) {
   if (!t.lastActive) return "";
   const m = Math.floor((Date.now() / 1000 - t.lastActive) / 60);
-  return m < 1 ? "vừa dùng" : m < 60 ? `${m} phút trước` : `${Math.floor(m / 60)} giờ trước`;
+  return m < 1 ? T("vừa dùng") : m < 60 ? T("{n} phút trước", { n: m }) : T("{n} giờ trước", { n: Math.floor(m / 60) });
 }
 function memText(id) {
   const m = MEM.tabs[id];
@@ -286,8 +288,8 @@ function memText(id) {
 }
 function tempText(t, temp) {
   const mb = memText(t.id);
-  const word = { hot: "Đang dùng", warm: "Vừa dùng", cool: "Để yên đã lâu, sắp được cho ngủ" }[temp] || "";
-  return [word, agoText(t), mb && "giữ " + mb].filter(Boolean).join(" · ");
+  const word = { hot: T("Đang dùng"), warm: T("Vừa dùng"), cool: T("Để yên đã lâu, sắp được cho ngủ") }[temp] || "";
+  return [word, agoText(t), mb && T("giữ {mb}", { mb })].filter(Boolean).join(" · ");
 }
 function spaceTabs() {
   const out = [];
@@ -316,18 +318,18 @@ function renderMem() {
     // Calm Workspace: một dòng chữ, bấm vào mới xem từng tab.
     // RAM tính cho tab ở mọi không gian, nên số tab ngủ cũng vậy; trang tab mới dùng đúng hai số này.
     const zz = S.stats ? Math.max(0, (S.stats.tabs || 0) - (S.stats.awake || 0)) : asleep;
-    el.innerHTML = `<span class="ml">RAM <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? ` · ${zz} tab ngủ` : ""}</span>${ICON.chev}`;
+    el.innerHTML = `<span class="ml">RAM <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? T(" · {n} tab ngủ", { n: zz }) : ""}</span>${ICON.chev}`;
     el.classList.remove("has-saved");
-    el.title = `RAM các tab đang giữ${saved ? `. ${asleep} tab đang ngủ ở không gian này trước đó giữ khoảng ${saved} MB` : ""}. Bấm để xem từng tab`;
+    el.title = T("RAM các tab đang giữ{detail}. Bấm để xem từng tab", { detail: saved ? T(". {count} tab đang ngủ ở không gian này trước đó giữ khoảng {mb} MB", { count: asleep, mb: saved }) : "" });
     if ($("#mempop")) renderMemPop();
     if (deskOpen) renderDesk();
     return;
   }
-  el.innerHTML = `<div class="ml"><span><span class="lbl">RAM<span class="of"> của tab</span> </span><b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
-    <span class="mi" ${saved ? `title="${asleep} tab đang ngủ, trước khi ngủ giữ khoảng ${saved} MB"` : ""}>${!asleep ? "" : saved ? `${sleepIcon()}<span><span class="mn">${asleep} tab <span class="mz">ngủ, </span></span>đỡ ${saved} MB</span>` : `${sleepIcon()}${asleep} tab ngủ`}</span></div>
-    <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="Tab ở không gian và cửa sổ khác"></i>` : ""}${saved ? `<i class="seg-saved" style="flex:${saved}"></i>` : ""}</div>`;
+  el.innerHTML = `<div class="ml"><span><span class="lbl">RAM<span class="of"> ${T("của tab")}</span> </span><b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b></span>
+    <span class="mi" ${saved ? `title="${T("{count} tab đang ngủ, trước khi ngủ giữ khoảng {mb} MB", { count: asleep, mb: saved })}"` : ""}>${!asleep ? "" : saved ? `${sleepIcon()}<span><span class="mn">${T("{n} tab", { n: asleep })} <span class="mz">${T("ngủ,")} </span></span>${T("đỡ {mb} MB", { mb: saved })}</span>` : sleepIcon() + T("{count} tab ngủ", { count: asleep })}</span></div>
+    <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="${T("Tab ở không gian và cửa sổ khác")}"></i>` : ""}${saved ? `<i class="seg-saved" style="flex:${saved}"></i>` : ""}</div>`;
   el.classList.toggle("has-saved", !!saved);
-  el.title = "Bấm để xem từng tab giữ bao nhiêu RAM";
+  el.title = T("Bấm để xem từng tab giữ bao nhiêu RAM");
   if ($("#mempop")) renderMemPop();
   if (deskOpen) renderDesk();
 }
@@ -341,19 +343,19 @@ function renderMemPop() {
   const front = (id) => S.active === id || (S.split || []).includes(id);
   const row = (t) => {
     const temp = tempOf(t);
-    const right = t.sleeping ? `<span class="mp-ice" title="Đang ngủ">${sleepIcon()}</span>`
-      : front(t.id) ? `<span class="mp-on" title="Tab đang mở">${ICON.eye || "●"}</span>`
-      : `<button class="mp-sleep" data-sleep="${t.id}" title="Cho tab này ngủ, trả RAM cho máy">${sleepIcon()}</button>`;
-    return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(tabName(t))}<small>${esc(t.sleeping ? (t.savedMb ? `đỡ ${t.savedMb} MB` : "không giữ RAM") : agoText(t))}</small></span>
-      <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || "đang đọc")}</b>${right}</div>`;
+    const right = t.sleeping ? `<span class="mp-ice" title="${T("Đang ngủ")}">${sleepIcon()}</span>`
+      : front(t.id) ? `<span class="mp-on" title="${T("Tab đang mở")}">${ICON.eye || "●"}</span>`
+      : `<button class="mp-sleep" data-sleep="${t.id}" title="${T("Cho tab này ngủ, trả RAM cho máy")}">${sleepIcon()}</button>`;
+    return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(tabName(t))}<small>${esc(t.sleeping ? (t.savedMb ? T("đỡ {mb} MB", { mb: t.savedMb }) : T("không giữ RAM")) : agoText(t))}</small></span>
+      <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || T("đang đọc"))}</b>${right}</div>`;
   };
   const can = live.filter((t) => !front(t.id)).length;
   const approx = Object.values(MEM.tabs).some((m) => m.shared);
-  el.innerHTML = `<div class="mp-h"><strong>RAM của ${esc(S.space.name)}</strong><span class="num">${MEM.total || 0} MB</span></div>
+  el.innerHTML = `<div class="mp-h"><strong>${T("RAM của {space}", { space: esc(S.space.name) })}</strong><span class="num">${MEM.total || 0} MB</span></div>
     <div class="mp-list">${live.map(row).join("")}${asleep.map(row).join("")}</div>
-    ${approx ? `<div class="mp-note">Số có dấu ≈ là ước lượng: vài tab dùng chung một tiến trình.</div>` : ""}
-    <div class="mp-f"><span>Tự cho ngủ sau ${(S.settings && S.settings.sleep_minutes) || 0} phút để yên</span>
-    ${can ? `<button class="btn primary" data-act="sleep-all">${sleepIcon()}Cho ngủ ${can} tab</button>` : ""}</div>`;
+    ${approx ? `<div class="mp-note">${T("Số có dấu ≈ là ước lượng: vài tab dùng chung một tiến trình.")}</div>` : ""}
+    <div class="mp-f"><span>${T("Tự cho ngủ sau {minutes} phút để yên", { minutes: (S.settings && S.settings.sleep_minutes) || 0 })}</span>
+    ${can ? `<button class="btn primary" data-act="sleep-all">${sleepIcon() + T("Cho ngủ {count} tab", { count: can })}</button>` : ""}</div>`;
 }
 function closeMemPop() { const el = $("#mempop"); if (el) el.remove(); document.body.classList.remove("mem-open"); }
 document.addEventListener("click", (e) => {
@@ -454,13 +456,13 @@ function deskSheet(t) {
   const temp = tempsOn() ? tempOf(t) : "";
   const active = S.active === t.id;
   const mb = memText(t.id);
-  const badge = !temp ? "" : t.sleeping ? `<span class="tb ice">${sleepIcon()}ngủ</span>` : mb ? `<span class="tb ${temp === "hot" ? "hot" : ""}">${mb}</span>` : "";
+  const badge = !temp ? "" : t.sleeping ? `<span class="tb ice">${sleepIcon() + T("ngủ")}</span>` : mb ? `<span class="tb ${temp === "hot" ? "hot" : ""}">${mb}</span>` : "";
   const shot = THUMBS[t.id] ? `<img class="shot" src="${imgSrc(THUMBS[t.id])}" alt="">`
     : `<span class="ph"><span class="phf">${fav(t, 28)}</span><span>${esc(hostName(t.url) || tabName(t))}</span></span>`;
   return `<div class="dsheet ${active ? "on" : ""} ${temp ? "t-" + temp : ""}" data-desk-tab="${t.id}" draggable="true" title="${esc(t.title)}\n${esc(t.url)}">
     <div class="th">${shot}${t.sleeping ? '<i class="frost"></i>' : ""}${badge}</div>
     <div class="tt"><span class="fav">${fav(t)}</span><span class="n">${esc(tabName(t))}</span>
-    <button class="dx" data-desk-close="${t.id}" title="Đóng tab">${ICON.close}</button></div></div>`;
+    <button class="dx" data-desk-close="${t.id}" title="${T("Đóng tab")}">${ICON.close}</button></div></div>`;
 }
 function renderDesk() {
   if (!deskOpen || !S) return;
@@ -482,20 +484,20 @@ function renderDesk() {
       <span class="pn num">${i.tabs.length}</span><span class="pc"><i></i>${esc(i.name)}</span></div>`;
   };
   const zone = (i) => `<section class="dzone" data-color="${esc(i.color)}" data-desk-island="${i.id}">
-    <div class="zl"><i></i>${esc(i.name)}<em>${i.tabs.length} tab</em></div>
+    <div class="zl"><i></i>${esc(i.name)}<em>${T("{n} tab", { n: i.tabs.length })}</em></div>
     <div class="dgrid">${i.tabs.map(deskSheet).join("")}${kids(i.id).map(pile).join("")}</div></section>`;
   const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
   el.innerHTML = `<div class="dtop"><span class="dn">${spaceIcon(S.space)}${esc(S.space.name)}</span>
-      <span class="dm">${tabs.length} tab${tops.length ? ` · ${tops.length} đảo` : ""}</span><span class="dsp"></span>
-      ${tempsOn() ? `<span class="dm">RAM của tab <b class="num">${MEM.total || 0} MB</b>${asleep ? ` · ${asleep} tab ngủ` : ""}</span>` : ""}
-      <button class="dbtn" data-ov-open="1" title="Mọi không gian cạnh nhau">${ICON.desk}Mọi không gian</button>
-      <button class="dclose" data-act="desk" title="Về trang (Esc)"><span class="kbd">Esc</span>Về trang</button></div>
+      <span class="dm">${T("{n} tab", { n: tabs.length })}${tops.length ? T(" · {count} đảo", { count: tops.length }) : ""}</span><span class="dsp"></span>
+      ${tempsOn() ? `<span class="dm">${T("RAM của tab")} <b class="num">${MEM.total || 0} MB</b>${asleep ? T(" · {n} tab ngủ", { n: asleep }) : ""}</span>` : ""}
+      <button class="dbtn" data-ov-open="1" title="${T("Mọi không gian cạnh nhau")}">${ICON.desk + T("Mọi không gian")}</button>
+      <button class="dclose" data-act="desk" title="${T("Về trang (Esc)")}"><span class="kbd">Esc</span>${T("Về trang")}</button></div>
     <div class="dscroll">
       <div class="dgrid dloose" data-desk-loose="1">${loose.map(deskSheet).join("")}
-        <button class="dnew" data-desk-new="1">${ICON.plus || "+"}<span>Tab mới</span></button></div>
+        <button class="dnew" data-desk-new="1">${ICON.plus || "+"}<span>${T("Tab mới")}</span></button></div>
       ${tops.map(zone).join("")}
     </div>
-    <div class="dhint${deskHintGone ? " gone" : ""}">Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn</div>`;
+    <div class="dhint${deskHintGone ? " gone" : ""}">${T("Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn")}</div>`;
   el.querySelector(".dscroll").scrollTop = scroll;
 }
 document.addEventListener("click", (e) => {
@@ -645,7 +647,7 @@ function render() {
   applyBarPlace();
   splitDivSync();
   const cb2 = $('.foot [data-act="compact"]');
-  if (cb2) cb2.title = S.splitFold ? "Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)" : "Thu gọn thanh bên (Ctrl+Shift+S)";
+  if (cb2) cb2.title = S.splitFold ? T("Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)") : T("Thu gọn thanh bên (Ctrl+Shift+S)");
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
@@ -655,7 +657,7 @@ function render() {
 
   if (!barMode) {
     const host = prettyUrl(S.activeUrl);
-    $("#bar-host").textContent = host || "Tìm hoặc nhập địa chỉ";
+    $("#bar-host").textContent = host || T("Tìm hoặc nhập địa chỉ");
     $("#bar-ico").style.color = S.danger ? "var(--danger)" : "";
     $("#bar-ico").innerHTML = S.danger ? WARN_ICON : S.activeUrl.startsWith("https://")
       ? ICON.lock
@@ -665,20 +667,20 @@ function render() {
   const ab = S.adblock || {};
   const shield = $("#shield");
   if (!st.adblock) { shield.textContent = ""; }
-  else if (ab.siteAllowed) { shield.textContent = "tắt"; shield.className = "shield off"; }
+  else if (ab.siteAllowed) { shield.textContent = T("tắt"); shield.className = "shield off"; }
   else { shield.textContent = String(ab.page || 0); shield.className = "shield"; }
   shield.title = ab.siteAllowed
-    ? `Đã tắt chặn quảng cáo trên ${ab.site}. Bấm để bật lại.`
-    : `Đã chặn ${ab.page || 0} quảng cáo/theo dõi trên trang này (tổng ${ab.total || 0}). Bấm để tắt trên ${ab.site || "trang này"}.`;
+    ? T("Đã tắt chặn quảng cáo trên {site}. Bấm để bật lại.", { site: ab.site })
+    : T("Đã chặn {page} quảng cáo/theo dõi trên trang này (tổng {total}). Bấm để tắt trên {site}.", { page: ab.page || 0, total: ab.total || 0, site: ab.site || T("trang này") });
 
   // Trang ghim và bảng web (Zalo, Messenger...) chung một lưới ô to ở đầu thanh bên, như Zen.
   const panelTiles = (st.panels || []).map((p, i) => {
     let host = ""; try { host = new URL(p.url).host; } catch (e) {}
     const icon = favFor(p.url) || (host ? `https://${host}/favicon.ico` : "");
-    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${esc(p.name)} (bảng bên cạnh)">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
+    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${T("{name} (bảng bên cạnh)", { name: esc(p.name) })}">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
   }).join("");
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
-    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" aria-label="${esc(t.title)}${t.shared ? " · mọi không gian" : ""}">${fav(t, 20)}</div>`
+    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" aria-label="${esc(t.title)}${t.shared ? T(" · mọi không gian") : ""}">${fav(t, 20)}</div>`
   ).join("") + panelTiles;
   $("#panels").innerHTML = "";
 
@@ -700,11 +702,11 @@ function render() {
   const loose = S.space.items.filter((i) => i.kind === "tab").map((i) => i.tab);
   const clr = $(".clear-btn");
   clr.hidden = !loose.length || (loose.length === 1 && isBlank(loose[0]));
-  clr.title = `Đóng ${loose.length} tab lẻ của không gian này. Tab ghim và đảo tab giữ nguyên, hoàn tác được.`;
+  clr.title = T("Đóng {count} tab lẻ của không gian này. Tab ghim và đảo tab giữ nguyên, hoàn tác được.", { count: loose.length });
   $("#space-ico").innerHTML = spaceIcon(S.space);
   // Calm Workspace để tên không gian ở hàng dưới cùng; dòng đầu danh sách chỉ hiện khi có điều cần nói (riêng tư, đăng nhập riêng).
   $(".space-head").classList.toggle("plain", !S.space.profile);
-  $("#space-name").textContent = S.space.name + (S.space.profile === "private" ? " · không lưu lịch sử" : S.space.profile ? " · đăng nhập riêng" : "");
+  $("#space-name").textContent = S.space.name + (S.space.profile === "private" ? T(" · không lưu lịch sử") : S.space.profile ? T(" · đăng nhập riêng") : "");
 
   const scroll = $("#list").scrollTop;
   // Đảo con (lồng một tầng, như thư mục con của Zen): vẽ bên trong đảo cha, sau các tab của đảo cha.
@@ -718,8 +720,8 @@ function render() {
       : `<span class="name">${esc(it.name)}</span>`;
     return `<section class="island ${it.collapsed ? "collapsed" : ""}" data-color="${esc(it.color)}" data-island="${it.id}">
       <div class="island-head" data-island-head="${it.id}">
-        <span class="dot"></span>${head}${it.feed ? `<span class="feed" title="Thư mục sống: ${esc(it.feed)}"><svg viewBox="0 0 24 24"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.5"/></svg></span>` : ""}<span class="count">${n}</span>
-        <button class="isl-add" data-island-add="${it.id}" title="Thêm tab vào đảo này"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+        <span class="dot"></span>${head}${it.feed ? `<span class="feed" title="${T("Thư mục sống: {feed}", { feed: esc(it.feed) })}"><svg viewBox="0 0 24 24"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.5"/></svg></span>` : ""}<span class="count">${n}</span>
+        <button class="isl-add" data-island-add="${it.id}" title="${T("Thêm tab vào đảo này")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
         ${ICON.chev}
       </div>
       <div class="tabs">${it.tabs.map((t) => tabRow(t, "island:" + it.id)).join("")}</div>
@@ -737,8 +739,8 @@ function render() {
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
-    `<button class="sp ${sp.id === S.space.id ? "active" : ""} ${sp.locked ? "locked" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${esc(sp.name)}${sp.locked ? " (khoá bằng Windows Hello)" : ""} (Alt+số)">${spaceIcon(sp)}${calm() && sp.id === S.space.id ? `<span class="spn">${esc(sp.name)}</span>` : ""}</button>`
-  ).join("") + `<button class="sp add" data-act="space-add" title="Thêm không gian"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
+    `<button class="sp ${sp.id === S.space.id ? "active" : ""} ${sp.locked ? "locked" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${T("{name}{locked} (Alt+số)", { name: esc(sp.name), locked: sp.locked ? T(" (khoá bằng Windows Hello)") : "" })}">${spaceIcon(sp)}${calm() && sp.id === S.space.id ? `<span class="spn">${esc(sp.name)}</span>` : ""}</button>`
+  ).join("") + `<button class="sp add" data-act="space-add" title="${T("Thêm không gian")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
   if (deskOpen) renderDesk();
@@ -751,34 +753,34 @@ function renderCards() {
   for (const p of S.prompts || []) {
     if (p.kind === "file") { h += fileCard(p); continue; }
     if (p.kind === "genpw") {
-      h += `<div class="card"><div class="t">Dùng mật khẩu mạnh cho ${esc(p.origin)}?</div>
-        <div class="d">Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.</div>
-        <div class="row"><button class="btn primary" data-act="genpw-yes">Dùng</button>
-        <button class="btn" data-act="genpw-no">Không</button></div></div>`;
+      h += `<div class="card"><div class="t">${T("Dùng mật khẩu mạnh cho {origin}?", { origin: esc(p.origin) })}</div>
+        <div class="d">${T("Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.")}</div>
+        <div class="row"><button class="btn primary" data-act="genpw-yes">${T("Dùng")}</button>
+        <button class="btn" data-act="genpw-no">${T("Không")}</button></div></div>`;
       continue;
     }
     if (p.kind === "fill") {
-      h += `<div class="card"><div class="t">Điền mật khẩu đã lưu cho ${esc(p.origin)}?</div>
+      h += `<div class="card"><div class="t">${T("Điền mật khẩu đã lưu cho {origin}?", { origin: esc(p.origin) })}</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
-        <div class="row"><button class="btn primary" data-act="login-fill">Điền</button>
-        <button class="btn" data-act="login-fill-no">Không</button></div></div>`;
+        <div class="row"><button class="btn primary" data-act="login-fill">${T("Điền")}</button>
+        <button class="btn" data-act="login-fill-no">${T("Không")}</button></div></div>`;
       continue;
     }
     if (p.kind === "login") {
-      h += `<div class="card"><div class="t">${p.update ? "Cập nhật" : "Lưu"} mật khẩu cho ${esc(p.origin)}?</div>
+      h += `<div class="card"><div class="t">${p.update ? T("Cập nhật mật khẩu cho {origin}?", { origin: esc(p.origin) }) : T("Lưu mật khẩu cho {origin}?", { origin: esc(p.origin) })}</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
-        <div class="row"><button class="btn primary" data-act="login-save">${p.update ? "Cập nhật" : "Lưu"}</button>
-        <button class="btn" data-act="login-no">Không</button>
-        <button class="btn" data-act="login-never">Không bao giờ</button></div></div>`;
+        <div class="row"><button class="btn primary" data-act="login-save">${p.update ? T("Cập nhật") : T("Lưu")}</button>
+        <button class="btn" data-act="login-no">${T("Không")}</button>
+        <button class="btn" data-act="login-never">${T("Không bao giờ")}</button></div></div>`;
       continue;
     }
     // Không ghi nhớ sẵn: "Cho phép lần này" hết khi đóng tab; "Luôn cho phép" và "Chặn" mới ghi nhớ. Nút × để hỏi lại sau.
-    const what = p.perms.length > 1 ? p.perms.slice(0, -1).join(", ") + " và " + p.perms[p.perms.length - 1] : p.perms[0];
-    h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="Để sau, lần tới trang hỏi lại" aria-label="Để sau">${ICON.close}</button>
-      <div class="t"><b>${esc(p.origin)}</b> muốn ${what === "thông báo" ? "gửi thông báo" : "dùng " + esc(what)}</div>
-      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="Tới khi đóng tab">Cho phép lần này</button>
-      <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">Luôn cho phép</button>
-      <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="Trang này sẽ không hỏi lại">Chặn</button></div></div>`;
+    const what = p.perms.length > 1 ? p.perms.slice(0, -1).join(", ") + T(" và ") + p.perms[p.perms.length - 1] : p.perms[0];
+    h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="${T("Để sau, lần tới trang hỏi lại")}" aria-label="${T("Để sau")}">${ICON.close}</button>
+      <div class="t"><b>${esc(p.origin)}</b> ${what === T("thông báo") ? T("muốn gửi thông báo") : T("muốn dùng {permission}", { permission: esc(what) })}</div>
+      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="${T("Tới khi đóng tab")}">${T("Cho phép lần này")}</button>
+      <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">${T("Luôn cho phép")}</button>
+      <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="${T("Trang này sẽ không hỏi lại")}">${T("Chặn")}</button></div></div>`;
   }
   if (calm()) h = h.replace(/<div class="card( perm| file)?"([^>]*)>/g, (m, k, rest) => `<div class="card${k || ""} has-ci"${rest}>${cardIcon(k)}`);
   // Chỉ vẽ lại khi thẻ đổi: thanh bên cập nhật liên tục, vẽ lại giữa lúc bấm thì cú bấm bị mất.
@@ -796,24 +798,24 @@ function fmtBytes(n) {
 
 function renderDownloads() {
   const list = S.downloads || [];
-  const st = { running: "Đang tải", paused: "Tạm dừng", held: "Chờ bạn chọn giữ hay bỏ", done: "Xong", canceled: "Đã huỷ", failed: "Lỗi" };
-  $("#panel-head-title").textContent = "Tải xuống";
+  const st = { running: T("Đang tải"), paused: T("Tạm dừng"), held: T("Chờ bạn chọn giữ hay bỏ"), done: T("Xong"), canceled: T("Đã huỷ"), failed: T("Lỗi") };
+  $("#panel-head-title").textContent = T("Tải xuống");
   $("#panel-body").innerHTML = (list.length ? list.map((d) => `<div class="dl">
       <div class="n" title="${esc(d.path)}">${esc(d.name || d.path.split(/[\\/]/).pop())}</div>
       <div class="m">${st[d.state] || d.state} · ${fmtBytes(d.received)}${d.total > 0 ? " / " + fmtBytes(d.total) : ""}${d.state === "running" && d.speed > 0 ? " · " + fmtBytes(d.speed) + "/s" : ""}</div>
       ${d.state === "running" ? `<div class="bar"><i style="width:${Math.max(2, d.percent)}%"></i></div>` : ""}
-      <div class="row">${d.state === "done" ? `<button class="btn" data-dl="open" data-id="${d.id}">Mở</button><button class="btn" data-dl="show" data-id="${d.id}">Mở thư mục</button>` : ""}
-      ${d.state === "held" ? `<button class="btn" data-dl="keep" data-id="${d.id}">Giữ file</button><button class="btn" data-dl="discard" data-id="${d.id}">Bỏ file</button>` : ""}
-      ${d.state === "running" ? `<button class="btn" data-dl="cancel" data-id="${d.id}">Huỷ</button>` : ""}</div></div>`).join("")
-    : `<div class="stat">Chưa có gì.</div>`) + (list.some((d) => d.state !== "running") ? `<button class="link-btn" data-dl="clear">Xoá danh sách đã xong</button>` : "");
+      <div class="row">${d.state === "done" ? `<button class="btn" data-dl="open" data-id="${d.id}">${T("Mở")}</button><button class="btn" data-dl="show" data-id="${d.id}">${T("Mở thư mục")}</button>` : ""}
+      ${d.state === "held" ? `<button class="btn" data-dl="keep" data-id="${d.id}">${T("Giữ file")}</button><button class="btn" data-dl="discard" data-id="${d.id}">${T("Bỏ file")}</button>` : ""}
+      ${d.state === "running" ? `<button class="btn" data-dl="cancel" data-id="${d.id}">${T("Huỷ")}</button>` : ""}</div></div>`).join("")
+    : `<div class="stat">${T("Chưa có gì.")}</div>`) + (list.some((d) => d.state !== "running") ? `<button class="link-btn" data-dl="clear">${T("Xoá danh sách đã xong")}</button>` : "");
 }
 
 // Trang nội bộ của Deskway: gõ địa chỉ hay tên đều mở đúng trang, hiện tên dễ đọc thay cho địa chỉ.
 const INTERNAL = [
-  ["deskway://settings", "Cài đặt", "cai dat settings", () => send({ cmd: "open_settings" })],
-  ["deskway://library", "Thư viện (lịch sử, dấu trang)", "thu vien library lich su history", () => send({ cmd: "open_library", section: "history" })],
-  ["deskway://desk", "Mặt bàn", "mat ban desk", () => openDesk()],
-  ["deskway://spaces", "Mọi không gian", "moi khong gian spaces workspaces", () => openOverview()],
+  ["deskway://settings", T("Cài đặt"), "cai dat settings", () => send({ cmd: "open_settings" })],
+  ["deskway://library", T("Thư viện (lịch sử, dấu trang)"), "thu vien library lich su history", () => send({ cmd: "open_library", section: "history" })],
+  ["deskway://desk", T("Mặt bàn"), "mat ban desk", () => openDesk()],
+  ["deskway://spaces", T("Mọi không gian"), "moi khong gian spaces workspaces", () => openOverview()],
 ];
 function internalOf(q) {
   const t = (q || "").trim().toLowerCase().replace(/\/+$/, "");
@@ -835,7 +837,7 @@ function renderExts() {
   // Thanh chỉ hiện tiện ích đang bật và được ghim (như Chrome); mọi tiện ích khác nằm trong menu của nút mảnh ghép.
   const shown = extList.filter((e) => e.enabled !== false && e.pinned);
   el.innerHTML = shown.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
-    + (extList.length ? `<button class="ext more" data-ext-manage title="Tiện ích"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+    + (extList.length ? `<button class="ext more" data-ext-manage title="${T("Tiện ích")}"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
 }
 // Menu của nút mảnh ghép: tiện ích đang bật (bấm để mở, ghim hay bỏ ghim), tiện ích đang tắt (mở trang để bật).
 function extMenuHtml() {
@@ -843,13 +845,13 @@ function extMenuHtml() {
   const icon = (e) => e.icon ? `<img class="exi" src="${esc(e.icon)}" alt="">` : `<span class="exi fallback">${esc((e.name || "?")[0])}</span>`;
   const on = extList.filter((e) => e.enabled !== false), off = extList.filter((e) => e.enabled === false);
   return [
-    on.length ? `<div class="mhead">Đang bật</div>` : "",
-    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" title="${e.pinned ? "Bỏ ghim khỏi thanh" : "Ghim lên thanh"}">${pinSvg(e.pinned)}</button></div>`),
-    off.length ? `<div class="mhead">Đang tắt</div>` : "",
-    ...off.map((e) => `<div class="exrow off"><button class="exmain" data-m="extpage:${esc(e.id)}" title="Mở trang tiện ích để bật">${icon(e)}<span>${esc(e.name)}</span></button></div>`),
+    on.length ? `<div class="mhead">${T("Đang bật")}</div>` : "",
+    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button></div>`),
+    off.length ? `<div class="mhead">${T("Đang tắt")}</div>` : "",
+    ...off.map((e) => `<div class="exrow off"><button class="exmain" data-m="extpage:${esc(e.id)}" title="${T("Mở trang tiện ích để bật")}">${icon(e)}<span>${esc(e.name)}</span></button></div>`),
     "<hr>",
-    item("extmanage", "Quản lý tiện ích"),
-    item("webstore", "Cửa hàng Chrome"),
+    item("extmanage", T("Quản lý tiện ích")),
+    item("webstore", T("Cửa hàng Chrome")),
   ].join("");
 }
 function askExts() { send({ cmd: "extension_list" }); }
@@ -864,7 +866,8 @@ document.addEventListener("click", (e) => {
     // Mở menu ngay dưới nút (dùng chung đường hiện menu với chuột phải, chạy được cả ở thanh trên).
     const r = m.getBoundingClientRect();
     const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right, clientY: r.bottom + 4, view: m.ownerDocument.defaultView });
-    ev.dwRight = true; // menu canh mép phải theo nút (nút nằm sát mép phải ở thanh trên)
+    // menu canh mép phải theo nút (nút nằm sát mép phải ở thanh trên)
+    ev.dwRight = true;
     m.dispatchEvent(ev);
   }
 });
@@ -885,7 +888,8 @@ function peekIn(e) {
   send({ cmd: "peek", on: true });
   render();
 }
-document.documentElement.addEventListener("mouseover", peekIn); // không dùng mouseenter: nó không cho biết chuột vào đúng nút nào
+// không dùng mouseenter: nó không cho biết chuột vào đúng nút nào
+document.documentElement.addEventListener("mouseover", peekIn);
 document.documentElement.addEventListener("mouseleave", () => {
   if (!folded() || !hover) return;
   clearTimeout(leaveT);
@@ -935,7 +939,7 @@ function openBar(mode) {
   const bar = $("#bar"), input = $("#bar-input");
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
-  input.placeholder = mode === "new" ? "Mở tab mới: tìm kiếm hoặc nhập địa chỉ" : mode === "find" ? "Tìm trong trang" : "Tìm kiếm hoặc nhập địa chỉ";
+  input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
   if (mode === "find") { input.value = lastFind; input.focus(); input.select(); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
   input.focus();
   input.select();
@@ -962,47 +966,47 @@ let lastList = [], engine = { q: "", list: [] };
 
 // Bảng lệnh như Zen: gõ tên việc muốn làm ở thanh lệnh (không dấu cũng được).
 const ACTIONS = [
-  ["Không gian mới", "tao them khong gian moi space new", () => doAct("space-add")],
-  ["Cửa sổ mới", "cua so moi new window ctrl n", () => send({ cmd: "new_window" })],
-  ["Thoát Deskway", "thoat tat han dong het quit exit", () => send({ cmd: "quit" })],
-  ["Đóng cửa sổ này", "dong cua so nay close window", () => send({ cmd: "close_window" })],
-  ["Không gian riêng tư", "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
-  ["Chia đôi màn hình", "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
-  ["Thôi chia màn hình", "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
-  ["Thanh bên chỉ còn biểu tượng hoặc đầy đủ", "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
-  ["Boost trang này: màu, nền tối, phông, CSS", "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
-  ["Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)", "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
-  ["Thêm đảo con vào đảo đang mở", "dao con thu muc con long nhau nested folder subfolder", () => { const isl = S.space.items.find((i) => i.kind !== "tab" && i.tabs.some((t) => t.id === S.active)); if (isl) send({ cmd: "island_child", island: isl.parent != null ? isl.parent : isl.id }); else toast("Tab đang mở không nằm trong đảo nào"); }],
-  ["Thư mục sống từ nguồn tin RSS…", "thu muc song rss atom nguon tin feed bao", () => { const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom", "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
-  ["Khoá không gian này bằng Windows Hello (bật/tắt)", "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
-  ["Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie", "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo()],
-  ["Chia sẻ trang này (bảng Chia sẻ của Windows)", "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
-  ["Đổi thanh bên sang phải hoặc trái", "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
-  ["Tách tab ra cửa sổ riêng", "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
-  ["Chia lưới 4 ô", "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
-  ["Chia cột cạnh nhau", "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
-  ["Chia hàng chồng nhau", "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
-  ["Ghim hoặc bỏ ghim tab", "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) })],
-  ["Ghim tab ở mọi không gian", "essentials ghim chung moi khong gian", () => S.active && send({ cmd: "share", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active && t.shared) })],
-  ["Thu gọn thanh bên", "thu gon an thanh ben compact", () => doAct("compact")],
-  ["Chụp màn hình trang", "chup man hinh anh trang screenshot", () => send({ cmd: "screenshot" })],
-  ["Chế độ đọc", "che do doc bai viet reader", () => send({ cmd: "reader" })],
-  ["Dọn tab chưa ghim", "don dong tab clear", () => send({ cmd: "clear_space" })],
-  ["Mở lại tab vừa đóng", "mo lai tab vua dong reopen", () => send({ cmd: "reopen_closed" })],
-  ["Lịch sử", "lich su history", () => send({ cmd: "open_library", section: "history" })],
-  ["Dấu trang", "dau trang bookmark", () => send({ cmd: "open_library", section: "bookmarks" })],
-  ["Cài đặt", "cai dat settings tuy chon", () => doAct("settings")],
-  ["Tiện ích Chrome", "tien ich extension", () => send({ cmd: "extensions" })],
-  ["Cửa hàng Chrome", "cua hang chrome web store", () => send({ cmd: "web_store" })],
-  ["Mặt bàn", "mat ban desk tong quan tat ca tab", () => openDesk()],
-  ["In trang", "in trang print", () => send({ cmd: "print" })],
-  ["Cho các tab khác ngủ", "ngu tab khac giai phong ram bo nho", () => send({ cmd: "sleep_space", space: S.space.id })],
+  [T("Không gian mới"), "tao them khong gian moi space new", () => doAct("space-add")],
+  [T("Cửa sổ mới"), "cua so moi new window ctrl n", () => send({ cmd: "new_window" })],
+  [T("Thoát Deskway"), "thoat tat han dong het quit exit", () => send({ cmd: "quit" })],
+  [T("Đóng cửa sổ này"), "dong cua so nay close window", () => send({ cmd: "close_window" })],
+  [T("Không gian riêng tư"), "rieng tu an danh private incognito", () => send({ cmd: "space_private" })],
+  [T("Chia đôi màn hình"), "chia doi man hinh split", () => S.active && send({ cmd: "split", tab: S.active })],
+  [T("Thôi chia màn hình"), "bo thoi chia doi unsplit", () => send({ cmd: "unsplit" })],
+  [T("Thanh bên chỉ còn biểu tượng hoặc đầy đủ"), "thanh ben bieu tuong icon thu nho", () => send({ cmd: "settings", patch: { sidebar_icons: !S.settings.sidebar_icons, compact: false } })],
+  [T("Boost trang này: màu, nền tối, phông, CSS"), "boost tang cuong mau nen toi phong css trang", () => { const t = S.active != null && findTab(S.active); if (t) openBoost(t.url); }],
+  [T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ (bật/tắt)"), "cua so nho little lien ket ung dung khac", () => send({ cmd: "settings", patch: { little_window: !S.settings.little_window } })],
+  [T("Thêm đảo con vào đảo đang mở"), "dao con thu muc con long nhau nested folder subfolder", () => { const isl = S.space.items.find((i) => i.kind !== "tab" && i.tabs.some((t) => t.id === S.active)); if (isl) send({ cmd: "island_child", island: isl.parent != null ? isl.parent : isl.id }); else toast(T("Tab đang mở không nằm trong đảo nào")); }],
+  [T("Thư mục sống từ nguồn tin RSS…"), "thu muc song rss atom nguon tin feed bao", () => { const u = prompt(T("Địa chỉ nguồn tin RSS hoặc Atom"), "https://vnexpress.net/rss/tin-moi-nhat.rss"); if (u && u.trim()) send({ cmd: "feed_new", url: u.trim() }); }],
+  [T("Khoá không gian này bằng Windows Hello (bật/tắt)"), "khoa khong gian windows hello pin van tay", () => send({ cmd: "space_lock", space: S.space.id, on: !(S.spaces.find((x) => x.id === S.space.id) || {}).locked })],
+  [T("Thông tin trang: kết nối, quyền, chặn quảng cáo, cookie"), "thong tin trang quyen cookie bao mat ket noi", () => S.adblock && S.adblock.site && renderSiteInfo()],
+  [T("Chia sẻ trang này (bảng Chia sẻ của Windows)"), "chia se trang share gui zalo mail", () => S.active && send({ cmd: "share_page", tab: S.active })],
+  [T("Đổi thanh bên sang phải hoặc trái"), "thanh ben ben phai trai doi ben", () => send({ cmd: "settings", patch: { sidebar_right: !S.settings.sidebar_right } })],
+  [T("Tách tab ra cửa sổ riêng"), "tach cua so moi rieng new window", () => S.active && send({ cmd: "detach", tab: S.active })],
+  [T("Chia lưới 4 ô"), "chia luoi grid 4 o", () => send({ cmd: "split_mode", mode: 2 })],
+  [T("Chia cột cạnh nhau"), "chia cot doc vertical", () => send({ cmd: "split_mode", mode: 0 })],
+  [T("Chia hàng chồng nhau"), "chia hang ngang horizontal", () => send({ cmd: "split_mode", mode: 1 })],
+  [T("Ghim hoặc bỏ ghim tab"), "ghim pin tab", () => S.active && send({ cmd: "pin", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active) })],
+  [T("Ghim tab ở mọi không gian"), "essentials ghim chung moi khong gian", () => S.active && send({ cmd: "share", tab: S.active, on: !S.space.pinned.some((t) => t.id === S.active && t.shared) })],
+  [T("Thu gọn thanh bên"), "thu gon an thanh ben compact", () => doAct("compact")],
+  [T("Chụp màn hình trang"), "chup man hinh anh trang screenshot", () => send({ cmd: "screenshot" })],
+  [T("Chế độ đọc"), "che do doc bai viet reader", () => send({ cmd: "reader" })],
+  [T("Dọn tab chưa ghim"), "don dong tab clear", () => send({ cmd: "clear_space" })],
+  [T("Mở lại tab vừa đóng"), "mo lai tab vua dong reopen", () => send({ cmd: "reopen_closed" })],
+  [T("Lịch sử"), "lich su history", () => send({ cmd: "open_library", section: "history" })],
+  [T("Dấu trang"), "dau trang bookmark", () => send({ cmd: "open_library", section: "bookmarks" })],
+  [T("Cài đặt"), "cai dat settings tuy chon", () => doAct("settings")],
+  [T("Tiện ích Chrome"), "tien ich extension", () => send({ cmd: "extensions" })],
+  [T("Cửa hàng Chrome"), "cua hang chrome web store", () => send({ cmd: "web_store" })],
+  [T("Mặt bàn"), "mat ban desk tong quan tat ca tab", () => openDesk()],
+  [T("In trang"), "in trang print", () => send({ cmd: "print" })],
+  [T("Cho các tab khác ngủ"), "ngu tab khac giai phong ram bo nho", () => send({ cmd: "sleep_space", space: S.space.id })],
 ];
 const fold = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 
 // Từ khoá @ (khớp danh sách SITE_KEYWORDS trong settings.rs).
 const SITE_KW = [[["yt", "youtube"], "YouTube"], [["w", "wiki"], "Wikipedia"], [["gh", "github"], "GitHub"], [["maps", "bando"], "Google Maps"],
-  [["dich", "translate"], "Google Dịch"], [["g", "google"], "Google"], [["b", "bing"], "Bing"], [["ddg", "duckduckgo"], "DuckDuckGo"], [["img", "anh"], "Ảnh Google"]];
+  [["dich", "translate"], T("Google Dịch")], [["g", "google"], "Google"], [["b", "bing"], "Bing"], [["ddg", "duckduckgo"], "DuckDuckGo"], [["img", "anh"], T("Ảnh Google")]];
 
 // Máy tính ở thanh lệnh: + - * / ^ % ( ), dấu phẩy thập phân kiểu Việt. Tự phân tích, không dùng eval.
 function calc(q) {
@@ -1036,7 +1040,7 @@ function buildSuggestions(list) {
   const q = $("#bar-input").value.trim();
   const out = [];
   const c = q ? calc(q) : null;
-  if (c !== null) out.push({ type: "calc", title: c.toLocaleString("vi-VN", { maximumFractionDigits: 10 }), value: String(c) });
+  if (c !== null) out.push({ type: "calc", title: c.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 10 }), value: String(c) });
   // Từ khoá tìm trên một trang: gõ @ để thấy danh sách, như Zen.
   const kwm = q.match(/^@(\S*)(\s+(.*))?$/);
   if (kwm) {
@@ -1044,7 +1048,7 @@ function buildSuggestions(list) {
     const hit = SITE_KW.filter(([names]) => names.some((n) => n.startsWith(k)));
     if (kwm[3] && kwm[3].trim()) {
       const exact = SITE_KW.find(([names]) => names.includes(k));
-      if (exact) { out.push({ type: "go", title: `Tìm “${kwm[3].trim()}” trên ${exact[1]}`, url: "", query: q }); return out; }
+      if (exact) { out.push({ type: "go", title: T("Tìm “{query}” trên {site}", { query: kwm[3].trim(), site: exact[1] }), url: "", query: q }); return out; }
     } else {
       for (const [names, label] of hit) out.push({ type: "kw", title: label, kw: names[0] });
     }
@@ -1093,7 +1097,7 @@ function buildSuggestions(list) {
 }
 // Calm Workspace: gợi ý xếp theo nhóm có tên. Dòng đầu (việc phím Enter sẽ làm) và dòng tìm đúng chữ đang gõ
 // ngay dưới nó giữ nguyên chỗ, nên gõ rồi Enter hay mũi tên xuống Enter vẫn như cũ. Các dòng sau gom theo nhóm.
-const SUG_GROUPS = [["tab", "Tab đang mở"], ["history", "Lịch sử"], ["bookmark", "Dấu trang"], ["action", "Lệnh"], ["search", "Tìm kiếm"]];
+const SUG_GROUPS = [["tab", T("Tab đang mở")], ["history", T("Lịch sử")], ["bookmark", T("Dấu trang")], ["action", T("Lệnh")], ["search", T("Tìm kiếm")]];
 const sugGroup = (s) => (s.type === "archived" ? "history" : s.type === "go" || s.type === "kw" || s.type === "calc" ? "search" : SUG_GROUPS.some(([g]) => g === s.type) ? s.type : "history");
 let sugTop = 1;
 function groupSuggestions(out) {
@@ -1107,7 +1111,7 @@ const sugHead = (i) => {
   return i === sugTop || sugGroup(sugItems[i - 1]) !== g ? `<div class="sg">${SUG_GROUPS.find(([k]) => k === g)[1]}</div>` : "";
 };
 // Phím tắt của một lệnh, để hiện ở cuối dòng.
-const ACTION_KEY = { "Cửa sổ mới": "new_window", "Không gian riêng tư": "private", "Chia đôi màn hình": "split", "Thôi chia màn hình": "unsplit", "Chia lưới 4 ô": "split_grid", "Chia cột cạnh nhau": "split_cols", "Chia hàng chồng nhau": "split_rows", "Ghim hoặc bỏ ghim tab": "pin", "Thu gọn thanh bên": "compact", "Dọn tab chưa ghim": "clear_space", "Mở lại tab vừa đóng": "reopen", "Lịch sử": "history", "Dấu trang": "bookmarks", "Mặt bàn": "desk", "In trang": "print" };
+const ACTION_KEY = { [T("Cửa sổ mới")]: "new_window", [T("Không gian riêng tư")]: "private", [T("Chia đôi màn hình")]: "split", [T("Thôi chia màn hình")]: "unsplit", [T("Chia lưới 4 ô")]: "split_grid", [T("Chia cột cạnh nhau")]: "split_cols", [T("Chia hàng chồng nhau")]: "split_rows", [T("Ghim hoặc bỏ ghim tab")]: "pin", [T("Thu gọn thanh bên")]: "compact", [T("Dọn tab chưa ghim")]: "clear_space", [T("Mở lại tab vừa đóng")]: "reopen", [T("Lịch sử")]: "history", [T("Dấu trang")]: "bookmarks", [T("Mặt bàn")]: "desk", [T("In trang")]: "print" };
 function actionKey(title) {
   const k = (S.shortcuts || []).find((x) => x.name === ACTION_KEY[title]);
   return k && k.combo ? `<span class="k">${esc(k.combo)}</span>` : "";
@@ -1124,14 +1128,14 @@ function renderSuggest() {
 function sugRow(s, i) {
     const sel = i === sugSel ? "sel" : "";
     if (s.type === "kw") {
-      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="t">@${esc(s.kw)} · tìm trên ${esc(s.title)}</span><span class="k">Tab</span></div>`;
+      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><span class="t">${T("@{keyword} · tìm trên {site}", { keyword: esc(s.kw), site: esc(s.title) })}</span><span class="k">Tab</span></div>`;
     }
     if (s.type === "calc") {
-      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg><span class="t">= ${esc(s.title)}</span><span class="k">Enter để chép</span></div>`;
+      return `<div class="sug ${sel}" data-sug="${i}"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg><span class="t">= ${esc(s.title)}</span><span class="k">${T("Enter để chép")}</span></div>`;
     }
     if (s.type === "action") {
-      if (s.internal) return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">Mở ${esc(s.title)}<br><span class="u">${esc(s.internal)}</span></span><span class="k">Enter</span></div>`;
-      return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${esc(s.title)}</span>${calm() ? actionKey(s.title) : '<span class="k">Lệnh</span>'}</div>`;
+      if (s.internal) return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${T("Mở {title}", { title: esc(s.title) })}<br><span class="u">${esc(s.internal)}</span></span><span class="k">Enter</span></div>`;
+      return `<div class="sug ${sel}" data-sug="${i}"><svg class="sico" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><span class="t">${esc(s.title)}</span>${calm() ? actionKey(s.title) : `<span class="k">${T("Lệnh")}</span>`}</div>`;
     }
     if (s.type === "search") {
       return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}<span class="t">${esc(s.title)}</span></div>`;
@@ -1142,9 +1146,9 @@ function sugRow(s, i) {
     if (s.type === "go") {
       const looksUrl = /^[^\s]+\.[a-z]{2,}(\/|$)|^https?:|^localhost/i.test(s.title);
       return `<div class="sug ${sel}" data-sug="${i}">${ICON.search}
-        <span class="t">${looksUrl ? "Mở" : "Tìm"} “${esc(s.title)}”</span><span class="k">Enter</span></div>`;
+        <span class="t">${looksUrl ? T("Mở “{title}”", { title: esc(s.title) }) : T("Tìm “{title}”", { title: esc(s.title) })}</span><span class="k">Enter</span></div>`;
     }
-    const label = calm() && i >= sugTop && s.type !== "archived" ? "" : s.type === "tab" ? '<span class="k">Đang mở</span>' : s.type === "bookmark" ? '<span class="k">Dấu trang</span>' : s.type === "archived" ? '<span class="k">Đã lưu trữ</span>' : "";
+    const label = calm() && i >= sugTop && s.type !== "archived" ? "" : s.type === "tab" ? `<span class="k">${T("Đang mở")}</span>` : s.type === "bookmark" ? `<span class="k">${T("Dấu trang")}</span>` : s.type === "archived" ? `<span class="k">${T("Đã lưu trữ")}</span>` : "";
     return `<div class="sug ${sel}" data-sug="${i}">${fav(s)}<span class="t">${esc(s.title || s.url)}<br><span class="u">${esc(prettyUrl(s.url))}</span></span>${label}</div>`;
 }
 
@@ -1153,7 +1157,7 @@ function pickSuggestion(i) {
   if (!s) return;
   const newTab = barMode === "new";
   if (s.type === "kw") { const inp = $("#bar-input"); inp.value = `@${s.kw} `; inp.focus(); inp.dispatchEvent(new Event("input")); return; }
-  if (s.type === "calc") { __dw.copy(s.value); toast(`Đã chép ${s.title}`); $("#bar-input").blur(); closeBar(); return; }
+  if (s.type === "calc") { __dw.copy(s.value); toast(T("Đã chép {value}", { value: s.title })); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "action") { $("#bar-input").blur(); closeBar(); s.run(); return; }
   if (s.type === "search") { send({ cmd: "go", text: s.title, new_tab: barMode === "new" || !S.active }); $("#bar-input").blur(); closeBar(); return; }
   if (s.type === "tab") send({ cmd: "activate", tab: s.tab });
@@ -1211,10 +1215,10 @@ function renderZoom() {
   el.hidden = false;
   el.classList.toggle("open", open);
   const html = open
-    ? `<button class="zb" data-zoom="-1" title="Thu nhỏ (Ctrl+-)" aria-label="Thu nhỏ">−</button><span class="zp">${z}%</span><button class="zb" data-zoom="1" title="Phóng to (Ctrl+=)" aria-label="Phóng to">+</button><button class="zr" data-zoom="0" title="Về cỡ gốc (Ctrl+0)" ${z === 100 ? "disabled" : ""}>Về 100%</button>`
+    ? `<button class="zb" data-zoom="-1" title="${T("Thu nhỏ (Ctrl+-)")}" aria-label="${T("Thu nhỏ (Ctrl+-)")}">−</button><span class="zp">${z}%</span><button class="zb" data-zoom="1" title="${T("Phóng to (Ctrl+=)")}" aria-label="${T("Phóng to (Ctrl+=)")}">+</button><button class="zr" data-zoom="0" title="${T("Về cỡ gốc (Ctrl+0)")}" ${z === 100 ? "disabled" : ""}>${T("Về 100%")}</button>`
     : `<span class="zp">${z}%</span>`;
   if (html !== zoomUi.html) { el.innerHTML = html; zoomUi.html = html; }
-  el.title = open ? "" : `Trang đang phóng ${z}%. Bấm để chỉnh hoặc về 100%.`;
+  el.title = open ? "" : T("Trang đang phóng {zoom}%. Bấm để chỉnh hoặc về 100%.", { zoom: z });
 }
 function zoomKeepOpen(ms) {
   zoomUi.until = Date.now() + ms;
@@ -1225,7 +1229,7 @@ window.__dw.zoomFlash = (z) => {
   if (S) S.zoom = z;
   zoomKeepOpen(2500);
   // Thanh bên đang thu gọn (không thấy ô địa chỉ): báo bằng một dòng nhắc ngắn.
-  if (folded() && !topOn && !document.body.classList.contains("floating")) toast(z === 100 ? "Trang về cỡ 100%" : `Trang đang phóng ${z}% · Ctrl+0 để về 100%`);
+  if (folded() && !topOn && !document.body.classList.contains("floating")) toast(z === 100 ? T("Trang về cỡ 100%") : T("Trang đang phóng {zoom}% · Ctrl+0 để về 100%", { zoom: z }));
 };
 $("#zoom").addEventListener("mousedown", (e) => e.preventDefault());
 $("#zoom").addEventListener("click", (e) => {
@@ -1243,8 +1247,8 @@ $("#shield").addEventListener("click", () => {
   if ($("#siteinfo")) return closeSiteInfo();
   renderSiteInfo();
 });
-const PERM_NAMES = [[4, "camera"], [4096, "micro"], [256, "vị trí"], [32768, "thông báo"], [16, "bộ nhớ tạm"], [16384, "tải nhiều file"], [128, "phông chữ máy"], [8192, "thiết bị MIDI"], [8388608, "quản lý cửa sổ"], [16777216, "đọc ghi file"], [65536, "khoá bàn phím"], [131072, "khoá chuột"], [67108864, "mạng nội bộ"], [268435456, "cảm biến"]];
-function permText(bits) { const n = PERM_NAMES.filter(([b]) => bits & b).map(([, x]) => x); return n.length ? n.join(", ") : "quyền khác"; }
+const PERM_NAMES = [[4, "camera"], [4096, T("micro")], [256, T("vị trí")], [32768, T("thông báo")], [16, T("bộ nhớ tạm")], [16384, T("tải nhiều file")], [128, T("phông chữ máy")], [8192, T("thiết bị MIDI")], [8388608, T("quản lý cửa sổ")], [16777216, T("đọc ghi file")], [65536, T("khoá bàn phím")], [131072, T("khoá chuột")], [67108864, T("mạng nội bộ")], [268435456, T("cảm biến")]];
+function permText(bits) { const n = PERM_NAMES.filter(([b]) => bits & b).map(([, x]) => x); return n.length ? n.join(", ") : T("quyền khác"); }
 function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); }
 function renderSiteInfo() {
   const url = S.activeUrl || "", host = S.adblock.site, st = S.settings;
@@ -1254,12 +1258,12 @@ function renderSiteInfo() {
   let el = $("#siteinfo");
   if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; document.querySelector("#app .bar-wrap, #app #pinned").before(el); floatCard(el); }
   el.innerHTML = `<div class="t">${esc(host)}</div>
-    <div class="d">${secure ? "Kết nối được mã hoá (https)." : "Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này."}</div>
-    <div class="si-row"><span>Quảng cáo đã chặn ở trang</span><b>${S.adblock.page || 0}</b></div>
-    <div class="si-row"><span>Chặn quảng cáo ở trang này</span><button class="btn" data-si="adblock">${S.adblock.siteAllowed ? "Bật lại" : "Tắt"}</button></div>
-    ${perms.map(([o, [a, d]]) => `<div class="si-row"><span>${a ? "Cho phép" : "Chặn"}: ${esc(permText(a || d))}</span><button class="btn" data-si-forget="${esc(o)}">Quên</button></div>`).join("")}
-    ${zapped.length ? `<div class="si-row"><span>Phần tử đã ẩn: ${zapped.length}</span><button class="btn" data-si="unzap">Hiện lại</button></div>` : ""}
-    <div class="row"><button class="btn" data-si="boost">Boost trang</button><button class="btn" data-si="cookies">Xoá cookie</button><button class="btn" data-si="close">Đóng</button></div>`;
+    <div class="d">${secure ? T("Kết nối được mã hoá (https).") : T("Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này.")}</div>
+    <div class="si-row"><span>${T("Quảng cáo đã chặn ở trang")}</span><b>${S.adblock.page || 0}</b></div>
+    <div class="si-row"><span>${T("Chặn quảng cáo ở trang này")}</span><button class="btn" data-si="adblock">${S.adblock.siteAllowed ? T("Bật lại") : T("Tắt")}</button></div>
+    ${perms.map(([o, [a, d]]) => `<div class="si-row"><span>${a ? T("Cho phép") : T("Chặn")}: ${esc(permText(a || d))}</span><button class="btn" data-si-forget="${esc(o)}">${T("Quên")}</button></div>`).join("")}
+    ${zapped.length ? `<div class="si-row"><span>${T("Phần tử đã ẩn: {count}", { count: zapped.length })}</span><button class="btn" data-si="unzap">${T("Hiện lại")}</button></div>` : ""}
+    <div class="row"><button class="btn" data-si="boost">${T("Boost trang")}</button><button class="btn" data-si="cookies">${T("Xoá cookie")}</button><button class="btn" data-si="close">${T("Đóng")}</button></div>`;
 }
 document.addEventListener("click", (e) => {
   if (!$("#siteinfo")) return;
@@ -1269,7 +1273,7 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   const host = S.adblock.site;
   switch (b.dataset.si) {
-    case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? `Đã bật lại chặn quảng cáo trên ${host}` : `Đã tắt chặn quảng cáo trên ${host}`); return closeSiteInfo();
+    case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? T("Đã bật lại chặn quảng cáo trên {host}", { host: host }) : T("Đã tắt chặn quảng cáo trên {host}", { host: host })); return closeSiteInfo();
     case "unzap": send({ cmd: "unzap", host: host.replace(/^www\./, "") }); return closeSiteInfo();
     case "boost": closeSiteInfo(); return openBoost(S.activeUrl);
     case "cookies": send({ cmd: "site_clear_cookies", url: S.activeUrl }); return closeSiteInfo();
@@ -1362,7 +1366,7 @@ function doAct(a) {
     case "settings-close": $("#panel").hidden = true; return;
     case "space-add": {
       const n = S.spaces.length;
-      return send({ cmd: "space_add", name: `Không gian ${n + 1}`, icon: ICONS[n % ICONS.length], color: COLORS[(n * 3) % COLORS.length] });
+      return send({ cmd: "space_add", name: T("Không gian {n}", { n: n + 1 }), icon: ICONS[n % ICONS.length], color: COLORS[(n * 3) % COLORS.length] });
     }
     case "island-new": {
       if (S.active) send({ cmd: "group", tabs: [S.active], name: "" });
@@ -1402,9 +1406,9 @@ document.addEventListener("contextmenu", (e) => {
   } else if (onBar && !tabEl) {
     const top = !!S.settings.bar_top;
     html = [
-      item("barcopy", "Chép địa chỉ trang", "Ctrl+Shift+C"),
+      item("barcopy", T("Chép địa chỉ trang"), "Ctrl+Shift+C"),
       "<hr>",
-      item(top ? "barplace:side" : "barplace:top", top ? "Đưa thanh địa chỉ vào thanh bên" : "Đặt thanh địa chỉ lên trên trang"),
+      item(top ? "barplace:side" : "barplace:top", top ? T("Đưa thanh địa chỉ vào thanh bên") : T("Đặt thanh địa chỉ lên trên trang")),
     ].join("");
   } else if (tabEl) {
     const id = +tabEl.dataset.tab;
@@ -1416,99 +1420,99 @@ document.addEventListener("contextmenu", (e) => {
     const order = allTabs();
     const below = order.slice(order.indexOf(id) + 1).length;
     html = [
-      item(`new-after:${id}`, inIsland ? "Tab mới trong đảo này" : "Tab mới", inIsland ? "" : "Ctrl+T"),
-      item(`reload:${id}`, "Tải lại"),
-      item(`dup:${id}`, "Nhân bản tab"),
-      item(`label:${id}`, t && t.label ? "Đổi tên tab (đang đặt riêng)" : "Đổi tên tab"),
-      item(`tabicon:${id}`, t && t.icon ? "Đổi biểu tượng tab (emoji)" : "Dùng emoji làm biểu tượng tab"),
-      t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? "Bỏ dấu trang" : "Thêm dấu trang") : "Thêm hoặc bỏ dấu trang", id === S.active ? "Ctrl+D" : "") : "",
-      t && t.url ? item(`copyurl:${id}`, "Chép địa chỉ", "Ctrl+Shift+C") : "",
+      item(`new-after:${id}`, inIsland ? T("Tab mới trong đảo này") : T("Tab mới"), inIsland ? "" : "Ctrl+T"),
+      item(`reload:${id}`, T("Tải lại")),
+      item(`dup:${id}`, T("Nhân bản tab")),
+      item(`label:${id}`, t && t.label ? T("Đổi tên tab (đang đặt riêng)") : T("Đổi tên tab")),
+      item(`tabicon:${id}`, t && t.icon ? T("Đổi biểu tượng tab (emoji)") : T("Dùng emoji làm biểu tượng tab")),
+      t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? T("Bỏ dấu trang") : T("Thêm dấu trang")) : T("Thêm hoặc bỏ dấu trang"), id === S.active ? "Ctrl+D" : "") : "",
+      t && t.url ? item(`copyurl:${id}`, T("Chép địa chỉ"), "Ctrl+Shift+C") : "",
       "<hr>",
-      item(`pin:${id}:${!pinned}`, pinned ? "Bỏ ghim" : "Ghim lên đầu", "Ctrl+Shift+P"),
-      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinreset:${id}`, "Về trang đã ghim") : "",
-      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinset:${id}`, "Lấy trang này làm trang ghim") : "",
-      (S.detached || []).includes(id) ? item(`reattach:${id}`, "Đưa về cửa sổ chính") : item(`detach:${id}`, "Tách ra cửa sổ riêng"),
-      item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? "Chỉ ghim ở không gian này" : "Ghim ở mọi không gian"),
+      item(`pin:${id}:${!pinned}`, pinned ? T("Bỏ ghim") : T("Ghim lên đầu"), "Ctrl+Shift+P"),
+      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinreset:${id}`, T("Về trang đã ghim")) : "",
+      pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinset:${id}`, T("Lấy trang này làm trang ghim")) : "",
+      (S.detached || []).includes(id) ? item(`reattach:${id}`, T("Đưa về cửa sổ chính")) : item(`detach:${id}`, T("Tách ra cửa sổ riêng")),
+      item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? T("Chỉ ghim ở không gian này") : T("Ghim ở mọi không gian")),
       S.split && S.split.includes(id)
-        ? item(`splitmv:${id}:-1`, "Dời trang sang trước") + item(`splitmv:${id}:1`, "Dời trang sang sau") + (S.split.length > 2 ? item(`splitrm:${id}`, "Bỏ khỏi màn hình chia") : item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U"))
-        : (S.split && S.split.includes(S.active) && S.split.length < 4 ? item(`split:${id}`, "Thêm vào màn hình chia")
-          : item(`split:${id}`, "Chia đôi với tab đang mở", "Ctrl+Shift+D")),
-      inIsland ? item(`out:${id}`, "Đưa ra khỏi đảo") : (pinned ? "" : item(`group:${id}`, "Tạo đảo mới từ tab này")),
-      pinned ? "" : islands.map((i) => item(`toisland:${id}:${i.id}`, `Đưa vào đảo “${i.name}”`)).join(""),
+        ? item(`splitmv:${id}:-1`, T("Dời trang sang trước")) + item(`splitmv:${id}:1`, T("Dời trang sang sau")) + (S.split.length > 2 ? item(`splitrm:${id}`, T("Bỏ khỏi màn hình chia")) : item("unsplit", T("Thôi chia màn hình"), "Ctrl+Alt+U"))
+        : (S.split && S.split.includes(S.active) && S.split.length < 4 ? item(`split:${id}`, T("Thêm vào màn hình chia"))
+          : item(`split:${id}`, T("Chia đôi với tab đang mở"), "Ctrl+Shift+D")),
+      inIsland ? item(`out:${id}`, T("Đưa ra khỏi đảo")) : (pinned ? "" : item(`group:${id}`, T("Tạo đảo mới từ tab này"))),
+      pinned ? "" : islands.map((i) => item(`toisland:${id}:${i.id}`, T("Đưa vào đảo “{name}”", { name: i.name }))).join(""),
       moveToSpaceItems(id),
       "<hr>",
-      t && !t.sleeping && S.active !== id ? item(`sleep:${id}`, "Cho ngủ ngay") : "",
-      t ? item(`mute:${id}:${!t.muted}`, t.muted ? "Bật tiếng tab" : "Tắt tiếng tab") : "",
-      t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? "Cho phép tự ngủ" : "Không bao giờ cho ngủ") : "",
-      t && !t.sleeping ? item(`zap:${id}`, "Ẩn phần tử trên trang…") : "",
-      t && /^https?:/.test(t.url || "") ? item(`boost:${id}`, "Boost: chỉnh màu, phông cho trang này…") : "",
-      t && /^https?:/.test(t.url || "") ? item(`sharepage:${id}`, "Chia sẻ trang…") : "",
+      t && !t.sleeping && S.active !== id ? item(`sleep:${id}`, T("Cho ngủ ngay")) : "",
+      t ? item(`mute:${id}:${!t.muted}`, t.muted ? T("Bật tiếng tab") : T("Tắt tiếng tab")) : "",
+      t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? T("Cho phép tự ngủ") : T("Không bao giờ cho ngủ")) : "",
+      t && !t.sleeping ? item(`zap:${id}`, T("Ẩn phần tử trên trang…")) : "",
+      t && /^https?:/.test(t.url || "") ? item(`boost:${id}`, T("Boost: chỉnh màu, phông cho trang này…")) : "",
+      t && /^https?:/.test(t.url || "") ? item(`sharepage:${id}`, T("Chia sẻ trang…")) : "",
       "<hr>",
-      item(`close:${id}`, "Đóng tab", "Ctrl+W", "danger"),
-      order.length > 1 ? item(`closeothers:${id}`, "Đóng các tab khác", "", "danger") : "",
-      below ? item(`closebelow:${id}`, `Đóng ${below} tab bên dưới`, "", "danger") : "",
+      item(`close:${id}`, T("Đóng tab"), "Ctrl+W", "danger"),
+      order.length > 1 ? item(`closeothers:${id}`, T("Đóng các tab khác"), "", "danger") : "",
+      below ? item(`closebelow:${id}`, T("Đóng {count} tab bên dưới", { count: below }), "", "danger") : "",
     ].join("");
   } else if (head) {
     const id = +head.dataset.islandHead;
     const isl = S.space.items.find((i) => i.id === id);
     html = [
-      item(`isladd:${id}`, "Thêm tab vào đảo"),
-      item(`collapse:${id}:${!isl.collapsed}`, isl.collapsed ? "Mở rộng đảo" : "Thu gọn đảo"),
-      item(`rename:${id}`, "Đổi tên đảo"),
+      item(`isladd:${id}`, T("Thêm tab vào đảo")),
+      item(`collapse:${id}:${!isl.collapsed}`, isl.collapsed ? T("Mở rộng đảo") : T("Thu gọn đảo")),
+      item(`rename:${id}`, T("Đổi tên đảo")),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="color:${id}:${c}" title="${c}"></span>`).join("")}</div>`,
       "<hr>",
-      item(`islfeed:${id}`, isl.feed ? "Thôi theo dõi nguồn tin" : "Thư mục sống: theo dõi nguồn tin RSS…"),
-      item(`islsleep:${id}`, "Cho cả đảo ngủ"),
-      item(`islcopy:${id}`, "Chép mọi địa chỉ trong đảo"),
-      item(`ungroup:${id}`, "Bỏ nhóm, giữ các tab"),
+      item(`islfeed:${id}`, isl.feed ? T("Thôi theo dõi nguồn tin") : T("Thư mục sống: theo dõi nguồn tin RSS…")),
+      item(`islsleep:${id}`, T("Cho cả đảo ngủ")),
+      item(`islcopy:${id}`, T("Chép mọi địa chỉ trong đảo")),
+      item(`ungroup:${id}`, T("Bỏ nhóm, giữ các tab")),
       ...(() => {
         const isls = S.space.items.filter((i) => i.kind !== "tab");
         const has = (pid) => isls.some((i) => i.id === pid);
-        if (isl.parent != null && has(isl.parent)) return ["<hr>", item(`islparent:${id}:`, "Đưa ra khỏi đảo cha")];
+        if (isl.parent != null && has(isl.parent)) return ["<hr>", item(`islparent:${id}:`, T("Đưa ra khỏi đảo cha"))];
         const hasKids = isls.some((i) => i.parent === id);
         const homes = hasKids ? [] : isls.filter((i) => i.id !== id && !(i.parent != null && has(i.parent)));
-        return ["<hr>", item(`islchild:${id}`, "Thêm đảo con"),
-          ...homes.slice(0, 8).map((h) => item(`islparent:${id}:${h.id}`, `Lồng vào đảo “${esc(h.name || "Không tên")}”`))];
+        return ["<hr>", item(`islchild:${id}`, T("Thêm đảo con")),
+          ...homes.slice(0, 8).map((h) => item(`islparent:${id}:${h.id}`, T("Lồng vào đảo “{name}”", { name: esc(h.name || T("Không tên")) })))];
       })(),
       "<hr>",
-      item(`closeisland:${id}`, "Đóng cả đảo", "", "danger"),
+      item(`closeisland:${id}`, T("Đóng cả đảo"), "", "danger"),
     ].join("");
   } else if (sp) {
     const id = +sp.dataset.space;
     const spObj = S.spaces.find((x) => x.id === id);
     html = [
-      item(`spswitch:${id}`, "Chuyển sang không gian này", "Alt+số"),
-      item(`sprename:${id}`, "Đổi tên không gian"),
+      item(`spswitch:${id}`, T("Chuyển sang không gian này"), T("Alt+số")),
+      item(`sprename:${id}`, T("Đổi tên không gian")),
       `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
       `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
-      item(`spemoji:${id}`, "Dùng emoji làm biểu tượng…"),
-      id !== S.space.id ? item(`spmoveall:${id}`, "Chuyển mọi tab đang xem sang đây") : "",
-      id !== S.space.id ? item(`spwindow:${id}`, "Mở trong cửa sổ mới") : "",
-      spObj && spObj.profile !== "private" ? item(`splock:${id}:${!spObj.locked}`, spObj.locked ? "Bỏ khoá Windows Hello" : "Khoá bằng Windows Hello") : "",
-      item(`spexternal:${id}`, S.settings.external_space === id ? "Thôi nhận liên kết từ ứng dụng khác" : "Nhận liên kết từ ứng dụng khác ở đây"),
+      item(`spemoji:${id}`, T("Dùng emoji làm biểu tượng…")),
+      id !== S.space.id ? item(`spmoveall:${id}`, T("Chuyển mọi tab đang xem sang đây")) : "",
+      id !== S.space.id ? item(`spwindow:${id}`, T("Mở trong cửa sổ mới")) : "",
+      spObj && spObj.profile !== "private" ? item(`splock:${id}:${!spObj.locked}`, spObj.locked ? T("Bỏ khoá Windows Hello") : T("Khoá bằng Windows Hello")) : "",
+      item(`spexternal:${id}`, S.settings.external_space === id ? T("Thôi nhận liên kết từ ứng dụng khác") : T("Nhận liên kết từ ứng dụng khác ở đây")),
       "<hr>",
-      spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? "Dùng chung đăng nhập với không gian khác" : "Đăng nhập riêng cho không gian này") : "",
-      item("private-new", "Không gian riêng tư", "Ctrl+Shift+N"),
-      item(`spsleep:${id}`, "Cho cả không gian ngủ"),
-      S.spaces.length > 1 ? item(`spsleepother:${id}`, "Cho các không gian khác ngủ") : "",
-      item("space-add", "Thêm không gian mới"),
-      item("ovmanage", "Quản lý mọi không gian"),
-      S.spaces.length > 1 ? item(`spremove:${id}`, "Xoá không gian…", "", "danger") : "",
+      spObj && spObj.profile !== "private" ? item(`spprofile:${id}:${spObj.profile ? 0 : 1}`, spObj.profile ? T("Dùng chung đăng nhập với không gian khác") : T("Đăng nhập riêng cho không gian này")) : "",
+      item("private-new", T("Không gian riêng tư"), "Ctrl+Shift+N"),
+      item(`spsleep:${id}`, T("Cho cả không gian ngủ")),
+      S.spaces.length > 1 ? item(`spsleepother:${id}`, T("Cho các không gian khác ngủ")) : "",
+      item("space-add", T("Thêm không gian mới")),
+      item("ovmanage", T("Quản lý mọi không gian")),
+      S.spaces.length > 1 ? item(`spremove:${id}`, T("Xoá không gian…"), "", "danger") : "",
     ].join("");
   } else {
     html = [
-      item("new", "Tab mới", "Ctrl+T"),
-      S.canReopen ? item("reopen", "Mở lại tab vừa đóng", "Ctrl+Shift+T") : "",
-      S.active ? item("island-new", "Gom tab đang mở vào đảo mới") : "",
-      item("space-add", "Thêm không gian mới"),
-      S.split ? item("unsplit", "Thôi chia màn hình", "Ctrl+Alt+U") : "",
+      item("new", T("Tab mới"), "Ctrl+T"),
+      S.canReopen ? item("reopen", T("Mở lại tab vừa đóng"), "Ctrl+Shift+T") : "",
+      S.active ? item("island-new", T("Gom tab đang mở vào đảo mới")) : "",
+      item("space-add", T("Thêm không gian mới")),
+      S.split ? item("unsplit", T("Thôi chia màn hình"), "Ctrl+Alt+U") : "",
       "<hr>",
-      item("compact", S.settings.compact ? "Mở rộng thanh bên" : "Thu gọn thanh bên", "Ctrl+Shift+S"),
-      item("icons", S.settings.sidebar_icons ? "Thanh bên đầy đủ" : "Thanh bên chỉ còn biểu tượng"),
-      item("settings", "Cài đặt"),
-      item("newwin", "Cửa sổ mới", "Ctrl+N"),
+      item("compact", S.settings.compact ? T("Mở rộng thanh bên") : T("Thu gọn thanh bên"), "Ctrl+Shift+S"),
+      item("icons", S.settings.sidebar_icons ? T("Thanh bên đầy đủ") : T("Thanh bên chỉ còn biểu tượng")),
+      item("settings", T("Cài đặt")),
+      item("newwin", T("Cửa sổ mới"), "Ctrl+N"),
       "<hr>",
-      item("quit", "Thoát Deskway"),
+      item("quit", T("Thoát Deskway")),
     ].join("");
   }
   if (!html) return;
@@ -1538,7 +1542,7 @@ function islandOf(id) {
 }
 function moveToSpaceItems(id) {
   return S.spaces.filter((s) => s.id !== S.space.id)
-    .map((s) => item(`tospace:${id}:${s.id}`, `Chuyển sang ${s.name}`)).join("");
+    .map((s) => item(`tospace:${id}:${s.id}`, T("Chuyển sang {space}", { space: s.name }))).join("");
 }
 document.addEventListener("mousedown", (e) => {
   if (!menu.hidden && !e.target.closest("#menu")) menu.hidden = true;
@@ -1595,14 +1599,14 @@ menu.addEventListener("click", (e) => {
     case "islparent": return send({ cmd: "island_parent", island: id, parent: b ? +b : null });
     case "closeisland": return send({ cmd: "close_island", island: id });
     case "sprename": {
-      const name = prompt("Tên không gian", sp.name);
+      const name = prompt(T("Tên không gian"), sp.name);
       if (name) send({ cmd: "space_edit", space: id, name, icon: sp.icon, color: sp.color });
       return;
     }
     case "spcolor": return send({ cmd: "space_edit", space: id, name: sp.name, icon: sp.icon, color: b });
     case "spicon": return send({ cmd: "space_edit", space: id, name: sp.name, icon: b, color: sp.color });
     case "spemoji": {
-      const e = (prompt("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm)", /[^\x00-\x7F]/.test(sp.icon) ? sp.icon : "") || "").trim();
+      const e = (prompt(T("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm)"), /[^\x00-\x7F]/.test(sp.icon) ? sp.icon : "") || "").trim();
       if (e && /[^\x00-\x7F]/.test(e) && [...e].length <= 4) send({ cmd: "space_edit", space: id, name: sp.name, icon: e, color: sp.color });
       return;
     }
@@ -1627,24 +1631,24 @@ menu.addEventListener("click", (e) => {
     }
     case "label": {
       const t = findTab(id);
-      const name = prompt("Tên tab (để trống để dùng tiêu đề trang)", t ? (t.label || t.title || "") : "");
+      const name = prompt(T("Tên tab (để trống để dùng tiêu đề trang)"), t ? (t.label || t.title || "") : "");
       if (name !== null) send({ cmd: "tab_label", tab: id, label: name });
       return;
     }
     case "tabicon": {
       const t = findTab(id);
-      const e = prompt("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm). Để trống để dùng lại biểu tượng trang", t && t.icon ? t.icon : "");
+      const e = prompt(T("Gõ hoặc dán một emoji (Windows: phím Win + dấu chấm). Để trống để dùng lại biểu tượng trang"), t && t.icon ? t.icon : "");
       if (e !== null) send({ cmd: "tab_icon", tab: id, icon: e.trim() });
       return;
     }
     case "closeothers": {
       const n = allTabs().length - 1;
-      if (n >= 4 && !confirm(`Đóng ${n} tab khác?`)) return;
+      if (n >= 4 && !confirm(T("Đóng {count} tab khác?", { count: n }))) return;
       return send({ cmd: "close_others", tab: id });
     }
     case "closebelow": {
       const order = allTabs(); const n = order.slice(order.indexOf(id) + 1).length;
-      if (n >= 4 && !confirm(`Đóng ${n} tab bên dưới?`)) return;
+      if (n >= 4 && !confirm(T("Đóng {count} tab bên dưới?", { count: n }))) return;
       return send({ cmd: "close_below", tab: id });
     }
     case "isladd": return send({ cmd: "new", island: id });
@@ -1653,7 +1657,7 @@ menu.addEventListener("click", (e) => {
     case "islfeed": {
       const isl = S.space.items.find((i) => i.id === id);
       if (isl && isl.feed) return send({ cmd: "feed_set", island: id, url: "" });
-      const u = prompt("Địa chỉ nguồn tin RSS hoặc Atom (ví dụ https://vnexpress.net/rss/tin-moi-nhat.rss). Bài mới sẽ tự vào đảo này thành tab đang ngủ", "");
+      const u = prompt(T("Địa chỉ nguồn tin RSS hoặc Atom (ví dụ https://vnexpress.net/rss/tin-moi-nhat.rss). Bài mới sẽ tự vào đảo này thành tab đang ngủ"), "");
       if (u && u.trim()) send({ cmd: "feed_set", island: id, url: u.trim() });
       return;
     }
@@ -1663,7 +1667,7 @@ menu.addEventListener("click", (e) => {
     }
     case "spswitch": return send({ cmd: "space_switch", space: id });
     case "spprofile": {
-      if (b === "1" && !confirm("Không gian này sẽ có cookie và đăng nhập riêng, như một trình duyệt khác: đăng nhập tài khoản thứ hai được. Tiện ích Chrome không chạy trong không gian này. Các tab đang mở sẽ tải lại.")) return;
+      if (b === "1" && !confirm(T("Không gian này sẽ có cookie và đăng nhập riêng, như một trình duyệt khác: đăng nhập tài khoản thứ hai được. Tiện ích Chrome không chạy trong không gian này. Các tab đang mở sẽ tải lại."))) return;
       return send({ cmd: "space_profile", space: id, own: b === "1" });
     }
     case "spsleep": return send({ cmd: "sleep_space", space: id });
@@ -1696,14 +1700,14 @@ function renderBoost() {
   const b = boostVal;
   const slider = (k, label) => `<div class="bst-row"><span>${label}</span><input type="range" min="50" max="160" step="5" value="${b[k]}" data-boost="${k}"><span class="num" data-boost-num="${k}">${b[k]}%</span></div>`;
   const hues = [-1, 0, 30, 55, 140, 190, 220, 270, 320];
-  el.innerHTML = `<div class="t">Boost cho ${esc(boostHost)}</div>
-    <div class="d">Chỉ đổi cách trang hiện trên máy bạn, áp ngay cho mọi tab của trang này.</div>
-    <div class="bst-hues">${hues.map((h) => `<button class="hue ${b.hue === h ? "on" : ""}" data-boost-hue="${h}" title="${h < 0 ? "Không phủ màu" : "Phủ màu"}" style="${h < 0 ? "" : `background:hsl(${h} 70% 55%)`}">${h < 0 ? "∅" : ""}</button>`).join("")}</div>
-    <label class="bst-dark"><input type="checkbox" data-boost-dark ${b.dark ? "checked" : ""}> Nền tối cho trang chưa có chế độ tối</label>
-    ${slider("contrast", "Tương phản")}${slider("brightness", "Độ sáng")}${slider("saturate", "Độ đậm màu")}
-    <div class="bst-fonts">${[["", "Của trang"], ["sans", "Không chân"], ["serif", "Có chân"], ["mono", "Đơn cách"]].map(([v, l]) => `<button class="btn ${b.font === v ? "primary" : ""}" data-boost-font="${v}">${l}</button>`).join("")}</div>
-    <textarea data-boost-css placeholder="CSS riêng, ví dụ: .sidebar { display: none }" spellcheck="false">${esc(b.css)}</textarea>
-    <div class="row"><button class="btn primary" data-act="boost-done">Xong</button><button class="btn" data-act="boost-reset">Bỏ Boost</button></div>`;
+  el.innerHTML = `<div class="t">${T("Boost cho {host}", { host: esc(boostHost) })}</div>
+    <div class="d">${T("Chỉ đổi cách trang hiện trên máy bạn, áp ngay cho mọi tab của trang này.")}</div>
+    <div class="bst-hues">${hues.map((h) => `<button class="hue ${b.hue === h ? "on" : ""}" data-boost-hue="${h}" title="${h < 0 ? T("Không phủ màu") : T("Phủ màu")}" style="${h < 0 ? "" : `background:hsl(${h} 70% 55%)`}">${h < 0 ? "∅" : ""}</button>`).join("")}</div>
+    <label class="bst-dark"><input type="checkbox" data-boost-dark ${b.dark ? "checked" : ""}> ${T("Nền tối cho trang chưa có chế độ tối")}</label>
+    ${slider("contrast", T("Tương phản"))}${slider("brightness", T("Độ sáng"))}${slider("saturate", T("Độ đậm màu"))}
+    <div class="bst-fonts">${[["", T("Của trang")], ["sans", T("Không chân")], ["serif", T("Có chân")], ["mono", T("Đơn cách")]].map(([v, l]) => `<button class="btn ${b.font === v ? "primary" : ""}" data-boost-font="${v}">${l}</button>`).join("")}</div>
+    <textarea data-boost-css placeholder="${T("CSS riêng, ví dụ: .sidebar { display: none }")}" spellcheck="false">${esc(b.css)}</textarea>
+    <div class="row"><button class="btn primary" data-act="boost-done">${T("Xong")}</button><button class="btn" data-act="boost-reset">${T("Bỏ Boost")}</button></div>`;
 }
 document.addEventListener("input", (e) => {
   if (!boostVal) return;
@@ -1753,7 +1757,7 @@ function showPinPreview(tab, img) {
   const el = document.createElement("div");
   el.id = "pin-preview";
   el.className = "pin-preview";
-  el.innerHTML = `${img ? `<img src="data:image/jpeg;base64,${img}" alt="">` : ""}<div class="pp-t">${esc(t.title || "Tab")}${t.shared ? " · mọi không gian" : ""}</div><div class="pp-u">${esc((t.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</div>`;
+  el.innerHTML = `${img ? `<img src="data:image/jpeg;base64,${img}" alt="">` : ""}<div class="pp-t">${esc(t.title || "Tab")}${t.shared ? T(" · mọi không gian") : ""}</div><div class="pp-u">${esc((t.url || "").replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</div>`;
   document.body.appendChild(el);
   const r = tile.getBoundingClientRect();
   el.style.top = Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8) + "px";
@@ -1854,61 +1858,62 @@ function computeDrop(e) {
 
 function renderSettings() {
   const st = S.settings;
+  $("#panel-head-title").textContent = T("Cài đặt");
   const sw = (key, on) => `<button class="switch ${on ? "on" : ""}" data-sw="${key}"></button>`;
   const sel = (key, opts) => `<select data-sel="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(st[key]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   $("#panel-body").innerHTML = `
-    <div class="group"><h4>Tiết kiệm RAM</h4>
-      <div class="field"><div>Cho tab ngủ sau<small>Tab ngủ không còn tiến trình, bấm vào sẽ tải lại</small></div>
-        ${sel("sleep_minutes", [[5, "5 phút"], [15, "15 phút"], [30, "30 phút"], [60, "1 giờ"], [240, "4 giờ"], [0, "Không bao giờ"]])}</div>
-      <div class="field"><div>Nén tab ẩn sau<small>Tab ẩn được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ. Bấm lại là chạy tiếp ngay, không tải lại</small></div>
-        ${sel("cold_seconds", [[10, "10 giây"], [30, "30 giây"], [120, "2 phút"], [600, "10 phút"], [0, "Tắt"]])}</div>
-      <div class="field"><div>Số tab thức cùng lúc<small>Vượt quá thì tab lâu không dùng nhất ngủ ngay. Tab đang phát nhạc không tính</small></div>
-        ${sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, "Không giới hạn"]])}</div>
-      <div class="field"><div>Chế độ bộ nhớ<small>"Tiết kiệm" thu nhỏ bộ nhớ đệm của Chromium, nhẹ hơn khoảng 15%. Cần mở lại Deskway</small></div>
-        ${sel("memory_mode", [["balanced", "Cân bằng"], ["saver", "Tiết kiệm"]])}</div>
-      <div class="field"><div>Tự lưu trữ tab lâu không dùng<small>Như Arc: tab đóng lại nhưng tìm lại được ở thanh lệnh (${S.archived || 0} tab đã lưu trữ)</small></div>
-        ${sel("archive_hours", [[0, "Tắt"], [12, "12 giờ"], [24, "1 ngày"], [168, "7 ngày"], [720, "30 ngày"]])}</div>
-      <div class="stat">${S.stats.tabs} tab: ${S.stats.awake} đang mở, trong đó ${S.stats.cold || 0} đã nén; ${S.stats.tabs - S.stats.awake} đang ngủ</div>
+    <div class="group"><h4>${T("Tiết kiệm RAM")}</h4>
+      <div class="field"><div>${T("Cho tab ngủ sau")}<small>${T("Tab ngủ không còn tiến trình, bấm vào sẽ tải lại")}</small></div>
+        ${sel("sleep_minutes", [[5, T("5 phút")], [15, T("15 phút")], [30, T("30 phút")], [60, T("1 giờ")], [240, T("4 giờ")], [0, T("Không bao giờ")]])}</div>
+      <div class="field"><div>${T("Nén tab ẩn sau")}<small>${T("Tab ẩn được xả bộ nhớ đệm, tạm dừng và nén bộ nhớ. Bấm lại là chạy tiếp ngay, không tải lại")}</small></div>
+        ${sel("cold_seconds", [[10, T("10 giây")], [30, T("30 giây")], [120, T("2 phút")], [600, T("10 phút")], [0, T("Tắt")]])}</div>
+      <div class="field"><div>${T("Số tab thức cùng lúc")}<small>${T("Vượt quá thì tab lâu không dùng nhất ngủ ngay. Tab đang phát nhạc không tính")}</small></div>
+        ${sel("max_awake", [[3, "3 tab"], [5, "5 tab"], [8, "8 tab"], [12, "12 tab"], [0, T("Không giới hạn")]])}</div>
+      <div class="field"><div>${T("Chế độ bộ nhớ")}<small>${T("\"Tiết kiệm\" thu nhỏ bộ nhớ đệm của Chromium, nhẹ hơn khoảng 15%. Cần mở lại Deskway")}</small></div>
+        ${sel("memory_mode", [["balanced", T("Cân bằng")], ["saver", T("Tiết kiệm")]])}</div>
+      <div class="field"><div>${T("Tự lưu trữ tab lâu không dùng")}<small>${T("Như Arc: tab đóng lại nhưng tìm lại được ở thanh lệnh ({count} tab đã lưu trữ)", { count: S.archived || 0 })}</small></div>
+        ${sel("archive_hours", [[0, T("Tắt")], [12, T("12 giờ")], [24, T("1 ngày")], [168, T("7 ngày")], [720, T("30 ngày")]])}</div>
+      <div class="stat">${T("{tabs} tab: {awake} đang mở, trong đó {cold} đã nén; {sleeping} đang ngủ", { tabs: S.stats.tabs, awake: S.stats.awake, cold: S.stats.cold || 0, sleeping: S.stats.tabs - S.stats.awake })}</div>
     </div>
-    <div class="group"><h4>Chặn quảng cáo</h4>
-      <div class="field"><div>Chặn quảng cáo và theo dõi<small>EasyList, EasyPrivacy, uBlock, ABPVN</small></div>${sw("adblock", st.adblock)}</div>
-      <div class="field"><div>SponsorBlock trên YouTube<small>Tự bỏ qua đoạn tài trợ, tự quảng cáo, kêu gọi đăng ký (dữ liệu cộng đồng sponsor.ajay.app)</small></div>${sw("sponsorblock", st.sponsorblock)}</div>
-      <div class="stat">Đã chặn ${S.adblock.total} yêu cầu từ lúc mở. ${st.allow_sites.length ? "Trang tắt chặn: " + esc(st.allow_sites.join(", ")) : ""}</div>
+    <div class="group"><h4>${T("Chặn quảng cáo")}</h4>
+      <div class="field"><div>${T("Chặn quảng cáo và theo dõi")}<small>EasyList, EasyPrivacy, uBlock, ABPVN</small></div>${sw("adblock", st.adblock)}</div>
+      <div class="field"><div>${T("SponsorBlock trên YouTube")}<small>${T("Tự bỏ qua đoạn tài trợ, tự quảng cáo, kêu gọi đăng ký (dữ liệu cộng đồng sponsor.ajay.app)")}</small></div>${sw("sponsorblock", st.sponsorblock)}</div>
+      <div class="stat">${T("Đã chặn {count} yêu cầu từ lúc mở. {allowed}", { count: S.adblock.total, allowed: st.allow_sites.length ? T("Trang tắt chặn: {sites}", { sites: esc(st.allow_sites.join(", ")) }) : "" })}</div>
     </div>
-    ${Object.keys(st.zapped || {}).length ? `<div class="group"><h4>Phần tử đã ẩn</h4>
-      ${Object.entries(st.zapped).map(([h, l]) => `<div class="field"><div>${esc(h)}<small>${l.length} phần tử</small></div><button class="btn" data-unzap="${esc(h)}">Khôi phục</button></div>`).join("")}
+    ${Object.keys(st.zapped || {}).length ? `<div class="group"><h4>${T("Phần tử đã ẩn")}</h4>
+      ${Object.entries(st.zapped).map(([h, l]) => `<div class="field"><div>${esc(h)}<small>${T("{n} phần tử", { n: l.length })}</small></div><button class="btn" data-unzap="${esc(h)}">${T("Khôi phục")}</button></div>`).join("")}
     </div>` : ""}
-    <div class="group"><h4>Giao diện</h4>
-      <div class="field"><div>Chủ đề</div>${sel("theme", [["auto", "Theo Windows"], ["dark", "Tối"], ["light", "Sáng"]])}</div>
-      <div class="field"><div>Thanh bên thu gọn<small>Ẩn thanh bên, rê chuột ra mép cửa sổ để hiện. Ctrl+Shift+S</small></div>${sw("compact", st.compact)}</div>
-      <div class="field"><div>Độ rộng thanh bên</div>${sel("sidebar_width", [[232, "Hẹp"], [264, "Vừa"], [300, "Rộng"]])}</div>
+    <div class="group"><h4>${T("Giao diện")}</h4>
+      <div class="field"><div>${T("Chủ đề")}</div>${sel("theme", [["auto", T("Theo Windows")], ["dark", T("Tối")], ["light", T("Sáng")]])}</div>
+      <div class="field"><div>${T("Thanh bên thu gọn")}<small>${T("Ẩn thanh bên, rê chuột ra mép cửa sổ để hiện. Ctrl+Shift+S")}</small></div>${sw("compact", st.compact)}</div>
+      <div class="field"><div>${T("Độ rộng thanh bên")}</div>${sel("sidebar_width", [[232, T("Hẹp")], [264, T("Vừa")], [300, T("Rộng")]])}</div>
     </div>
-    <div class="group"><h4>Tìm kiếm và phiên</h4>
-      <div class="field"><div>Công cụ tìm kiếm</div>${sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])}</div>
-      <div class="field"><div>Mở lại các tab lần trước</div>${sw("restore_session", st.restore_session)}</div>
+    <div class="group"><h4>${T("Tìm kiếm và phiên")}</h4>
+      <div class="field"><div>${T("Công cụ tìm kiếm")}</div>${sel("search", [["google", "Google"], ["coccoc", "Cốc Cốc"], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])}</div>
+      <div class="field"><div>${T("Mở lại các tab lần trước")}</div>${sw("restore_session", st.restore_session)}</div>
     </div>
-    <div class="group"><h4>Bảng web bên cạnh</h4>
-      <div class="stat">Mở Zalo, Messenger, Telegram… trong khung bên phải mà không cần tab, giữ đăng nhập.</div>
-      ${(st.panels || []).map((p, i) => `<div class="field"><div>${esc(p.name)}<small>${esc(p.url)}</small></div><button class="btn" data-panel-rm="${i}">Bỏ</button></div>`).join("")}
-      <div class="field"><div><input id="pn-url" placeholder="Địa chỉ, ví dụ web.whatsapp.com" style="width:100%;background:var(--row-active);border:0;border-radius:6px;padding:5px 7px;color:var(--fg);font:inherit"></div><button class="btn" data-panel-add>Thêm</button></div>
+    <div class="group"><h4>${T("Bảng web bên cạnh")}</h4>
+      <div class="stat">${T("Mở Zalo, Messenger, Telegram… trong khung bên phải mà không cần tab, giữ đăng nhập.")}</div>
+      ${(st.panels || []).map((p, i) => `<div class="field"><div>${esc(p.name)}<small>${esc(p.url)}</small></div><button class="btn" data-panel-rm="${i}">${T("Bỏ")}</button></div>`).join("")}
+      <div class="field"><div><input id="pn-url" placeholder="${T("Địa chỉ, ví dụ web.whatsapp.com")}" style="width:100%;background:var(--row-active);border:0;border-radius:6px;padding:5px 7px;color:var(--fg);font:inherit"></div><button class="btn" data-panel-add>${T("Thêm")}</button></div>
     </div>
-    <div class="group"><h4>Nhập dữ liệu</h4>
+    <div class="group"><h4>${T("Nhập dữ liệu")}</h4>
       ${importHtml()}
     </div>
-    <div class="group"><h4>Mật khẩu</h4>
+    <div class="group"><h4>${T("Mật khẩu")}</h4>
       ${passwordsHtml()}
     </div>
-    <div class="group"><h4>Tiện ích mở rộng</h4>
-      <div class="stat">Cài và quản lý tiện ích ở cửa sổ kiểu Chrome. Tiện ích đã cài chạy trong mọi tab.</div>
-      <button class="link-btn" data-open="web_store">Mở Cửa hàng Chrome</button>
-      <button class="link-btn" data-open="extensions">Quản lý tiện ích (chrome://extensions)</button>
-      ${extList.map((x) => x.popup ? `<button class="link-btn" data-popup="${esc(x.id)}">${esc(x.name)} · mở bảng điều khiển</button>` : `<div class="stat">· ${esc(x.name)}</div>`).join("")}
+    <div class="group"><h4>${T("Tiện ích mở rộng")}</h4>
+      <div class="stat">${T("Cài và quản lý tiện ích ở cửa sổ kiểu Chrome. Tiện ích đã cài chạy trong mọi tab.")}</div>
+      <button class="link-btn" data-open="web_store">${T("Mở Cửa hàng Chrome")}</button>
+      <button class="link-btn" data-open="extensions">${T("Quản lý tiện ích (chrome://extensions)")}</button>
+      ${extList.map((x) => x.popup ? `<button class="link-btn" data-popup="${esc(x.id)}">${T("{name} · mở bảng điều khiển", { name: esc(x.name) })}</button>` : `<div class="stat">· ${esc(x.name)}</div>`).join("")}
     </div>
-    <div class="group"><h4>Cập nhật</h4>
+    <div class="group"><h4>${T("Cập nhật")}</h4>
       ${updateHtml()}
     </div>
-    <div class="group"><h4>Phím tắt</h4>
-      <div class="stat">Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+W đóng · Ctrl+Shift+T mở lại · Ctrl+Tab chuyển tab · Ctrl+1…9 tới tab · Ctrl+Alt+1…9 đổi không gian · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+F tìm trong trang · F12 công cụ nhà phát triển</div>
+    <div class="group"><h4>${T("Phím tắt")}</h4>
+      <div class="stat">${T("Ctrl+T tab mới · Ctrl+L thanh lệnh · Ctrl+W đóng · Ctrl+Shift+T mở lại · Ctrl+Tab chuyển tab · Ctrl+1…9 tới tab · Ctrl+Alt+1…9 đổi không gian · Ctrl+Shift+D chia đôi · Ctrl+Shift+P ghim · Ctrl+Shift+S thu gọn · Ctrl+Shift+C chép địa chỉ · Ctrl+F tìm trong trang · F12 công cụ nhà phát triển")}</div>
     </div>`;
 }
 function updateHtml() {
@@ -1916,46 +1921,46 @@ function updateHtml() {
   const broken = u.status === "off";
   const auto = !!S.settings.auto_update && !broken;
   const line = broken
-    ? `Bản này không tự cập nhật được${u.message ? " (" + esc(u.message) + ")" : ""}`
+    ? T("Bản này không tự cập nhật được{reason}", { reason: u.message ? " (" + esc(u.message) + ")" : "" })
     : {
-        idle: auto ? "Deskway tự kiểm tra bản mới khi mở và mỗi 6 giờ" : "Tự tải đang tắt",
-        checking: "Đang kiểm tra bản mới",
-        latest: "Đang dùng bản mới nhất",
-        ahead: `Đang dùng bản mới hơn bản ổn định (${esc(u.new)})`,
-        held: `Bản ${esc(u.new)} không chạy được trên máy này, Deskway đợi bản kế tiếp`,
-        ready: `Bản ${esc(u.new)} đã tải xong${u.mb ? ` (${u.mb} MB)` : ""}, sẽ cài khi tắt Deskway`,
-        error: `Không kiểm tra được: ${esc(u.message || "")}`,
+        idle: auto ? T("Deskway tự kiểm tra bản mới khi mở và mỗi 6 giờ") : T("Tự tải đang tắt"),
+        checking: T("Đang kiểm tra bản mới"),
+        latest: T("Đang dùng bản mới nhất"),
+        ahead: T("Đang dùng bản mới hơn bản ổn định ({version})", { version: esc(u.new) }),
+        held: T("Bản {version} không chạy được trên máy này, Deskway đợi bản kế tiếp", { version: esc(u.new) }),
+        ready: T("Bản {version} đã tải xong{size}, sẽ cài khi tắt Deskway", { version: esc(u.new), size: u.mb ? ` (${u.mb} MB)` : "" }),
+        error: T("Không kiểm tra được: {reason}", { reason: esc(u.message || "") }),
       }[u.status] || "";
   const swHtml = broken
-    ? `<button class="switch" disabled title="Bản này không tự cập nhật được"></button>`
-    : `<button class="switch ${auto ? "on" : ""}" data-sw="auto_update" title="Tự tải bản mới"></button>`;
+    ? `<button class="switch" disabled title="${T("Bản này không tự cập nhật được")}"></button>`
+    : `<button class="switch ${auto ? "on" : ""}" data-sw="auto_update" title="${T("Tự tải bản mới")}"></button>`;
   return `<div class="field"><div>Deskway ${esc(u.version || "")}<small>${line}</small></div>${swHtml}</div>
     ${u.status === "ready"
-      ? `<button class="link-btn" data-open="update_restart">Khởi động lại để cập nhật</button>`
-      : `<button class="link-btn" data-open="update_check">Kiểm tra bản mới</button>`}
+      ? `<button class="link-btn" data-open="update_restart">${T("Khởi động lại để cập nhật")}</button>`
+      : `<button class="link-btn" data-open="update_check">${T("Kiểm tra bản mới")}</button>`}
     ${u.status === "ready" && u.notes ? `<div class="stat">${esc(u.notes)}</div>` : ""}`;
 }
-const IMPORT_CAN = "Nhập được: tab đang mở, tab ghim và đảo tab (Opera, Chrome, Edge, Brave, Cốc Cốc), không gian và thư mục của Arc và Zen, dấu trang (cả Speed Dial của Opera), lịch sử, danh sách tiện ích để cài lại. Không sửa gì ở trình duyệt cũ.";
-const IMPORT_CANNOT = "Chưa nhập được: mật khẩu đọc thẳng (dùng file CSV ở mục Mật khẩu), cookie và phiên đăng nhập (phải đăng nhập lại), Workspaces của Opera (tab vẫn sang, gom theo cửa sổ), cài đặt của trình duyệt cũ.";
+const IMPORT_CAN = T("Nhập được: tab đang mở, tab ghim và đảo tab (Opera, Chrome, Edge, Brave, Cốc Cốc), không gian và thư mục của Arc và Zen, dấu trang (cả Speed Dial của Opera), lịch sử, danh sách tiện ích để cài lại. Không sửa gì ở trình duyệt cũ.");
+const IMPORT_CANNOT = T("Chưa nhập được: mật khẩu đọc thẳng (dùng file CSV ở mục Mật khẩu), cookie và phiên đăng nhập (phải đăng nhập lại), Workspaces của Opera (tab vẫn sang, gom theo cửa sổ), cài đặt của trình duyệt cũ.");
 function importHtml() {
   if (!importState.scanned) {
-    return `<button class="link-btn" data-imp="scan">Tìm Opera One, Arc, Zen, Chrome, Edge… trên máy</button>
+    return `<button class="link-btn" data-imp="scan">${T("Tìm Opera One, Arc, Zen, Chrome, Edge… trên máy")}</button>
       <div class="stat">${IMPORT_CAN}</div><div class="stat">${IMPORT_CANNOT}</div>`;
   }
   let h = importState.sources.length
     ? importState.sources.map((s) => `<div class="field"><div>${esc(s.name)}<small>${esc(s.path)}</small></div>
-        <button class="link-btn" style="width:auto;margin:0" data-imp="${esc(s.id)}">${importState.busy === s.id ? "Đang nhập…" : "Nhập"}</button></div>`).join("")
-    : `<div class="stat">Không thấy trình duyệt nào khác trên máy.</div>`;
+        <button class="link-btn" style="width:auto;margin:0" data-imp="${esc(s.id)}">${importState.busy === s.id ? T("Đang nhập…") : T("Nhập")}</button></div>`).join("")
+    : `<div class="stat">${T("Không thấy trình duyệt nào khác trên máy.")}</div>`;
   const r = importState.result;
   if (r) {
     const s = r.summary;
-    h += `<div class="stat">Từ ${esc(r.source)}: thêm ${s.spaces} không gian, ${s.tabs} tab (đều đang ngủ), ${s.islands} đảo, ${s.bookmarks} dấu trang mới, ${s.history} mục lịch sử mới.</div>`;
+    h += `<div class="stat">${T("Từ {source}: thêm {spaces} không gian, {tabs} tab (đều đang ngủ), {islands} đảo, {bookmarks} dấu trang mới, {history} mục lịch sử mới.", { source: esc(r.source), spaces: s.spaces, tabs: s.tabs, islands: s.islands, bookmarks: s.bookmarks, history: s.history })}</div>`;
     h += (r.report || []).map((p) => `<div class="part ${p.ok ? "ok" : "no"}"><span>${p.ok ? "✓" : "✕"}</span><div><b>${esc(p.what)}</b> ${esc(p.detail)}</div></div>`).join("");
     h += r.notes.map((n) => `<div class="stat">${esc(n)}</div>`).join("");
     if (r.extensions.length) {
-      h += `<div class="stat">Tiện ích đã dùng, bấm để cài lại:</div>` + r.extensions.map((x) => x.store_url
+      h += `<div class="stat">${T("Tiện ích đã dùng, bấm để cài lại:")}</div>` + r.extensions.map((x) => x.store_url
         ? `<button class="link-btn" data-ext="${esc(x.store_url)}">${esc(x.name)}</button>`
-        : `<div class="stat">· ${esc(x.name)} (tiện ích Firefox, tìm bản Chrome cùng tên)</div>`).join("");
+        : `<div class="stat">${T("· {name} (tiện ích Firefox, tìm bản Chrome cùng tên)", { name: esc(x.name) })}</div>`).join("");
     }
   }
   return h;
@@ -1963,16 +1968,16 @@ function importHtml() {
 
 function passwordsHtml() {
   if (!pwState.loaded) { send({ cmd: "passwords_list" }); pwState.loaded = true; }
-  const steps = `<div class="stat">Lấy mật khẩu từ Opera One: mở Cài đặt, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu và lưu file CSV. Chrome, Edge, Brave, Firefox, Zen và Bitwarden đều xuất được file như vậy.</div>`;
-  let h = `<div class="field"><div>Tự điền khi đăng nhập<small>${pwState.count ? `${pwState.count} mật khẩu đã lưu, mã hoá theo tài khoản Windows này` : "Chưa có mật khẩu nào"}. Chỉ điền ở trang https đúng tên miền</small></div><button class="switch ${S.settings.autofill_passwords ? "on" : ""}" data-sw="autofill_passwords"></button></div>
+  const steps = `<div class="stat">${T("Lấy mật khẩu từ Opera One: mở Cài đặt, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu và lưu file CSV. Chrome, Edge, Brave, Firefox, Zen và Bitwarden đều xuất được file như vậy.")}</div>`;
+  let h = `<div class="field"><div>${T("Tự điền khi đăng nhập")}<small>${T("{summary}. Chỉ điền ở trang https đúng tên miền", { summary: pwState.count ? T("{count} mật khẩu đã lưu, mã hoá theo tài khoản Windows này", { count: pwState.count }) : T("Chưa có mật khẩu nào") })}</small></div><button class="switch ${S.settings.autofill_passwords ? "on" : ""}" data-sw="autofill_passwords"></button></div>
     ${steps}
-    <button class="link-btn" data-pw="pick">Nhập từ file CSV…</button>
+    <button class="link-btn" data-pw="pick">${T("Nhập từ file CSV…")}</button>
     <input type="file" id="pw-file" accept=".csv,text/csv" hidden>`;
-  if (pwState.msg) h += `<div class="part ${pwState.msg.ok ? "ok" : "no"}"><span>${pwState.msg.ok ? "✓" : "✕"}</span><div>${esc(pwState.msg.text)}${pwState.msg.ok && /nhập/i.test(pwState.msg.text) ? ". Giờ xoá file CSV đi (cả trong Thùng rác), vì nó chứa mật khẩu ở dạng chữ thường." : ""}</div></div>`;
+  if (pwState.msg) h += `<div class="part ${pwState.msg.ok ? "ok" : "no"}"><span>${pwState.msg.ok ? "✓" : "✕"}</span><div>${esc(pwState.msg.text)}${pwState.msg.ok && pwState.msg.imported ? T(". Giờ xoá file CSV đi (cả trong Thùng rác), vì nó chứa mật khẩu ở dạng chữ thường.") : ""}</div></div>`;
   if (pwState.count) {
-    h += `<button class="link-btn" data-pw="toggle">${pwState.open ? "Ẩn danh sách" : `Xem ${pwState.count} trang đã lưu`}</button>`;
-    if (pwState.open) h += pwState.sites.map((x) => `<div class="field"><div>${esc(x.host)}<small>${esc(x.user || "(không có tên đăng nhập)")}</small></div><button class="btn" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">Xoá</button></div>`).join("");
-    h += `<button class="link-btn danger" data-pw="clear">${pwState.confirm ? "Bấm lần nữa để xoá hết mật khẩu" : "Xoá hết mật khẩu đã lưu"}</button>`;
+    h += `<button class="link-btn" data-pw="toggle">${pwState.open ? T("Ẩn danh sách") : T("Xem {n} trang đã lưu", { n: pwState.count })}</button>`;
+    if (pwState.open) h += pwState.sites.map((x) => `<div class="field"><div>${esc(x.host)}<small>${esc(x.user || T("(không có tên đăng nhập)"))}</small></div><button class="btn" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">${T("Xoá")}</button></div>`).join("");
+    h += `<button class="link-btn danger" data-pw="clear">${pwState.confirm ? T("Bấm lần nữa để xoá hết mật khẩu") : T("Xoá hết mật khẩu đã lưu")}</button>`;
   }
   return h;
 }
@@ -1980,7 +1985,7 @@ function passwordsHtml() {
 $("#panel-body").addEventListener("change", (e) => {
   if (e.target.id !== "pw-file" || !e.target.files[0]) return;
   const f = e.target.files[0];
-  if (f.size > 5e6) { toast("File quá lớn, đây không giống file mật khẩu"); return; }
+  if (f.size > 5e6) { toast(T("File quá lớn, đây không giống file mật khẩu")); return; }
   const rd = new FileReader();
   rd.onload = () => { send({ cmd: "passwords_import", csv: String(rd.result) }); e.target.value = ""; };
   rd.readAsText(f);
@@ -2037,7 +2042,7 @@ function showUndo(n) {
   undoBar.n = n;
   el.hidden = !n;
   if (!n) return;
-  el.innerHTML = `<span>Đã đóng ${n} tab</span><button data-act="clear-undo" title="Đưa các tab về chỗ cũ (Ctrl+Shift+T)">Hoàn tác</button>`;
+  el.innerHTML = `<span>${T("Đã đóng {count} tab", { count: n })}</span><button data-act="clear-undo" title="${T("Đưa các tab về chỗ cũ (Ctrl+Shift+T)")}">${T("Hoàn tác")}</button>`;
   // Thanh bên đang thu gọn (dọn bằng phím tắt): cho hiện ra một lúc để thấy nút Hoàn tác.
   if (folded() && !hover && !barMode) flashSidebar(6000);
   undoBar.t = setTimeout(undoGone, 10000);
@@ -2093,27 +2098,27 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 const demo = (() => {
   let id = 100;
   const now = Date.now() / 1000;
-  const T = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, lastActive: now - 60 * (extra.ago || 3), ...extra });
-  const gh = T("GitHub · rust-lang/rust", "https://github.com/rust-lang/rust");
-  const yt = T("YouTube", "https://www.youtube.com/", { sleeping: true, savedMb: 212 });
-  const mail = T("Hộp thư · Gmail", "https://mail.google.com/");
-  const vne = T("VnExpress - Báo tiếng Việt nhiều người xem nhất", "https://vnexpress.net/", { blocked: 37 });
-  const a1 = T("Thời tiết Hà Nội cuối tuần", "https://vnexpress.net/thoi-tiet", { ago: 9 });
-  const a2 = T("Giá xăng dầu hôm nay", "https://vnexpress.net/kinh-doanh", { ago: 21 });
-  const rs = T("Lofi chill mix · YouTube Music", "https://music.youtube.com/watch?v=x", { audible: true });
-  const rs2 = T("adblock - Rust", "https://docs.rs/adblock/", { muted: true, ago: 25 });
-  const fb = T("Facebook", "https://www.facebook.com/", { sleeping: true, savedMb: 158 });
+  const demoTab = (title, url, extra = {}) => ({ id: ++id, title, url, favicon: "", sleeping: false, loading: false, blocked: 0, keepAwake: false, lastActive: now - 60 * (extra.ago || 3), ...extra });
+  const gh = demoTab("GitHub · rust-lang/rust", "https://github.com/rust-lang/rust");
+  const yt = demoTab("YouTube", "https://www.youtube.com/", { sleeping: true, savedMb: 212 });
+  const mail = demoTab(T("Hộp thư · Gmail"), "https://mail.google.com/");
+  const vne = demoTab(T("VnExpress - Báo tiếng Việt nhiều người xem nhất"), "https://vnexpress.net/", { blocked: 37 });
+  const a1 = demoTab(T("Thời tiết Hà Nội cuối tuần"), "https://vnexpress.net/thoi-tiet", { ago: 9 });
+  const a2 = demoTab(T("Giá xăng dầu hôm nay"), "https://vnexpress.net/kinh-doanh", { ago: 21 });
+  const rs = demoTab("Lofi chill mix · YouTube Music", "https://music.youtube.com/watch?v=x", { audible: true });
+  const rs2 = demoTab("adblock - Rust", "https://docs.rs/adblock/", { muted: true, ago: 25 });
+  const fb = demoTab("Facebook", "https://www.facebook.com/", { sleeping: true, savedMb: 158 });
   const st = {
-    spaces: [{ id: 1, name: "Cá nhân", icon: "home", color: "violet" }, { id: 2, name: "Công việc", icon: "work", color: "blue" }, { id: 3, name: "Học Rust", icon: "book", color: "green" }],
+    spaces: [{ id: 1, name: T("Cá nhân"), icon: "home", color: "violet" }, { id: 2, name: T("Công việc"), icon: "work", color: "blue" }, { id: 3, name: T("Học Rust"), icon: "book", color: "green" }],
     space: {
-      id: 1, name: "Cá nhân", icon: "home", color: "violet",
+      id: 1, name: T("Cá nhân"), icon: "home", color: "violet",
       pinned: [mail, yt, fb, gh],
       items: [
         { kind: "island", id: 50, name: "Vnexpress", color: "orange", collapsed: false, tabs: [vne, a1, a2] },
-        { kind: "tab", tab: T("Shopee Việt Nam", "https://shopee.vn/", { sleeping: true }) },
+        { kind: "tab", tab: demoTab("Shopee Việt Nam", "https://shopee.vn/", { sleeping: true }) },
         { kind: "island", id: 51, name: "Rust", color: "green", collapsed: false, tabs: [rs, rs2] },
-        { kind: "tab", tab: T("Google Dịch", "https://translate.google.com/") },
-        { kind: "tab", tab: T("Tab mới", "") },
+        { kind: "tab", tab: demoTab(T("Google Dịch"), "https://translate.google.com/") },
+        { kind: "tab", tab: demoTab(T("Tab mới"), "") },
       ],
     },
     active: vne.id, activeUrl: vne.url, canBack: true, canForward: false, loading: false, split: null,
@@ -2121,7 +2126,7 @@ const demo = (() => {
       panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }, { name: "Telegram", url: "https://web.telegram.org/a/" }] },
     maximized: false, adblock: { total: 412, site: "vnexpress.net", siteAllowed: false, page: 37 },
     stats: { tabs: 13, awake: 7 }, canReopen: true,
-    prompts: [{ id: 1, origin: "meet.google.com", perms: ["camera", "micro"] }],
+    prompts: [{ id: 1, origin: "meet.google.com", perms: ["camera", T("micro")] }],
     peek: null,
     downloads: [{ id: 1, name: "bao-cao-quy-4.pdf", path: "C:\\Users\\an\\Downloads\\bao-cao-quy-4.pdf", percent: 64, received: 3400000, total: 5300000, speed: 820000, state: "running" }, { id: 2, name: "Desktalk-v2.3.13.apk", path: "C:\\Users\\an\\Downloads\\Desktalk-v2.3.13.apk", percent: 100, received: 18200000, total: 18200000, speed: 0, state: "done" }],
   };
@@ -2133,7 +2138,7 @@ const demo = (() => {
       if (cmd.cmd === "settings") Object.assign(st.settings, cmd.patch);
       if (cmd.cmd === "import_scan") return __dw.importers([{ id: "arc", name: "Arc", path: "C:\\Users\\an\\AppData\\Local\\Packages\\TheBrowserCompany.Arc_ttt1ap7aakyb4\\LocalCache\\Local\\Arc" }, { id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
       if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
-      if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 3, tabs: 41, islands: 6, bookmarks: 0, history: 2980 }, notes: ["Không gian làm việc (Workspaces) của Opera: chưa đọc được, tab của mọi không gian được gom theo cửa sổ."], report: [{ what: "Dấu trang", ok: true, detail: "214 dấu trang" }, { what: "Lịch sử", ok: true, detail: "2980 trang hay vào" }, { what: "Tab đang mở", ok: true, detail: "41 tab, 6 đảo tab, 3 cửa sổ" }, { what: "Tiện ích", ok: true, detail: "2 tiện ích (cài lại bằng một cú bấm)" }, { what: "Mật khẩu", ok: false, detail: "không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu bên dưới" }, { what: "Cookie và phiên đăng nhập", ok: false, detail: "được mã hoá theo máy, cần đăng nhập lại các trang" }], extensions: [{ name: "uBlock Origin Lite", store_url: "https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh" }, { name: "Bitwarden", store_url: "https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb" }] }), 300);
+      if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 3, tabs: 41, islands: 6, bookmarks: 0, history: 2980 }, notes: [T("Không gian làm việc (Workspaces) của Opera: chưa đọc được, tab của mọi không gian được gom theo cửa sổ.")], report: [{ what: T("Dấu trang"), ok: true, detail: T("214 dấu trang") }, { what: T("Lịch sử"), ok: true, detail: T("2980 trang hay vào") }, { what: T("Tab đang mở"), ok: true, detail: T("41 tab, 6 đảo tab, 3 cửa sổ") }, { what: T("Tiện ích"), ok: true, detail: T("2 tiện ích (cài lại bằng một cú bấm)") }, { what: T("Mật khẩu"), ok: false, detail: T("không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu bên dưới") }, { what: T("Cookie và phiên đăng nhập"), ok: false, detail: T("được mã hoá theo máy, cần đăng nhập lại các trang") }], extensions: [{ name: "uBlock Origin Lite", store_url: "https://chromewebstore.google.com/detail/ddkjiahejlhfcafbddmgiahcphecmpfh" }, { name: "Bitwarden", store_url: "https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb" }] }), 300);
       if (cmd.cmd === "suggest") return __dw.suggestions([{ type: "tab", tab: rs.id, title: rs.title, url: rs.url }, { type: "history", title: "Rust Programming Language", url: "https://www.rust-lang.org/" }]);
       __dw.update(st);
     },
@@ -2170,9 +2175,9 @@ else {
     const items = S.space.items, loose = items.filter((i) => i.kind === "tab");
     __dw.overview({ active: S.space.id, spaces: [
       { id: S.space.id, name: S.space.name, icon: S.space.icon, color: S.space.color, profile: "", locked: false, pinned: S.space.pinned, items, count: 9, mb: 821 },
-      { id: 901, name: "Công việc", icon: "work", color: "blue", profile: "work", locked: false, pinned: [], items: loose.slice(0, 2), count: 2, mb: 164, elsewhere: true },
-      { id: 902, name: "Riêng tư", icon: "private", color: "violet", profile: "private", locked: false, pinned: [], items: loose.slice(1, 2), count: 1, mb: 58 },
-      { id: 903, name: "Tài chính", icon: "shop", color: "green", profile: "", locked: true, pinned: [], items: [], count: 4, mb: 0 },
+      { id: 901, name: T("Công việc"), icon: "work", color: "blue", profile: "work", locked: false, pinned: [], items: loose.slice(0, 2), count: 2, mb: 164, elsewhere: true },
+      { id: 902, name: T("Riêng tư"), icon: "private", color: "violet", profile: "private", locked: false, pinned: [], items: loose.slice(1, 2), count: 1, mb: 58 },
+      { id: 903, name: T("Tài chính"), icon: "shop", color: "green", profile: "", locked: true, pinned: [], items: [], count: 4, mb: 0 },
     ] });
   }, 80);
   if (q.get("menu")) setTimeout(() => {
@@ -2291,7 +2296,8 @@ function applyBarPlace() {
     if (!S.settings.sidebar_right) { const wc = document.querySelector("#top .wc"); park("wc", wc); d.querySelector(".tb-wc").appendChild(wc); }
     // Gợi ý không vừa dải 44 px: thả xuống trong một cửa sổ con riêng, ngay dưới ô địa chỉ.
     sugWatch();
-    popOpen("dw-menu"); // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
+    // mở sẵn, để menu chuột phải ở thanh trên hiện ngay lần đầu
+    popOpen("dw-menu");
     topOn = true;
     document.body.classList.add("bar-top");
     try { p.win.addEventListener("resize", () => requestAnimationFrame(topDragSync)); } catch (e) {}
@@ -2308,7 +2314,8 @@ function applyBarPlace() {
     document.body.classList.remove("bar-top");
   } else if (topOn) {
     const wcIn = !!(POPS["dw-top"] && POPS["dw-top"].doc.querySelector(".tb-wc .wc"));
-    if (!!S.settings.sidebar_right === wcIn) { // đổi bên thanh bên: nút cửa sổ theo về góc phải
+    // đổi bên thanh bên: nút cửa sổ theo về góc phải
+    if (!!S.settings.sidebar_right === wcIn) {
       const wc = $(".wc");
       if (wcIn) unpark("wc", wc); else { park("wc", wc); POPS["dw-top"].doc.querySelector(".tb-wc").appendChild(wc); }
     }
@@ -2324,7 +2331,7 @@ function splitDivSync() {
   if (!p) return;
   if (!p.ready) { p.onready = () => render(); return; }
   if (!p.doc.querySelector(".vach")) {
-    p.doc.body.innerHTML = `<div class="vach" title="Kéo để đổi độ rộng, bấm đúp để hai trang bằng nhau"><i></i></div>`;
+    p.doc.body.innerHTML = `<div class="vach" title="${T("Kéo để đổi độ rộng, bấm đúp để hai trang bằng nhau")}"><i></i></div>`;
     const v = p.doc.querySelector(".vach");
     let on = false, raf = 0, at = null;
     const go = (done) => { raf = 0; if (at) send({ cmd: "split_ratio", x: Math.round(at[0]), y: Math.round(at[1]), done: !!done }); };
@@ -2408,7 +2415,8 @@ function popFit(name, el) {
 }
 function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
   const p = popOpen(name);
-  if (!p) { if (POP_QUEUE.has(name)) popWait(() => { if (el.isConnected) floatCard(el, name); }); return; } // chưa mở được: bảng tạm nằm trong thanh bên
+  // chưa mở được: bảng tạm nằm trong thanh bên
+  if (!p) { if (POP_QUEUE.has(name)) popWait(() => { if (el.isConnected) floatCard(el, name); }); return; }
   if (!p.ready) { p.onready = () => { if (el.isConnected) floatCard(el, name); }; return; }
   if (el.ownerDocument !== p.doc) {
     if (name === "dw-perm") park("cards", el);
@@ -2479,7 +2487,7 @@ function ovTile(t, sp) {
 function ovPanel(sp) {
   const cur = OV.active === sp.id;
   let body;
-  if (sp.locked) body = `<div class="ovempty">Đã khoá bằng Windows Hello. Mở không gian này để xem các tab.</div>`;
+  if (sp.locked) body = `<div class="ovempty">${T("Đã khoá bằng Windows Hello. Mở không gian này để xem các tab.")}</div>`;
   else {
     const loose = [...(sp.pinned || []), ...(sp.items || []).filter((i) => i.kind === "tab").map((i) => i.tab)].filter(Boolean);
     const isl = (sp.items || []).filter((i) => i.kind === "island" && !i.parent);
@@ -2488,39 +2496,39 @@ function ovPanel(sp) {
       ${isl.map((i) => `<div class="ovisl" draggable="true" data-ov-island="${i.id}" data-ov-from="${sp.id}" data-color="${esc(i.color)}">
         <div class="ovil"><i></i>${esc(i.name)}<em>${i.tabs.length}</em></div>
         <div class="ovtiles">${i.tabs.slice(0, 4).map((t) => ovTile(t, sp)).join("")}${i.tabs.length > 4 ? `<div class="ovmore">+${i.tabs.length - 4}</div>` : ""}</div></div>`).join("")}
-      ${!loose.length && !isl.length ? `<div class="ovempty">Chưa có tab. Kéo tab vào đây.</div>` : ""}`;
+      ${!loose.length && !isl.length ? `<div class="ovempty">${T("Chưa có tab. Kéo tab vào đây.")}</div>` : ""}`;
   }
   return `<section class="ovp ${cur ? "cur" : ""}" data-ov-space="${sp.id}" data-color="${esc(sp.color)}" tabindex="0">
     <header draggable="true" data-ov-head="${sp.id}">
       <span class="ovi">${spaceIcon(sp)}</span>
-      <span class="ovn" data-ov-name="${sp.id}" title="Bấm đúp để đổi tên">${esc(sp.name)}</span>
-      ${sp.profile === "private" ? `<em class="ovtag">riêng tư</em>` : sp.profile ? `<em class="ovtag">đăng nhập riêng</em>` : ""}
-      ${sp.elsewhere ? `<em class="ovtag">cửa sổ khác</em>` : ""}
-      <span class="ovm num">${sp.count} tab${sp.mb ? ` · ${sp.mb} MB` : ""}</span>
-      <button class="ico small" data-space="${sp.id}" data-ov-menu="${sp.id}" title="Đổi màu, biểu tượng, cho ngủ, xoá">${ICON.chev}</button>
+      <span class="ovn" data-ov-name="${sp.id}" title="${T("Bấm đúp để đổi tên")}">${esc(sp.name)}</span>
+      ${sp.profile === "private" ? `<em class="ovtag">${T("riêng tư")}</em>` : sp.profile ? `<em class="ovtag">${T("đăng nhập riêng")}</em>` : ""}
+      ${sp.elsewhere ? `<em class="ovtag">${T("cửa sổ khác")}</em>` : ""}
+      <span class="ovm num">${T("{n} tab", { n: sp.count })}${sp.mb ? ` · ${sp.mb} MB` : ""}</span>
+      <button class="ico small" data-space="${sp.id}" data-ov-menu="${sp.id}" title="${T("Đổi màu, biểu tượng, cho ngủ, xoá")}">${ICON.chev}</button>
     </header>
     <div class="ovbody">${body}</div>
   </section>`;
 }
 function renderOverview(el) {
-  if (!OV) { el.innerHTML = `<div class="dtop"><span class="dn">Mọi không gian</span></div>`; return; }
+  if (!OV) { el.innerHTML = `<div class="dtop"><span class="dn">${T("Mọi không gian")}</span></div>`; return; }
   const total = OV.spaces.reduce((a, s) => a + (s.count || 0), 0);
   const mb = OV.spaces.reduce((a, s) => a + (s.mb || 0), 0);
   const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ovSpace;
   const del = ovDel && ovSpace(ovDel);
-  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="Về mặt bàn của không gian đang mở">‹ Mặt bàn</button>
-      <span class="dn">Mọi không gian</span><span class="dm">${OV.spaces.length} không gian · ${total} tab</span><span class="dsp"></span>
-      ${tempsOn() && mb ? `<span class="dm">RAM của tab <b class="num">${mb} MB</b></span>` : ""}
-      <button class="dbtn" data-ov-add="1">${ICON.plus}Không gian mới</button>
-      <button class="dclose" data-act="desk" title="Về trang (Esc)"><span class="kbd">Esc</span>Về trang</button></div>
+  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="${T("Về mặt bàn của không gian đang mở")}">${T("‹ Mặt bàn")}</button>
+      <span class="dn">${T("Mọi không gian")}</span><span class="dm">${T("{spaces} không gian · {tabs} tab", { spaces: OV.spaces.length, tabs: total })}</span><span class="dsp"></span>
+      ${tempsOn() && mb ? `<span class="dm">${T("RAM của tab")} <b class="num">${mb} MB</b></span>` : ""}
+      <button class="dbtn" data-ov-add="1">${ICON.plus + T("Không gian mới")}</button>
+      <button class="dclose" data-act="desk" title="${T("Về trang (Esc)")}"><span class="kbd">Esc</span>${T("Về trang")}</button></div>
     <div class="dscroll"><div class="ovgrid">${OV.spaces.map(ovPanel).join("")}</div></div>
-    ${del ? `<div class="ovdlg" role="dialog"><div class="t">Xoá không gian “${esc(del.name)}”?</div>
-      <div class="d">${del.count ? `Không gian có ${del.count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?` : "Không gian trống."}</div>
+    ${del ? `<div class="ovdlg" role="dialog"><div class="t">${T("Xoá không gian “{name}”?", { name: esc(del.name) })}</div>
+      <div class="d">${del.count ? T("Không gian có {count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?", { count: del.count }) : T("Không gian trống.")}</div>
       <div class="row">${del.count ? `<select data-ov-into>${OV.spaces.filter((s) => s.id !== del.id).map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join("")}</select>
-        <button class="btn primary" data-ov-delmove="1">Dời tab rồi xoá</button><button class="btn danger" data-ov-delclose="1">Đóng hết tab</button>` : `<button class="btn danger" data-ov-delclose="1">Xoá</button>`}
-        <button class="btn" data-ov-delcancel="1">Huỷ</button></div></div>` : ""}
-    ${ovUndo ? `<div class="ovundo">Đã xoá “${esc(ovUndo)}”.<button class="btn" data-ov-undo="1">Hoàn tác</button></div>` : ""}`;
+        <button class="btn primary" data-ov-delmove="1">${T("Dời tab rồi xoá")}</button><button class="btn danger" data-ov-delclose="1">${T("Đóng hết tab")}</button>` : `<button class="btn danger" data-ov-delclose="1">${T("Xoá")}</button>`}
+        <button class="btn" data-ov-delcancel="1">${T("Huỷ")}</button></div></div>` : ""}
+    ${ovUndo ? `<div class="ovundo">${T("Đã xoá “{name}”.", { name: esc(ovUndo) })}<button class="btn" data-ov-undo="1">${T("Hoàn tác")}</button></div>` : ""}`;
   el.querySelector(".dscroll").scrollTop = scroll;
   if (focused) { const f = el.querySelector(`.ovp[data-ov-space="${focused}"]`); if (f) f.focus(); }
 }
@@ -2567,7 +2575,7 @@ document.addEventListener("click", (e) => {
   if (deskMode !== "all") return;
   const t = (sel) => e.target.closest(sel);
   if (t("[data-ov-back]")) { e.stopPropagation(); deskMode = "space"; return renderDesk(); }
-  if (t("[data-ov-add]")) { e.stopPropagation(); const n = OV ? OV.spaces.length + 1 : 2; return send({ cmd: "space_add", name: `Không gian ${n}`, icon: ICONS[n % ICONS.length], color: COLORS[n % COLORS.length] }); }
+  if (t("[data-ov-add]")) { e.stopPropagation(); const n = OV ? OV.spaces.length + 1 : 2; return send({ cmd: "space_add", name: T("Không gian {n}", { n: n }), icon: ICONS[n % ICONS.length], color: COLORS[n % COLORS.length] }); }
   if (t("[data-ov-undo]")) { e.stopPropagation(); ovUndo = null; send({ cmd: "space_restore" }); return; }
   if (t("[data-ov-delcancel]")) { e.stopPropagation(); ovDel = null; return ovSoon(); }
   if (t("[data-ov-delclose]")) { e.stopPropagation(); return ovDoDelete(0); }
@@ -2630,7 +2638,7 @@ document.addEventListener("drop", (e) => {
   else send({ cmd: "island_move", island: d.id, space: to });
   setTimeout(() => send({ cmd: "overview" }), 200);
   // Không gian có đăng nhập riêng: nói rõ tab sẽ mở lại với tài khoản của không gian đó.
-  if (src && (src.profile || "") !== (dst.profile || "")) toast(dst.profile === "private" ? `Tab sẽ mở lại trong “${dst.name}” (riêng tư, không giữ đăng nhập)` : `Tab sẽ mở lại với đăng nhập của “${dst.name}”`);
+  if (src && (src.profile || "") !== (dst.profile || "")) toast(dst.profile === "private" ? T("Tab sẽ mở lại trong “{space}” (riêng tư, không giữ đăng nhập)", { space: dst.name }) : T("Tab sẽ mở lại với đăng nhập của “{space}”", { space: dst.name }));
 }, true);
 document.addEventListener("dragend", () => { ovDrag = null; document.querySelectorAll(".ovp.drop").forEach((x) => x.classList.remove("drop")); }, true);
 
