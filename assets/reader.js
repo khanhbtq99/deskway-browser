@@ -3,10 +3,13 @@
 (() => {
   const old = document.getElementById("__dwReader");
   if (old) { old.remove(); document.documentElement.style.overflow = old.dataset.ov || ""; return; }
-  const bad = /comment|footer|header|nav|menu|sidebar|related|share|social|promo|advert|banner|cookie|subscribe|popup|modal/i;
+  const bad = /comment|footer|header|nav|menu|sidebar|related|share|social|promo|advert|banner|cookie|subscribe|popup|modal|infobox|hatnote|metadata|noprint|ambox/i;
   const score = (el) => {
     let s = 0;
-    for (const p of el.querySelectorAll(":scope > p, :scope > div > p, :scope > section > p")) {
+    // Wikipedia (Parsoid) bọc mỗi mục trong <section> lồng nhau: đoạn văn nằm ở
+    // section > section > p. Chỉ đếm một cấp thì một mục dài ở giữa bài thắng cả
+    // khối bài và phần giới thiệu trước mục đầu tiên bị bỏ mất.
+    for (const p of el.querySelectorAll(":scope > p, :scope > div > p, :scope > section > p, :scope > section > section > p, :scope > section > section > section > p")) {
       const n = p.innerText.trim().length;
       if (n > 40) s += n + 30;
     }
@@ -21,6 +24,18 @@
   }
   if (!best || top < 300) { alert("Trang này không có bài viết để đọc."); return; }
   const clone = best.cloneNode(true);
+  // Khối thắng vẫn có thể là một mục ở giữa bài: giữ các đoạn văn nằm ngay trước
+  // nó trong cùng khối cha (phần giới thiệu trước tiêu đề đầu tiên). Đi ngược từ
+  // khối thắng, dừng khi gặp khối có tiêu đề; bỏ qua khối phụ nhỏ như hộp thông tin.
+  const lead = [];
+  for (let s = best.previousElementSibling; s && lead.length < 6; s = s.previousElementSibling) {
+    if (bad.test((s.className || "") + " " + (s.id || ""))) continue;
+    if (s.querySelector("h1, h2, h3, h4, h5, h6")) break;
+    const ps = [...s.querySelectorAll("p")].filter((p) => p.innerText.trim().length > 40);
+    if (s.tagName === "P" && s.innerText.trim().length > 40) ps.unshift(s);
+    if (ps.length) lead.unshift(...ps.slice(0, 6 - lead.length).map((p) => p.cloneNode(true)));
+  }
+  if (lead.length) clone.prepend(...lead);
   clone.querySelectorAll("script, style, noscript, iframe, form, button, input, select, textarea, svg, aside, nav, footer, [aria-hidden=true]").forEach((e) => e.remove());
   clone.querySelectorAll("*").forEach((e) => {
     if (bad.test((e.className || "") + " " + (e.id || "")) && e.innerText.length < 400) { e.remove(); return; }
