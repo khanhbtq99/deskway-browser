@@ -758,6 +758,11 @@ if (-not $p.HasExited -and $spB) {
   Cmd '{"cmd":"quit"}'
   $gone = $p.WaitForExit(25000)
   "KIỂM-27 thoát Deskway: tự thoát $gone"
+  # Thoát mà còn nhiều trang mở: không tiến trình nào được tắt ngang (lỗi Rust lúc dọn bộ nhớ riêng của luồng).
+  $errq = @(Get-Content (Join-Path $out "stderr.txt") -ErrorAction SilentlyContinue)
+  $atq = @($errq | Select-String "panicked" | ForEach-Object { $_.LineNumber })
+  foreach ($l in $atq | Select-Object -First 1) { $errq[($l - 2)..([math]::Min($errq.Count - 1, $l + 45))] | ForEach-Object { "  | $_" } }
+  Expect "KIỂM-27 thoát Deskway không có tiến trình tắt ngang ($($atq.Count) lần)" ($atq.Count -eq 0)
   if (-not $gone) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3 }
   Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
   Remove-Item (Join-Path $out "cmds.jsonl") -ErrorAction SilentlyContinue

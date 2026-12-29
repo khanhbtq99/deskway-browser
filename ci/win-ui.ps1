@@ -43,6 +43,9 @@ Remove-Item Env:DESKWAY_SELFTEST_QUICK, Env:DESKWAY_SELFTEST_MODE, Env:DESKWAY_C
 # Nạp tiện ích thử: tiêu đề tab example.com phải có "[dw-ext]" nếu tiện ích Chrome chạy trong tab.
 $extDir = (Resolve-Path ci/test-extension).Path
 $env:DESKWAY_CHROMIUM_FLAGS = "--load-extension=$extDir --disable-features=DisableLoadExtensionCommandLineSwitch"
+# Nếu có tiến trình tắt ngang (lỗi Rust), in ngăn xếp: bật in ngăn xếp và đặt tệp pdb (chỉ ở máy thử) cạnh Deskway.
+$env:RUST_BACKTRACE = "1"
+if (Test-Path "dist/pdb") { Copy-Item "dist/pdb/*.pdb" (Split-Path $exe) -Force -ErrorAction SilentlyContinue }
 $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
 Start-Sleep 20
 $p.Refresh()
