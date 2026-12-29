@@ -68,6 +68,7 @@ fn page_bootstrap(main: bool, http: bool) -> String {
     if main {
         if http {
             part(LIVE_JS);
+            part(crate::handlers::SCROLL_JS);
         }
         part(crate::handlers::LOGIN_JS);
         part(crate::handlers::GLANCE_JS);

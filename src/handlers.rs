@@ -43,6 +43,8 @@ enum PageMsg {
     Video(bool),
     Media { frame: String, on: bool },
     Zap { sel: String, done: bool },
+    /// Vị trí cuộn lúc trang bị ẩn (rời tab): để tab ngủ rồi dậy cuộn lại đúng chỗ.
+    Scroll(i32),
 }
 
 /// Đọc một tin dw-page. Khung con chỉ được báo âm thanh đang phát; các loại khác phải từ khung chính.
@@ -53,6 +55,7 @@ fn parse_page_msg(kind: &str, payload: &str, main_frame: bool, glance_key: &str)
     }
     Some(match kind {
         "dcl" => PageMsg::Dcl,
+        "scroll" => PageMsg::Scroll(payload.trim().parse::<i64>().ok()?.clamp(0, 50_000_000) as i32),
         "cosm" => {
             #[derive(serde::Deserialize)]
             struct Cosm {
@@ -122,6 +125,10 @@ mod page_msg_tests {
     #[test]
     fn tin_la_bi_bo() {
         assert_eq!(parse_page_msg("khong-co", "x", true, "alt"), None);
+        assert_eq!(parse_page_msg("scroll", "2500", true, "alt"), Some(PageMsg::Scroll(2500)));
+        assert_eq!(parse_page_msg("scroll", "-5", true, "alt"), Some(PageMsg::Scroll(0)));
+        assert_eq!(parse_page_msg("scroll", "abc", true, "alt"), None);
+        assert_eq!(parse_page_msg("scroll", "10", false, "alt"), None);
         assert_eq!(parse_page_msg("", "", true, "alt"), None);
         assert_eq!(parse_page_msg("loginsave", "khong-phai-json", true, "alt"), None);
         assert_eq!(parse_page_msg("loginsave", "{\"u\":\"a\",\"p\":\"\"}", true, "alt"), None);
@@ -206,6 +213,8 @@ mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
 
+/// Rời tab (trang bị ẩn): báo vị trí cuộn, để tab ngủ rồi dậy thì cuộn lại đúng chỗ.
+pub(crate) const SCROLL_JS: &str = "addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')send('scroll',String(Math.round(scrollY)));});";
 pub(crate) const DCL_JS: &str = "(()=>{const f=()=>send('dcl','');if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f,{once:true});else f();})();";
 
 /// Thu gọn khung quảng cáo đã chặn: báo Deskway các class, id trên trang (Deskway trả CSS ẩn theo bộ lọc chung),
@@ -371,6 +380,7 @@ wrap_client! {
                         }
                     }
                     PageMsg::Pip(on) => defer(move |sh| sh.on_pip(id, on)),
+                    PageMsg::Scroll(y) => defer(move |sh| sh.on_scroll(id, main_url, y)),
                     PageMsg::NewPw => {
                         if crate::vault::can_fill(&main_url) {
                             defer(move |sh| sh.on_new_password_field(id, main_url));
@@ -949,6 +959,9 @@ wrap_load_handler! {
         ) {
             let (Some(b), Some(f)) = (browser, frame) else { return };
             if f.is_main() == 0 { return; }
+            // Trang lỗi: bỏ ảnh phủ của tab vừa dậy (nếu có) để thấy trang lỗi.
+            let bid = b.identifier();
+            defer(move |sh| sh.wake_cover_drop_browser(bid));
             let kind = match error_code {
                 Errorcode::ABORTED | Errorcode::BLOCKED_BY_CLIENT => return,
                 Errorcode::INTERNET_DISCONNECTED => "offline",
@@ -1556,6 +1569,20 @@ wrap_button_delegate! {
 
     impl ButtonDelegate {
         fn on_button_pressed(&self, _button: Option<&mut Button>) {}
+    }
+}
+
+// Ảnh phủ khung trang lúc tab ngủ đang dậy: bấm vào là bỏ ảnh ngay.
+wrap_button_delegate! {
+    pub struct WakeCoverButton {}
+
+    impl ViewDelegate {}
+
+    impl ButtonDelegate {
+        fn on_button_pressed(&self, _button: Option<&mut Button>) {
+            // Như GlanceButton: không gỡ nút ngay trong lúc nó đang xử lý cú bấm.
+            crate::tasks::post_ui_delayed(30, || crate::shell::defer(|sh| sh.wake_cover_drop()));
+        }
     }
 }
 
