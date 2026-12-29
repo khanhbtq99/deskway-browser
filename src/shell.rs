@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 #[path = "ai/glue.rs"]
 pub mod ai;
 mod pane_buttons;
+pub(crate) use pane_buttons::pane_keyboard_event;
 
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
@@ -4686,7 +4687,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             SPLIT_COLS => self.handle(Command::SplitMode { mode: 0 }),
             SPLIT_ROWS => self.handle(Command::SplitMode { mode: 1 }),
             UNSPLIT => self.handle(Command::Unsplit),
-            PANE_FOCUS | PANE_NEXT | PANE_PREV | PANE_PRESS | PANE_ESCAPE => {
+            PANE_FOCUS => {
                 let win = self.cur_win;
                 post_ui_delayed(30, move || defer(move |sh| sh.pane_accelerator(win, id)));
             }

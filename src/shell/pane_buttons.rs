@@ -37,14 +37,90 @@ fn selection_after_close(tabs: &[TabId], active: Option<TabId>, tab: TabId) -> O
     tabs.get((i + 1) % tabs.len()).copied().filter(|t| *t != tab)
 }
 
+fn clamp_index(calm: bool, index: usize) -> usize { index.min(actions(calm).len() - 1) }
+
 fn next_key(tabs: &[TabId], calm: bool, current: (TabId, usize), reverse: bool) -> Option<(TabId, usize)> {
     let n = actions(calm).len();
     let i = tabs.iter().position(|t| *t == current.0)?;
     let total = tabs.len() * n;
     if total == 0 { return None; }
-    let index = i * n + current.1.min(n - 1);
+    let index = i * n + clamp_index(calm, current.1);
     let next = if reverse { (index + total - 1) % total } else { (index + 1) % total };
     Some((tabs[next / n], next % n))
+}
+
+// Khớp cờ của cef_event_flags_t; không nuốt Ctrl+Tab, Alt+Tab hay phím hệ thống.
+fn key_command(code: i32, flags: u32, system: bool) -> Option<i32> {
+    use cef::sys::cef_event_flags_t as F;
+    let modified = F::EVENTFLAG_CONTROL_DOWN.0 | F::EVENTFLAG_ALT_DOWN.0
+        | F::EVENTFLAG_COMMAND_DOWN.0 | F::EVENTFLAG_ALTGR_DOWN.0;
+    if system || flags & modified != 0 { return None; }
+    let shift = flags & F::EVENTFLAG_SHIFT_DOWN.0 != 0;
+    match (code, shift) {
+        (0x09, false) => Some(acc::PANE_NEXT),
+        (0x09, true) => Some(acc::PANE_PREV),
+        (0x0D | 0x20, false) => Some(acc::PANE_PRESS),
+        (0x1B, false) => Some(acc::PANE_ESCAPE),
+        _ => None,
+    }
+}
+
+/// CEF có thể gửi RAWKEYDOWN rồi KEYDOWN, CHAR, KEYUP hoặc phím giữ lặp.
+/// Chỉ thực hiện một lần cho mỗi cú bấm, kể cả khi cú bấm đã kết thúc chế độ phím.
+#[derive(Default)]
+struct PaneKeyGate {
+    held: HashMap<i32, KeyEventType>,
+}
+impl PaneKeyGate {
+    fn route(&mut self, e: &KeyEvent, enabled: bool) -> (bool, Option<i32>) {
+        let code = e.windows_key_code;
+        if e.type_ == KeyEventType::KEYUP {
+            return (self.held.remove(&code).is_some(), None);
+        }
+        if e.type_ == KeyEventType::CHAR {
+            // CHAR có thể dùng mã ký tự thay cho VKEY (Tab, Enter và Space).
+            return (self.held.contains_key(&code) || self.held.contains_key(&(e.character as i32)), None);
+        }
+        if e.type_ != KeyEventType::RAWKEYDOWN && e.type_ != KeyEventType::KEYDOWN { return (false, None); }
+        let repeat = e.modifiers & cef::sys::cef_event_flags_t::EVENTFLAG_IS_REPEAT.0 != 0;
+        if let Some(first) = self.held.get(&code) {
+            if repeat || (*first == KeyEventType::RAWKEYDOWN && e.type_ == KeyEventType::KEYDOWN) {
+                return (true, None);
+            }
+            // KEYUP có thể mất khi cửa sổ đổi focus; một RAWKEYDOWN mới không lặp là cú bấm mới.
+            self.held.remove(&code);
+        }
+        let Some(command) = key_command(code, e.modifiers, e.is_system_key != 0).filter(|_| enabled) else { return (false, None) };
+        self.held.insert(code, e.type_);
+        (true, if repeat { None } else { Some(command) })
+    }
+}
+
+// CEF gọi trên UI thread, cần trả lời đồng bộ để phím không đi vào renderer.
+// Chỉ quyết định chặn phím ở đây; thao tác/xoá overlay ở lượt hẹn riêng.
+pub(crate) fn pane_keyboard_event(browser: i32, event: &KeyEvent) -> bool {
+    SHELL.with(|cell| {
+        let Ok(mut shell) = cell.try_borrow_mut() else { return false };
+        let Some(sh) = shell.as_mut() else { return false };
+        if sh.pane_buttons.keyboard.is_none() && sh.pane_buttons.key_gate.held.is_empty() { return false; }
+        let source = sh.win_of_sidebar(browser) == Some(sh.cur_win)
+            || sh.tab_of(browser).is_some_and(|t| sh.visible_tabs().contains(&t)
+                && sh.view_win.get(&t).copied().unwrap_or(sh.cur_win) == sh.cur_win);
+        if !source { return false; }
+        let active = sh.pane_buttons.keyboard.is_some() && sh.pane_controls_allowed()
+            && sh.pane_buttons.key_host == sh.session.active_tab()
+            && sh.pane_buttons.owner == Some(sh.cur_win);
+        let (handled, command) = sh.pane_buttons.key_gate.route(event, active);
+        if let Some(command) = command {
+            let (win, epoch) = (sh.cur_win, sh.pane_buttons.key_epoch);
+            post_ui_delayed(30, move || defer(move |sh| {
+                if sh.cur_win == win && sh.pane_buttons.key_epoch == epoch {
+                    sh.pane_accelerator(win, command);
+                }
+            }));
+        }
+        handled
+    })
 }
 
 macro_rules! images {
@@ -98,7 +174,10 @@ pub(super) struct PaneButtons {
     owner: Option<u32>,
     pending: bool,
     f6: bool,
-    key_mode: bool,
+    key_gate: PaneKeyGate,
+    key_epoch: u64,
+    key_host: Option<TabId>,
+    mouse_cancel: bool,
     keyboard: Option<(TabId, usize)>,
     bar: Option<Bar>,
 }
@@ -150,7 +229,13 @@ impl Shell {
     // Gọi được cả khi CEF đang bố cục. Chỉ ẩn overlay cũ, hẹn một lượt riêng.
     pub(super) fn pane_buttons_layout(&mut self, visible: &[TabId]) {
         if self.temp_ctx { return; }
-        if visible.len() < 2 || !self.pane_controls_allowed() {
+        // Giữ nguyên vị trí cả cụm trong cú bấm, cả khi layout được gọi xen giữa.
+        if self.pane_buttons.bar.is_some() && mouse_held() {
+            self.pane_schedule(INTERVAL);
+            return;
+        }
+        if visible.len() < 2 || !self.pane_controls_allowed()
+            || self.pane_buttons.bar.as_ref().is_some_and(|bar| bar.calm != (self.settings.look == "calm")) {
             self.pane_hide();
         } else if let Some(tab) = self.pane_buttons.bar.as_ref().map(|bar| bar.tab) {
             // Trong layout chỉ đổi bounds của nút đã có, không tạo/gỡ nút.
@@ -209,24 +294,15 @@ impl Shell {
         w.filter(|w| w.is_valid() != 0)
     }
 
-    fn pane_key_bindings(&mut self, enable: bool) {
-        let Some(w) = self.pane_buttons.owner.and_then(|id| self.pane_window(id)) else {
-            self.pane_buttons.key_mode = false;
-            return;
-        };
-        if self.pane_buttons.key_mode == enable { return; }
-        self.pane_buttons.key_mode = enable;
-        for (id, key, shift) in [
-            (acc::PANE_NEXT, 0x09, 0), (acc::PANE_PREV, 0x09, 1),
-            (acc::PANE_PRESS, 0x0D, 0), (acc::PANE_ESCAPE, 0x1B, 0),
-        ] {
-            if enable { w.set_accelerator(id, key, shift, 0, 0, 1); }
-            else { w.remove_accelerator(id); }
-        }
+    fn pane_end_keyboard(&mut self) {
+        self.pane_buttons.key_epoch = self.pane_buttons.key_epoch.wrapping_add(1);
+        self.pane_buttons.key_host = None;
+        self.pane_buttons.keyboard = None;
+        self.pane_buttons.mouse_cancel = false;
     }
 
     fn pane_release(&mut self) {
-        self.pane_key_bindings(false);
+        self.pane_end_keyboard();
         if self.pane_buttons.f6 {
             if let Some(w) = self.pane_buttons.owner.and_then(|id| self.pane_window(id)) {
                 w.remove_accelerator(acc::PANE_FOCUS);
@@ -234,7 +310,6 @@ impl Shell {
         }
         self.pane_buttons.f6 = false;
         self.pane_buttons.owner = None;
-        self.pane_buttons.keyboard = None;
         self.pane_drop_bar();
     }
 
@@ -242,8 +317,8 @@ impl Shell {
     // Không huỷ ở đây vì có thể gọi từ callback CEF; tick sẽ huỷ.
     pub(super) fn pane_controls_reset(&mut self) {
         self.pane_hide();
-        self.pane_key_bindings(false);
-        self.pane_buttons.keyboard = None;
+        self.pane_end_keyboard();
+        self.pane_buttons.key_gate.held.clear();
         if self.pane_buttons.f6 {
             if let Some(w) = self.pane_buttons.owner.and_then(|id| self.pane_window(id)) {
                 w.remove_accelerator(acc::PANE_FOCUS);
@@ -259,8 +334,8 @@ impl Shell {
             self.pane_buttons.owner = None;
             self.pane_buttons.bar = None;
             self.pane_buttons.f6 = false;
-            self.pane_buttons.key_mode = false;
-            self.pane_buttons.keyboard = None;
+            self.pane_end_keyboard();
+            self.pane_buttons.key_gate.held.clear();
         }
     }
 
@@ -269,6 +344,24 @@ impl Shell {
         if self.pane_buttons.owner.is_some_and(|id| id != self.cur_win) {
             self.pane_release();
         }
+        // Đặc biệt khi đang điều hướng bằng phím rồi bấm một nút khác: giữ nguyên
+        // overlay, không kiểm/đổi focus, không dựng lại giữa mouse-down và mouse-up.
+        if mouse_held() && self.pane_buttons.bar.is_some() {
+            if self.pane_buttons.keyboard.is_some() {
+                if let Some(p) = cursor_dip() {
+                    if let Some(bar) = &self.pane_buttons.bar {
+                        let inside = bar.buttons.iter().any(|b| {
+                            let r = b.ctrl.bounds_in_screen();
+                            p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
+                        });
+                        self.pane_buttons.mouse_cancel |= !inside;
+                    }
+                }
+            }
+            self.pane_schedule(INTERVAL);
+            return;
+        }
+        if self.pane_buttons.mouse_cancel { self.pane_end_keyboard(); }
         let targets = self.pane_targets();
         if targets.is_empty() {
             self.pane_release();
@@ -282,30 +375,28 @@ impl Shell {
         }
         self.pane_buttons.owner = Some(self.cur_win);
         if !self.pane_buttons.f6 {
-            // Danh sách phím của Frost/Calm không đổi. Tôn trọng F6 người dùng đã tự gán.
-            let bindings = crate::keys::effective(&self.settings.keys);
-            if let Some((shift, ctrl)) = [(0, 0), (1, 0), (0, 1)].into_iter().find(|(shift, ctrl)|
-                !bindings.iter().any(|(_, _, _, combo)| crate::keys::parse(combo) == Some((0x75, *shift, *ctrl, 0)))) {
+            // Cùng nguồn với dòng chỉ đọc trong Cài đặt > Phím tắt.
+            if let Some((key, shift, ctrl, alt)) = crate::keys::pane_focus_combo(&self.settings.keys).and_then(crate::keys::parse) {
                 if let Some(w) = &self.window {
-                    w.set_accelerator(acc::PANE_FOCUS, 0x75, shift, ctrl, 0, 1);
+                    w.set_accelerator(acc::PANE_FOCUS, key, shift, ctrl, alt, 1);
                     self.pane_buttons.f6 = true;
                 }
             }
         }
         let calm = self.settings.look == "calm";
         if let Some((tab, index)) = self.pane_buttons.keyboard {
-            // Cú bấm trở lại trang (hoặc nút đã bị mất focus từ hệ điều hành) trả phím cho trang.
-            let focused = self.pane_buttons.bar.as_ref().is_some_and(|b| b.tab == tab &&
-                b.buttons.get(index).is_some_and(|b| b.view.has_focus() != 0));
-            if focused {
+            // Focus thật vẫn ở trang đã mở chế độ phím. Đổi tab bằng lệnh khác thì thôi;
+            // đổi theme thì kẹp chỉ số về nút thật (Frost chỉ có nút thu về).
+            if self.pane_buttons.key_host == self.session.active_tab() {
                 if let Some((_, _, rect)) = targets.iter().find(|(t, _, _)| *t == tab) {
+                    let index = clamp_index(calm, index);
+                    self.pane_buttons.keyboard = Some((tab, index));
                     self.pane_show(tab, rect.clone(), Some(index));
                     self.pane_schedule(INTERVAL);
                     return;
                 }
             }
-            self.pane_key_bindings(false);
-            self.pane_buttons.keyboard = None;
+            self.pane_end_keyboard();
         }
         // Không tạo nút dưới con trỏ khi đang kéo chọn chữ/bấm trên trang.
         // Nếu đã bấm một nút thì giữ nguyên nó đến lúc nhả chuột.
@@ -353,9 +444,9 @@ impl Shell {
                 view.set_background_color(0x00000000);
                 view.set_tooltip_text(Some(&cs(tip)));
                 view.set_accessible_name(Some(&cs(tip)));
-                view.set_focusable(focus.is_some() as i32);
+                view.set_focusable(0);
                 let mut v = View::from(&view);
-                let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { break };
+                let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 0) else { break };
                 buttons.push(NativeButton { ctrl, view, normal, hot, focus: focused });
             }
             if buttons.len() != actions(calm).len() {
@@ -375,13 +466,11 @@ impl Shell {
             }
             if b.ctrl.is_visible() == 0 { b.ctrl.set_visible(1); }
             if focus_changed {
-                b.view.set_focusable(focus.is_some() as i32);
                 let image = if selected { &mut b.focus } else { &mut b.normal };
                 b.view.set_image(ButtonState::NORMAL, image.as_mut());
                 let hover = if selected { &mut b.focus } else { &mut b.hot };
                 b.view.set_image(ButtonState::HOVERED, hover.as_mut());
             }
-            if selected && b.view.has_focus() == 0 { b.view.request_focus(); }
         }
         bar.focused = focus;
     }
@@ -395,15 +484,18 @@ impl Shell {
         let current = self.pane_buttons.keyboard;
         match key {
             acc::PANE_ESCAPE => {
-                self.pane_key_bindings(false);
-                self.pane_buttons.keyboard = None;
+                self.pane_end_keyboard();
                 self.pane_drop_bar();
+                if let Some((tab, _)) = current.filter(|(tab, _)| tabs.contains(tab)) {
+                    self.session.activate(tab);
+                    self.show_active();
+                }
                 self.focus_back(false);
                 return;
             }
             acc::PANE_PRESS => {
                 if let Some((tab, i)) = current {
-                    if let Some(&a) = actions(calm).get(i) { self.pane_action(win, tab, a); }
+                    if let Some(&a) = actions(calm).get(clamp_index(calm, i)) { self.pane_action(win, tab, a); }
                 }
                 return;
             }
@@ -419,8 +511,13 @@ impl Shell {
         };
         if let Some((tab, i)) = target {
             if let Some((_, _, at)) = targets.iter().find(|(t, _, _)| *t == tab) {
+                if key == acc::PANE_FOCUS {
+                    self.pane_end_keyboard();
+                    self.pane_buttons.key_host = self.session.active_tab();
+                    self.focus_back(false);
+                }
+                let i = clamp_index(calm, i);
                 self.pane_buttons.keyboard = Some((tab, i));
-                self.pane_key_bindings(true);
                 self.pane_show(tab, at.clone(), Some(i));
             }
         }
@@ -430,8 +527,7 @@ impl Shell {
         if self.temp_ctx || self.cur_win != win || !self.pane_controls_allowed() { return; }
         let visible = self.visible_tabs();
         if visible.len() < 2 || !visible.contains(&tab) || !actions(self.settings.look == "calm").contains(&action) { return; }
-        self.pane_key_bindings(false);
-        self.pane_buttons.keyboard = None;
+        self.pane_end_keyboard();
         self.pane_drop_bar();
         match action {
             Action::Return => {
@@ -444,7 +540,10 @@ impl Shell {
                 }
                 self.handle(Command::SplitRemove { tab });
             }
-            Action::Swap => self.handle(Command::SplitMove { tab, by: 1 }),
+            Action::Swap => {
+                self.session.activate(tab);
+                self.handle(Command::SplitMove { tab, by: 1 });
+            }
         }
         self.focus_back(false);
     }
@@ -472,6 +571,42 @@ mod tests {
         assert_eq!(selection_after_close(&tabs, Some(14), 14), Some(11));
         assert_eq!(selection_after_close(&tabs, Some(11), 13), Some(11));
     }
+    #[test]
+    fn pane_key_route_and_one_press_only() {
+        use cef::sys::cef_event_flags_t as F;
+        assert_eq!(key_command(9, 0, false), Some(acc::PANE_NEXT));
+        assert_eq!(key_command(9, F::EVENTFLAG_SHIFT_DOWN.0, false), Some(acc::PANE_PREV));
+        assert_eq!(key_command(9, F::EVENTFLAG_CONTROL_DOWN.0, false), None);
+        assert_eq!(key_command(9, F::EVENTFLAG_ALT_DOWN.0, true), None);
+        assert_eq!(key_command(13, 0, false), Some(acc::PANE_PRESS));
+        assert_eq!(key_command(32, 0, false), Some(acc::PANE_PRESS));
+        assert_eq!(key_command(27, 0, false), Some(acc::PANE_ESCAPE));
+        let mut gate = PaneKeyGate::default();
+        let mut e = KeyEvent { type_: KeyEventType::RAWKEYDOWN, windows_key_code: 13, ..Default::default() };
+        assert_eq!(gate.route(&e, true), (true, Some(acc::PANE_PRESS)));
+        e.type_ = KeyEventType::KEYDOWN;
+        assert_eq!(gate.route(&e, true), (true, None));
+        e.type_ = KeyEventType::CHAR;
+        assert_eq!(gate.route(&e, false), (true, None));
+        e.type_ = KeyEventType::RAWKEYDOWN;
+        e.modifiers = F::EVENTFLAG_IS_REPEAT.0;
+        assert_eq!(gate.route(&e, false), (true, None));
+        e.type_ = KeyEventType::KEYUP;
+        assert_eq!(gate.route(&e, false), (true, None));
+        e.type_ = KeyEventType::RAWKEYDOWN;
+        e.modifiers = 0;
+        assert_eq!(gate.route(&e, false), (false, None));
+        assert_eq!(gate.route(&e, true), (true, Some(acc::PANE_PRESS)));
+    }
+
+    #[test]
+    fn theme_change_clamps_focused_index_and_keeps_navigation() {
+        assert_eq!(clamp_index(true, 2), 2);
+        for i in [0, 1, 2, 99] { assert_eq!(clamp_index(false, i), 0); }
+        assert_eq!(next_key(&[11, 12], false, (11, 2), false), Some((12, 0)));
+        assert_eq!(next_key(&[11, 12], false, (11, 2), true), Some((12, 0)));
+    }
+
     #[test]
     fn tab_cycles_actions_and_pages_frost_only_return() {
         let tabs = [1, 2, 3, 4];
