@@ -33,7 +33,7 @@ $code = $LASTEXITCODE
 if ($code) {
   if ($soft) {
     Write-Host "::warning::Nhóm $Group HỎNG (mã $code). Lượt dò lỗi nên không tính là hỏng; xem nhật ký của bước này."
-    if ($env:GITHUB_STEP_SUMMARY) { "### Nhóm $Group: HỎNG (mã $code), lượt dò lỗi" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+    if ($env:GITHUB_STEP_SUMMARY) { "### Nhóm ${Group}: HỎNG (mã $code), lượt dò lỗi" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
     exit 0
   }
   exit $code
