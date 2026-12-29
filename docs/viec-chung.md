@@ -28,6 +28,7 @@ Thứ tự của Codex:
 
 Của muse:
 - **M5 (đang làm):** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con.
+- **M6:** chọn chỗ lưu tệp tải xuống (hỏi mỗi lần hay lưu mặc định). Nhận sau M5 và sau khi #20 gộp. Nội dung ở `docs/ke-hoach-muse.md`.
 
 Claude, đợt đang làm: tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` 0.44 và `ed25519-dalek` 3 (`curve25519-dalek` 5.1.1); tìm tab không hiện tab riêng tư ở không gian khác; mở đường dẫn tệp Windows; công tắc chẩn đoán trackpad; gộp M4.
 
