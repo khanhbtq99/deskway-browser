@@ -4,14 +4,17 @@
 //! - Danh sách được tải về nền, lưu trong thư mục hồ sơ, cập nhật mỗi 4 ngày.
 //! - Bộ máy đã biên dịch được lưu dạng nhị phân để lần sau khởi động gần như tức thì.
 //! - Kiểm tra từng yêu cầu mạng chạy trên luồng IO của Chromium, không chặn giao diện.
+//! - Danh sách nào không tải được hay hỏng thì ghi một thông báo để vỏ hiện toast
+//!   (xem `take_notices`), thay vì im lặng dùng thiếu danh sách.
 
+use crate::i18n::format as trf;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
 use adblock::Engine;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{OnceLock, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{Duration, SystemTime};
 
 /// Danh sách mặc định. ABPVN là danh sách cho trang Việt Nam.
@@ -207,8 +210,97 @@ pub fn build_engine(lists: &[String]) -> Engine {
     Engine::new_with_filter_set(set)
 }
 
+/// Kết quả lấy một danh sách trong một đợt tải.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ListOutcome {
+    /// Có bản dùng được và không phải tải hụt (bản còn mới, hoặc vừa tải xong).
+    Ok,
+    /// Không tải được bản mới, đang dùng bản cũ còn đọc được.
+    StaleCopy,
+    /// Không tải được và cũng không có bản cũ dùng được (thiếu, hỏng hay rỗng).
+    Failed,
+}
+
+impl ListOutcome {
+    /// Có tính là danh sách hụt cần báo không. Dùng bản cũ vẫn là chưa tải được bản mới.
+    fn is_failed(self) -> bool {
+        matches!(self, ListOutcome::StaleCopy | ListOutcome::Failed)
+    }
+}
+
+/// Số danh sách hụt trong một đợt tải.
+fn failed_count(outcomes: &[ListOutcome]) -> usize {
+    outcomes.iter().filter(|o| o.is_failed()).count()
+}
+
+/// Chữ danh sách dùng được không: quá ngắn thì coi như hỏng hay trang lỗi, không phải danh sách lọc.
+fn usable(text: Option<String>) -> Option<String> {
+    text.filter(|t| t.len() > 100)
+}
+
+/// Chọn chữ cho một danh sách phải tải lại: bản vừa tải được, không thì bản cũ còn dùng được.
+fn pick(downloaded: Option<String>, cached: Option<String>) -> (Option<String>, ListOutcome) {
+    if let Some(t) = usable(downloaded) {
+        (Some(t), ListOutcome::Ok)
+    } else if let Some(t) = usable(cached) {
+        (Some(t), ListOutcome::StaleCopy)
+    } else {
+        (None, ListOutcome::Failed)
+    }
+}
+
+/// Chống báo trùng: chỉ báo khi tập danh sách hụt khác lần báo trước.
+/// Một đợt tải đủ hết thì xoá nhớ, để lần hụt sau báo lại như một đợt mới.
+#[derive(Default)]
+struct NoticeGate {
+    reported: HashSet<String>,
+}
+
+impl NoticeGate {
+    /// Câu thông báo cho đợt tải này, hoặc None nếu không hụt hay đã báo đúng tình trạng này rồi.
+    fn notice_for(&mut self, failed: &[String]) -> Option<String> {
+        let set: HashSet<String> = failed.iter().cloned().collect();
+        if set.is_empty() {
+            self.reported.clear();
+            return None;
+        }
+        if set == self.reported {
+            return None;
+        }
+        let n = set.len().to_string();
+        self.reported = set;
+        // Không hẹn giờ thử lại trong phiên: chỉ thử lại khi mở Deskway lần sau
+        // hay khi người dùng đổi danh sách, nên câu báo nói đúng như vậy.
+        Some(trf(
+            "Chưa tải được {n} danh sách chặn quảng cáo. Deskway sẽ thử lại khi mở lần sau",
+            &[("n", &n)],
+        ))
+    }
+}
+
+static NOTICE_GATE: Mutex<Option<NoticeGate>> = Mutex::new(None);
+static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Lấy (và xoá) các thông báo danh sách chặn quảng cáo tải hụt, để vỏ hiện toast.
+/// Vỏ gọi trong `push_now`, cùng chỗ với `safefile::take_notices`, khi thanh bên đã nạp xong.
+pub fn take_notices() -> Vec<String> {
+    std::mem::take(&mut *NOTICES.lock().unwrap())
+}
+
+/// Ghi thông báo cho một đợt tải, tối đa một câu và không lặp lại cùng tình trạng.
+fn report_failed(failed: &[String]) {
+    let mut gate = NOTICE_GATE.lock().unwrap();
+    let gate = gate.get_or_insert_with(NoticeGate::default);
+    if let Some(msg) = gate.notice_for(failed) {
+        eprintln!("[deskway-blocker] {msg}");
+        NOTICES.lock().unwrap().push(msg);
+    }
+}
+
 /// Gọi một lần khi khởi động, trên luồng riêng.
 /// 1. Nạp bộ máy đã lưu (nhanh). 2. Nếu danh sách cũ thì tải lại và dựng lại.
+/// Danh sách hụt được báo qua `take_notices`; thử lại ở lần khởi động hay lần đổi
+/// danh sách sau, theo lịch sẵn có, không thử dồn dập và không thêm yêu cầu mạng.
 pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
     std::thread::Builder::new()
         .name("adblock-loader".into())
@@ -217,16 +309,20 @@ pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
             let _ = std::fs::create_dir_all(&dir);
             let engine_path = dir.join(ENGINE_FILE);
 
+            let mut engine_loaded = false;
             if let Ok(bytes) = std::fs::read(&engine_path) {
                 let mut e = Engine::default();
                 if e.deserialize(&bytes).is_ok() {
                     *state().engine.write().unwrap() = e;
+                    engine_loaded = true;
                 }
             }
 
             let all_fresh = fresh(&engine_path)
                 && urls.iter().all(|u| fresh(&dir.join(file_name(u))));
-            if all_fresh {
+            // Bộ máy đã lưu hỏng thì dựng lại từ các file danh sách còn mới ở máy,
+            // không cần mạng, thay vì im lặng chạy bộ lọc dự phòng tới kỳ cập nhật sau.
+            if all_fresh && engine_loaded {
                 return;
             }
 
@@ -237,24 +333,44 @@ pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
                 .build()
                 .into();
             let mut texts = Vec::new();
+            let mut outcomes = Vec::new();
+            let mut failed: Vec<String> = Vec::new();
             for u in &urls {
                 let path = dir.join(file_name(u));
-                let text = if fresh(&path) {
-                    std::fs::read_to_string(&path).ok()
+                let (text, outcome) = if fresh(&path) {
+                    // Bản còn mới mà không đọc được hay rỗng là file hỏng: tính là hụt,
+                    // không tải bù ngay để khỏi thêm yêu cầu mạng ngoài lịch.
+                    match usable(std::fs::read_to_string(&path).ok()) {
+                        Some(t) => (Some(t), ListOutcome::Ok),
+                        None => (None, ListOutcome::Failed),
+                    }
                 } else {
-                    match agent.get(u).call().and_then(|mut r| r.body_mut().read_to_string()) {
+                    let downloaded = match agent.get(u).call().and_then(|mut r| r.body_mut().read_to_string()) {
                         Ok(t) if t.len() > 100 => {
                             let _ = std::fs::write(&path, &t);
                             Some(t)
                         }
-                        // Mất mạng: dùng bản cũ nếu có.
-                        _ => std::fs::read_to_string(&path).ok(),
-                    }
+                        _ => None,
+                    };
+                    // Mất mạng: dùng bản cũ nếu còn dùng được, nhưng vẫn tính là chưa tải được.
+                    let cached = if downloaded.is_none() {
+                        std::fs::read_to_string(&path).ok()
+                    } else {
+                        None
+                    };
+                    pick(downloaded, cached)
                 };
+                outcomes.push(outcome);
+                if outcome.is_failed() {
+                    failed.push(u.clone());
+                }
                 if let Some(t) = text {
                     texts.push(t);
                 }
             }
+            assert_eq!(failed.len(), failed_count(&outcomes));
+            // Báo cả khi không danh sách nào dùng được, trước khi giữ bộ lọc dự phòng.
+            report_failed(&failed);
             if texts.is_empty() {
                 return;
             }
@@ -290,6 +406,51 @@ mod tests {
         assert!(sel.contains(&".ad-banner".to_string()) && sel.contains(&"#top-ads".to_string()) && sel.len() == 2, "{sel:?}");
         let ex = eng.url_cosmetic_resources("https://example.org/").exceptions;
         assert!(!eng.hidden_class_id_selectors(["ad-banner"], Vec::<String>::new(), &ex).contains(&".ad-banner".to_string()));
+    }
+
+    #[test]
+    fn counts_failed_lists_including_stale_copies() {
+        use ListOutcome::*;
+        assert_eq!(failed_count(&[]), 0);
+        assert_eq!(failed_count(&[Ok, Ok]), 0);
+        // Còn bản cũ dùng được vẫn tính là hụt: người dùng cần biết dữ liệu đang cũ.
+        assert_eq!(failed_count(&[Ok, StaleCopy, Failed, Ok, StaleCopy]), 3);
+        assert_eq!(failed_count(&[Failed, Failed]), 2);
+    }
+
+    #[test]
+    fn pick_prefers_download_then_stale_copy() {
+        let big = "x".repeat(101);
+        let (text, outcome) = pick(Some(big.clone()), Some("y".repeat(101)));
+        assert_eq!((text.as_deref(), outcome), (Some(big.as_str()), ListOutcome::Ok));
+        // Tải hụt hay tải về quá ngắn đều rơi xuống bản cũ.
+        for downloaded in [None, Some("hỏng".to_string())] {
+            let (text, outcome) = pick(downloaded, Some(big.clone()));
+            assert_eq!((text.as_deref(), outcome), (Some(big.as_str()), ListOutcome::StaleCopy));
+        }
+        // Bản cũ cũng hỏng hay rỗng thì không còn gì dùng được.
+        for cached in [None, Some(String::new()), Some("ngắn".to_string())] {
+            assert_eq!(pick(None, cached), (None, ListOutcome::Failed));
+        }
+    }
+
+    #[test]
+    fn notice_once_per_failure_state() {
+        let mut gate = NoticeGate::default();
+        let two = vec!["https://a.test/list.txt".to_string(), "https://b.test/list.txt".to_string()];
+        assert_eq!(
+            gate.notice_for(&two).as_deref(),
+            Some("Chưa tải được 2 danh sách chặn quảng cáo. Deskway sẽ thử lại khi mở lần sau")
+        );
+        // Thử lại mà vẫn hụt đúng hai danh sách đó thì không báo nữa, kể cả đổi thứ tự.
+        assert_eq!(gate.notice_for(&two), None);
+        assert_eq!(gate.notice_for(&[two[1].clone(), two[0].clone()]), None);
+        // Tình trạng đổi (hụt thêm một danh sách) thì báo lại với số mới.
+        let three = [two.clone(), vec!["https://c.test/list.txt".to_string()]].concat();
+        assert!(gate.notice_for(&three).unwrap().contains("3 danh sách"));
+        // Tải đủ hết thì không báo, và đợt hụt sau đó lại được báo như đợt mới.
+        assert_eq!(gate.notice_for(&[]), None);
+        assert!(gate.notice_for(&two).is_some());
     }
 
     #[test]
@@ -363,5 +524,82 @@ mod tests {
             cases.len()
         );
         assert_eq!(ok, cases.len());
+    }
+    /// Đếm hụt: mọi danh sách không tải được bản mới đều tính, kể cả còn bản cũ.
+    /// Bổ sung các biên phần A chưa phủ: một danh sách duy nhất, toàn bộ đều hụt
+    /// nhưng vẫn còn bản cũ dùng được, và thứ tự không ảnh hưởng kết quả đếm.
+    #[test]
+    fn failed_count_edges_all_stale_and_single() {
+        use ListOutcome::*;
+        assert_eq!(failed_count(&[StaleCopy]), 1);
+        assert_eq!(failed_count(&[Failed]), 1);
+        assert_eq!(failed_count(&[Ok]), 0);
+        // Cả 6 danh sách mặc định đều hụt bản mới nhưng còn bản cũ: vẫn báo đủ 6,
+        // không phải 0 chỉ vì bộ máy vẫn chạy bằng dữ liệu cũ.
+        assert_eq!(failed_count(&[StaleCopy; 6]), 6);
+        assert_eq!(failed_count(&[Failed; 6]), 6);
+        // Đảo thứ tự cùng một đợt không đổi số hụt.
+        let a = [Ok, Failed, StaleCopy, Ok];
+        let b = [StaleCopy, Ok, Ok, Failed];
+        assert_eq!(failed_count(&a), failed_count(&b));
+        assert_eq!(failed_count(&a), 2);
+    }
+
+    /// Rút thông báo chờ đúng một lần, kiểu safefile::take_notices():
+    /// rút lần đầu được câu báo, rút lần hai rỗng; đợt hụt y hệt không sinh
+    /// câu mới; đợt tải đủ hết xoá nhớ nên đợt hụt sau lại được báo.
+    /// Đây là test duy nhất chạm hàng đợi toàn cục NOTICES/NOTICE_GATE nên phải
+    /// giữ nguyên thành MỘT test tuần tự (test chạy song song sẽ tranh nhau
+    /// hàng đợi), và rút sạch hàng đợi ngay đầu test.
+    #[test]
+    fn take_notices_drains_once_and_rearms_after_success() {
+        let _ = take_notices(); // dọn thông báo còn sót từ test khác, nếu có
+        let two = vec![
+            "https://d.test/mot.txt".to_string(),
+            "https://d.test/hai.txt".to_string(),
+        ];
+
+        report_failed(&two);
+        let first = take_notices();
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert!(first[0].contains('2'), "{}", first[0]);
+        // Rút lần hai: rỗng, toast không hiện lại.
+        assert!(take_notices().is_empty());
+
+        // Đợt sau vẫn hụt đúng hai danh sách đó: không báo lại.
+        report_failed(&two);
+        assert!(take_notices().is_empty());
+
+        // Tình trạng đổi (chỉ còn một danh sách hụt): báo lại với số mới.
+        report_failed(&two[..1]);
+        let changed = take_notices();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert!(changed[0].contains('1'), "{}", changed[0]);
+        assert!(take_notices().is_empty());
+
+        // Một đợt tải đủ hết không sinh thông báo, và xoá nhớ chống trùng:
+        // đợt hụt sau đó được báo lại như đợt mới.
+        report_failed(&[]);
+        assert!(take_notices().is_empty());
+        report_failed(&two);
+        assert_eq!(take_notices().len(), 1);
+        assert!(take_notices().is_empty());
+    }
+
+    /// Địa chỉ trùng trong cấu hình: số trong câu báo đếm địa chỉ duy nhất,
+    /// trong khi failed_count đếm từng kết quả. Ghi lại hành vi hiện tại của
+    /// phần A để tích hợp chốt có chủ ý (đề xuất D: giữ nguyên, vì người dùng
+    /// nghĩ theo danh sách phân biệt; chỉ cần hai con số không lệch khi không
+    /// có địa chỉ trùng, điều test trên và test của A đã phủ).
+    #[test]
+    fn notice_counts_unique_urls_when_configured_twice() {
+        let mut gate = NoticeGate::default();
+        let dup = vec![
+            "https://d.test/trung.txt".to_string(),
+            "https://d.test/trung.txt".to_string(),
+        ];
+        let msg = gate.notice_for(&dup).expect("có hụt thì phải báo");
+        assert!(msg.contains('1'), "{msg}");
+        assert_eq!(failed_count(&[ListOutcome::Failed, ListOutcome::Failed]), 2);
     }
 }
