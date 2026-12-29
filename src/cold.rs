@@ -217,7 +217,7 @@ wrap_dev_tools_message_observer! {
             success: ::std::os::raw::c_int,
             result: Option<&[u8]>,
         ) {
-            if message_id != SHOT_ID.with(|s| s.get()) {
+            if message_id != SHOT_ID.try_with(|s| s.get()).unwrap_or(-1) {
                 return;
             }
             let path = self.path.clone();

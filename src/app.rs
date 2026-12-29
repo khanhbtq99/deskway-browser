@@ -147,7 +147,7 @@ fn translation_control(frame: &Frame, raw: &str) {
     // Mọi nhánh ra khỏi closure đều gọi exit phía dưới.
     (|| {
         if op == "start" {
-            let old = PAGE_TRANSLATORS.with(|p| p.borrow_mut().remove(&id));
+            let old = PAGE_TRANSLATORS.try_with(|p| p.borrow_mut().remove(&id)).ok().flatten();
             if let Some(old) = old {
                 let a = [v8_value_create_string(Some(&CefString::from(r#"{"op":"restore"}"#)))];
                 old.execute_function_with_context(Some(&mut ctx), None, Some(&a));
@@ -163,12 +163,12 @@ fn translation_control(frame: &Frame, raw: &str) {
                 v8_value_create_string(Some(&CefString::from(raw))),
             ];
             if let Some(controller) = factory.execute_function_with_context(Some(&mut ctx), None, Some(&args)).filter(|v| v.is_function() != 0) {
-                PAGE_TRANSLATORS.with(|p| p.borrow_mut().insert(id.clone(), controller));
+                let _ = PAGE_TRANSLATORS.try_with(|p| p.borrow_mut().insert(id.clone(), controller));
             }
         } else {
-            let f = PAGE_TRANSLATORS.with(|p| {
+            let f = PAGE_TRANSLATORS.try_with(|p| {
                 if op == "restore" { p.borrow_mut().remove(&id) } else { p.borrow().get(&id).cloned() }
-            });
+            }).ok().flatten();
             if let Some(f) = f {
                 let args = [v8_value_create_string(Some(&CefString::from(raw)))];
                 f.execute_function_with_context(Some(&mut ctx), None, Some(&args));
@@ -341,8 +341,11 @@ wrap_render_process_handler! {
         }
 
         fn on_context_released(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _context: Option<&mut V8Context>) {
+            // Lúc tiến trình trang tắt, CEF còn gọi hàm này khi bộ nhớ riêng của luồng đã bị dọn:
+            // dùng try_with để không làm tiến trình trang tắt ngang (lỗi 0xc0000409 lúc thoát Deskway).
             if let Some(frame) = frame {
-                PAGE_TRANSLATORS.with(|p| p.borrow_mut().remove(&s(&frame.identifier())));
+                let id = s(&frame.identifier());
+                let _ = PAGE_TRANSLATORS.try_with(|p| p.try_borrow_mut().map(|mut m| m.remove(&id)));
             }
         }
 

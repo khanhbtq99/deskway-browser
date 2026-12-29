@@ -99,7 +99,7 @@ impl PaneKeyGate {
 // CEF gọi trên UI thread, cần trả lời đồng bộ để phím không đi vào renderer.
 // Chỉ quyết định chặn phím ở đây; thao tác/xoá overlay ở lượt hẹn riêng.
 pub(crate) fn pane_keyboard_event(browser: i32, event: &KeyEvent) -> bool {
-    SHELL.with(|cell| {
+    SHELL.try_with(|cell| {
         let Ok(mut shell) = cell.try_borrow_mut() else { return false };
         let Some(sh) = shell.as_mut() else { return false };
         if sh.pane_buttons.keyboard.is_none() && sh.pane_buttons.key_gate.held.is_empty() { return false; }
@@ -120,7 +120,7 @@ pub(crate) fn pane_keyboard_event(browser: i32, event: &KeyEvent) -> bool {
             }));
         }
         handled
-    })
+    }).unwrap_or(false)
 }
 
 macro_rules! images {
