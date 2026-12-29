@@ -259,6 +259,10 @@ pub enum Command {
     NewtabData { data: String },
     /// Chỉ khi chạy thử: thanh bên ghi lại một giá trị (vị trí một nút...) để bài thử bấm chuột thật.
     TestNote { key: String, value: String },
+    /// Cài đặt > Chẩn đoán: ghi tin chuột, bánh xe và trackpad trong 3 phút, dừng, mở thư mục có tệp.
+    TraceInputStart,
+    TraceInputStop,
+    TraceInputReveal,
     /// Rê chuột lên một tab đang ngủ: dậy sẵn ở chế độ ẩn để bấm vào là có trang ngay.
     Prewake { tab: TabId },
     /// Quản lý không gian: xin dữ liệu mọi không gian (trả về qua __dw.overview).

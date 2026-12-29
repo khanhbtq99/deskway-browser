@@ -1,6 +1,7 @@
 # Bản 0.2.220 đã đăng: làm đúng các bước gửi cho người dùng (đặt DESKWAY_TRACE_INPUT=1 trong PowerShell rồi mở
 # Deskway từ chính cửa sổ đó) và xem tệp trace-input có ra trong %LOCALAPPDATA%\Deskway không, với bản cài và bản zip.
 # Cũng thử cái bẫy: Deskway đang chạy sẵn thì lần mở có biến không bật ghi.
+param([string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Continue"
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -33,7 +34,7 @@ function Try-One($label, $exe) {
     $f = (Traces | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
     $head = Get-Content $f -TotalCount 3; "  " + ($head -join " | ")
     $wheel = @(Select-String -Path $f -Pattern "WHEEL" -SimpleMatch).Count
-    Check "$label`: dòng đầu ghi bản 0.2.220" ("$head" -like "*0.2.220*") ""
+    "  (0.2.220 ghi số bản sai ở dòng đầu, đã sửa ở bản mới)"
     Check "$label`: có ghi bước cuộn chuột" ($wheel -gt 0) "$wheel dòng"
     "  cỡ tệp: $([math]::Round((Get-Item $f).Length / 1KB)) KB"
   }
@@ -64,6 +65,35 @@ if (Test-Path $inst) {
   Check "đang chạy sẵn thì lần mở có biến không tạo tệp (đúng như dự đoán)" ((Traces).Count -eq $n0) "$((Traces).Count - $n0) tệp mới"
   Stop-Dw
 }
+# 4. Bản mới: công tắc trong Cài đặt, không cần biến, không cần mở lại. Bấm nút trên trang Cài đặt.
+$exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
+$out = Join-Path $work "moi"; New-Item -ItemType Directory -Force $out | Out-Null
+$env:DESKWAY_PROFILE = Join-Path $work "moi-profile"; $prof = $env:DESKWAY_PROFILE
+$env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "1500"; $env:DESKWAY_SELFTEST_URLS = "deskway://settings"
+function Cmd($line) { Add-Content -Path (Join-Path $out "cmds.jsonl") -Value $line -Encoding utf8; Start-Sleep -Milliseconds 500 }
+Stop-Dw; $n0 = (Traces).Count
+$p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt"); Start-Sleep 18
+Check "bản mới: chưa bấm thì không ghi" ((Traces).Count -eq $n0) ""
+Cmd 'page:document.querySelector("[data-open=\"trace_input_start\"]").click()'; Start-Sleep 3
+Check "bản mới: bấm Ghi 3 phút trong Cài đặt thì có tệp ngay" ((Traces).Count -gt $n0) "$((Traces | Select-Object -Last 1).Name)"
+Cmd 'page:document.title="nut:"+[...document.querySelectorAll("[data-open^=\"trace_input\"]")].map(b=>b.dataset.open).join(",")'; Start-Sleep 2
+Cmd "probe"; Start-Sleep 2
+$st = Get-Content (Join-Path $out "state.json") -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json
+$title = ($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.title } | Where-Object { $_ -like "nut:*" } | Select-Object -First 1)
+Check "bản mới: trang Cài đặt hiện nút Dừng và Mở thư mục" ("$title" -like "*trace_input_stop*" -and "$title" -like "*trace_input_reveal*") "$title"
+Wheel $p; Start-Sleep 2
+Cmd 'page:document.querySelector("[data-open=\"trace_input_stop\"]").click()'; Start-Sleep 2
+$f = (Traces | Sort-Object LastWriteTime | Select-Object -Last 1)
+if ($f) {
+  $txt = Get-Content $f.FullName -Raw
+  Check "bản mới: dòng đầu ghi đúng số bản và nguồn bật" ($txt -match "# Deskway 0\.2\.\d+ trace input; bat tu: cai dat") (($txt -split "`n")[0])
+  Check "bản mới: có ghi bước cuộn" ($txt -match "WM_MOUSEWHEEL") "$(([regex]::Matches($txt, 'WM_MOUSEWHEEL')).Count) dòng"
+  Check "bản mới: bấm Dừng thì ghi dòng dừng" ($txt -match "# dung:") ""
+  $n1 = $txt.Length; Wheel $p; Start-Sleep 2
+  Check "bản mới: sau khi dừng không ghi thêm" ((Get-Content $f.FullName -Raw).Length -eq $n1) ""
+}
+Check "bản mới: Deskway còn chạy" (@(Get-Process Deskway -ErrorAction SilentlyContinue).Count -gt 0) ""
+Stop-Dw
 "TRACE tổng: $script:bad sai"
 if ($script:bad -gt 0) { exit 1 }
 exit 0

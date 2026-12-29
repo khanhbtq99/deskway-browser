@@ -25,6 +25,7 @@ mod imp {
         hooks: Vec<isize>,
         timer: usize,
         done: bool,
+        path: std::path::PathBuf,
     }
 
     static TRACE: Mutex<Option<Trace>> = Mutex::new(None);
@@ -171,12 +172,19 @@ mod imp {
             }
         }
         t.last_tick = Some(now);
+        if !t.done && t.start.elapsed().as_secs() >= LIMIT_SECS {
+            let _ = t.out.write_all(b"# dung: het 3 phut\n");
+            t.done = true;
+        }
         let _ = t.out.flush();
         if t.done {
             for h in t.hooks.drain(..) {
                 UnhookWindowsHookEx(h as HHOOK);
             }
-            KillTimer(std::ptr::null_mut(), t.timer);
+            if t.timer != 0 {
+                KillTimer(std::ptr::null_mut(), t.timer);
+                t.timer = 0;
+            }
         }
     }
 
@@ -203,18 +211,30 @@ mod imp {
         }
     }
 
+    /// Lúc mở Deskway: bật khi có biến DESKWAY_TRACE_INPUT=1.
     pub fn start(dir: &std::path::Path) {
         if std::env::var("DESKWAY_TRACE_INPUT").map(|v| v.trim() != "1").unwrap_or(true) {
             return;
         }
+        match begin(dir, "bien moi truong") {
+            Ok(p) => eprintln!("[deskway-trace] {}", p.display()),
+            Err(e) => eprintln!("[deskway-trace] loi {e}"),
+        }
+    }
+
+    /// Bắt đầu ghi ngay (gọi trên luồng giao diện, vì móc tin chỉ bắt tin của luồng gọi). Đang ghi thì
+    /// dừng lần cũ và mở tệp mới. Trả về tệp đang ghi, hoặc lý do không ghi được.
+    pub fn begin(dir: &std::path::Path, why: &str) -> Result<std::path::PathBuf, String> {
+        stop();
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("trace-input-{stamp}.txt"));
-        let Ok(f) = std::fs::File::create(&path) else { return };
-        let mut t = Trace { out: std::io::BufWriter::new(f), start: Instant::now(), bytes: 0, classes: HashMap::new(), last_tick: None, hooks: Vec::new(), timer: 0, done: false };
+        let f = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+        let mut t = Trace { out: std::io::BufWriter::new(f), start: Instant::now(), bytes: 0, classes: HashMap::new(), last_tick: None, hooks: Vec::new(), timer: 0, done: false, path: path.clone() };
         let flags = std::env::var("DESKWAY_CHROMIUM_FLAGS").unwrap_or_default();
         // Chỉ ghi tên cờ, không ghi giá trị dài.
         let flags: Vec<&str> = flags.split_whitespace().map(|f| f.split('=').next().unwrap_or(f)).collect();
-        write_line(&mut t, &format!("# Deskway {} trace input; co: {}", env!("CARGO_PKG_VERSION"), flags.join(" ")));
+        write_line(&mut t, &format!("# Deskway {} trace input; bat tu: {why}; co: {}", crate::update::VERSION, flags.join(" ")));
         write_line(&mut t, "# cot: ms tu luc bat | post (qua hang doi) hay send (goi thang) | tin | cua so | lop | chi tiet");
         unsafe {
             let tid = GetCurrentThreadId();
@@ -229,8 +249,42 @@ mod imp {
         }
         let n = t.hooks.len();
         write_line(&mut t, &format!("# hook: {n} / 2"));
-        *TRACE.lock().unwrap() = Some(t);
-        eprintln!("[deskway-trace] {}", path.display());
+        let _ = t.out.flush();
+        if n == 0 {
+            unsafe { KillTimer(std::ptr::null_mut(), t.timer) };
+            return Err("Windows không cho móc tin".into());
+        }
+        *TRACE.lock().map_err(|_| "khoá hỏng".to_string())? = Some(t);
+        Ok(path)
+    }
+
+    /// Dừng ghi (nếu đang ghi), gỡ móc tin và ghi hết ra tệp.
+    pub fn stop() {
+        let Ok(mut g) = TRACE.lock() else { return };
+        if let Some(t) = g.as_mut() {
+            if !t.done {
+                let _ = t.out.write_all(b"# dung: nguoi dung bam dung hoac bat lai\n");
+            }
+            t.done = true;
+            let _ = t.out.flush();
+            unsafe {
+                for h in t.hooks.drain(..) {
+                    UnhookWindowsHookEx(h as HHOOK);
+                }
+                if t.timer != 0 {
+                    KillTimer(std::ptr::null_mut(), t.timer);
+                    t.timer = 0;
+                }
+            }
+        }
+    }
+
+    /// Tệp của lần ghi gần nhất, đang ghi hay không, và còn bao nhiêu giây.
+    pub fn status() -> Option<(std::path::PathBuf, bool, u64)> {
+        let g = TRACE.lock().ok()?;
+        let t = g.as_ref()?;
+        let left = LIMIT_SECS.saturating_sub(t.start.elapsed().as_secs());
+        Some((t.path.clone(), !t.done && left > 0, left))
     }
 
     pub fn on() -> bool {
@@ -239,11 +293,21 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{on, snapshot, start};
+pub use imp::{begin, on, snapshot, start, status, stop};
 
 #[cfg(not(windows))]
 pub fn start(_dir: &std::path::Path) {}
 #[cfg(not(windows))]
 pub fn on() -> bool {
     false
+}
+#[cfg(not(windows))]
+pub fn begin(_dir: &std::path::Path, _why: &str) -> Result<std::path::PathBuf, String> {
+    Err("chỉ có trên Windows".into())
+}
+#[cfg(not(windows))]
+pub fn stop() {}
+#[cfg(not(windows))]
+pub fn status() -> Option<(std::path::PathBuf, bool, u64)> {
+    None
 }

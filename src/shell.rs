@@ -6443,6 +6443,34 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.schedule_push();
             }
+            Command::TraceInputStart => {
+                match crate::trace_input::begin(&profile(), "cai dat") {
+                    Ok(path) => {
+                        self.trace_tree("bat");
+                        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                            eprintln!("[deskway-trace] {}", path.display());
+                        }
+                        self.ui_call(&format!("__dw.toast&&__dw.toast({})", serde_json::to_string(tr("Đang ghi trong 3 phút. Cuộn trackpad như lúc bị lỗi, xong thì bấm Mở thư mục")).unwrap_or_default()));
+                        // Hết giờ thì báo lại trang Cài đặt.
+                        crate::tasks::post_ui_delayed(181_000, || defer(|sh| sh.schedule_push()));
+                    }
+                    Err(e) => {
+                        eprintln!("[deskway-trace] loi {e}");
+                        self.ui_call(&format!("__dw.toast&&__dw.toast({})", serde_json::to_string(&trf("Không ghi được tệp: {reason}", &[("reason", &e)])).unwrap_or_default()));
+                    }
+                }
+                self.schedule_push();
+            }
+            Command::TraceInputStop => {
+                crate::trace_input::stop();
+                self.schedule_push();
+            }
+            Command::TraceInputReveal => {
+                match crate::trace_input::status() {
+                    Some((path, _, _)) if path.exists() => Self::reveal(&path.to_string_lossy(), true),
+                    _ => Self::reveal(&profile().to_string_lossy(), false),
+                }
+            }
             Command::PanelRemove { index } => {
                 if index < self.settings.panels.len() {
                     let was_open = self.panel_open == Some(index);
@@ -6905,6 +6933,10 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         };
         let mut v = protocol::snapshot(&self.session, &x);
         v["update"]["store"] = serde_json::json!(crate::store::packaged());
+        v["trace"] = crate::trace_input::status().map(|(p, on, left)| serde_json::json!({
+            "on": on, "left": left, "exists": p.exists(),
+            "file": p.file_name().map(|f| f.to_string_lossy().to_string()),
+        })).unwrap_or(serde_json::Value::Null);
         if crate::i18n::english() {
             if let Some(shortcuts) = v["shortcuts"].as_array_mut() {
                 for shortcut in shortcuts {

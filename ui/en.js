@@ -736,6 +736,13 @@ window.deskwayEnglish = {
   "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",
   "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder.",
   "Tải mô hình": "Download model",
+  "Đang ghi, còn {s} giây. Cuộn trackpad như lúc bị lỗi, rồi bấm Dừng hoặc đợi hết giờ": "Recording, {s} seconds left. Scroll with the trackpad the way it fails, then press Stop or wait",
+  "Đã ghi xong tệp {file}. Bấm Mở thư mục rồi gửi tệp này": "Saved {file}. Press Open folder and send this file",
+  "Không thấy tệp {file} trong thư mục hồ sơ": "{file} is not in the profile folder",
+  "Ghi cách Windows gửi thao tác chuột, bánh xe và trackpad trong 3 phút để tìm lỗi cuộn. Không ghi địa chỉ trang, tiêu đề hay phím gõ": "Records how Windows delivers mouse, wheel and trackpad input for 3 minutes to find scrolling bugs. No page addresses, titles or keystrokes",
+  "Dừng": "Stop",
+  "Ghi 3 phút": "Record 3 minutes",
+  "Ghi lỗi cuộn trackpad": "Record trackpad scrolling",
   "Cả Deskway (giao diện, đồ hoạ, mạng và mọi tab): {mb} MB, gần với số Task Manager hiện.": "All of Deskway (interface, graphics, network and every tab): {mb} MB, close to what Task Manager shows.",
   "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space."
 };

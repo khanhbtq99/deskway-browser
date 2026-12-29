@@ -223,6 +223,8 @@ fn english_text(key: &str) -> &str {
         "Không ghi được vào thư mục này. Hãy chọn thư mục khác." => "Cannot write to this folder. Choose another folder.",
         "Chọn thư mục tải xuống" => "Choose download folder",
         "Đã lưu ảnh: {name}" => "Saved screenshot: {name}",
+        "Đang ghi trong 3 phút. Cuộn trackpad như lúc bị lỗi, xong thì bấm Mở thư mục" => "Recording for 3 minutes. Scroll with the trackpad the way it fails, then press Open folder",
+        "Không ghi được tệp: {reason}" => "Couldn't write the file: {reason}",
         _ => key,
     }
 }

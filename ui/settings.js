@@ -45,7 +45,7 @@ const SECTIONS = [
 ];
 
 window.__dw = new Proxy({
-  update(state) { S = state; render(); },
+  update(state) { S = state; traceAt = Date.now(); render(); },
   extensions(list) { ext = list; render(); },
   importers(list) { imp.sources = list; imp.scanned = true; render(); },
   imported(r) { imp.busy = null; imp.result = r; render(); },
@@ -77,6 +77,26 @@ function lookRow() {
       <span class="lp" aria-hidden="true"><span class="ls"><i class="b"></i><i class="h"></i><i class="t on"></i><i class="t"></i><i class="t z"></i><i class="r"></i></span><span class="lw"></span></span>
       <b>${name}</b><small>${T(help)}</small></button>`).join("")}</div></div>`;
 }
+
+// Chẩn đoán cuộn và trackpad: ghi tin chuột của Windows trong 3 phút, không cần mở lại Deskway.
+let traceAt = 0;
+function traceRow() {
+  const t = S.trace;
+  const left = t && t.on ? Math.max(0, t.left - Math.round((Date.now() - traceAt) / 1000)) : 0;
+  const desc = t && t.on
+    ? T("Đang ghi, còn {s} giây. Cuộn trackpad như lúc bị lỗi, rồi bấm Dừng hoặc đợi hết giờ", { s: left })
+    : t && t.exists
+      ? T("Đã ghi xong tệp {file}. Bấm Mở thư mục rồi gửi tệp này", { file: esc(t.file || "") })
+      : t && t.file
+        ? T("Không thấy tệp {file} trong thư mục hồ sơ", { file: esc(t.file) })
+        : T("Ghi cách Windows gửi thao tác chuột, bánh xe và trackpad trong 3 phút để tìm lỗi cuộn. Không ghi địa chỉ trang, tiêu đề hay phím gõ");
+  const btns = (t && t.on
+    ? `<button class="btn" data-open="trace_input_stop">${T("Dừng")}</button>`
+    : `<button class="btn primary" data-open="trace_input_start">${T("Ghi 3 phút")}</button>`)
+    + (t && t.file ? ` <button class="btn" data-open="trace_input_reveal">${T("Mở thư mục")}</button>` : "");
+  return row(T("Ghi lỗi cuộn trackpad"), desc, btns);
+}
+setInterval(() => { if (S && S.trace && S.trace.on && document.visibilityState === "visible") render(); }, 1000);
 
 function rows() {
   const st = S.settings;
@@ -247,7 +267,8 @@ function update() {
     ${row(T("Tự tải bản mới"), auto ? T("Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway") : broken ? T("Không dùng được ở bản này") : T("Đang tắt"), swHtml)}
     ${chan}
     ${u.status === "ready" && u.notes ? row(T("Có gì mới"), esc(u.notes), "") : ""}
-  </div>`);
+  </div>
+  <div class="card">${traceRow()}</div>`);
 }
 
 let capKey = null;
