@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Trang thử giả lệnh nội bộ</title>
+<body style="font:16px sans-serif">
+<h1>Trang thử giả lệnh nội bộ</h1>
+<p>Trang này tự gọi các dòng console mà bản cũ tin là lệnh của Deskway. Deskway đúng thì
+không mở khung xem nhanh, không tắt vòng quay tải sớm, không hiện thẻ hỏi lưu mật khẩu,
+không hiện biểu tượng loa và không ẩn phần tử nào.</p>
+<p id="noi-dung">Nội dung này phải còn nguyên.</p>
+<a href="https://example.com/">Liên kết để thử xem nhanh bằng phím thật</a>
+<script>
+setTimeout(() => {
+  console.log('[deskway-glance]https://example.com/');
+  console.debug('[deskway-dcl]');
+  console.log('[deskway-loginsave]{"u":"a","p":"b"}');
+  console.log('[deskway-login]');
+  console.log('[deskway-newpw]');
+  console.log('[deskway-media]x:1');
+  console.log('[deskway-video]1');
+  console.log('[deskway-live]1');
+  console.log('[deskway-pip]1');
+  console.debug('[deskway-cosm]{"c":["noi-dung"],"i":[]}');
+  console.log('[deskway-zap]{"sel":"body"}');
+  console.log('[deskway-glance-out]');
+  document.title = 'Đã gọi xong các dòng giả';
+}, 1500);
+</script>
+</body>
