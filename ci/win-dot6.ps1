@@ -36,6 +36,20 @@ public static class Q {
     }, IntPtr.Zero);
     return found;
   }
+  // Mọi cửa sổ đang hiện của các tiến trình (lớp và cỡ), để xem khi không thấy hộp thoại.
+  public static string[] Windows(uint[] pids) {
+    var l = new List<string>();
+    EnumWindows((h, x) => {
+      if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, pid) < 0) return true;
+      var sb = new StringBuilder(64); GetClassName(h, sb, 64);
+      RECT r; GetWindowRect(h, out r);
+      l.Add(sb.ToString() + " " + (r.R - r.L) + "x" + (r.B - r.T));
+      return true;
+    }, IntPtr.Zero);
+    return l.ToArray();
+  }
   // Các cửa sổ chính (lớp của CEF Views) của Deskway đang hiện.
   public static IntPtr[] TopWindows(uint[] pids) {
     var l = new List<IntPtr>();
@@ -106,10 +120,10 @@ function Kill-Dw { Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Proc
 function Split2($a, $b) { Cmd ('{"cmd":"unsplit"}'); Cmd ('{"cmd":"activate","tab":' + $a + '}'); Cmd ('{"cmd":"split","tab":' + $b + '}'); Start-Sleep 2; [Q]::SetForegroundWindow($h) | Out-Null; Park; Start-Sleep 1 }
 # Đưa chuột lên dải trên cùng của trang thứ i, đợi cụm nút hiện, trả về cụm nút.
 function HoverPane($i) {
-  $st = Probe; $tg = @($st.pane.targets)
+  $st = Probe; $tg = @($st.test.pane.targets)
   if ($tg.Count -le $i) { return $null }
   $a = $tg[$i].at; if (-not $a) { return $null }; MoveTo ($a[0] + $a[2] / 2) ($a[1] + $a[3] / 2); Start-Sleep -Milliseconds 400
-  $st = Probe; if ($st.pane.bar -and $st.pane.bar.tab -eq $tg[$i].tab) { return $st.pane.bar }; $null
+  $st = Probe; if ($st.test.pane.bar -and $st.test.pane.bar.tab -eq $tg[$i].tab) { return $st.test.pane.bar }; $null
 }
 function ClickButton($bar, $n) { $b = @($bar.buttons)[$n]; if (-not $b) { "  (không có nút $n)"; return }; ClickAt ($b[0] + $b[2] / 2) ($b[1] + $b[3] / 2); Start-Sleep 1 }
 
@@ -127,16 +141,16 @@ foreach ($look in @("frost", "calm")) {
   Split2 $t1 $t2
   $st = Probe
   Check "$look chia đôi" (@($st.split).Count -eq 2) "split=$($st.split -join ',')"
-  Check "$look hai trang có chỗ đặt nút" (@($st.pane.targets).Count -eq 2) "$(@($st.pane.targets).Count)"
-  "  vùng trang $($st.active_view -join ','); chỗ nút: $(($st.pane.targets | ForEach-Object { "$($_.tab)@$($_.at -join ',')" }) -join ' ')"
+  Check "$look hai trang có chỗ đặt nút" (@($st.test.pane.targets).Count -eq 2) "$(@($st.test.pane.targets).Count)"
+  "  vùng trang $($st.active_view -join ','); chỗ nút: $(($st.test.pane.targets | ForEach-Object { "$($_.tab)@$($_.at -join ',')" }) -join ' ')"
   "  cửa sổ con đang hiện: $(($st.pops | Where-Object { $_.visible } | ForEach-Object { "$($_.name)@$($_.rect -join ',')" }) -join ' ')"
-  "  trình duyệt sống: $($st.live -join ','); cửa sổ đang hoạt động: $([Q]::GetForegroundWindow() -eq $h)"
-  Check "$look chưa rê chuột thì không hiện nút" (-not $st.pane.bar) ""
+  "  trình duyệt sống: $($st.test.live -join ','); cửa sổ đang hoạt động: $([Q]::GetForegroundWindow() -eq $h)"
+  Check "$look chưa rê chuột thì không hiện nút" (-not $st.test.pane.bar) ""
   $bar = HoverPane 1
   Check "$look rê lên trang thứ hai thì hiện nút" ($bar -ne $null) ""
   Check "$look số nút" ($bar -and @($bar.buttons).Count -eq $want) "$(if ($bar) { @($bar.buttons).Count })"
   Park; Start-Sleep 1
-  Check "$look đưa chuột đi thì nút ẩn" (-not (Probe).pane.bar) ""
+  Check "$look đưa chuột đi thì nút ẩn" (-not (Probe).test.pane.bar) ""
   if ($look -eq "calm") {
     $before = @((Probe).split)
     $bar = HoverPane 0; if ($bar) { ClickButton $bar 0 }
@@ -165,13 +179,13 @@ foreach ($look in @("frost", "calm")) {
   Split2 $t1 $t2; PageClick; Park
   Key 0x75
   $st = Probe
-  Check "$look F6 vào cụm nút" ($st.pane.keyboard -ne $null -and $st.pane.bar -ne $null) "kb=$($st.pane.keyboard -join ',')"
-  $k0 = "$($st.pane.keyboard -join ',')"
+  Check "$look F6 vào cụm nút" ($st.test.pane.keyboard -ne $null -and $st.test.pane.bar -ne $null) "kb=$($st.test.pane.keyboard -join ',')"
+  $k0 = "$($st.test.pane.keyboard -join ',')"
   Key 0x09
-  $k1 = "$((Probe).pane.keyboard -join ',')"
+  $k1 = "$((Probe).test.pane.keyboard -join ',')"
   Check "$look Tab sang nút khác" ($k1 -and $k1 -ne $k0) "$k0 -> $k1"
   Key 0x1B
-  Check "$look Esc thoát" (-not (Probe).pane.keyboard) ""
+  Check "$look Esc thoát" (-not (Probe).test.pane.keyboard) ""
   Check "$look Esc không bỏ chia" (@((Probe).split).Count -eq 2) ""
   PageClick; Park; Key 0x75
   if ($look -eq "calm") { Key 0x09 }  # nút thứ hai của Calm là thu về
@@ -201,11 +215,13 @@ Cmd 'page:document.getElementById("short").click()'; Start-Sleep 5
 Check "tải vào thư mục mặc định" (Test-Path (Join-Path $dlA "ngan.txt")) "$((Get-ChildItem $dlA).Name -join ', ')"
 Cmd 'page:document.getElementById("long").click()'; Start-Sleep 5
 $long = Get-ChildItem $dlA | Where-Object { $_.Name -like "t*i-li*" } | Select-Object -First 1
+"  tệp trong thư mục tải: $((Get-ChildItem $dlA | ForEach-Object { "$($_.Name.Length):$($_.Name.Substring(0, [math]::Min(30, $_.Name.Length))) " }) -join ' | ')"
 Check "tên quá dài được cắt, còn đuôi .txt" ($long -and $long.Name.Length -le 150 -and $long.Name.EndsWith(".txt")) "$(if ($long) { "$($long.Name.Length) ký tự: $($long.Name.Substring(0, [math]::Min(40, $long.Name.Length)))…" } else { 'không có tệp' })"
 Cmd '{"cmd":"settings","patch":{"download_ask":true}}'; Start-Sleep 2
 Cmd 'page:document.getElementById("short").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 Check "hỏi mỗi lần: hiện hộp Lưu thành" ($dlg -ne [IntPtr]::Zero) ""
+if ($dlg -eq [IntPtr]::Zero) { "  cửa sổ của Deskway: " + ([Q]::Windows((Pids)) -join " | "); "  tải: " + ((Probe).dl | ConvertTo-Json -Compress -Depth 3) }
 if ($dlg -ne [IntPtr]::Zero) {
   [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait("^a"); Start-Sleep -Milliseconds 300
@@ -245,12 +261,12 @@ Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
 $np = @($st.settings.panels).Count
 if ($np -ge 2) {
   Cmd '{"cmd":"panel","index":1}'; Start-Sleep 8
-  $st = Probe; $open0 = $st.panel_open
+  $st = Probe; $open0 = $st.test.panel_open
   Cmd '{"cmd":"panel_remove","index":0}'; Start-Sleep 3
   $st = Probe
-  Check "bỏ bảng web khác: bảng đang mở vẫn mở" ($open0 -eq 1 -and $st.panel_open -eq 0 -and (@($st.panels_live) -contains 0)) "trước $open0, sau $($st.panel_open), còn $($st.panels_live -join ',')"
+  Check "bỏ bảng web khác: bảng đang mở vẫn mở" ($open0 -eq 1 -and $st.test.panel_open -eq 0 -and (@($st.test.panels_live) -contains 0)) "trước $open0, sau $($st.test.panel_open), còn $($st.test.panels_live -join ',')"
   Check "bỏ bảng web: bớt đúng một bảng" (@($st.settings.panels).Count -eq $np - 1) "$np -> $(@($st.settings.panels).Count)"
-  Cmd ('{"cmd":"panel","index":' + $st.panel_open + '}'); Start-Sleep 1
+  Cmd ('{"cmd":"panel","index":' + $st.test.panel_open + '}'); Start-Sleep 1
 } else { "Chỉ có $np bảng web, bỏ qua phần bảng" }
 Cmd ('{"cmd":"group","tabs":[' + $ids[0] + ',' + $ids[1] + '],"name":"Cha"}'); Start-Sleep 1
 Cmd ('{"cmd":"group","tabs":[' + $ids[2] + '],"name":"Con"}'); Start-Sleep 1
@@ -280,7 +296,7 @@ $h1 = $h
 BarTry "cửa sổ 1"
 Key 0x4E -ctrl; Start-Sleep 6
 $wins = [Q]::TopWindows((Pids)); $h2 = $wins | Where-Object { $_ -ne $h1 } | Select-Object -First 1
-Check "Ctrl+N mở cửa sổ thứ hai" ($h2 -ne $null -and (Probe).windows -ge 2) "$(@($wins).Count) cửa sổ"
+Check "Ctrl+N mở cửa sổ thứ hai" ($h2 -ne $null -and (Probe).test.windows -ge 2) "$(@($wins).Count) cửa sổ"
 if ($h2) {
   $h = $h2; [Q]::MoveWindow($h, 80, 60, 1400, 800, $true) | Out-Null
   BarTry "cửa sổ 2"
@@ -299,7 +315,7 @@ $st = Probe; $en = IdOf $st "*en.html"
 Cmd ('{"cmd":"activate","tab":' + $en + '}'); Start-Sleep 3
 $r0 = RamMb; "DOT6 RAM trước khi dịch: $r0 MB (cả Deskway, Windows đo)"
 Cmd "translate"
-$ph = $null; for ($i = 0; $i -lt 30; $i++) { Start-Sleep 1; $ph = (Probe).translation.phase; if ($ph -eq "Consent" -or $ph -eq "Ready" -or $ph -eq "Translating") { break } }
+$ph = $null; for ($i = 0; $i -lt 30; $i++) { Start-Sleep 1; $ph = (Probe).test.translation.phase; if ($ph -eq "Consent" -or $ph -eq "Ready" -or $ph -eq "Translating") { break } }
 Check "dịch: hỏi tải mô hình" ($ph -eq "Consent") "bước $ph"
 if ($ph -eq "Consent") {
   $c = $null
@@ -318,8 +334,9 @@ for ($i = 0; $i -lt 90 -and -not $done; $i++) {
 }
 Check "trang được dịch tại chỗ (không mở tab mới)" ($done) "$t"
 Check "không mở tab mới" (@(Tabs (Probe)).Count -eq 2) "$(@(Tabs (Probe)).Count) tab"
+"  các tab: " + ((Tabs (Probe) | ForEach-Object { $_.url }) -join " | ")
 "DOT6 RAM khi dịch: cao nhất $peak MB"
-$gone = $false; for ($i = 0; $i -lt 60 -and -not $gone; $i++) { Start-Sleep 2; $gone = -not (Probe).translation.host }
+$gone = $false; for ($i = 0; $i -lt 60 -and -not $gone; $i++) { Start-Sleep 2; $gone = -not (Probe).test.translation.host }
 Start-Sleep 10; $r1 = RamMb
 Check "dịch xong: tắt trình duyệt ẩn của bộ dịch" ($gone) ""
 "DOT6 RAM sau khi dịch: $r1 MB (trước $r0, cao nhất $peak)"

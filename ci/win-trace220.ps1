@@ -82,6 +82,8 @@ $st = Get-Content (Join-Path $out "state.json") -Raw -Encoding utf8 -ErrorAction
 $title = ($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.title } | Where-Object { $_ -like "nut:*" } | Select-Object -First 1)
 Check "bản mới: trang Cài đặt hiện nút Dừng và Mở thư mục" ("$title" -like "*trace_input_stop*" -and "$title" -like "*trace_input_reveal*") "$title"
 Wheel $p; Start-Sleep 2
+# Để yên 10 giây, chuột trên trang, rồi một lượt bánh xe nữa.
+Start-Sleep 10; Wheel $p; Start-Sleep 2
 Cmd 'page:document.querySelector("[data-open=\"trace_input_stop\"]").click()'; Start-Sleep 2
 $f = (Traces | Sort-Object LastWriteTime | Select-Object -Last 1)
 if ($f) {
@@ -89,6 +91,13 @@ if ($f) {
   Check "bản mới: dòng đầu ghi đúng số bản và nguồn bật" ($txt -match "# Deskway 0\.2\.\d+ trace input; bat tu: cai dat") (($txt -split "`n")[0])
   Check "bản mới: có ghi bước cuộn" ($txt -match "WM_MOUSEWHEEL") "$(([regex]::Matches($txt, 'WM_MOUSEWHEEL')).Count) dòng"
   Check "bản mới: bấm Dừng thì ghi dòng dừng" ($txt -match "# dung:") ""
+  # Cho việc tìm lỗi cuộn: lớp cửa sổ nhận bánh xe, và lúc để yên có gì đổi chỗ hay đổi cỡ trang không
+  # (đổi cỡ cửa sổ trang làm Windows dừng cử chỉ trackpad đang chạy).
+  $lines = $txt -split "`n"
+  "  bánh xe theo lớp cửa sổ: " + (($lines | Where-Object { $_ -match "WM_MOUSEWHEEL" } | ForEach-Object { ($_ -split "`t")[4] } | Group-Object | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ", ")
+  "  đổi cỡ/chỗ theo lớp: " + (($lines | Where-Object { $_ -match "WM_SIZE|WM_WINDOWPOSCHANGED" } | ForEach-Object { ($_ -split "`t")[4] } | Group-Object | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ", ")
+  "  dòng của Deskway: " + (($lines | Where-Object { $_ -match "`tapp`t" } | ForEach-Object { ($_ -split "`t")[2] } | Group-Object | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ", ")
+  $lines | Where-Object { $_ -match "^#|tree" } | Select-Object -First 30 | ForEach-Object { "  | $_" }
   $n1 = $txt.Length; Wheel $p; Start-Sleep 2
   Check "bản mới: sau khi dừng không ghi thêm" ((Get-Content $f.FullName -Raw).Length -eq $n1) ""
 }

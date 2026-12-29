@@ -34,6 +34,7 @@ mod imp {
 
     fn name(msg: u32) -> Option<&'static str> {
         Some(match msg {
+            0x0005 => "WM_SIZE",
             0x0006 => "WM_ACTIVATE",
             0x0007 => "WM_SETFOCUS",
             0x0008 => "WM_KILLFOCUS",
@@ -279,6 +280,15 @@ mod imp {
         }
     }
 
+    /// Một dòng từ phía Deskway (đặt lại chỗ trang, gắn trang vào khung...), để đặt cạnh tin của Windows.
+    pub fn note(line: &str) {
+        let Ok(mut g) = TRACE.try_lock() else { return };
+        let Some(t) = g.as_mut() else { return };
+        if !t.done {
+            write_line(t, &format!("app\t{line}"));
+        }
+    }
+
     /// Tệp của lần ghi gần nhất, đang ghi hay không, và còn bao nhiêu giây.
     pub fn status() -> Option<(std::path::PathBuf, bool, u64)> {
         let g = TRACE.lock().ok()?;
@@ -293,7 +303,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{begin, on, snapshot, start, status, stop};
+pub use imp::{begin, note, on, snapshot, start, status, stop};
 
 #[cfg(not(windows))]
 pub fn start(_dir: &std::path::Path) {}
@@ -311,3 +321,5 @@ pub fn stop() {}
 pub fn status() -> Option<(std::path::PathBuf, bool, u64)> {
     None
 }
+#[cfg(not(windows))]
+pub fn note(_line: &str) {}

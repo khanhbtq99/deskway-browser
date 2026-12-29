@@ -2530,6 +2530,7 @@ impl Shell {
             if let Some(ct) = &self.content {
                 v.set_visible(0);
                 ct.add_child_view(Some(&mut v));
+                crate::trace_input::note("gan trang vao khung");
                 if let Some(l) = &self.content_layout {
                     l.set_flex_for_view(Some(&mut v), 1);
                 }
@@ -2577,6 +2578,9 @@ impl Shell {
                 let v = View::from(view);
                 let cur = v.bounds();
                 if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
+                    if crate::trace_input::on() {
+                        crate::trace_input::note(&format!("dat cho trang tab={t} {},{} {}x{} -> {},{} {}x{}", cur.x, cur.y, cur.width, cur.height, r.x, r.y, r.width, r.height));
+                    }
                     v.set_bounds(Some(r));
                 }
             }
@@ -3009,6 +3013,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             let mut v = View::from(&view);
             v.set_visible(0);
             ct.add_child_view(Some(&mut v));
+            crate::trace_input::note("gan trang vao khung");
             if let Some(l) = &self.content_layout {
                 l.set_flex_for_view(Some(&mut v), 1);
             }
@@ -3261,6 +3266,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     fn show_active(&mut self) {
         if crate::trace_input::on() {
+            crate::trace_input::note(&format!("hien tab {:?}", self.session.active_tab()));
             // Chẩn đoán cuộn: ghi cây cửa sổ con sau khi đổi tab (đợi bố cục xong).
             crate::tasks::post_ui_delayed(400, || defer(|sh| sh.trace_tree("doi tab")));
         }
@@ -3313,6 +3319,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                         unparent(&view);
                         let mut v = View::from(&view);
                         ct.add_child_view(Some(&mut v));
+                        crate::trace_input::note("gan trang vao khung");
                         if let Some(l) = &self.content_layout {
                             l.set_flex_for_view(Some(&mut v), 1);
                         }
