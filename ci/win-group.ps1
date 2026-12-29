@@ -30,6 +30,7 @@ switch ($Group) {
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
   "kiem3"     { ./ci/win-kiem3.ps1 -Dir $Dir }
   "dot6"      { ./ci/win-dot6.ps1 -Dir $Dir }
+  "trace220"  { ./ci/win-trace220.ps1 }
   "path"      { ./ci/win-path.ps1 -Dir $Dir }
   "tabclick"  { ./ci/win-tabclick.ps1 -Dir $Dir }
   "wake"      { ./ci/win-wake.ps1 -Dir $Dir }

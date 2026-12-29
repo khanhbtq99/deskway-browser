@@ -108,10 +108,10 @@ function Split2($a, $b) { Cmd ('{"cmd":"unsplit"}'); Cmd ('{"cmd":"activate","ta
 function HoverPane($i) {
   $st = Probe; $tg = @($st.pane.targets)
   if ($tg.Count -le $i) { return $null }
-  $a = $tg[$i].at; MoveTo ($a[0] + $a[2] / 2) ($a[1] + $a[3] / 2); Start-Sleep -Milliseconds 400
+  $a = $tg[$i].at; if (-not $a) { return $null }; MoveTo ($a[0] + $a[2] / 2) ($a[1] + $a[3] / 2); Start-Sleep -Milliseconds 400
   $st = Probe; if ($st.pane.bar -and $st.pane.bar.tab -eq $tg[$i].tab) { return $st.pane.bar }; $null
 }
-function ClickButton($bar, $n) { $b = $bar.buttons[$n]; ClickAt ($b[0] + $b[2] / 2) ($b[1] + $b[3] / 2); Start-Sleep 1 }
+function ClickButton($bar, $n) { $b = @($bar.buttons)[$n]; if (-not $b) { "  (không có nút $n)"; return }; ClickAt ($b[0] + $b[2] / 2) ($b[1] + $b[3] / 2); Start-Sleep 1 }
 
 $out = Join-Path $env:RUNNER_TEMP "dot6"; New-Item -ItemType Directory -Force $out | Out-Null
 Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
@@ -128,6 +128,9 @@ foreach ($look in @("frost", "calm")) {
   $st = Probe
   Check "$look chia đôi" (@($st.split).Count -eq 2) "split=$($st.split -join ',')"
   Check "$look hai trang có chỗ đặt nút" (@($st.pane.targets).Count -eq 2) "$(@($st.pane.targets).Count)"
+  "  vùng trang $($st.active_view -join ','); chỗ nút: $(($st.pane.targets | ForEach-Object { "$($_.tab)@$($_.at -join ',')" }) -join ' ')"
+  "  cửa sổ con đang hiện: $(($st.pops | Where-Object { $_.visible } | ForEach-Object { "$($_.name)@$($_.rect -join ',')" }) -join ' ')"
+  "  trình duyệt sống: $($st.live -join ','); cửa sổ đang hoạt động: $([Q]::GetForegroundWindow() -eq $h)"
   Check "$look chưa rê chuột thì không hiện nút" (-not $st.pane.bar) ""
   $bar = HoverPane 1
   Check "$look rê lên trang thứ hai thì hiện nút" ($bar -ne $null) ""

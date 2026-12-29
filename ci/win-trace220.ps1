@@ -1,0 +1,69 @@
+# Bản 0.2.220 đã đăng: làm đúng các bước gửi cho người dùng (đặt DESKWAY_TRACE_INPUT=1 trong PowerShell rồi mở
+# Deskway từ chính cửa sổ đó) và xem tệp trace-input có ra trong %LOCALAPPDATA%\Deskway không, với bản cài và bản zip.
+# Cũng thử cái bẫy: Deskway đang chạy sẵn thì lần mở có biến không bật ghi.
+$ErrorActionPreference = "Continue"
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class T {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+}
+"@
+$tag = "v0.2.220"
+$prof = Join-Path $env:LOCALAPPDATA "Deskway"
+$work = Join-Path $env:RUNNER_TEMP "trace220"; New-Item -ItemType Directory -Force $work | Out-Null
+Remove-Item Env:DESKWAY_PROFILE, Env:DESKWAY_SELFTEST, Env:DESKWAY_CHROMIUM_FLAGS, Env:DESKWAY_TRACE_INPUT -ErrorAction SilentlyContinue
+$script:bad = 0
+function Check($name, $cond, $info) { if ($cond) { "TRACE OK   $name $info" } else { $script:bad++; "TRACE SAI  $name $info" } }
+function Traces { @(Get-ChildItem $prof -Filter "trace-input-*.txt" -ErrorAction SilentlyContinue) }
+function Stop-Dw { Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+function Wheel($p) {
+  $p.Refresh(); [T]::SetForegroundWindow($p.MainWindowHandle) | Out-Null; [T]::SetCursorPos(900, 500) | Out-Null
+  for ($i = 0; $i -lt 10; $i++) { [T]::mouse_event(0x0800, 0, 0, -120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150 }
+}
+function Try-One($label, $exe) {
+  Stop-Dw; $n0 = (Traces).Count
+  $env:DESKWAY_TRACE_INPUT = "1"; $p = Start-Process -PassThru $exe; Start-Sleep 15
+  $new = @(Traces | Sort-Object LastWriteTime | Select-Object -Last 1)
+  Check "$label`: có tệp ngay khi mở (chưa cuộn)" ((Traces).Count -gt $n0) "$(if ($new) { $new[0].Name })"
+  Wheel $p; Start-Sleep 3
+  Stop-Dw
+  if ((Traces).Count -gt $n0) {
+    $f = (Traces | Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+    $head = Get-Content $f -TotalCount 3; "  " + ($head -join " | ")
+    $wheel = @(Select-String -Path $f -Pattern "WHEEL" -SimpleMatch).Count
+    Check "$label`: dòng đầu ghi bản 0.2.220" ("$head" -like "*0.2.220*") ""
+    Check "$label`: có ghi bước cuộn chuột" ($wheel -gt 0) "$wheel dòng"
+    "  cỡ tệp: $([math]::Round((Get-Item $f).Length / 1KB)) KB"
+  }
+  Remove-Item Env:DESKWAY_TRACE_INPUT
+}
+
+# 1. Bản cài
+$setup = Join-Path $work "setup.exe"
+Invoke-WebRequest "https://github.com/khanhbtq99/deskway-releases/releases/download/$tag/Deskway-Setup.exe" -OutFile $setup
+Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+Stop-Dw
+$inst = Join-Path $env:LOCALAPPDATA "Programs\Deskway\Deskway.exe"
+Check "bản cài nằm ở %LOCALAPPDATA%\Programs\Deskway" (Test-Path $inst) ""
+if (Test-Path $inst) { Try-One "bản cài" $inst }
+
+# 2. Bản zip, giải nén chỗ khác
+$zip = Join-Path $work "dw.zip"
+Invoke-WebRequest "https://github.com/khanhbtq99/deskway-releases/releases/download/$tag/Deskway-windows-x64.zip" -OutFile $zip
+$zdir = Join-Path $work "Tải về\Deskway zip"; Expand-Archive $zip -DestinationPath $zdir -Force
+$zexe = Get-ChildItem $zdir -Recurse -Filter Deskway.exe | Select-Object -First 1
+if ($zexe) { Try-One "bản zip" $zexe.FullName } else { Check "zip có Deskway.exe" $false "" }
+
+# 3. Bẫy: Deskway đang chạy sẵn (mở không có biến), rồi mở lần nữa có biến.
+if (Test-Path $inst) {
+  Stop-Dw; $n0 = (Traces).Count
+  $p = Start-Process -PassThru $inst; Start-Sleep 12
+  $env:DESKWAY_TRACE_INPUT = "1"; Start-Process $inst; Start-Sleep 8; Remove-Item Env:DESKWAY_TRACE_INPUT
+  Check "đang chạy sẵn thì lần mở có biến không tạo tệp (đúng như dự đoán)" ((Traces).Count -eq $n0) "$((Traces).Count - $n0) tệp mới"
+  Stop-Dw
+}
+"TRACE tổng: $script:bad sai"
+if ($script:bad -gt 0) { exit 1 }
+exit 0
