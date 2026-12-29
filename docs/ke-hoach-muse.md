@@ -70,10 +70,34 @@ Lý do chờ: Codex đang dịch toàn bộ `ui/sidebar.js`. Sửa cùng lúc s�
 
 **Xong khi.** Thử bằng Chromium headless với dữ liệu mẫu: mỗi lệnh trên hỏi trước, bấm Huỷ thì không gửi lệnh nào sang Rust.
 
+## Đợt sau 0.2.201 (viết 29/12, theo nhận xét của muse và Codex về 0.2.201)
+
+M1, M2, M3 đã vào 0.2.201. Hai việc mới dưới đây đã được Claude soát với mã `main` (152fba3). Cách làm như trên, mỗi việc một PR vào `fix-update`.
+
+### M4. Báo lỗi thay vì im lặng: danh sách chặn quảng cáo, ảnh chụp màn hình (nhận ngay)
+
+Nhánh `muse/m4-bao-loi`. Tệp được sửa: `src/blocker.rs`, `Shell::on_screenshot` và phần danh sách Tải xuống trong `src/shell.rs`. Thông báo cho người dùng dùng cách sẵn có: Rust gọi `__dw.toast(...)` trên thanh bên (như thông báo file hỏng trong `push_now`). Không sửa `ui/sidebar.*` và `ui/settings.*` (Codex đang sửa).
+
+1. **Danh sách chặn quảng cáo tải hụt mà không ai biết.** Khi có danh sách không tải được hay hỏng, báo một lần bằng toast ngắn, ví dụ "Chưa tải được 2 danh sách chặn quảng cáo, Deskway sẽ thử lại". Thử lại theo lịch sẵn có, không thử dồn dập. Dữ liệu cũ còn dùng được thì vẫn dùng. Không thêm yêu cầu mạng nào khác.
+2. **Ảnh chụp màn hình.** `on_screenshot` chỉ hiện thông báo, không đưa ảnh vào danh sách Tải xuống dù chú thích nói có; khi đang mở bảng web thì chụp hỏng mà không báo gì (muse tái hiện 3 trên 3 lần trên Linux; Claude sẽ kiểm trên Windows). Đưa ảnh đã lưu vào danh sách Tải xuống (mở được, hiện trong thư mục), đặt tên có ngày giờ và tên trang, và khi chụp hỏng thì luôn báo lỗi bằng toast.
+
+**Xong khi.** `cargo test` có bài cho phần đếm danh sách hụt; các lệnh thử chung qua. Ghi trong PR những gì chưa thử trên Windows.
+
+### M5. Bố cục khung và bảng web (nhận sau khi #15 của Codex đã gộp)
+
+Nhánh `muse/m5-khung`. Lý do chờ: #15 (đầu bảng web) sửa cùng phần bảng web trong `src/shell.rs`.
+
+1. **Chia thêm khung thứ 5 phá nhóm 4 khung.** `Command::Split` khi đã có 4 khung rơi vào nhánh dựng lại nhóm 2 khung. Kéo thả đã báo "tối đa 4 trang"; làm `Command::Split` báo giống vậy và giữ nguyên 4 khung.
+2. **Bỏ một bảng web làm đóng mọi bảng đang mở** (`PanelRemove` gọi `close_panels()` cho mọi bảng). Chỉ đóng bảng bị bỏ; bảng khác giữ đăng nhập và trang đang mở. Chỉ số các bảng sau đó dời lên một: sửa cho đúng.
+3. **Đóng đảo cha có đảo con:** câu hỏi đếm 6 tab nhưng chỉ đóng 2 tab của đảo cha. Đếm và đóng cả đảo con, câu hỏi ghi đúng số tab sẽ đóng. Tab đóng vẫn mở lại được bằng Ctrl+Shift+T.
+
+**Xong khi.** Có bài `cargo test` cho phần mô hình (đảo con, chỉ số bảng); các lệnh thử chung qua.
+
 ## Không đụng tới (Codex hoặc Claude đang làm)
 
-- `ui/settings.*`, `ui/safety.js`: Codex sửa công tắc, tìm kiếm trong Cài đặt và xếp lại hai theme. Việc hỏi trước khi xoá một mật khẩu trong Cài đặt cũng là của Codex.
-- `ui/sidebar.*` cho tới khi tiếng Anh phần 3 gộp xong (xem M3).
+- `ui/settings.*`, `ui/safety.js`, `ui/newtab.html`, `ui/library.js`: Codex (K1). Việc hỏi trước khi Bỏ bảng web trong Cài đặt cũng là của Codex.
+- `ui/sidebar.*`: Codex (#17, #18, rồi K2).
+- Phần đánh thức tab ngủ trong `src/shell.rs` (`wake`, `show_active`): Claude.
 - `src/import.rs`, `src/keys.rs`, `src/model.rs`, các lệnh `Command::Import` và `Command::Duplicate` trong `src/shell.rs`: Codex (nhân bản tab tự gom vào đảo cũng là việc của Codex).
 - `ci/*.ps1`, `.github/workflows/`: Claude.
 

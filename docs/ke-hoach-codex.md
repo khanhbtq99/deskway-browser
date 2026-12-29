@@ -53,8 +53,40 @@ Tệp được sửa: `src/model.rs`, `src/import.rs`, `src/keys.rs`, `src/shell
 
 **Xong khi.** `cargo test --release --features dox` qua hết, không còn bài nào bị bỏ qua vì lỗi này.
 
+## Đợt sau 0.2.201 (viết 29/12, theo nhận xét của Codex và muse về 0.2.201)
+
+C1, C2, C3 đã vào 0.2.201. Hai việc mới dưới đây đã được Claude soát lại với mã `main` (152fba3). Mỗi việc một PR vào `fix-update`.
+
+### K1. Cài đặt: giữ chữ đang gõ, bố cục hẹp, tìm không dấu, nhãn công tắc (nhận ngay)
+
+Nhánh `codex/k1-cai-dat`. Tệp được sửa: `ui/settings.js`, `ui/settings.css`, `ui/newtab.html` (chỉ chữ ô tìm), `ui/library.js` (chỉ xác nhận xoá), hàm `Settings::patch` trong `src/settings.rs`. Không đụng `ui/sidebar.*`, `ui/panes.js`, `ui/tab-search.js`, `src/shell.rs`.
+
+1. **Mất chữ đang gõ và mất chỗ đang đứng khi Deskway gửi trạng thái mới.** `render()` thay cả `main.innerHTML`, chỉ giữ nháp CSS; ô thêm bảng web (`#pn-url`) về rỗng, và công tắc không có id nên focus mất sau khi vẽ lại. Giữ chữ, vùng chọn và vị trí cuộn của mọi ô đang sửa, khôi phục focus theo khoá ổn định (`data-sw`, `data-sel`…). Tốt nhất là không vẽ lại cả trang khi phần trạng thái đổi không liên quan tới mục đang mở.
+2. **Bố cục ở bề ngang khoảng 560 đến 800 px** (cửa sổ nhỏ, chia màn hình): cột nhãn bị ép còn 20 đến 42 px, chữ tiếng Anh vỡ giữa từ. Khi phần nội dung hẹp, xếp nhãn và nút thành hai hàng; nhóm nút được xuống dòng. Chọn chỗ đổi theo bề ngang phần nội dung, không chỉ theo cửa sổ. Thử 560, 580, 640, 720, 800 px, tiếng Việt và tiếng Anh.
+3. **Tìm không dấu.** "mat khau", "phim tat", "cap nhat" phải ra kết quả như khi gõ có dấu (chuẩn hoá Unicode, đ thành d, nhiều từ). Thanh lệnh đã có hàm bỏ dấu, dùng lại cách đó. Có nút xoá ô tìm dễ thấy.
+4. **Nhãn cho công tắc.** 21 công tắc `role=switch` chưa có nhãn cho trình đọc màn hình: thêm `aria-labelledby` trỏ tới tiêu đề dòng (hoặc `aria-label` đã dịch).
+5. **Hỏi trước khi Bỏ bảng web trong Cài đặt** (thanh bên đã hỏi từ M3, Cài đặt thì chưa). Chỉ phần hỏi; việc bỏ một bảng làm đóng các bảng khác là phần Rust, của muse (M5).
+6. **Hai công tắc "Thanh bên thu gọn" và "Thanh bên chỉ còn biểu tượng" bật được cùng lúc**, Rust lại ưu tiên thu gọn nên bật biểu tượng có khi không thấy gì đổi. Gộp thành một lựa chọn (Đầy đủ, Chỉ biểu tượng, Tự ẩn), và `Settings::patch` giữ hai trường loại trừ nhau. Phím Ctrl+Shift+S và việc tự thu khi chia màn hình vẫn chạy như cũ.
+7. **Trang bắt đầu ghi cứng "Tìm trên Google"** dù đã chọn công cụ khác: đổi thành "Tìm kiếm hoặc nhập địa chỉ" (không thêm yêu cầu mạng).
+8. **Thư viện:** hộp xác nhận "Xoá dữ liệu" còn nguyên khi rời mục rồi quay lại: đặt lại khi đổi mục.
+
+**Xong khi.** Thử bằng Chromium headless với dữ liệu mẫu cho từng điểm, cả hai theme, hai ngôn ngữ, sáng và tối. Các lệnh thử chung trong `AGENTS.md` đều qua. Ghi trong PR những gì chưa thử trên Windows; Claude chạy bài thử Windows (gồm KIỂM-25 bấm công tắc bằng chuột thật) khi gộp.
+
+### K2. Thanh lệnh và menu thanh bên (nhận sau khi #17 và #18 đã gộp)
+
+Nhánh `codex/k2-thanh-lenh`. Tệp được sửa: `ui/sidebar.js` (thanh lệnh và đóng menu), `ui/sidebar.css` nếu cần. Lý do chờ: #17 sửa menu tab, #18 thêm tìm tab, cùng chạm `ui/sidebar.js`.
+
+1. **Lựa chọn bằng phím nhảy về dòng đầu khi gợi ý đến muộn.** `suggestions()` đặt lại `sugSel = 0`; `engineSuggest()` giữ lựa chọn bằng `indexOf` trên đối tượng vừa dựng lại. Giữ lựa chọn bằng khoá ổn định (loại cộng mã tab, địa chỉ hay mã lệnh); chỉ đặt lại khi người dùng đổi chữ hoặc mục cũ không còn; bỏ phản hồi của chữ cũ.
+2. **Frost không cuộn tới dòng đang chọn** (`renderSuggest()` chỉ cuộn khi Calm). Cuộn ở cả hai theme.
+3. **Gõ đúng tên lệnh mà Enter lại đi tìm web** (ví dụ "chia luoi"). Khi chữ khớp đúng tên hay tên gọi khác của một lệnh an toàn, đưa lệnh đó lên đầu. Không tự chạy lệnh xoá hay đóng chỉ vì khớp chữ.
+4. **Thanh lệnh còn ghi "Mở tab mới…" sau khi đã chuyển sang tab khác:** thoát chế độ tab mới khi đổi tab. Nút "+ Tab mới" vẫn mở thanh lệnh như hiện nay (kiểu Zen).
+5. **Menu chuột phải trên thanh bên không đóng bằng Esc hay khi bấm ra trang:** đóng khi bấm Esc, khi thanh bên mất focus, và khi mở bảng web, Cài đặt hay bảng RAM.
+
+**Xong khi.** Thử bằng Chromium headless: gợi ý đến muộn, phím lên xuống, Enter, cả hai theme. Claude thử trên Windows bằng phím thật khi gộp.
+
 ## Không đụng tới
 
-- `src/handlers.rs`, `src/app.rs`, `assets/reader.js`, `ui/newtab.html`: muse đang sửa.
+- `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4).
+- Phần đánh thức tab ngủ trong `src/shell.rs` (`wake`, `show_active`): Claude.
 - `ci/*.ps1`, `.github/workflows/`: Claude.
 - Việc hỏi trước khi xoá cookie, bỏ bảng web, đóng cả đảo trong `ui/sidebar.js`: muse làm sau khi PR tiếng Anh phần 3 gộp. Trong phần 3 chỉ dịch, không đổi cách các nút đó chạy.

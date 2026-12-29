@@ -8,22 +8,32 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/panes.js`, phần đầu bảng web trong `src/shell.rs`, trường ghim trong `src/settings.rs`: Codex (việc 2, PR #15 đang chờ gộp).
-- Chỗ dựng menu tab trong `ui/sidebar.js`: Codex (việc 7).
-- `ci/*.ps1`, `.github/workflows/`: Claude.
+- `ui/panes.js`, phần đầu bảng web trong `src/shell.rs`, trường ghim trong `src/settings.rs`: Codex (việc 2, PR #15 chờ gộp).
+- Chỗ dựng menu tab trong `ui/sidebar.js`: Codex (việc 7, PR #17 chờ gộp).
+- `ui/tab-search.js`: Codex (việc 4, PR #18 chờ gộp).
+- `ui/settings.*`, `ui/newtab.html`, `ui/library.js`, hàm `Settings::patch` trong `src/settings.rs`: Codex (K1, từ 29/12).
+- `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4, từ 29/12).
+- `ci/*.ps1`, `.github/workflows/`, phần đánh thức tab ngủ trong `src/shell.rs`: Claude.
 - `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
 
-## Thứ tự từ 29/12
+## Thứ tự từ 29/12 (sau bản 0.2.201)
 
-Đã gộp vào `fix-update`: C1, tiếng Anh PR 3, M1 (đợt đang giữ); C2, C3, M2, M3 (đang chạy bài thử Windows cùng đợt).
+0.2.201 đã là bản ổn định (C1, C2, C3, tiếng Anh phần 3, M1, M2, M3, bấm tab ngủ một lần).
+Kế hoạch mới viết theo nhận xét của Codex và muse về 0.2.201: K1, K2 ở `docs/ke-hoach-codex.md`; M4, M5 ở `docs/ke-hoach-muse.md`.
 
-Đang mở:
-- **Codex, việc 2:** đầu bảng Zalo, Messenger, Telegram (PR #15, nhánh `codex/dau-bang`). Đợt sau.
-- **Codex, việc 7:** menu chuột phải trên tab quá dài (nhánh mới từ `fix-update`). Đợt sau.
+Nhận được ngay:
+- **Codex, K1:** trang Cài đặt và hai trang nhỏ (Trang bắt đầu, Thư viện). Nhánh `codex/k1-cai-dat`.
+- **muse, M4:** báo khi danh sách chặn quảng cáo tải hụt; ảnh chụp màn hình vào danh sách Tải xuống và luôn có thông báo. Nhánh `muse/m4-bao-loi`.
 
-Sau đó:
-- **Codex, việc 3:** nút trên từng trang khi chia màn hình, chờ PR #15 gộp.
-- **Claude:** nâng `rusqlite` (lên 0.41 trở lên) và `ed25519-dalek`/`curve25519-dalek` (lên 5.1 trở lên) vì hai lỗ hổng đã công bố; thử lại nhập dữ liệu và toàn bộ bài tự cập nhật (từ 0.2.115, 0.2.140, 0.2.163). Đợt sau.
+Chờ PR khác gộp:
+- **Codex, K2:** thanh lệnh và menu thanh bên. Nhận sau khi #17 và #18 gộp.
+- **muse, M5:** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con. Nhận sau khi #15 gộp.
+- **Codex, việc 3:** nút trên từng trang khi chia màn hình. Nhận sau khi #15 gộp.
+
+Claude, đợt đang làm: gộp lần lượt #15, #17, #18; thao tác trackpad; tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` (lên 0.41 trở lên) và `ed25519-dalek`/`curve25519-dalek` (lên 5.1 trở lên) vì hai lỗ hổng đã công bố.
+
+Để sau: thẻ chờ (tải xuống, lưu mật khẩu) trùng nhau và không gắn với tab; hướng dẫn lần đầu (gộp với việc 6); các điểm P2 còn lại trong hai nhận xét.
+Giữ nguyên: nút "+ Tab mới" mở thanh lệnh, theo kiểu Zen.
 
 Chi tiết các việc của Codex ở `docs/ke-hoach-codex.md` và bên dưới; của muse ở `docs/ke-hoach-muse.md`.
 
