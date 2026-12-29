@@ -1738,6 +1738,7 @@ wrap_window_delegate! {
                 if on {
                     sh.focus_window(win);
                 }
+                sh.pane_buttons_activation(win, on);
                 sh.with_win_pub(win, &format!("__dw.windowActive({on})"));
             });
         }
