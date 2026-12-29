@@ -4786,8 +4786,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.schedule_push();
             }
             Command::Duplicate { tab } => {
-                if let Some(url) = self.session.tabs.get(&tab).map(|t| t.url.clone()) {
-                    self.session.open_tab(&url, Some(tab), true);
+                if self.session.duplicate_tab(tab).is_some() {
                     self.show_active();
                 }
             }
