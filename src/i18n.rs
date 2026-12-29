@@ -190,6 +190,8 @@ fn english_text(key: &str) -> &str {
         "file {path} tải về không khớp mã băm" => "downloaded file {path} does not match its hash",
         "chưa tải xong {path}: {reason}" => "download incomplete for {path}: {reason}",
         "Bản {to} không chạy được trên máy này nên Deskway đã quay lại bản {from}. Dữ liệu vẫn nguyên." => "Version {to} could not run on this PC, so Deskway reverted to version {from}. Your data is unchanged.",
+        "Tìm tab đang mở" => "Search open tabs",
+        "Tab không còn mở hoặc đã bị khoá" => "Tab closed or locked",
         "micro" => "microphone",
         "trang" => "page",
         _ => key,

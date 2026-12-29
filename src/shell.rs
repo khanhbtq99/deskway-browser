@@ -495,6 +495,7 @@ pub mod acc {
     pub const NEW_WINDOW: i32 = 1036;
     pub const DESK: i32 = 1037;
     pub const AI: i32 = 1038;
+    pub const TAB_SEARCH: i32 = 1044;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -4453,6 +4454,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             FIND => self.focus_bar("find"),
+            TAB_SEARCH => {
+                if let Some(sb) = &self.sidebar {
+                    sb.request_focus();
+                }
+                self.ui_call("window.__dw&&__dw.openTabSearch&&__dw.openTabSearch()");
+            }
             // Như nút cạnh khung: xoá khung đang giữ bàn phím ngay trong lúc xử lý phím là không an toàn.
             PEEK_CLOSE => post_ui_delayed(30, || defer(|sh| sh.close_peek())),
             PEEK_EXPAND => post_ui_delayed(30, || defer(|sh| sh.handle(Command::PeekToTab))),
@@ -5584,6 +5591,26 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     } else if is_panel_header(&name) && self.settings.look == "calm" {
                         self.layout_panel();
                     }
+                }
+            }
+            Command::TabSearch { request } => {
+                let v = protocol::tab_search(&self.session, &self.unlocked);
+                // Không gửi dữ liệu tìm kiếm sang các trang nội bộ khác.
+                if let Some(f) = self.sidebar.as_ref().and_then(|v| v.browser()).and_then(|b| b.main_frame()) {
+                    f.execute_java_script(Some(&cs(&format!("__dw.tabSearchResults&&__dw.tabSearchResults({request},{v})"))), Some(&cs("deskway://shell")), 0);
+                }
+            }
+            Command::TabSearchPick { tab } => {
+                if let Some(tab) = tab {
+                    // Tab có thể đã đóng, bị dời hoặc khoá kể từ khi mở ô tìm.
+                    if protocol::tab_search_allowed(&self.session, &self.unlocked, tab) {
+                        self.handle(Command::Activate { tab });
+                    } else {
+                        self.focus_back(false);
+                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Tab không còn mở hoặc đã bị khoá")).unwrap_or_default()));
+                    }
+                } else {
+                    self.focus_back(false);
                 }
             }
             Command::Overview => self.push_overview(),

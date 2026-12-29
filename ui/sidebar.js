@@ -398,6 +398,7 @@ function toggleDesk() { deskOpen ? closeDesk() : openDesk(); }
 let deskHintGone = false, deskHintTimer = 0;
 function openDesk() {
   if (!S || deskOpen) return;
+  window.__dw.closeTabSearch?.(false);
   closeMemPop();
   deskOpen = true;
   deskHintGone = false; clearTimeout(deskHintTimer);
@@ -627,6 +628,7 @@ document.addEventListener("wheel", (e) => {
 // Thanh bên thu gọn hiện thoáng rồi ẩn lại; đang hiện lâu hơn thì không rút ngắn.
 let flashEnd = 0;
 function flashSidebar(ms) {
+  if (document.body.classList.contains("tab-search-open")) return;
   if (!flashT) send({ cmd: "peek", on: true });
   flashEnd = Math.max(flashT ? flashEnd : 0, Date.now() + ms);
   clearTimeout(flashT);
@@ -911,6 +913,7 @@ let hover = false, leaveT = 0, flashT = 0;
 const folded = () => !!(S && S.settings && (S.settings.compact || S.settings.sidebar_icons || S.splitFold));
 function peekIn(e) {
   clearTimeout(leaveT);
+  if (document.body.classList.contains("tab-search-open")) return;
   // Cột biểu tượng có sẵn nút thu nhỏ và đóng cửa sổ: chuột ở đó thì đừng bung thanh bên, kẻo nút chạy mất dưới tay.
   if (e.target.closest && e.target.closest(".icons .wc")) return;
   if (!folded() || hover || document.body.classList.contains("centerbar")) return;
@@ -925,7 +928,7 @@ document.documentElement.addEventListener("mouseleave", () => {
   if (!folded() || !hover) return;
   clearTimeout(leaveT);
   leaveT = setTimeout(() => {
-    if (barMode || !$("#menu").hidden) return;
+    if (barMode || !$("#menu").hidden || document.body.classList.contains("tab-search-open")) return;
     hover = false;
     send({ cmd: "peek", on: false });
     render();
@@ -955,6 +958,7 @@ function topFloatOff() {
   if (topOn && p && p.doc && wrap) { park("bar", wrap); p.doc.querySelector(".tb-bar").appendChild(wrap); }
 }
 function openBar(mode) {
+  window.__dw.closeTabSearch?.(false);
   if (topOn && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("openBar " + mode);
   if (topOn) { topFloatOn(); setTimeout(() => { if (barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
   barMode = mode;

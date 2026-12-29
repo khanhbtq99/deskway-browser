@@ -32,6 +32,7 @@ pub const SHORTCUTS: &[(&str, &str, i32, &str)] = &[
     ("copy_url", "Chép địa chỉ", acc::COPY_URL, "Ctrl+Shift+C"),
     ("copy_md", "Chép địa chỉ dạng Markdown", acc::COPY_MD, "Ctrl+Alt+Shift+C"),
     ("find", "Tìm trong trang", acc::FIND, "Ctrl+F"),
+    ("tab_search", "Tìm tab đang mở", acc::TAB_SEARCH, "Ctrl+Shift+F"),
     ("bookmark", "Thêm hoặc bỏ dấu trang", acc::BOOKMARK, "Ctrl+D"),
     ("history", "Lịch sử", acc::HISTORY, "Ctrl+H"),
     ("bookmarks", "Dấu trang", acc::BOOKMARKS, "Ctrl+Shift+O"),
@@ -277,6 +278,16 @@ mod tests {
         assert_eq!(loaded.keys, settings.keys);
         assert_eq!(owners(&loaded.keys, "Ctrl+W"), vec!["reload"]);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn tab_search_shortcut_can_be_reassigned_or_disabled() {
+        assert_eq!(owners(&BTreeMap::new(), "Ctrl+Shift+F"), vec!["tab_search"]);
+        let overrides = BTreeMap::from([("tab_search".into(), "Alt+F7".into())]);
+        assert!(owners(&overrides, "Ctrl+Shift+F").is_empty());
+        assert_eq!(owners(&overrides, "Alt+F7"), vec!["tab_search"]);
+        let disabled = BTreeMap::from([("tab_search".into(), String::new())]);
+        assert!(owners(&disabled, "Ctrl+Shift+F").is_empty());
     }
 
     #[test]
