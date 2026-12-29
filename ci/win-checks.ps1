@@ -602,6 +602,7 @@ Expect "20 trang không bị thu nhỏ" ($bad -eq 0)
 if ($p.HasExited -and $dead -eq 0) { $dead++; Show-DwCrash "KIỂM-20" }
 }
 # KIỂM-25: công tắc trong trang Cài đặt, bấm chuột thật (bản 0.2.101 đến 0.2.163 bấm không ăn).
+# Trang Cài đặt cuộn mượt: phải cuộn tức thì và đợi một chút rồi mới đo chỗ công tắc, đo sớm là bấm trượt.
 if (-not $p.HasExited) {
   Front
   $look0 = (Probe).settings.look
@@ -612,7 +613,7 @@ if (-not $p.HasExited) {
     $v0 = (Probe).settings.$k
     # Trang Cài đặt có cầu nối riêng (send): báo chỗ của công tắc qua test_note.
     Cmd 'ui:send({cmd:"test_note",key:"sw",value:""})'
-    Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})})()'); Start-Sleep 1
+    Cmd ('page:(()=>{const e=document.querySelector(''[data-sw="' + $k + '"]'');if(!e){send({cmd:"test_note",key:"sw",value:"none"});return}e.scrollIntoView({block:"center",behavior:"instant"});setTimeout(()=>{const r=e.getBoundingClientRect();send({cmd:"test_note",key:"sw",value:JSON.stringify([r.x,r.y,r.width,r.height])})},400)})()'); Start-Sleep 1.2
     $st = Probe; $rt = $st.test_notes.sw
     if (-not $rt -or $rt -eq "none" -or -not $st.active_view) { "KIỂM-25 không thấy công tắc $k (tiêu đề $rt)"; Expect "25 thấy công tắc $k trong Cài đặt" $false; continue }
     $a = $rt | ConvertFrom-Json; $av = $st.active_view
