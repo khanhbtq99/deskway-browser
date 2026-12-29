@@ -36,17 +36,16 @@ function safetyStatus() {
   ].filter(Boolean).join(". ");
 }
 
-// Trong Calm Workspace dòng này nằm ở mục Tải xuống.
+// Cả hai theme đặt dòng này ở mục Tải xuống.
 const SAFE_DL_ROW = () => row(T("Hỏi trước khi giữ file dễ gây hại"), T("Chương trình, file lệnh, lối tắt, ổ đĩa ảo, file Office có macro. File PDF, ảnh, tài liệu thường thì tải thẳng"), sw("safe_downloads"));
 
 function safetySection() {
   const sites = S.settings.safe_sites || [];
   const busy = S.safety && S.safety.busy;
-  return sec("safety", T("An toàn"), T("Deskway so địa chỉ với danh sách lưu trên máy này, không gửi trang bạn xem đi đâu."), `
+  return sectionBody(T("Deskway so địa chỉ với danh sách lưu trên máy này, không gửi trang bạn xem đi đâu."), `
     <div class="card">
       ${row(T("Cảnh báo trang lừa đảo, mã độc"), T("Hiện cảnh báo trước khi vào trang có trong danh sách, hoặc trang có địa chỉ nhái ngân hàng, cơ quan nhà nước"), sw("safe_browsing"))}
       ${row(T("Danh sách trang xấu"), safetyStatus(), `<button class="btn" data-open="safety_update" ${busy || !S.settings.safe_browsing ? "disabled" : ""}>${busy ? T("Đang tải") : T("Cập nhật ngay")}</button>`)}
-      ${calm() ? "" : SAFE_DL_ROW()}
     </div>
     ${sites.length ? `<div class="card">${sites.map((h) => row(esc(h), T("Bạn đã chọn không cảnh báo trang này"), `<button class="btn quiet" data-set="${esc(JSON.stringify({ safe_sites: sites.filter((y) => y !== h) }))}">${T("Cảnh báo lại")}</button>`)).join("")}</div>` : ""}
     <p class="note">${T("Danh sách do dự án mở HaGeZi (GPL-3.0) và PhishFinder (MIT) tổng hợp, Deskway tải lại mỗi ngày. Không danh sách nào đủ hết trang lừa đảo, nên vẫn cần nhìn kỹ địa chỉ trước khi nhập mật khẩu, mã OTP.")}</p>`);

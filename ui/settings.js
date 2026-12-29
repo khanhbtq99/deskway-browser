@@ -23,32 +23,24 @@ function saveCss() {
   send({ cmd: "settings", patch: { ui_css: cssDraft } });
 }
 
-const NAV = [
-  ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'],
-  ["memory", T("Tab và bộ nhớ"), '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>'],
-  ["adblock", T("Chặn quảng cáo"), '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>'],
-  ["safety", T("An toàn"), '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>'],
-  ["passwords", T("Mật khẩu"), '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'],
-  ["import", T("Nhập dữ liệu"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
-  ["panels", T("Bảng web bên cạnh"), '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>'],
-  ["extensions", T("Tiện ích mở rộng"), '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>'],
-  ["update", T("Cập nhật"), '<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/>'],
-  ["keys", T("Phím tắt"), '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>'],
+// Một danh sách cho cả cột điều hướng và nội dung, theo bố cục Calm Workspace.
+// Giữ địa chỉ mục (#general, #memory, #adblock...) ở cả hai theme.
+const SECTIONS = [
+  ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    (r) => sectionBody("", card([r.db, r.language, r.search, r.login]))],
+  ["look", T("Giao diện"), '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>',
+    (r) => sectionBody("", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css]))],
+  ["memory", T("Tab và không gian"), '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>', memory],
+  ["adblock", T("Riêng tư"), '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>', adblock],
+  ["safety", T("An toàn"), '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>', safetySection],
+  ["passwords", T("Mật khẩu"), '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', passwords],
+  ["downloads", T("Tải xuống"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', () => sectionBody("", card([SAFE_DL_ROW()]))],
+  ["keys", T("Phím tắt"), '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>', keys],
+  ["panels", T("Bảng web bên cạnh"), '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>', panels],
+  ["extensions", T("Tiện ích mở rộng"), '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>', extensions],
+  ["import", T("Nhập dữ liệu"), '<path d="M4 12h11M10 7l5 5-5 5M20 5v14"/>', importSec],
+  ["update", T("Cập nhật"), '<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/>', update],
 ];
-
-// Calm Workspace: thứ tự và tên mục theo việc muốn làm. Địa chỉ mục (#memory, #adblock...) giữ nguyên.
-const NAV_CALM = [
-  ["general", T("Chung")],
-  ["look", T("Giao diện"), '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>'],
-  ["memory", T("Tab và không gian")],
-  ["adblock", T("Riêng tư")],
-  ["safety"], ["passwords"],
-  ["downloads", T("Tải xuống"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
-  ["keys"], ["panels"], ["extensions"],
-  ["import", T("Nhập dữ liệu"), '<path d="M4 12h11M10 7l5 5-5 5M20 5v14"/>'],
-  ["update"],
-].map(([id, label, icon]) => { const o = NAV.find(([x]) => x === id) || []; return [id, label || o[1], icon || o[2]]; });
-const nav = () => (calm() ? NAV_CALM : NAV);
 
 window.__dw = new Proxy({
   update(state) { S = state; render(); },
@@ -69,6 +61,7 @@ const sw = (k) => `<button class="switch ${S.settings[k] ? "on" : ""}" data-sw="
 const sel = (k, opts) => `<select data-sel="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S.settings[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(S.settings[k]) === String(v) ? "on" : ""}" data-seg="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
 const row = (title, help, control) => `<div class="row"><div class="txt"><b>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
+const sectionBody = (lead, body) => ({ lead, body });
 const sec = (id, title, lead, body) => `<section id="${id}"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
 
 // Chọn theme: hai ô có hình thu nhỏ. Tên và mô tả lấy từ look.js.
@@ -85,12 +78,12 @@ function rows() {
   const db = S.defaultBrowser || {};
   const dbRow = row(T("Trình duyệt mặc định"), db.is_default ? T("Deskway đang là trình duyệt mặc định của Windows") : T("Liên kết từ Zalo, Outlook, Word sẽ mở trong Deskway. Windows sẽ hỏi bạn chọn Deskway"),
     db.is_default ? `<span class="tag">${T("Đang dùng")}</span>` : `<button class="btn" data-open="default_browser">${T("Đặt làm mặc định")}</button>`);
-  // Mỗi dòng có tên, để hai theme xếp cùng một bộ dòng theo hai cách (Calm Workspace gom theo việc muốn làm).
+  // Mỗi dòng có tên để danh sách mục chung gom theo việc muốn làm.
   return {
     db: dbRow,
     language: row(T("Ngôn ngữ"), T("Đổi ngôn ngữ cần khởi động lại Deskway"), sel("language", [["vi", T("Tiếng Việt")], ["en", "English"]])),
     look: lookRow(),
-    theme: row(calm() ? T("Sáng hay tối") : T("Giao diện"), T("Theo Windows sẽ tự đổi sáng tối cùng hệ thống"), seg("theme", [["auto", T("Theo Windows")], ["dark", T("Tối")], ["light", T("Sáng")]])),
+    theme: row(T("Sáng hay tối"), T("Theo Windows sẽ tự đổi sáng tối cùng hệ thống"), seg("theme", [["auto", T("Theo Windows")], ["dark", T("Tối")], ["light", T("Sáng")]])),
     bar_top: row(T("Thanh địa chỉ"), T("Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại"), seg("bar_top", [["false", T("Trong thanh bên")], ["true", T("Trên trang")]])),
     search: row(T("Công cụ tìm kiếm"), T("Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh"), sel("search", [["google", "Google"], ["coccoc", T("Cốc Cốc")], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])),
     suggest: row(T("Gợi ý tìm kiếm"), T("Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)"), sw("search_suggestions")),
@@ -112,26 +105,13 @@ function rows() {
     width: row(T("Độ rộng thanh bên"), T("Kéo mép phải thanh bên để chỉnh. Đang là {n} px", { n: num(st.sidebar_width) }), `<button class="btn quiet" data-set='{"sidebar_width":264}'>${T("Về mặc định")}</button>`),
   };
 }
-// Frost: như trước nay, mọi dòng chung một mục.
-function general() {
-  const r = rows();
-  return sec("general", T("Chung"), "", card(Object.values(r)));
-}
 const card = (list) => `<div class="card">${list.join("")}</div>`;
-// Calm Workspace: chia theo việc người dùng muốn làm.
-function calmGeneral() { const r = rows(); return sec("general", T("Chung"), "", card([r.db, r.language, r.search, r.login])); }
-function calmLook() { const r = rows(); return sec("look", T("Giao diện"), "", card([r.look, r.theme, r.bar_top, r.right, r.icons, r.compact, r.width, r.floating, r.css])); }
-function calmTabs() {
-  const r = rows();
-  return memory(T("Tab và không gian"), card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip]));
-}
-function calmDownloads() { return sec("downloads", T("Tải xuống"), "", card([SAFE_DL_ROW()])); }
 
-function memory(title = T("Tab và bộ nhớ"), more = "") {
+function memory(r) {
   const s = S.stats || { tabs: 0, awake: 0, cold: 0 };
   const sleeping = Math.max(0, s.tabs - s.awake), awake = Math.max(0, s.awake - (s.cold || 0));
   const pct = (n) => (s.tabs ? (n / s.tabs) * 100 : 0).toFixed(1);
-  return sec("memory", title, T("Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại)."), `
+  return sectionBody(T("Deskway giữ mỗi tab ở một trong ba trạng thái: đang chạy, nén (dừng và nén bộ nhớ, bấm lại chạy tiếp ngay) và ngủ (đóng hẳn, bấm vào mới tải lại)."), `
     <div class="card"><div class="row" style="display:block">
       <div class="txt"><b>${T("{n} tab đang có", { n: num(s.tabs) })}</b></div>
       <div class="meter"><i class="a" style="width:${pct(awake)}%"></i><i class="c" style="width:${pct(s.cold || 0)}%"></i></div>
@@ -145,18 +125,18 @@ function memory(title = T("Tab và bộ nhớ"), more = "") {
       ${row(T("Số tab chạy cùng lúc"), T("Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính"), sel("max_awake", [[3, T("3 tab")], [5, T("5 tab")], [8, T("8 tab")], [12, T("12 tab")], [0, T("Không giới hạn")]]))}
       ${row(T("Tự lưu trữ tab lâu không dùng"), T("Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ {n} tab", { n: num(S.archived || 0) }), sel("archive_hours", [[0, T("Tắt")], [12, T("12 giờ")], [24, T("1 ngày")], [168, T("7 ngày")], [720, T("30 ngày")]]))}
       ${row(T("Chế độ bộ nhớ"), T("Tiết kiệm thu nhỏ bộ nhớ đệm của Chromium. Cần mở lại Deskway"), sel("memory_mode", [["balanced", T("Cân bằng")], ["saver", T("Tiết kiệm")]]))}
-    </div>${more}`);
+    </div>${card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip])}`);
 }
 
-function adblock() {
+function adblock(r) {
   const st = S.settings;
   const allowed = st.allow_sites || [];
   const zapped = Object.entries(st.zapped || {});
-  return sec("adblock", calm() ? T("Riêng tư") : T("Chặn quảng cáo"), T("Đã chặn {n} yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.", { n: num((S.adblock && S.adblock.total) || 0) }), `
+  return sectionBody(T("Đã chặn {n} yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.", { n: num((S.adblock && S.adblock.total) || 0) }), `
     <div class="card">
       ${row(T("Chặn quảng cáo và theo dõi"), T("Danh sách EasyList, EasyPrivacy, uBlock và ABPVN cho trang Việt"), sw("adblock"))}
       ${row(T("SponsorBlock trên YouTube"), T("Tự bỏ qua đoạn tài trợ, tự quảng cáo và lời kêu gọi đăng ký, theo dữ liệu cộng đồng sponsor.ajay.app"), sw("sponsorblock"))}
-      ${calm() ? rows().suggest : ""}
+      ${r.suggest}
     </div>
     ${allowed.length ? `<div class="card">${allowed.map((h, i) => row(esc(h), T("Đang tắt chặn quảng cáo"), `<button class="btn quiet" data-allow-rm="${i}">${T("Bật lại")}</button>`)).join("")}</div>` : ""}
     ${zapped.length ? `<div class="card">${zapped.map(([h, l]) => row(esc(h), T("{n} phần tử đã ẩn", { n: num(l.length) }), `<button class="btn quiet" data-unzap="${esc(h)}">${T("Hiện lại")}</button>`)).join("")}</div>` : ""}
@@ -178,7 +158,7 @@ function passwords() {
     h += `<div class="card">${row(T("{n} trang đã lưu", { n: num(pw.count) }), "", `<button class="btn quiet" data-pw="toggle">${pw.open ? T("Ẩn") : T("Xem")}</button><button class="btn danger" data-pw="clear">${pw.confirm ? T("Bấm lần nữa để xoá hết") : T("Xoá hết")}</button>`)}
       ${pw.open ? pw.sites.map((x) => row(esc(x.host), esc(x.user || T("Không có tên đăng nhập")), `<button class="btn quiet" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">${T("Xoá")}</button>`)).join("") : ""}</div>`;
   }
-  return sec("passwords", T("Mật khẩu"), "", h);
+  return sectionBody("", h);
 }
 
 function importSec() {
@@ -198,19 +178,19 @@ function importSec() {
       h += `<div class="card">${r.extensions.map((x) => row(esc(x.name), x.store_url ? T("Tiện ích Chrome") : T("Tiện ích Firefox, tìm bản Chrome cùng tên"), x.store_url ? `<button class="btn" data-ext="${esc(x.store_url)}">${T("Cài lại")}</button>` : "")).join("")}</div>`;
     }
   }
-  return sec("import", T("Nhập dữ liệu"), "", h);
+  return sectionBody("", h);
 }
 
 function panels() {
   const list = S.settings.panels || [];
-  return sec("panels", T("Bảng web bên cạnh"), T("Mở Zalo, Messenger, Telegram và trang tuỳ ý ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập."), `<div class="card">
+  return sectionBody(T("Mở Zalo, Messenger, Telegram và trang tuỳ ý ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập."), `<div class="card">
     ${list.map((p, i) => row(esc(p.name), esc(p.url), `<button class="btn quiet" data-panel-rm="${i}">${T("Bỏ")}</button>`)).join("")}
     <div class="row"><input class="input" id="pn-url" placeholder="${esc(T("Địa chỉ, ví dụ web.whatsapp.com"))}"><button class="btn" data-panel-add>${T("Thêm")}</button></div>
   </div>`);
 }
 
 function extensions() {
-  return sec("extensions", T("Tiện ích mở rộng"), T("Cài từ Cửa hàng Chrome. Tiện ích đã cài chạy trong mọi tab."), `<div class="card">
+  return sectionBody(T("Cài từ Cửa hàng Chrome. Tiện ích đã cài chạy trong mọi tab."), `<div class="card">
     ${row(T("Cửa hàng Chrome"), "", `<button class="btn" data-open="web_store">${T("Mở")}</button>`)}
     ${row(T("Quản lý tiện ích"), T("Bật, tắt, gỡ và cấp quyền"), `<button class="btn" data-open="extensions">${T("Mở")}</button>`)}
     ${ext.map((x) => row(esc(x.name), "", x.popup ? `<button class="btn quiet" data-popup="${esc(x.id)}">${T("Bảng điều khiển")}</button>` : "")).join("")}
@@ -219,7 +199,7 @@ function extensions() {
 
 function update() {
   const u = S.update || {};
-  if (u.store === true) return sec("update", T("Cập nhật"), "", card([row(`Deskway <span class="num">${esc(u.version || "")}</span>`, T("Microsoft Store tự cập nhật Deskway"), "")]));
+  if (u.store === true) return sectionBody("", card([row(`Deskway <span class="num">${esc(u.version || "")}</span>`, T("Microsoft Store tự cập nhật Deskway"), "")]));
   // Bản không tự cập nhật được thì công tắc tắt và khoá, để chữ và công tắc nói cùng một điều.
   const broken = u.status === "off";
   const auto = !!S.settings.auto_update && !broken;
@@ -242,7 +222,7 @@ function update() {
   const swHtml = broken
     ? `<button class="switch" role="switch" aria-checked="false" disabled title="${esc(T("Bản này không tự cập nhật được"))}"></button>`
     : sw("auto_update");
-  return sec("update", T("Cập nhật"), "", `<div class="card">
+  return sectionBody("", `<div class="card">
     ${row(`Deskway <span class="num">${esc(u.version || "")}</span>`, line, u.status === "ready" ? `<button class="btn primary" data-open="update_restart">${T("Khởi động lại")}</button>` : `<button class="btn" data-open="update_check">${T("Kiểm tra")}</button>`)}
     ${row(T("Tự tải bản mới"), auto ? T("Tải ở nền, chỉ những file thay đổi, cài khi tắt Deskway") : broken ? T("Không dùng được ở bản này") : T("Đang tắt"), swHtml)}
     ${chan}
@@ -260,7 +240,7 @@ function keys() {
       ${k.combo !== k.default && capKey !== k.name ? `<button class="btn sm" data-key-reset="${k.name}" title="${esc(T("Về {combo}", { combo: k.default }))}">${T("Mặc định")}</button>` : ""}
     </span></div>`).join("");
   const fx = fixed.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("");
-  return sec("keys", T("Phím tắt"), T("Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12."), `<div class="card"><div class="keys">${list}${fx}</div></div>`);
+  return sectionBody(T("Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12."), `<div class="card"><div class="keys">${list}${fx}</div></div>`);
 }
 // Tên phím theo e.code, cùng cách viết với keys.rs.
 function keyName(e) {
@@ -307,7 +287,7 @@ function render() {
   if (!S) return;
   const t = S.settings.theme;
   document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
-  setLook(S.settings.look, () => { renderNav(); render(); });
+  setLook(S.settings.look, render);
   const main = $("#main");
   const scroll = main.scrollTop;
   const active = document.activeElement;
@@ -322,9 +302,11 @@ function render() {
     clearTimeout(cssTimer); cssTimer = 0;
   }
   restoringCss = true;
-  main.innerHTML = (calm()
-    ? calmGeneral() + calmLook() + calmTabs() + adblock() + safetySection() + passwords() + calmDownloads() + keys() + panels() + extensions() + importSec() + update()
-    : general() + memory() + adblock() + safetySection() + passwords() + importSec() + panels() + extensions() + update() + keys())
+  const r = rows();
+  main.innerHTML = SECTIONS.map(([id, label, , build]) => {
+    const { lead, body } = build(r);
+    return sec(id, label, lead, body);
+  }).join("")
     + `<p id="no-results" class="note" role="status" hidden>${T("Không tìm thấy cài đặt nào")}</p>`;
   const css = $("[data-uicss]");
   if (cssDraft !== null) css.value = cssDraft;
@@ -343,7 +325,7 @@ function render() {
 }
 
 function renderNav() {
-  $("#nav").innerHTML = nav().map(([id, label, icon]) => `<a href="#${id}" data-nav="${id}"><svg viewBox="0 0 24 24">${icon}</svg>${label}</a>`).join("");
+  $("#nav").innerHTML = SECTIONS.map(([id, label, icon]) => `<a href="#${id}" data-nav="${id}"><svg viewBox="0 0 24 24">${icon}</svg>${label}</a>`).join("");
 }
 
 function applyQuery() {
@@ -370,7 +352,7 @@ function applyQuery() {
 
 function navState() {
   const main = $("#main");
-  const visible = nav().map(([id]) => $("#" + id)).filter((el) => el && !el.classList.contains("hide"));
+  const visible = SECTIONS.map(([id]) => $("#" + id)).filter((el) => el && !el.classList.contains("hide"));
   let cur = visible[0]?.id;
   for (const el of visible) {
     if (el.offsetTop - main.scrollTop <= 80) cur = el.id;
