@@ -84,7 +84,9 @@ impl serde::Serialize for ErrorPage {
     }
 }
 
-pub const ZAP_JS: &str = include_str!("../assets/zap.js");
+/// Lệnh bắt đầu ẩn phần tử: chỉ phát sự kiện để script khởi đầu (giữ `send` trong closure, xem
+/// assets/zap.js và app.rs) mở khung chọn. Bản thân sự kiện không mang selector nào.
+pub const ZAP_JS: &str = "dispatchEvent(new Event('deskway-zap-start'));";
 
 #[test]
 fn error_language() {

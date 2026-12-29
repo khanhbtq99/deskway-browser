@@ -1,7 +1,13 @@
 // Ẩn phần tử trên trang (như Zap của Arc). Bấm vào phần tử để ẩn, Esc để xong.
-(() => {
-  if (window.__dwZap) return;
-  window.__dwZap = 1;
+// Script khởi đầu của Deskway gọi hàm này với `send` nằm trong closure (trang không đọc được) và
+// giữ hàm bắt đầu trả về; Deskway kích hoạt bằng sự kiện "deskway-zap-start" khi người dùng chọn lệnh.
+// Trang tự phát sự kiện đó thì chỉ hiện được khung chọn phần tử: selector chỉ tính từ cú bấm thật
+// (isTrusted) và tiến trình chính chỉ nhận khi tab đang ở chế độ ẩn phần tử.
+(function (send) {
+  let active = false;
+  function start() {
+  if (active) return;
+  active = true;
   const Z = 2147483647;
   const box = document.createElement("div");
   box.style.cssText = `position:fixed;pointer-events:none;z-index:${Z};background:rgba(124,92,255,.22);outline:2px solid #7c5cff;border-radius:3px;transition:all .05s`;
@@ -30,6 +36,7 @@
     return parts.join(" > ");
   }
   function move(e) {
+    if (!e.isTrusted) return;
     const el = e.target;
     if (el === box || el === tip || el === document.documentElement || el === document.body) return;
     cur = el;
@@ -38,21 +45,24 @@
   }
   function stop(e) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); }
   function click(e) {
+    if (!e.isTrusted) return;
     stop(e);
     if (!cur) return;
     const s = selector(cur);
     cur.style.setProperty("display", "none", "important");
     cur = null;
     box.style.width = box.style.height = "0";
-    if (s) console.log("[deskway-zap]" + JSON.stringify({ host: location.hostname, sel: s }));
+    if (s) send("zap", JSON.stringify({ sel: s }));
   }
-  function key(e) { if (e.key === "Escape") { stop(e); done(); } }
+  function key(e) { if (e.isTrusted && e.key === "Escape") { stop(e); done(); } }
   const ev = [["mousemove", move], ["click", click], ["mousedown", stop], ["mouseup", stop], ["pointerdown", stop], ["keydown", key]];
   function done() {
     for (const [n, f] of ev) removeEventListener(n, f, true);
     box.remove(); tip.remove();
-    delete window.__dwZap;
-    console.log('[deskway-zap]{"done":1}');
+    active = false;
+    send("zap", '{"done":1}');
   }
   for (const [n, f] of ev) addEventListener(n, f, true);
-})();
+  }
+  return start;
+})

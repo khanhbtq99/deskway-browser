@@ -7,6 +7,12 @@ use cef::*;
 /// để chỉ trang thanh bên của mình mới có đối tượng `deskway`.
 pub const UI_SWITCH: &str = "deskway-ui";
 pub const MSG_CMD: &str = "dw.cmd";
+/// Tin từ script Deskway tiêm vào trang web về tiến trình chính: hai đối số (loại tin, nội dung).
+/// Chỉ hàm native tạo ở `on_context_created` (trước mọi mã của trang) mới gửi được tin này;
+/// trang viết `console.log("[deskway-...]")` không còn tác dụng.
+pub const MSG_PAGE: &str = "dw-page";
+/// Tiến trình chính gửi cấu hình cho script trang (quét class/id ẩn quảng cáo, phím xem nhanh).
+pub const MSG_CONFIG: &str = "dw-config";
 /// Cấu hình mô-đun YouTube (JSON) truyền cho tiến trình render.
 pub const YT_SWITCH: &str = "deskway-yt";
 const YT_SCRIPT: &str = include_str!("../assets/youtube.js");
@@ -28,11 +34,11 @@ pub fn youtube_config() -> String {
     .to_string()
 }
 
-/// Đếm kết nối trực tiếp đang mở của trang, báo "[deskway-live]1" khi có và "0" khi hết.
+/// Đếm kết nối trực tiếp đang mở của trang, báo send("live","1") khi có và "0" khi hết.
 /// Ý tưởng từ Ardia (đóng băng trang làm rớt WebSocket, nên trang đang giữ kết nối thì không đóng băng);
 /// mã viết riêng cho Deskway.
-const LIVE_JS: &str = "(()=>{if(window.__dwLive)return;window.__dwLive=1;let n=0,last=0;\
-const rep=()=>{const on=n>0?1:0;if(on!==last){last=on;console.log('[deskway-live]'+on);}};\
+const LIVE_JS: &str = "(()=>{let n=0,last=0;\
+const rep=()=>{const on=n>0?1:0;if(on!==last){last=on;send('live',String(on));}};\
 const track=(name,hook)=>{const C=window[name];if(typeof C!=='function')return;\
 window[name]=new Proxy(C,{construct(t,a,nt){const o=Reflect.construct(t,a,nt);let done=false;n++;rep();\
 const end=()=>{if(!done){done=true;n--;rep();}};try{hook(o,end);}catch(e){}return o;}});};\
@@ -40,6 +46,87 @@ track('WebSocket',(o,end)=>{o.addEventListener('close',end);});\
 track('RTCPeerConnection',(o,end)=>{const c=()=>{if(o.signalingState==='closed'||o.connectionState==='closed'||o.connectionState==='failed')end();};\
 o.addEventListener('signalingstatechange',c);o.addEventListener('connectionstatechange',c);const cl=o.close.bind(o);o.close=()=>{cl();end();};});\
 track('WebTransport',(o,end)=>{o.closed.then(end,end);});})();";
+
+// Cấu hình tiến trình chính gửi cho từng khung (theo mã khung), script trang đọc bằng send("config","").
+thread_local! {
+    static PAGE_CONFIG: std::cell::RefCell<std::collections::HashMap<String, String>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Ghép các script Deskway tiêm vào trang thành một hàm bao nhận `send` qua tham số.
+/// `send` chỉ nằm trong closure này: không gắn vào `window`, trang không đọc hay gọi được.
+/// Khung con chỉ báo âm thanh đang phát (media); khung chính báo thêm các loại còn lại.
+fn page_bootstrap(main: bool, http: bool) -> String {
+    // Mỗi script một khối try riêng: một script lỗi không làm mất các script còn lại.
+    let mut js = String::from("(function(send){");
+    let mut part = |code: &str| {
+        js.push_str("try{");
+        js.push_str(code);
+        js.push_str("}catch(e){}");
+    };
+    part(crate::handlers::MEDIA_JS);
+    if main {
+        if http {
+            part(LIVE_JS);
+        }
+        part(crate::handlers::LOGIN_JS);
+        part(crate::handlers::GLANCE_JS);
+        part(crate::handlers::DCL_JS);
+        part(crate::handlers::COSM_JS);
+        let zap = format!(
+            "const zapStart=({})(send);addEventListener('deskway-zap-start',()=>zapStart(),true);",
+            include_str!("../assets/zap.js")
+        );
+        part(&zap);
+    }
+    js.push_str("})(window.__dwNativeSend);delete window.__dwNativeSend;");
+    js
+}
+
+wrap_v8_handler! {
+    struct PageHandler;
+
+    impl V8Handler {
+        fn execute(
+            &self,
+            _name: Option<&CefString>,
+            _object: Option<&mut V8Value>,
+            arguments: Option<&[Option<V8Value>]>,
+            retval: Option<&mut Option<V8Value>>,
+            _exception: Option<&mut CefString>,
+        ) -> ::std::os::raw::c_int {
+            let arg = |i: usize| {
+                arguments
+                    .and_then(|a| a.get(i).cloned().flatten())
+                    .filter(|v| v.is_string() != 0)
+                    .map(|v| s(&v.string_value()))
+                    .unwrap_or_default()
+            };
+            let (kind, payload) = (arg(0), arg(1));
+            // Giới hạn kích thước: tin lớn nhất là danh sách class/id (khoảng 4000 tên ngắn).
+            if kind.is_empty() || kind.len() > 32 || payload.len() > 1024 * 1024 {
+                return 1;
+            }
+            let Some(ctx) = v8_context_get_current_context() else { return 1 };
+            let Some(frame) = ctx.frame() else { return 1 };
+            if kind == "config" {
+                let cfg = PAGE_CONFIG.with(|c| c.borrow().get(&s(&frame.identifier())).cloned().unwrap_or_default());
+                if let Some(ret) = retval {
+                    *ret = v8_value_create_string(Some(&CefString::from(cfg.as_str())));
+                }
+                return 1;
+            }
+            if let Some(mut msg) = process_message_create(Some(&CefString::from(MSG_PAGE))) {
+                if let Some(args) = msg.argument_list() {
+                    args.set_string(0, Some(&CefString::from(kind.as_str())));
+                    args.set_string(1, Some(&CefString::from(payload.as_str())));
+                }
+                frame.send_process_message(ProcessId::BROWSER, Some(&mut msg));
+            }
+            1
+        }
+    }
+}
 
 wrap_app! {
     pub struct DeskwayApp;
@@ -155,6 +242,12 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(msg) = message else { return 0 };
+            if source_process == ProcessId::BROWSER && s(&msg.name()) == MSG_CONFIG {
+                if let (Some(frame), Some(a)) = (frame, msg.argument_list()) {
+                    PAGE_CONFIG.with(|c| c.borrow_mut().insert(s(&frame.identifier()), s(&a.string(0))));
+                }
+                return 1;
+            }
             if source_process == ProcessId::BROWSER && s(&msg.name()) == crate::cold::MSG_MEM {
                 let Some(frame) = frame else { return 1 };
                 if let Some(mut r) = process_message_create(Some(&CefString::from(crate::cold::MSG_MEM_REPLY))) {
@@ -198,21 +291,39 @@ wrap_render_process_handler! {
             context: Option<&mut V8Context>,
         ) {
             let (Some(frame), Some(context)) = (frame, context) else { return };
-            if frame.is_main() == 0 {
-                return;
-            }
+            let main = frame.is_main() != 0;
             let cl = command_line_get_global();
             let ui = cl
                 .as_ref()
                 .map(|cl| s(&cl.switch_value(Some(&CefString::from(UI_SWITCH)))))
                 .unwrap_or_default();
             let url = s(&frame.url());
-            // Trang web thường: đếm kết nối trực tiếp (WebSocket, WebRTC, WebTransport) trước mọi mã
-            // của trang, để tab lạnh không đóng băng trang đang giữ kết nối (Zalo, Messenger, gọi video).
-            if url.starts_with("http") && !crate::shell::is_ui_page(&url, &ui) {
-                let mut ret = None;
-                let mut exc = None;
-                context.eval(Some(&CefString::from(LIVE_JS)), Some(&CefString::from("deskway://live.js")), 1, Some(&mut ret), Some(&mut exc));
+            // Chỉ trang thanh bên của mình (file cục bộ) mới được gửi lệnh.
+            // Bảng AI cũng có `deskway.send`, nhưng tin của nó đi vào một ống riêng (handlers::AiClient), không phải lệnh của thanh bên.
+            let own_ui = main && (crate::shell::is_ui_page(&url, &ui) || crate::shell::ai::is_panel(&url, &ui));
+            if !own_ui {
+                // Script của Deskway trên trang web, chạy trước mọi mã của trang: hàm native `send`
+                // được đặt tạm lên global, script khởi đầu nhận nó qua tham số rồi xoá khỏi global
+                // ngay trong cùng lượt chạy đồng bộ này, nên trang không bao giờ đọc được nó.
+                // Đếm kết nối trực tiếp cũng ở đây, để tab lạnh không đóng băng trang đang giữ
+                // kết nối (Zalo, Messenger, gọi video).
+                if let Some(global) = context.global() {
+                    let mut handler = PageHandler::new();
+                    if let Some(mut send) = v8_value_create_function(Some(&CefString::from("send")), Some(&mut handler)) {
+                        global.set_value_bykey(Some(&CefString::from("__dwNativeSend")), Some(&mut send), Default::default());
+                        let code = page_bootstrap(main, url.starts_with("http"));
+                        let mut ret = None;
+                        let mut exc = None;
+                        context.eval(Some(&CefString::from(code.as_str())), Some(&CefString::from("deskway://page.js")), 1, Some(&mut ret), Some(&mut exc));
+                        // Xoá cả khi script khởi đầu lỗi cú pháp (lúc đó dòng delete trong script không chạy).
+                        let mut ret = None;
+                        let mut exc = None;
+                        context.eval(Some(&CefString::from("delete window.__dwNativeSend;")), Some(&CefString::from("deskway://page.js")), 1, Some(&mut ret), Some(&mut exc));
+                    }
+                }
+            }
+            if !main {
+                return;
             }
             // YouTube: chạy mô-đun chặn quảng cáo + SponsorBlock trước mọi mã của trang.
             if is_youtube(&url) {
@@ -233,9 +344,7 @@ wrap_render_process_handler! {
                 );
                 return;
             }
-            // Chỉ trang thanh bên của mình (file cục bộ) mới được gửi lệnh.
-            // Bảng AI cũng có `deskway.send`, nhưng tin của nó đi vào một ống riêng (handlers::AiClient), không phải lệnh của thanh bên.
-            if !crate::shell::is_ui_page(&url, &ui) && !crate::shell::ai::is_panel(&url, &ui) {
+            if !own_ui {
                 return;
             }
             let Some(global) = context.global() else { return };

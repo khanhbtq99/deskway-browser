@@ -24,6 +24,156 @@ static ZAPPING: OnceLock<Mutex<std::collections::HashSet<i32>>> = OnceLock::new(
 pub fn zapping() -> &'static Mutex<std::collections::HashSet<i32>> {
     ZAPPING.get_or_init(|| Mutex::new(Default::default()))
 }
+
+// ---------------- Tin từ script Deskway trên trang (dw-page) ----------------
+
+/// Tin đã đọc và kiểm tra, từ hàm native `send` trong closure của script khởi đầu (xem app.rs).
+/// Trang không gọi được hàm đó, nên tin tới đây là của Deskway, không phải trang giả qua console.
+#[derive(Debug, PartialEq)]
+enum PageMsg {
+    Dcl,
+    Cosm { c: Vec<String>, i: Vec<String> },
+    Pip(bool),
+    NewPw,
+    Glance(String),
+    GlanceOut,
+    LoginSave { u: String, p: String },
+    Login,
+    Live(bool),
+    Video(bool),
+    Media { frame: String, on: bool },
+    Zap { sel: String, done: bool },
+}
+
+/// Đọc một tin dw-page. Khung con chỉ được báo âm thanh đang phát; các loại khác phải từ khung chính.
+/// `glance_key` là phím xem nhanh đang đặt ("alt", "ctrl", hoặc khác thì tắt xem nhanh bằng phím đó).
+fn parse_page_msg(kind: &str, payload: &str, main_frame: bool, glance_key: &str) -> Option<PageMsg> {
+    if !main_frame && kind != "media" {
+        return None;
+    }
+    Some(match kind {
+        "dcl" => PageMsg::Dcl,
+        "cosm" => {
+            #[derive(serde::Deserialize)]
+            struct Cosm {
+                #[serde(default)]
+                c: Vec<String>,
+                #[serde(default)]
+                i: Vec<String>,
+            }
+            let v: Cosm = serde_json::from_str(payload).ok()?;
+            PageMsg::Cosm { c: v.c.into_iter().take(4000).collect(), i: v.i.into_iter().take(1500).collect() }
+        }
+        "pip" => PageMsg::Pip(payload == "1"),
+        "newpw" => PageMsg::NewPw,
+        "glance" => {
+            let (key, url) = payload.split_once('\n')?;
+            if key != glance_key || !(url.starts_with("http://") || url.starts_with("https://")) {
+                return None;
+            }
+            PageMsg::Glance(url.to_string())
+        }
+        "glance-out" => PageMsg::GlanceOut,
+        "loginsave" => {
+            let v: serde_json::Value = serde_json::from_str(payload).ok()?;
+            let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
+            let p = v.get("p").and_then(|x| x.as_str()).unwrap_or("").chars().take(500).collect::<String>();
+            if p.is_empty() {
+                return None;
+            }
+            PageMsg::LoginSave { u, p }
+        }
+        "login" => PageMsg::Login,
+        "live" => PageMsg::Live(payload == "1"),
+        "video" => PageMsg::Video(payload == "1"),
+        "media" => {
+            let (frame, on) = payload.split_once(':')?;
+            PageMsg::Media { frame: frame.chars().take(12).collect(), on: on == "1" }
+        }
+        "zap" => {
+            let v: serde_json::Value = serde_json::from_str(payload).ok()?;
+            if v.get("done").is_some() {
+                PageMsg::Zap { sel: String::new(), done: true }
+            } else {
+                let sel = v.get("sel").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+                // Không bao giờ ẩn cả trang: từ chối selector khớp html, body, head hay rỗng.
+                let bare = sel.to_ascii_lowercase();
+                if sel.is_empty() || matches!(bare.as_str(), "html" | "body" | "head") {
+                    return None;
+                }
+                PageMsg::Zap { sel, done: false }
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// Xem nhanh tối đa một lần mỗi giây cho mỗi tab (lớp chặn thứ hai, sau isTrusted ở script).
+fn glance_allowed(last: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    last.map(|t| now.duration_since(t) >= std::time::Duration::from_secs(1)).unwrap_or(true)
+}
+
+static LAST_GLANCE: OnceLock<Mutex<HashMap<i32, std::time::Instant>>> = OnceLock::new();
+
+#[cfg(test)]
+mod page_msg_tests {
+    use super::{glance_allowed, parse_page_msg, PageMsg};
+
+    #[test]
+    fn tin_la_bi_bo() {
+        assert_eq!(parse_page_msg("khong-co", "x", true, "alt"), None);
+        assert_eq!(parse_page_msg("", "", true, "alt"), None);
+        assert_eq!(parse_page_msg("loginsave", "khong-phai-json", true, "alt"), None);
+        assert_eq!(parse_page_msg("loginsave", "{\"u\":\"a\",\"p\":\"\"}", true, "alt"), None);
+    }
+
+    #[test]
+    fn khung_con_chi_duoc_bao_media() {
+        assert_eq!(
+            parse_page_msg("media", "abc:1", false, "alt"),
+            Some(PageMsg::Media { frame: "abc".into(), on: true })
+        );
+        for kind in ["dcl", "glance", "login", "loginsave", "live", "video", "pip", "zap", "cosm", "newpw"] {
+            assert_eq!(parse_page_msg(kind, "alt\nhttps://example.com/", false, "alt"), None, "{kind}");
+        }
+    }
+
+    #[test]
+    fn zap_tu_choi_selector_ca_trang() {
+        for sel in ["body", "html", "head", "BODY", " body ", ""] {
+            let payload = format!("{{\"sel\":{sel:?}}}");
+            assert_eq!(parse_page_msg("zap", &payload, true, "alt"), None, "{sel}");
+        }
+        assert_eq!(
+            parse_page_msg("zap", "{\"sel\":\"div.quang-cao\"}", true, "alt"),
+            Some(PageMsg::Zap { sel: "div.quang-cao".into(), done: false })
+        );
+        assert_eq!(
+            parse_page_msg("zap", "{\"done\":1}", true, "alt"),
+            Some(PageMsg::Zap { sel: String::new(), done: true })
+        );
+    }
+
+    #[test]
+    fn glance_dung_phim_va_http() {
+        assert_eq!(
+            parse_page_msg("glance", "alt\nhttps://example.com/", true, "alt"),
+            Some(PageMsg::Glance("https://example.com/".into()))
+        );
+        assert_eq!(parse_page_msg("glance", "ctrl\nhttps://example.com/", true, "alt"), None);
+        assert_eq!(parse_page_msg("glance", "alt\nfile:///etc/passwd", true, "alt"), None);
+        assert_eq!(parse_page_msg("glance", "alt\nhttps://example.com/", true, "shift"), None);
+    }
+
+    #[test]
+    fn glance_toi_da_mot_lan_moi_giay() {
+        let t0 = std::time::Instant::now();
+        assert!(glance_allowed(None, t0));
+        assert!(!glance_allowed(Some(t0), t0 + std::time::Duration::from_millis(500)));
+        assert!(glance_allowed(Some(t0), t0 + std::time::Duration::from_secs(1)));
+    }
+}
+
 static WINDOW_GONE: AtomicBool = AtomicBool::new(false);
 /// Cửa sổ chính đang đóng: để CEF tự đóng mọi tab như bình thường.
 static APP_CLOSING: AtomicBool = AtomicBool::new(false);
@@ -39,49 +189,50 @@ pub fn window_destroyed() {
 /// Deskway tự lấy địa chỉ khung chính để tìm mật khẩu và chỉ điền khi người dùng bấm Điền trên thẻ của Deskway
 /// (không qua hàm nào trang thay được).
 /// Xem nhanh bằng Alt+bấm hoặc Ctrl+bấm (Shift+bấm đi đường mở cửa sổ mới của Chromium).
-const GLANCE_JS: &str = "(()=>{if(window.__dwGk)return;window.__dwGk='KEY';document.addEventListener('click',e=>{if(e.button!==0||e.shiftKey)return;\
-const m=window.__dwGk==='alt'?(e.altKey&&!e.ctrlKey):(e.ctrlKey&&!e.altKey);if(!m)return;const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;\
-const h=a.href;if(!/^https?:/i.test(h))return;e.preventDefault();e.stopImmediatePropagation();console.log('[deskway-glance]'+h);},true);})();";
+pub(crate) const GLANCE_JS: &str = "document.addEventListener('click',e=>{if(!e.isTrusted||e.button!==0||e.shiftKey)return;\
+const k=e.altKey&&!e.ctrlKey?'alt':(e.ctrlKey&&!e.altKey?'ctrl':'');if(!k)return;const a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;\
+const h=a.href;if(!/^https?:/i.test(h))return;let cfg={};try{cfg=JSON.parse(send('config','')||'{}');}catch(_){}if(cfg.glance!==k)return;e.preventDefault();e.stopImmediatePropagation();send('glance',k+'\\n'+h);},true);\
+document.addEventListener('mousedown',e=>{if(e.isTrusted&&e.target&&e.target.id==='__dwGlanceDim')send('glance-out','');},true);";
 
-const LOGIN_JS: &str = "(()=>{if(window.__dwLogin)return;window.__dwLogin=1;let sent=false;\
+pub(crate) const LOGIN_JS: &str = "(()=>{let sent=false;\
 const vis=e=>e&&!e.disabled&&e.offsetParent!==null&&e.getClientRects().length>0;\
 const pw=()=>[...document.querySelectorAll('input[type=password]')].filter(vis);\
 const users=()=>[...document.querySelectorAll('input[autocomplete~=username],input[type=email],input[name*=user i],input[name*=login i],input[name*=email i],input[id*=user i],input[id*=email i]')].filter(e=>vis(e)&&e.type!=='password'&&e.type!=='hidden');\
-const check=()=>{if(!askedNew)for(const t of pw())askNew(t,false);if(sent)return;if(pw().length||users().length){sent=true;console.log('[deskway-login]');}};\
+const check=()=>{if(!askedNew)for(const t of pw())askNew(t,false);if(sent)return;if(pw().length||users().length){sent=true;send('login','');}};\
 const set=(e,v)=>{if(!e||e.value)return;const d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);\
 e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};\
-let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;console.log('[deskway-loginsave]'+JSON.stringify({u:user?user.value:'',p:box.value}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;console.log('[deskway-newpw]');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
+let capT=0;const cap=()=>{const now=Date.now();if(now-capT<3000)return;const box=pw().find(e=>e.value);if(!box)return;const all=[...document.querySelectorAll('input')].filter(e=>vis(e)&&['text','email','tel',''].includes(e.type)&&e.value);const user=all.filter(e=>e.compareDocumentPosition(box)&Node.DOCUMENT_POSITION_FOLLOWING).pop()||all[0];capT=now;send('loginsave',JSON.stringify({u:user?user.value:'',p:box.value}));};let askedNew=false;const isNew=(t,typed)=>{if(!t||t.type!=='password'||t.value||!vis(t))return false;const ac=(t.getAttribute('autocomplete')||'').toLowerCase();if(ac.includes('current-password'))return false;if(ac.includes('new-password'))return true;const f=t.form;if(!f)return false;if(pw().filter(x=>x.form===f).length>=2)return true;return typed&&/đăng ký|sign ?up|register|create (an )?account|tạo tài khoản/i.test(((f.innerText||'')+' '+(f.action||'')).slice(0,4000));};const askNew=(t,typed)=>{if(!askedNew&&isNew(t,typed)){askedNew=true;send('newpw','');}};document.addEventListener('focusin',e=>askNew(e.target,true),true);document.addEventListener('submit',cap,true);document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('button,input[type=submit],input[type=image],[role=button]');if(t)cap();},true);document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.type==='password')cap();},true);const start=()=>{check();if(sent)return;const mo=new MutationObserver(()=>{check();if(sent)mo.disconnect();});\
 mo.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type','style','class']});\
 setTimeout(()=>mo.disconnect(),15000);};\
 if(document.readyState==='loading')addEventListener('DOMContentLoaded',start);else start();})();";
 
-const DCL_JS: &str = "(()=>{const f=()=>console.debug('[deskway-dcl]');if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f,{once:true});else f();})();";
+pub(crate) const DCL_JS: &str = "(()=>{const f=()=>send('dcl','');if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f,{once:true});else f();})();";
 
 /// Thu gọn khung quảng cáo đã chặn: báo Deskway các class, id trên trang (Deskway trả CSS ẩn theo bộ lọc chung),
 /// và thu khung quảng cáo đã trống (không chữ, không ảnh, chỉ còn khoảng trắng chừa chỗ) để tin bài nằm lên trên.
 /// Chỉ đọc tên class, id; không đọc nội dung trang. Ngừng theo dõi sau 40 giây để không tốn máy.
-const COSM_JS: &str = "(()=>{if(window.__dwCosm)return;window.__dwCosm=1;const sc=new Set(),si=new Set();let t=0,n=0;\
+pub(crate) const COSM_JS: &str = "(()=>{const sc=new Set(),si=new Set();let t=0,n=0,tries=0;\
 const scan=()=>{t=0;const c=[],i=[];for(const e of document.querySelectorAll('[class],[id]')){if(e.id&&!si.has(e.id)&&e.id.length<80){si.add(e.id);i.push(e.id);}\
 for(const k of e.classList){if(!sc.has(k)&&k.length<80){sc.add(k);c.push(k);}}}\
-if(c.length||i.length)console.debug('[deskway-cosm]'+JSON.stringify({c:c.slice(0,4000),i:i.slice(0,1500)}));collapse();};\
+if(c.length||i.length)send('cosm',JSON.stringify({c:c.slice(0,4000),i:i.slice(0,1500)}));collapse();};\
 const AD=/(^|[-_ ])(ads?|adv|advert\\w*|qc|quangcao|banner[-_]?ads?|sponsor\\w*|dfp|gpt)([-_ ]|$|\\d)/i;\
 const empty=(e)=>{if(e.innerText&&e.innerText.trim().length>2)return false;for(const m of e.querySelectorAll('img,video,canvas,svg,picture')){const r=m.getBoundingClientRect();if(r.width>20&&r.height>20&&(m.tagName!=='IMG'||m.naturalWidth>1))return false;}return true;};\
 const collapse=()=>{for(const e of document.querySelectorAll('div,aside,section,ins,figure')){const id=(e.id||'')+' '+(typeof e.className==='string'?e.className:'');\
 if(!AD.test(id)||e.__dwC)continue;const r=e.getBoundingClientRect();if(r.height<24||r.height>900)continue;if(empty(e)){e.__dwC=1;e.style.setProperty('display','none','important');}}};\
-const go=()=>{scan();setTimeout(scan,2500);setTimeout(scan,7000);const o=new MutationObserver(()=>{if(!t&&n<40){n++;t=setTimeout(scan,900);}});\
+const go=()=>{let cfg=null;try{cfg=JSON.parse(send('config','')||'null');}catch(e){}if(!cfg||cfg.cosm!==1){if(!cfg&&tries++<8)setTimeout(go,400);return;}scan();setTimeout(scan,2500);setTimeout(scan,7000);const o=new MutationObserver(()=>{if(!t&&n<40){n++;t=setTimeout(scan,900);}});\
 o.observe(document.documentElement,{childList:true,subtree:true});setTimeout(()=>o.disconnect(),40000);};\
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go,{once:true});else go();})();";
 
-const MEDIA_JS: &str = "(()=>{if(window.__dwMedia)return;window.__dwMedia=1;const id=Math.random().toString(36).slice(2,8);let last=false;\
+pub(crate) const MEDIA_JS: &str = "(()=>{const id=Math.random().toString(36).slice(2,8);let last=false;\
 const check=()=>{const on=[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted&&m.volume>0);\
-if(on!==last){last=on;console.log('[deskway-media]'+id+':'+(on?1:0));}};\
+if(on!==last){last=on;send('media',id+':'+(on?1:0));}};\
 for(const e of ['playing','pause','ended','volumechange','emptied'])document.addEventListener(e,check,true);\
-addEventListener('pagehide',()=>{if(last)console.log('[deskway-media]'+id+':0');});\
+addEventListener('pagehide',()=>{if(last)send('media',id+':0');});\
 let vlast=false;const vcheck=()=>{if(window.top!==window)return;const on=[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&v.readyState>2);\
-if(on!==vlast){vlast=on;console.log('[deskway-video]'+(on?1:0));}};\
+if(on!==vlast){vlast=on;send('video',on?'1':'0');}};\
 for(const e of ['playing','pause','ended','emptied'])document.addEventListener(e,vcheck,true);\
-document.addEventListener('enterpictureinpicture',()=>console.log('[deskway-pip]1'),true);\
-document.addEventListener('leavepictureinpicture',()=>console.log('[deskway-pip]0'),true);})();";
+document.addEventListener('enterpictureinpicture',()=>{if(window.top===window)send('pip','1');},true);\
+document.addEventListener('leavepictureinpicture',()=>{if(window.top===window)send('pip','0');},true);})();";
 
 pub fn browser_count() -> i32 {
     BROWSERS.load(Ordering::SeqCst)
@@ -191,11 +342,73 @@ wrap_client! {
         fn on_process_message_received(
             &self,
             browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             source_process: ProcessId,
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(msg) = message else { return 0 };
+            // Tin từ script Deskway trên trang: chỉ hàm native trong closure mới gửi được (xem app.rs).
+            if source_process == ProcessId::RENDERER && s(&msg.name()) == crate::app::MSG_PAGE {
+                let (Some(b), Some(a)) = (browser, msg.argument_list()) else { return 1 };
+                let id = b.identifier();
+                let main_frame = frame.map(|f| f.is_main() != 0).unwrap_or(false);
+                let glance_key = crate::settings_global().glance_key;
+                let Some(parsed) = parse_page_msg(&s(&a.string(0)), &s(&a.string(1)), main_frame, &glance_key) else {
+                    return 1;
+                };
+                // Địa chỉ luôn lấy từ khung chính của trình duyệt, không lấy từ lời trang.
+                let main_url = b.main_frame().map(|f| s(&f.url())).unwrap_or_default();
+                match parsed {
+                    PageMsg::Dcl => defer(move |sh| sh.on_main_dcl(id)),
+                    PageMsg::Cosm { c, i } => {
+                        // Trang báo class, id của nó: trả CSS ẩn khung quảng cáo theo bộ lọc chung.
+                        if let (Some(css), Some(f)) = (crate::blocker::generic_css(&main_url, &c, &i), b.main_frame()) {
+                            let js = format!(
+                                "(()=>{{try{{const s=new CSSStyleSheet();s.replaceSync({css});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}catch(e){{}}}})();",
+                                css = serde_json::to_string(&css).unwrap_or_default()
+                            );
+                            f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://adblock-gen")), 0);
+                        }
+                    }
+                    PageMsg::Pip(on) => defer(move |sh| sh.on_pip(id, on)),
+                    PageMsg::NewPw => {
+                        if crate::vault::can_fill(&main_url) {
+                            defer(move |sh| sh.on_new_password_field(id, main_url));
+                        }
+                    }
+                    PageMsg::Glance(url) => {
+                        let now = std::time::Instant::now();
+                        let mut last = LAST_GLANCE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
+                        if glance_allowed(last.get(&id).copied(), now) {
+                            last.insert(id, now);
+                            defer(move |sh| sh.open_peek(url));
+                        }
+                    }
+                    PageMsg::GlanceOut => defer(|sh| sh.on_glance_out()),
+                    PageMsg::LoginSave { u, p } => {
+                        // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
+                        if crate::vault::can_fill(&main_url) {
+                            defer(move |sh| sh.on_login_submit(id, main_url, u, p));
+                        }
+                    }
+                    PageMsg::Login => {
+                        if crate::vault::can_fill(&main_url) {
+                            defer(move |sh| sh.on_login_form(id, main_url));
+                        }
+                    }
+                    PageMsg::Live(on) => defer(move |sh| sh.on_live(id, on)),
+                    PageMsg::Video(on) => defer(move |sh| sh.on_video(id, on)),
+                    PageMsg::Media { frame, on } => defer(move |sh| sh.on_media(id, frame, on)),
+                    PageMsg::Zap { sel, done } => {
+                        // Chỉ nhận khi tab đang ở chế độ ẩn phần tử do người dùng bật.
+                        if zapping().lock().unwrap().contains(&id) {
+                            let host = crate::model::host_of(&main_url);
+                            defer(move |sh| sh.on_zap(id, host, sel, done));
+                        }
+                    }
+                }
+                return 1;
+            }
             if source_process == ProcessId::RENDERER && s(&msg.name()) == crate::cold::MSG_TRIM_REPLY {
                 if let (Ok(dir), Some(a)) = (std::env::var("DESKWAY_SELFTEST"), msg.argument_list()) {
                     let _ = std::fs::write(
@@ -610,113 +823,19 @@ wrap_display_handler! {
                     eprintln!("[deskway-js] {m} ({}:{line})", src.rsplit('/').next().unwrap_or(""));
                 }
             }
+            // Chỉ còn các dòng nhật ký khi chạy thử. Mọi lệnh từ script trên trang đi qua tin
+            // dw-page (hàm native trong closure, xem app.rs): trang viết console.log("[deskway-...]")
+            // không còn điều khiển được Deskway.
             if let Some(b) = browser {
                 let id = b.identifier();
-                {
-                    let m = opt(message);
-                    if m == "[deskway-dcl]" {
-                        defer(move |sh| sh.on_main_dcl(id));
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-cosm]") {
-                        // Trang báo class, id của nó: trả CSS ẩn khung quảng cáo theo bộ lọc chung (chỉ khung chính).
-                        #[derive(serde::Deserialize)]
-                        struct Cosm { #[serde(default)] c: Vec<String>, #[serde(default)] i: Vec<String> }
-                        if let (Ok(v), Some(f)) = (serde_json::from_str::<Cosm>(rest), b.main_frame()) {
-                            let url = s(&f.url());
-                            if let Some(css) = crate::blocker::generic_css(&url, &v.c[..v.c.len().min(4000)], &v.i[..v.i.len().min(1500)]) {
-                                let js = format!(
-                                    "(()=>{{try{{const s=new CSSStyleSheet();s.replaceSync({css});document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}}catch(e){{}}}})();",
-                                    css = serde_json::to_string(&css).unwrap_or_default()
-                                );
-                                f.execute_java_script(Some(&CefString::from(js.as_str())), Some(&CefString::from("deskway://adblock-gen")), 0);
-                            }
-                        }
-                        return 1;
-                    }
-                    if m.starts_with("[deskway-frozencheck]") {
-                        eprintln!("[deskway-cold] browser {id}: {m}");
-                        return 1;
-                    }
-                    if m.starts_with("[deskway-resume]") && std::env::var("DESKWAY_SELFTEST").is_ok() {
-                        defer(move |sh| sh.on_resume_probe(id, m));
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-pip]") {
-                        let on = rest == "1";
-                        defer(move |sh| sh.on_pip(id, on));
-                        return 1;
-                    }
-                    if m == "[deskway-newpw]" {
-                        if let Some(url) = b.main_frame().map(|f| s(&f.url())) {
-                            if crate::vault::can_fill(&url) {
-                                defer(move |sh| sh.on_new_password_field(id, url));
-                            }
-                        }
-                        return 1;
-                    }
-                    if let Some(url) = m.strip_prefix("[deskway-glance]") {
-                        if url.starts_with("http://") || url.starts_with("https://") {
-                            let url = url.to_string();
-                            defer(move |sh| sh.open_peek(url));
-                        }
-                        return 1;
-                    }
-                    if m == "[deskway-glance-out]" {
-                        defer(|sh| sh.on_glance_out());
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-loginsave]") {
-                        // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
-                        if let (Some(url), Ok(v)) = (b.main_frame().map(|f| s(&f.url())), serde_json::from_str::<serde_json::Value>(rest)) {
-                            let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect::<String>();
-                            let p = v.get("p").and_then(|x| x.as_str()).unwrap_or("").chars().take(500).collect::<String>();
-                            if !p.is_empty() && crate::vault::can_fill(&url) {
-                                defer(move |sh| sh.on_login_submit(id, url, u, p));
-                            }
-                        }
-                        return 1;
-                    }
-                    if m == "[deskway-login]" {
-                        // Địa chỉ lấy từ khung chính của trình duyệt, không lấy từ lời trang.
-                        if let Some(url) = b.main_frame().map(|f| s(&f.url())) {
-                            if crate::vault::can_fill(&url) {
-                                defer(move |sh| sh.on_login_form(id, url));
-                            }
-                        }
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-live]") {
-                        let on = rest == "1";
-                        defer(move |sh| sh.on_live(id, on));
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-video]") {
-                        let on = rest == "1";
-                        defer(move |sh| sh.on_video(id, on));
-                        return 1;
-                    }
-                    if let Some(rest) = m.strip_prefix("[deskway-media]") {
-                        // "mã-khung:1" khi có âm thanh đang phát, ":0" khi dừng.
-                        if let Some((frame, on)) = rest.split_once(':') {
-                            let (frame, on) = (frame.chars().take(12).collect::<String>(), on == "1");
-                            defer(move |sh| sh.on_media(id, frame, on));
-                        }
-                        return 1;
-                    }
+                let m = opt(message);
+                if m.starts_with("[deskway-frozencheck]") && std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-cold] browser {id}: {m}");
+                    return 1;
                 }
-                if zapping().lock().unwrap().contains(&id) {
-                    let m = opt(message);
-                    if let Some(rest) = m.strip_prefix("[deskway-zap]") {
-                        // Chỉ tin trang đang mở trong khung chính của tab.
-                        let host = b.main_frame().map(|f| crate::model::host_of(&s(&f.url()))).unwrap_or_default();
-                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(rest) {
-                            let done = v.get("done").is_some();
-                            let sel = v.get("sel").and_then(|x| x.as_str()).unwrap_or("").to_string();
-                            defer(move |sh| sh.on_zap(id, host, sel, done));
-                        }
-                        return 1;
-                    }
+                if m.starts_with("[deskway-resume]") && std::env::var("DESKWAY_SELFTEST").is_ok() {
+                    defer(move |sh| sh.on_resume_probe(id, m));
+                    return 1;
                 }
             }
             // Khi tự kiểm tra: in nhật ký của mô-đun YouTube ra stderr để CI đọc được.
@@ -942,24 +1061,27 @@ wrap_load_handler! {
 
         fn on_load_start(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, _transition_type: TransitionType) {
             let (Some(b), Some(f)) = (browser, frame) else { return };
-            // Báo khi trang phát âm thanh: để không cho tab đang phát nhạc ngủ, và hiện biểu tượng loa.
-            f.execute_java_script(Some(&CefString::from(MEDIA_JS)), Some(&CefString::from("deskway://media")), 0);
+            // Script trên trang (âm thanh, đăng nhập, xem nhanh, DOMContentLoaded, ẩn quảng cáo,
+            // ẩn phần tử) đã chạy từ on_context_created với hàm native trong closure (xem app.rs).
             if f.is_main() == 0 { return; }
-            f.execute_java_script(Some(&CefString::from(LOGIN_JS)), Some(&CefString::from("deskway://passwords")), 0);
-            let gk = crate::settings_global().glance_key;
-            if gk == "alt" || gk == "ctrl" {
-                f.execute_java_script(Some(&CefString::from(GLANCE_JS.replace("KEY", &gk).as_str())), Some(&CefString::from("deskway://glance")), 0);
-            }
             let bid = b.identifier();
             defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); sh.on_main_load_start(bid); });
-            // Nội dung chính đã dựng xong (DOMContentLoaded): báo Deskway, để dừng vòng quay "đang tải"
-            // dù trang còn tải phụ mãi (quảng cáo bị chặn, kết nối giữ lâu).
-            f.execute_java_script(Some(&CefString::from(DCL_JS)), Some(&CefString::from("deskway://loading")), 0);
             reset_blocked(b.identifier());
             let url = s(&f.url());
-            // DESKWAY_COSM_OFF: chỉ để chụp ảnh "trước" khi so sánh trong bài thử.
-            if crate::blocker::enabled() && (url.starts_with("http://") || url.starts_with("https://")) && !crate::blocker::is_allowed_site(&crate::model::host_of(&url)) && std::env::var_os("DESKWAY_COSM_OFF").is_none() {
-                f.execute_java_script(Some(&CefString::from(COSM_JS)), Some(&CefString::from("deskway://adblock-gen")), 0);
+            // Cho script trang biết: có quét class/id để ẩn quảng cáo không (chặn quảng cáo đang bật,
+            // trang không nằm trong danh sách cho phép; DESKWAY_COSM_OFF chỉ để chụp ảnh "trước" khi
+            // so sánh trong bài thử), và phím xem nhanh đang đặt (để script không chặn Alt/Ctrl+bấm
+            // khi người dùng đặt phím khác).
+            let cosm = crate::blocker::enabled()
+                && (url.starts_with("http://") || url.starts_with("https://"))
+                && !crate::blocker::is_allowed_site(&crate::model::host_of(&url))
+                && std::env::var_os("DESKWAY_COSM_OFF").is_none();
+            let cfg = serde_json::json!({ "cosm": cosm as u8, "glance": crate::settings_global().glance_key }).to_string();
+            if let Some(mut msg) = process_message_create(Some(&CefString::from(crate::app::MSG_CONFIG))) {
+                if let Some(a) = msg.argument_list() {
+                    a.set_string(0, Some(&CefString::from(cfg.as_str())));
+                }
+                f.send_process_message(ProcessId::RENDERER, Some(&mut msg));
             }
             if let Some(css) = crate::blocker::cosmetic_css(&url) {
                 // Dùng adoptedStyleSheets để không vướng chính sách CSP của trang.
