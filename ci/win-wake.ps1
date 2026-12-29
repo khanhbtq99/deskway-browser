@@ -54,7 +54,7 @@ function Watch($tab, $label, $shots) {
     if ($prev -and $fr.sig -ne $prev) { $last = $t; if ($firstChange -lt 0) { $firstChange = $t } }
     if ($t -gt 150 -and $fr.white -gt $maxWhite) { $maxWhite = $fr.white }
     $prev = $fr.sig; $n++
-    if ($shots -and $n -in 3, 8) { Shot "danh-thuc-$label-$t-ms.jpg" $r }
+    if ($shots -and $n -in 2, 4, 10) { Shot "danh-thuc-$label-$t-ms.jpg" $r }
   }
   return @{ first = $firstChange; settle = $last; white = $maxWhite; frames = $n }
 }
@@ -70,7 +70,7 @@ foreach ($round in 1, 2) {
     $other = $tabs | Where-Object { $_ -ne $t } | Select-Object -First 1
     Cmd ('{"cmd":"activate","tab":' + $other + '}'); Start-Sleep 2
     Cmd ('{"cmd":"sleep","tab":' + $t + '}'); Start-Sleep 3
-    $w = Watch $t "ngu-$round-$t" ($round -eq 1 -and $t -eq $tabs[1])
+    $w = Watch $t "ngu-$round-$t" ($round -eq 2 -and $t -in $tabs[1], $tabs[2])
     Start-Sleep 3
     $wm = @((Probe).wake_ms) | Where-Object { $_.tab -eq $t } | Select-Object -Last 1
     Write-Host ("ĐÁNH-THỨC-ĐO ngủ lượt $round tab $t | hình đổi lần đầu $($w.first) ms, đứng yên sau $($w.settle) ms, trắng nhiều nhất $($w.white) | trong Deskway: tạo trang $([math]::Round($wm.create_us / 1000.0, 1)) ms, bắt đầu tải $($wm.start_ms) ms, dựng xong DOM $($wm.dcl_ms) ms, tải xong $($wm.load_ms) ms | $($w.frames) ảnh")
@@ -95,8 +95,8 @@ Cmd ('{"cmd":"activate","tab":' + $t + '}'); Start-Sleep 8
 Cmd 'page:document.title="Y:"+Math.round(scrollY)'; Start-Sleep 1
 $after = (Tabs (Probe) | Where-Object { $_.id -eq $t }).title
 Write-Host "ĐÁNH-THỨC-ĐO vị trí cuộn: trước khi ngủ '$before', sau khi đánh thức '$after'"
-$show = @((Probe).show_us)
-if ($show.Count) { $s = $show | Sort-Object; Write-Host "ĐÁNH-THỨC-ĐO đổi tab trong luồng giao diện (show_active): trung vị $([math]::Round($s[[int]($s.Count/2)]/1000.0,1)) ms, lớn nhất $([math]::Round($s[-1]/1000.0,1)) ms, $($s.Count) lần" }
+$show = @((Probe).show_us | Where-Object { $_ -ne $null })
+if ($show.Count -gt 0) { $s = $show | Sort-Object; Write-Host "ĐÁNH-THỨC-ĐO đổi tab trong luồng giao diện (show_active): trung vị $([math]::Round($s[[int]($s.Count/2)]/1000.0,1)) ms, lớn nhất $([math]::Round($s[-1]/1000.0,1)) ms, $($s.Count) lần" }
 function Med($xs) { $a = @($xs | Where-Object { $_ -ne $null } | Sort-Object); if (-not $a.Count) { return "-" }; $a[[int]($a.Count / 2)] }
 $ngu = $res | Where-Object kind -eq "ngu"; $thuc = $res | Where-Object kind -eq "thuc"
 Write-Host "ĐÁNH-THỨC tổng: tab ngủ, hình đứng yên sau (trung vị) $(Med ($ngu | % settle)) ms, tải xong $(Med ($ngu | % load)) ms, bắt đầu tải $(Med ($ngu | % start)) ms, trắng nhiều nhất $(Med ($ngu | % white)); tab thức, hình đứng yên sau $(Med ($thuc | % settle)) ms"
