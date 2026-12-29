@@ -8,11 +8,9 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/panes.js`, phần đầu bảng web trong `src/shell.rs`, trường ghim trong `src/settings.rs`: Codex (việc 2, PR #15 chờ gộp).
-- Chỗ dựng menu tab trong `ui/sidebar.js`: Codex (việc 7, PR #17 chờ gộp).
-- `ui/tab-search.js`: Codex (việc 4, PR #18 chờ gộp).
-- `ui/settings.*`, `ui/newtab.html`, `ui/library.js`, hàm `Settings::patch` trong `src/settings.rs`: Codex (K1, từ 29/12).
-- `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4, từ 29/12).
+- Phần dịch trang (K3): Codex, từ 29/12.
+- File của M5 ghi ở `docs/ke-hoach-muse.md`: muse, từ 29/12.
+- `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4, PR #20 chờ gộp).
 - `ci/*.ps1`, `.github/workflows/`, phần đánh thức tab ngủ trong `src/shell.rs`: Claude.
 - `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
 
@@ -21,17 +19,17 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 0.2.201 đã là bản ổn định (C1, C2, C3, tiếng Anh phần 3, M1, M2, M3, bấm tab ngủ một lần).
 Kế hoạch mới viết theo nhận xét của Codex và muse về 0.2.201: K1, K2 ở `docs/ke-hoach-codex.md`; M4, M5 ở `docs/ke-hoach-muse.md`.
 
-Nhận được ngay:
-- **Codex, K1:** trang Cài đặt và hai trang nhỏ (Trang bắt đầu, Thư viện). Nhánh `codex/k1-cai-dat`.
-- **muse, M4:** báo khi danh sách chặn quảng cáo tải hụt; ảnh chụp màn hình vào danh sách Tải xuống và luôn có thông báo. Nhánh `muse/m4-bao-loi`.
+Đã gộp vào fix-update: #15 (việc 2), #17 (việc 7), #18 (việc 4), #19 (K1). M4 là PR #20, đang xem.
 
-Chờ PR khác gộp:
-- **Codex, K2:** thanh lệnh và menu thanh bên. Nhận sau khi #17 và #18 gộp.
-- **muse, M5:** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con. Nhận sau khi #15 gộp.
-- **Codex, việc 3:** nút trên từng trang khi chia màn hình. Nhận sau khi #15 gộp.
-- **Codex, K3:** dịch ngay tại trang, dịch trên máy bằng Bergamot. Nhận sau khi K1 gộp.
+Thứ tự của Codex:
+1. **K3 (đang làm):** dịch ngay tại trang, dịch trên máy bằng Bergamot.
+2. **Việc 3:** nút trên từng trang khi chia màn hình, gồm nút thu về (mục 3 bên dưới). Nhận sau K3.
+3. **K2:** thanh lệnh và menu thanh bên. Nhận sau việc 3.
 
-Claude, đợt đang làm: gộp lần lượt #15, #17, #18; thao tác trackpad; tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` (lên 0.41 trở lên) và `ed25519-dalek`/`curve25519-dalek` (lên 5.1 trở lên) vì hai lỗ hổng đã công bố.
+Của muse:
+- **M5 (đang làm):** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con.
+
+Claude, đợt đang làm: tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` 0.44 và `ed25519-dalek` 3 (`curve25519-dalek` 5.1.1); tìm tab không hiện tab riêng tư ở không gian khác; mở đường dẫn tệp Windows; công tắc chẩn đoán trackpad; gộp M4.
 
 Để sau: thẻ chờ (tải xuống, lưu mật khẩu) trùng nhau và không gắn với tab; hướng dẫn lần đầu (gộp với việc 6); các điểm P2 còn lại trong hai nhận xét.
 Giữ nguyên: nút "+ Tab mới" mở thanh lệnh, theo kiểu Zen.
@@ -75,10 +73,11 @@ PR 3: thanh bên
 - Bắt đầu từ `src/shell.rs`: toggle_panel, layout_panel, close_panels, focus_window, pane_rects và mọi chỗ gọi nó (place_panes, place_div, SplitRatio), drag_zone, Command::Pop. `src/protocol.rs`: lệnh mới cạnh Panel. `src/settings.rs`: trường ghim, có mặc định để file cũ vẫn đọc được.
 - Gợi ý vẽ: cửa sổ con như "dw-div" (splitDivSync, popOpen, popShow trong `ui/sidebar.js`). Mã đặt ở file mới `ui/panes.js`, nhúng trong `src/ui.rs` và `ui/sidebar.html`; CSS ở cuối `ui/calm.css`. Đóng bảng thì gửi pop_close để trả RAM.
 
-### 3. Nút trên từng trang khi chia màn hình (chỉ theme Calm Workspace)
-- Ai: Codex. Thứ tự 3: nhận khi việc đầu bảng đã gộp xong
+### 3. Nút trên từng trang khi chia màn hình (đóng, đổi chỗ: chỉ Calm; thu về: cả Frost và Calm)
+- Ai: Codex. Nhận sau K3, trước K2.
 - Nhánh: codex/nut-chia
-- Nội dung: nút đóng và đổi chỗ trên mỗi trang, chỉ hiện khi rê chuột hoặc khi bàn phím đang ở đó. Không làm toàn màn hình.
+- Nội dung: nút đóng và đổi chỗ trên mỗi trang (chỉ Calm Workspace), và nút thu về bình thường (cả Frost và Calm, Khánh nhờ 29/12). Chỉ hiện khi rê chuột hoặc khi bàn phím đang ở đó. Không làm toàn màn hình.
+- Thu về: bấm nút ở trang nào thì chọn tab của trang đó trước, rồi gọi Unsplit (Unsplit giữ tab đang chọn). Trang đó về toàn khung, thôi chia; các tab kia vẫn còn ở thanh bên.
 - Đóng: bỏ trang khỏi màn hình chia, tab vẫn còn ở thanh bên. Nếu là trang đang chọn thì chọn trang kế trước khi gọi SplitRemove. Đổi chỗ: SplitMove với by = 1.
 - Không chiếm chỗ hay cướp cú bấm của trang. Gợi ý: chỉ hiện khi con trỏ chạm mép trên của trang, rời đi thì ẩn. cursor_dip cho vị trí chuột; chỉ hỏi vị trí khi đang chia màn hình.
 - Vẽ bằng nút native theo cách open_peek làm với GlanceButton; ảnh nút có sẵn ở nhánh r4/panel-split (`assets/panes`, `tools/gen-panes.py`). Không dùng cửa sổ con HTML: trên Windows nó đục và vuông góc. Nền màu phải nằm trong ảnh.
@@ -86,7 +85,7 @@ PR 3: thanh bên
 - Bàn phím: một phím đưa vào nút (F6 đang trống trong `src/keys.rs`), Tab để chuyển, Enter để bấm, Esc về trang.
 
 ### Chung cho việc 2 và 3
-- Frost phải y như cũ, kể cả danh sách phím tắt trong Cài đặt (`src/protocol.rs`, "shortcuts").
+- Frost phải y như cũ, kể cả danh sách phím tắt trong Cài đặt (`src/protocol.rs`, "shortcuts"). Ngoại lệ duy nhất: nút thu về của việc 3 có ở Frost, cùng cách hiện (chỉ khi rê chuột hoặc bàn phím), vẽ theo màu Frost.
 - Không thêm hay gỡ lớp nổi trong lúc xếp bố cục (on_layout_changed). Làm như schedule_corner_build.
 - Viền trang và góc bo nằm ở place_corners; đừng để nút hay bảng bị chúng đè.
 - Xong khi: `cargo test --release --features dox` qua, biên dịch không có `error[E...]`, `node --check` qua. Ghi trong PR là chưa thử trên Windows.
