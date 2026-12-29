@@ -172,7 +172,9 @@ function adblock(r) {
   const st = S.settings;
   const allowed = st.allow_sites || [];
   const zapped = Object.entries(st.zapped || {});
-  return sectionBody(T("Đã chặn {n} yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.", { n: num((S.adblock && S.adblock.total) || 0) }), `
+  // Số đếm đổi liên tục khi trang tải quảng cáo: chỉ điền chữ số vào chỗ riêng sau khi dựng,
+  // để mục này không bị dựng lại (dựng lại giữa lúc bấm làm cú bấm công tắc không ăn).
+  return sectionBody(T("Đã chặn {n} yêu cầu quảng cáo và theo dõi từ lúc mở Deskway.", { n: '<span data-adcount></span>' }), `
     <div class="card">
       ${row(T("Chặn quảng cáo và theo dõi"), T("Danh sách EasyList, EasyPrivacy, uBlock và ABPVN cho trang Việt"), sw("adblock"))}
       ${row(T("SponsorBlock trên YouTube"), T("Tự bỏ qua đoạn tài trợ, tự quảng cáo và lời kêu gọi đăng ký, theo dữ liệu cộng đồng sponsor.ajay.app"), sw("sponsorblock"))}
@@ -344,8 +346,22 @@ function restoreText(el, saved) {
   el.scrollLeft = saved.left;
 }
 
+// Đang giữ chuột trên trang thì chưa dựng lại: nút dưới con trỏ bị thay giữa lúc nhấn và nhả thì cú bấm mất.
+let pressing = false, renderLater = false;
+addEventListener("pointerdown", () => { pressing = true; }, true);
+const releasePress = () => {
+  if (!pressing) return;
+  pressing = false;
+  // Đợi sự kiện click chạy xong rồi mới dựng lại.
+  if (renderLater) { renderLater = false; setTimeout(render, 0); }
+};
+addEventListener("pointerup", releasePress, true);
+addEventListener("pointercancel", releasePress, true);
+addEventListener("blur", releasePress);
+
 function render() {
   if (!S) return;
+  if (pressing) { renderLater = true; return; }
   const t = S.settings.theme;
   document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
   setLook(S.settings.look, render);
@@ -373,6 +389,8 @@ function render() {
     else main.insertAdjacentHTML("beforeend", html);
     sectionMarkup.set(id, html);
   }
+  const adTotal = num((S.adblock && S.adblock.total) || 0);
+  document.querySelectorAll("[data-adcount]").forEach((el) => { if (el.innerHTML !== adTotal) el.innerHTML = adTotal; });
   if (!$("#no-results")) main.insertAdjacentHTML("beforeend",
     `<p id="no-results" class="note" role="status" hidden>${T("Không tìm thấy cài đặt nào")}</p>`);
   const css = $("[data-uicss]");
