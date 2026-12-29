@@ -696,7 +696,11 @@ window.deskwayEnglish = {
   "Không gian có {count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?": "This space has {count} tabs. Move them to another space as a group, or close them all?",
   "Đã xoá “{name}”.": "Deleted “{name}”.",
   "Tab sẽ mở lại trong “{space}” (riêng tư, không giữ đăng nhập)": "Tab will reopen in “{space}” (private, no saved login)",
-  "Tab sẽ mở lại với đăng nhập của “{space}”": "Tab will reopen using logins from “{space}”"
+  "Tab sẽ mở lại với đăng nhập của “{space}”": "Tab will reopen using logins from “{space}”",
+  "Xoá cookie của {host}? Bạn có thể bị đăng xuất khỏi trang này.": "Clear cookies for {host}? You may be signed out of this site.",
+  "Bỏ bảng web này?": "Remove this web panel?",
+  "Đóng cả đảo gồm {count} tab?": "Close the entire group of {count} tabs?",
+  "Tới khi không còn tab nào mở trang này": "Until no tab has this site open"
 };
 
 // Trang lỗi dùng riêng phần này.
