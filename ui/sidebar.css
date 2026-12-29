@@ -1029,3 +1029,10 @@ body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
 /* Cột biểu tượng vẫn phải có nút thu nhỏ và đóng cửa sổ. */
 .icons .top .wc { gap: 0; }
 .icons .top .wc .ico { width: 22px; height: 26px; }
+
+/* Menu tab: trang con dùng cùng khung của thanh bên, kể cả khi thanh bên rất hẹp. */
+.menu[data-tab-menu] { min-width: min(208px, calc(100vw - 12px)); }
+.menu[data-tab-menu] .tm-arrow { flex: none; margin-left: auto; color: var(--fg-dim); font-size: 17px; line-height: 1; }
+@media (max-height: 600px) {
+  .menu[data-tab-menu] button { height: 28px; }
+}

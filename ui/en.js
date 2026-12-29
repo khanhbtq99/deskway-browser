@@ -695,6 +695,10 @@ window.deskwayEnglish = {
   "Xoá không gian “{name}”?": "Delete space “{name}”?",
   "Không gian có {count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?": "This space has {count} tabs. Move them to another space as a group, or close them all?",
   "Đã xoá “{name}”.": "Deleted “{name}”.",
+  "Đảo và không gian": "Islands and spaces",
+  "Thêm…": "More…",
+  "Trang trước": "Previous page",
+  "Trang sau": "Next page",
   "Tab sẽ mở lại trong “{space}” (riêng tư, không giữ đăng nhập)": "Tab will reopen in “{space}” (private, no saved login)",
   "Tab sẽ mở lại với đăng nhập của “{space}”": "Tab will reopen using logins from “{space}”"
 };
