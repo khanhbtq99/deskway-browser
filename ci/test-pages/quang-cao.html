@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>quang cao</title>
+<p>Trang gọi liên tục tới tên miền quảng cáo, để số "đã chặn" trong Cài đặt tăng đều.</p>
+<script>
+let n = 0;
+setInterval(() => { n++; fetch("https://securepubads.g.doubleclick.net/pagead/x?" + n, { mode: "no-cors" }).catch(() => {}); }, 150);
+</script>
