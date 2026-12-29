@@ -658,11 +658,11 @@ wrap_context_menu_handler! {
 
 // ---------------- Tải xuống ----------------
 
-/// Thư mục Tải xuống hệ thống: chỉ ghi nhớ đường dẫn, không tạo thư mục ở lúc dựng giao diện.
-pub fn system_download_dir() -> Option<&'static std::path::Path> {
-    static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| dirs::download_dir().or_else(|| dirs::home_dir().map(|p| p.join("Downloads"))))
-        .as_deref()
+use std::path::{Path, PathBuf};
+
+/// Đọc lại mỗi khi cần, vì người dùng có thể chuyển thư mục Tải xuống của hệ thống.
+pub fn system_download_dir() -> Option<PathBuf> {
+    dirs::download_dir().or_else(|| dirs::home_dir().map(|p| p.join("Downloads")))
 }
 
 /// Kiểm tra thật quyền ghi (ACL, ổ rút ra...), không chỉ dựa vào cờ readonly.
@@ -690,28 +690,123 @@ fn check_directory_writable(dir: &std::path::Path) -> std::io::Result<()> {
     Err(Error::new(ErrorKind::AlreadyExists, "could not check download directory"))
 }
 
-/// Không tạo lại thư mục riêng đã biến mất (ví dụ ổ USB). Chỉ thư mục mặc định của hệ thống
-/// mới được tạo nếu cần. Kết quả thứ hai cho biết đã phải dùng đường dẫn dự phòng.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+enum FolderHealth {
+    #[default]
+    Unknown,
+    Ready,
+    Missing,
+    Unwritable,
+}
+
+#[derive(Default)]
+struct FolderState {
+    path: Option<PathBuf>,
+    health: FolderHealth,
+    warned: bool,
+}
+
+impl FolderState {
+    fn use_path(&mut self, dir: &Path) {
+        if self.path.as_deref() != Some(dir) {
+            *self = Self { path: Some(dir.to_path_buf()), ..Self::default() };
+        }
+    }
+
+    fn remember_check(&mut self, dir: &Path, writable: bool) {
+        self.use_path(dir);
+        self.health = if writable { FolderHealth::Ready }
+            else if dir.is_dir() { FolderHealth::Unwritable } else { FolderHealth::Missing };
+        if writable { self.warned = false; }
+    }
+
+    /// Lượt thường chỉ kiểm còn thư mục. Chỉ thử ghi một lần lúc dùng lần đầu
+    /// (kể cả lần đầu sau khi ổ đĩa được cắm lại). ACL lỗi đã biết giữ trạng thái
+    /// đến khi người dùng chọn lại thư mục hoặc thư mục mất rồi xuất hiện lại.
+    fn available(&mut self, dir: &Path, check: impl FnOnce(&Path) -> bool) -> bool {
+        self.use_path(dir);
+        if !dir.is_absolute() || !dir.is_dir() {
+            self.health = FolderHealth::Missing;
+            return false;
+        }
+        if matches!(self.health, FolderHealth::Unknown | FolderHealth::Missing) {
+            self.remember_check(dir, check(dir));
+        }
+        self.health == FolderHealth::Ready
+    }
+
+    fn warn_once(&mut self) -> bool {
+        if self.warned { return false; }
+        self.warned = true;
+        true
+    }
+
+    fn unavailable(&mut self, dir: &Path) -> bool {
+        self.use_path(dir);
+        if !dir.is_absolute() || !dir.is_dir() { self.health = FolderHealth::Missing; }
+        matches!(self.health, FolderHealth::Missing | FolderHealth::Unwritable)
+    }
+}
+
+#[derive(Default)]
+struct DownloadFolders {
+    custom: FolderState,
+    system: FolderState,
+}
+
+fn folders() -> &'static Mutex<DownloadFolders> {
+    static FOLDERS: OnceLock<Mutex<DownloadFolders>> = OnceLock::new();
+    FOLDERS.get_or_init(|| Mutex::new(DownloadFolders::default()))
+}
+
+fn can_write(dir: &Path) -> bool { check_directory_writable(dir).is_ok() }
+
+/// Chỉ sau khi picker đã kiểm tra thành công mới ghi đè lựa chọn cũ.
+pub fn remember_download_directory(path: Option<&Path>) {
+    let mut f = folders().lock().unwrap();
+    f.custom = FolderState::default();
+    if let Some(dir) = path { f.custom.remember_check(dir, true); }
+}
+
+pub fn download_dir_unavailable(st: &crate::settings::Settings) -> bool {
+    st.download_dir.as_deref().is_some_and(|dir| folders().lock().unwrap().custom.unavailable(dir))
+}
+
+/// Không tạo lại thư mục riêng đã biến mất (ví dụ USB). Chỉ thư mục mặc định hệ thống
+/// mới được tạo nếu cần. Không giữ khóa khi gọi Shell/CEF.
 fn choose_download_dir(
-    custom: Option<&std::path::Path>,
-    default: Option<&std::path::Path>,
-) -> std::io::Result<(std::path::PathBuf, bool)> {
-    if let Some(dir) = custom.filter(|dir| check_directory_writable(dir).is_ok()) {
-        return Ok((dir.to_path_buf(), false));
+    state: &mut DownloadFolders,
+    custom: Option<&Path>,
+    default: Option<&Path>,
+    check: impl Fn(&Path) -> bool,
+) -> std::io::Result<(PathBuf, bool)> {
+    if let Some(dir) = custom {
+        if state.custom.available(dir, &check) { return Ok((dir.to_path_buf(), false)); }
+    } else {
+        state.custom = FolderState::default();
     }
     let dir = default.filter(|p| p.is_absolute()).ok_or_else(||
         std::io::Error::new(std::io::ErrorKind::NotFound, "system download directory unavailable"))?;
-    std::fs::create_dir_all(dir)?;
-    check_directory_writable(dir)?;
-    Ok((dir.to_path_buf(), custom.is_some()))
+    // Nếu thư mục hệ thống bị mất, tạo lại theo mặc định và chỉ thử ghi lần đầu dùng lại.
+    state.system.use_path(dir);
+    if !dir.is_dir() {
+        state.system.health = FolderHealth::Missing;
+        std::fs::create_dir_all(dir)?;
+    }
+    if !state.system.available(dir, &check) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "system download directory unavailable"));
+    }
+    Ok((dir.to_path_buf(), custom.is_some() && state.custom.warn_once()))
 }
 
 /// Dùng chung cho file thường, file được giữ và ảnh chụp. Không sửa lựa chọn đã lưu:
 /// khi ổ đĩa được cắm lại, người dùng có thể tiếp tục lưu vào thư mục đó.
-pub fn download_directory(st: &crate::settings::Settings) -> Option<std::path::PathBuf> {
-    match choose_download_dir(st.download_dir.as_deref(), system_download_dir()) {
-        Ok((dir, fallback)) => {
-            if fallback {
+pub fn download_directory(st: &crate::settings::Settings) -> Option<PathBuf> {
+    let default = system_download_dir();
+    let result = choose_download_dir(&mut folders().lock().unwrap(), st.download_dir.as_deref(), default.as_deref(), can_write);
+    match result {
+        Ok((dir, warn)) => {
+            if warn {
                 defer(|sh| sh.toast(tr("Không dùng được thư mục đã chọn. Lưu vào Tải xuống của hệ thống.")));
             }
             Some(dir)
@@ -720,6 +815,19 @@ pub fn download_directory(st: &crate::settings::Settings) -> Option<std::path::P
             defer(|sh| sh.toast(tr("Không ghi được vào thư mục Tải xuống.")));
             None
         }
+    }
+}
+
+// Chỉ kiểm tra ghi lại khi một lượt tải thực sự lỗi ở thư mục được quản lý.
+// Không đổi đường dẫn trong Cài đặt; lượt tải sau sẽ dùng dự phòng nếu cần.
+fn recheck_failed_directory(dir: &Path) {
+    let st = crate::settings_global();
+    let system = system_download_dir();
+    let mut f = folders().lock().unwrap();
+    if st.download_dir.as_deref() == Some(dir) {
+        f.custom.remember_check(dir, can_write(dir));
+    } else if system.as_deref() == Some(dir) {
+        f.system.remember_check(dir, can_write(dir));
     }
 }
 
@@ -740,14 +848,61 @@ fn clean_download_name(name: &str) -> String {
     if reserved { format!("_{clean}") } else { clean.to_string() }
 }
 
-/// Đặt tên file không trùng, trong thư mục đã chọn. Tính cả liên kết bị đứt để không ghi đè.
-fn unique_download_path(dir: &std::path::Path, name: &str) -> std::io::Result<std::path::PathBuf> {
+// Giữ cả tên gợi ý và đường dẫn CEF báo khi Save As đã chọn tên khác.
+#[derive(Clone)]
+struct ReservedDownload {
+    suggested: PathBuf,
+    actual: Option<PathBuf>,
+}
+
+#[derive(Default)]
+struct DownloadNames(HashMap<u32, ReservedDownload>);
+
+fn same_download_path(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    { a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase() }
+    #[cfg(not(windows))]
+    { a == b }
+}
+
+impl DownloadNames {
+    fn occupied(&self, path: &Path) -> bool {
+        self.0.values().any(|r| same_download_path(&r.suggested, path)
+            || r.actual.as_deref().is_some_and(|p| same_download_path(p, path)))
+    }
+
+    fn reserve(&mut self, id: u32, dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+        if let Some(r) = self.0.get(&id) { return Ok(r.suggested.clone()); }
+        let path = unique_download_path(dir, name, |p| self.occupied(p))?;
+        self.0.insert(id, ReservedDownload { suggested: path.clone(), actual: None });
+        Ok(path)
+    }
+
+    /// Giữ tên đến khi CEF báo hoàn thành/huỷ/lỗi; dù người dùng chưa chọn Save As.
+    fn update(&mut self, id: u32, actual: &Path, terminal: bool) -> Option<PathBuf> {
+        let Some(r) = self.0.get_mut(&id) else { return None };
+        if actual.is_absolute() { r.actual = Some(actual.to_path_buf()); }
+        if !terminal { return None; }
+        let r = self.0.remove(&id)?;
+        Some(r.actual.unwrap_or(r.suggested))
+    }
+}
+
+fn download_names() -> &'static Mutex<DownloadNames> {
+    static NAMES: OnceLock<Mutex<DownloadNames>> = OnceLock::new();
+    NAMES.get_or_init(|| Mutex::new(DownloadNames::default()))
+}
+
+/// Đặt tên file không trùng đĩa hoặc tên đã giữ trong RAM, trong đúng thư mục.
+/// Tính cả liên kết bị đứt để không ghi đè.
+fn unique_download_path(dir: &Path, name: &str, reserved: impl Fn(&Path) -> bool) -> std::io::Result<PathBuf> {
     let clean = clean_download_name(name);
-    let p = std::path::Path::new(&clean);
+    let p = Path::new(&clean);
     let stem = p.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
     let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
     for n in 0..10_000 {
         let path = if n == 0 { dir.join(&clean) } else { dir.join(format!("{stem} ({n}){ext}")) };
+        if reserved(&path) { continue; }
         match std::fs::symlink_metadata(&path) {
             Ok(_) => continue,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path),
@@ -759,10 +914,12 @@ fn unique_download_path(dir: &std::path::Path, name: &str) -> std::io::Result<st
 
 /// Chỉ gọi sau khi đã qua cảnh báo file nguy hiểm. CEF tự hiện hộp Save As và huỷ
 /// lượt tải nếu người dùng đóng hộp thoại; không tự chọn hộ người dùng.
-pub fn continue_download(name: &str, cb: &BeforeDownloadCallback) {
+pub fn continue_download(id: u32, name: &str, cb: &BeforeDownloadCallback) {
     let st = crate::settings_global();
     let Some(dir) = download_directory(&st) else { return };
-    let Ok(path) = unique_download_path(&dir, name) else {
+    let result = download_names().lock().unwrap().reserve(id, &dir, name);
+    let Ok(path) = result else {
+        recheck_failed_directory(&dir);
         defer(|sh| sh.toast(tr("Không đặt được tên file tải xuống.")));
         return;
     };
@@ -775,19 +932,9 @@ wrap_run_file_dialog_callback! {
     impl RunFileDialogCallback {
         fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
             let Some(paths) = file_paths else { return };
-            let paths: *mut cef::sys::_cef_string_list_t = paths.into();
-            if paths.is_null() { return; }
-            // Danh sách là của CEF, chỉ đọc trong callback. cef_string_list_value cấp chuỗi mới,
-            // nên phải trả chuỗi bằng cef_string_utf16_clear, không giải phóng danh sách.
-            let path = unsafe {
-                let mut value: cef::sys::cef_string_utf16_t = std::mem::zeroed();
-                let ok = cef::sys::cef_string_list_size(paths) > 0
-                    && cef::sys::cef_string_list_value(paths, 0, &mut value) != 0;
-                let path = ok.then(|| std::path::PathBuf::from(CefString::from(std::ptr::from_ref(&value)).to_string()));
-                cef::sys::cef_string_utf16_clear(&mut value);
-                path
-            };
-            let Some(path) = path else { return };
+            // Wrapper nhận danh sách mượn từ CEF. IntoIterator đọc bằng API crate;
+            // mem::take chuyển wrapper (không giải phóng danh sách do CEF sở hữu).
+            let Some(path) = std::mem::take(paths).into_iter().next().map(PathBuf::from) else { return };
             if check_directory_writable(&path).is_err() {
                 defer(|sh| sh.toast(tr("Không ghi được vào thư mục này. Hãy chọn thư mục khác.")));
                 return;
@@ -797,13 +944,16 @@ wrap_run_file_dialog_callback! {
     }
 }
 
-/// Hộp chọn thư mục của CEF dùng hộp thoại native, có chủ là cửa sổ chứa trang Cài đặt.
+/// Hộp native, được gọi ở lượt sau trên luồng UI CEF, từ BrowserHost của chính tab Cài đặt.
 pub fn pick_download_directory(host: &BrowserHost, st: &crate::settings::Settings) {
-    let initial = st.download_dir.as_deref().filter(|p| p.is_dir()).or_else(|| system_download_dir());
+    if !crate::tasks::on_ui() { return; }
+    let initial = st.download_dir.as_ref().filter(|p| p.is_dir()).cloned().or_else(system_download_dir);
     let initial = initial.map(|p| CefString::from(p.to_string_lossy().as_ref()));
     let mut cb = DownloadFolderPicker::new();
+    // CEF nhận danh sách kiểu tệp rỗng (không truyền con trỏ null).
+    let mut filters = CefStringList::new();
     host.run_file_dialog(FileDialogMode::OPEN_FOLDER,
-        Some(&CefString::from(tr("Chọn thư mục tải xuống"))), initial.as_ref(), None, Some(&mut cb));
+        Some(&CefString::from(tr("Chọn thư mục tải xuống"))), initial.as_ref(), Some(&mut filters), Some(&mut cb));
 }
 
 #[cfg(test)]
@@ -829,10 +979,11 @@ mod download_path_tests {
         let root = TestDir::new();
         let custom = root.0.join("Đã chọn");
         let default = root.0.join("Downloads");
+        let mut state = DownloadFolders::default();
         std::fs::create_dir(&custom).unwrap();
-        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (custom.clone(), false));
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), can_write).unwrap(), (custom.clone(), false));
         assert!(!default.exists());
-        assert_eq!(choose_download_dir(None, Some(&default)).unwrap(), (default.clone(), false));
+        assert_eq!(choose_download_dir(&mut state, None, Some(&default), can_write).unwrap(), (default.clone(), false));
         assert_eq!(std::fs::read_dir(&custom).unwrap().count(), 0);
         assert_eq!(std::fs::read_dir(&default).unwrap().count(), 0);
     }
@@ -842,14 +993,15 @@ mod download_path_tests {
         let root = TestDir::new();
         let custom = root.0.join("USB");
         let default = root.0.join("Downloads");
-        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (default.clone(), true));
+        let mut state = DownloadFolders::default();
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), can_write).unwrap(), (default.clone(), true));
         assert!(!custom.exists());
         // Không phải thư mục, không thể ghi file vào trong: cũng phải quay về mặc định.
         std::fs::write(&custom, b"file").unwrap();
-        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (default.clone(), true));
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), can_write).unwrap(), (default.clone(), false));
         assert_eq!(std::fs::read(&custom).unwrap(), b"file");
-        assert!(choose_download_dir(Some(&custom), None).is_err());
-        assert!(choose_download_dir(None, Some(&custom)).is_err());
+        assert!(choose_download_dir(&mut state, Some(&custom), None, can_write).is_err());
+        assert!(choose_download_dir(&mut state, None, Some(&custom), can_write).is_err());
     }
 
     #[cfg(target_os = "linux")]
@@ -859,9 +1011,10 @@ mod download_path_tests {
         let root = TestDir::new();
         let custom = root.0.join("Read only");
         let default = root.0.join("Downloads");
+        let mut state = DownloadFolders::default();
         std::fs::create_dir(&custom).unwrap();
         std::fs::set_permissions(&custom, std::fs::Permissions::from_mode(0o500)).unwrap();
-        let choice = choose_download_dir(Some(&custom), Some(&default)).unwrap();
+        let choice = choose_download_dir(&mut state, Some(&custom), Some(&default), can_write).unwrap();
         std::fs::set_permissions(&custom, std::fs::Permissions::from_mode(0o700)).unwrap();
         // Chạy với root có thể vẫn ghi được dù mode chỉ đọc.
         if unsafe { libc::geteuid() } != 0 {
@@ -875,12 +1028,77 @@ mod download_path_tests {
         let p = &root.0;
         std::fs::write(p.join("Tài liệu.pdf"), b"first").unwrap();
         std::fs::write(p.join("Tài liệu (1).pdf"), b"second").unwrap();
-        assert_eq!(unique_download_path(p, "Tài liệu.pdf").unwrap(), p.join("Tài liệu (2).pdf"));
+        assert_eq!(unique_download_path(p, "Tài liệu.pdf", |_| false).unwrap(), p.join("Tài liệu (2).pdf"));
         assert_eq!(std::fs::read(p.join("Tài liệu.pdf")).unwrap(), b"first");
-        assert_eq!(unique_download_path(p, "..").unwrap(), p.join("tai-xuong"));
-        assert_eq!(unique_download_path(p, r"..\sample.txt").unwrap().parent(), Some(p.as_path()));
-        assert_eq!(unique_download_path(p, "CON.txt").unwrap(), p.join("_CON.txt"));
-        assert_eq!(unique_download_path(p, "test.txt. ").unwrap(), p.join("test.txt"));
+        assert_eq!(unique_download_path(p, "..", |_| false).unwrap(), p.join("tai-xuong"));
+        assert_eq!(unique_download_path(p, r"..\sample.txt", |_| false).unwrap().parent(), Some(p.as_path()));
+        assert_eq!(unique_download_path(p, "CON.txt", |_| false).unwrap(), p.join("_CON.txt"));
+        assert_eq!(unique_download_path(p, "test.txt. ", |_| false).unwrap(), p.join("test.txt"));
+    }
+
+    #[test]
+    fn fallback_warning_once_until_folder_is_usable_again_and_probe_only_on_first_use() {
+        use std::cell::Cell;
+        let root = TestDir::new();
+        let custom = root.0.join("USB");
+        let default = root.0.join("Downloads");
+        let mut state = DownloadFolders::default();
+        let probes = Cell::new(0);
+        let check = |_: &Path| { probes.set(probes.get() + 1); true };
+        // Lần đầu thiếu USB: thử thư mục hệ thống một lần, toast một lần.
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (default.clone(), true));
+        assert!(state.custom.unavailable(&custom));
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (default.clone(), false));
+        assert_eq!(probes.get(), 1);
+        // Cắm lại: chỉ thử ghi lần đầu, không ghi lại ở lượt thường.
+        std::fs::create_dir(&custom).unwrap();
+        for _ in 0..3 {
+            assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (custom.clone(), false));
+            assert!(!state.custom.unavailable(&custom));
+        }
+        assert_eq!(probes.get(), 2);
+        // Mất lần nữa thì báo đúng một lần nữa.
+        std::fs::remove_dir(&custom).unwrap();
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (default.clone(), true));
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (default.clone(), false));
+        assert_eq!(probes.get(), 2);
+    }
+
+    #[test]
+    fn failed_folder_cached_until_reselected_without_spamming_probes() {
+        let root = TestDir::new();
+        let custom = root.0.join("Custom");
+        let default = root.0.join("Downloads");
+        std::fs::create_dir(&custom).unwrap();
+        let mut state = DownloadFolders::default();
+        let check = |p: &Path| p != custom;
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), check).unwrap(), (default.clone(), true));
+        assert!(state.custom.unavailable(&custom));
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), |_| panic!("no repeat probe")).unwrap(), (default.clone(), false));
+        // Chọn lại thành công (hoặc kiểm lại sau một lượt tải bị lỗi và quyền đã phục hồi).
+        state.custom.remember_check(&custom, true);
+        assert_eq!(choose_download_dir(&mut state, Some(&custom), Some(&default), |_| panic!("already checked")).unwrap(), (custom.clone(), false));
+    }
+
+    #[test]
+    fn concurrent_downloads_reserve_and_release_each_name() {
+        let root = TestDir::new();
+        let p = &root.0;
+        let mut names = DownloadNames::default();
+        assert_eq!(names.reserve(1, p, "test.pdf").unwrap(), p.join("test.pdf"));
+        assert_eq!(names.reserve(2, p, "test.pdf").unwrap(), p.join("test (1).pdf"));
+        assert!(!p.join("test.pdf").exists()); // không tạo tệp giữ chỗ trên đĩa
+        names.update(2, &p.join("chosen.pdf"), false);
+        assert_eq!(names.reserve(3, p, "chosen.pdf").unwrap(), p.join("chosen (1).pdf"));
+        assert_eq!(names.update(1, Path::new(""), true), Some(p.join("test.pdf")));
+        assert_eq!(names.update(1, Path::new(""), true), None);
+        assert_eq!(names.reserve(4, p, "test.pdf").unwrap(), p.join("test.pdf"));
+        // Hoàn thành: giải phóng RAM, nhưng file đã có trên đĩa vẫn tránh ghi đè.
+        std::fs::write(p.join("test.pdf"), b"done").unwrap();
+        names.update(4, &p.join("test.pdf"), true);
+        assert_eq!(names.reserve(5, p, "test.pdf").unwrap(), p.join("test (2).pdf"));
+        names.update(2, Path::new(""), true);
+        assert_eq!(names.reserve(6, p, "test.pdf").unwrap(), p.join("test (1).pdf"));
     }
 }
 
@@ -905,12 +1123,14 @@ wrap_download_handler! {
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback else { return 0 };
+            let Some(item) = download_item else { return 0 };
+            let id = item.id();
             let name = opt(suggested_name);
             // File chạy được, lối tắt, ổ đĩa ảo...: hỏi ở thanh bên trước, chưa đặt tên thật cho file.
-            if crate::guard::hold_download(browser, download_item, &name, cb) {
+            if crate::guard::hold_download(browser, Some(item), &name, cb) {
                 return 1;
             }
-            continue_download(&name, cb);
+            continue_download(id, &name, cb);
             1
         }
 
@@ -925,6 +1145,14 @@ wrap_download_handler! {
             let path = s(&d.full_path());
             let done = d.is_complete() != 0;
             let canceled = d.is_canceled() != 0 || d.interrupt_reason() == DownloadInterruptReason::USER_CANCELED;
+            let failed = !done && !canceled && d.is_interrupted() != 0;
+            let finished_path = download_names().lock().unwrap().update(
+                d.id(), Path::new(&path), done || canceled || failed);
+            if failed {
+                if let Some(dir) = finished_path.as_deref().and_then(Path::parent) {
+                    recheck_failed_directory(dir);
+                }
+            }
             let name = if done {
                 std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_else(|| s(&d.suggested_file_name()))
@@ -940,7 +1168,7 @@ wrap_download_handler! {
                 received: d.received_bytes(),
                 total: d.total_bytes(),
                 speed: d.current_speed(),
-                state: if done { "done" } else if canceled { "canceled" } else if d.is_interrupted() != 0 { "failed" } else if d.is_paused() != 0 { "paused" } else { "running" }.into(),
+                state: if done { "done" } else if canceled { "canceled" } else if failed { "failed" } else if d.is_paused() != 0 { "paused" } else { "running" }.into(),
             };
             let cb = callback.cloned();
             defer(move |sh| sh.on_download(info, cb));

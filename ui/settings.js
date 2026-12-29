@@ -119,8 +119,9 @@ const card = (list) => `<div class="card">${list.join("")}</div>`;
 function downloadsSection() {
   const st = S.settings;
   const folder = st.download_dir || S.systemDownloadDir || T("Tải xuống của hệ thống");
+  const folderHelp = esc(folder) + (st.download_dir && S.downloadDirUnavailable ? `<br><span role="status">${T("Thư mục này hiện không dùng được.")}</span>` : "");
   return sectionBody("", card([
-    row(T("Thư mục lưu mặc định"), esc(folder), `<div class="download-dir-actions"><button class="btn" data-open="download_choose_directory">${T("Đổi…")}</button><button class="btn quiet" data-open="download_reset_directory"${st.download_dir ? "" : " disabled"}>${T("Về mặc định")}</button></div>`),
+    row(T("Thư mục lưu mặc định"), folderHelp, `<div class="download-dir-actions"><button class="btn" data-open="download_choose_directory">${T("Đổi…")}</button><button class="btn quiet" data-open="download_reset_directory"${st.download_dir ? "" : " disabled"}>${T("Về mặc định")}</button></div>`),
     row(T("Hỏi chỗ lưu mỗi lần tải"), T("Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó."), sw("download_ask")),
     SAFE_DL_ROW(),
   ]));
@@ -554,7 +555,7 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 function demo(cmd) {
   if (cmd.cmd === "settings") { Object.assign(S.settings, cmd.patch); return render(); }
   if (cmd.cmd === "download_choose_directory") return toast(T("Mở Deskway để chọn thư mục."));
-  if (cmd.cmd === "download_reset_directory") { S.settings.download_dir = null; return render(); }
+  if (cmd.cmd === "download_reset_directory") { S.settings.download_dir = null; S.downloadDirUnavailable = false; return render(); }
   if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
   if (cmd.cmd === "import_scan") return __dw.importers([{ id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
   if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 2, tabs: 23, islands: 3, bookmarks: 214, history: 2980 }, notes: [], report: [{ what: T("Dấu trang"), ok: true, detail: T("{n} dấu trang", { n: 214 }) }, { what: T("Lịch sử"), ok: true, detail: T("{n} trang hay vào", { n: 2980 }) }, { what: T("Tab đang mở"), ok: true, detail: T("{tabs} tab, {islands} đảo tab, {windows} cửa sổ", { tabs: 23, islands: 3, windows: 2 }) }, { what: T("Mật khẩu"), ok: false, detail: T("Không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu") }, { what: T("Cookie và phiên đăng nhập"), ok: false, detail: T("Được mã hoá theo máy, cần đăng nhập lại các trang") }], extensions: [{ name: "uBlock Origin Lite", store_url: "x" }] }), 300);

@@ -430,6 +430,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "canReopen": !s.closed.is_empty(),
         "downloads": x.downloads,
         "systemDownloadDir": crate::handlers::system_download_dir().map(|p| p.to_string_lossy().into_owned()),
+        "downloadDirUnavailable": crate::handlers::download_dir_unavailable(x.settings),
         "prompts": x.prompts,
         "peek": x.peek,
         "panel": x.panel,

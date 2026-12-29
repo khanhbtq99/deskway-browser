@@ -725,6 +725,7 @@ window.deskwayEnglish = {
   "Đóng bảng": "Close panel",
   "Tải xuống của hệ thống": "System Downloads",
   "Thư mục lưu mặc định": "Default download folder",
+  "Thư mục này hiện không dùng được.": "This folder is currently unavailable.",
   "Đổi…": "Change…",
   "Hỏi chỗ lưu mỗi lần tải": "Ask where to save each download",
   "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",

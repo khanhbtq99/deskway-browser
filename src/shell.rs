@@ -1353,10 +1353,17 @@ impl Shell {
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
         // Hộp chọn thư mục thuộc đúng trang Cài đặt gửi lệnh, kể cả ở cửa sổ khác/đang chia màn hình.
         if matches!(&cmd, Command::DownloadChooseDirectory) {
-            let host = self.browser_by_id(browser).and_then(|b| b.host());
-            if let Some(host) = host {
-                handlers::pick_download_directory(&host, &self.settings);
-            }
+            // Ra khỏi callback cầu nối JS trước khi mở hộp native. Chỉ dùng đúng browser
+            // gửi lệnh, không mượn browser nội dung/side bar của cửa sổ đang active.
+            post_ui(move || defer(move |sh| {
+                let is_settings = sh.tab_of(browser).and_then(|t| sh.session.tabs.get(&t))
+                    .is_some_and(|t| t.url.starts_with(SETTINGS_URL));
+                if is_settings {
+                    if let Some(host) = sh.browser_by_id(browser).and_then(|b| b.host()) {
+                        handlers::pick_download_directory(&host, &sh.settings);
+                    }
+                }
+            }));
             return;
         }
         if let Some(w) = self.win_of_sidebar(browser) {
@@ -4112,6 +4119,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     /// Chỉ gọi sau khi người dùng chọn thư mục native hoặc nhấn về mặc định.
     pub fn set_download_directory(&mut self, path: Option<PathBuf>) {
+        handlers::remember_download_directory(path.as_deref());
         self.settings.download_dir = path;
         crate::set_settings_global(self.settings.clone());
         self.settings.save(&profile());
