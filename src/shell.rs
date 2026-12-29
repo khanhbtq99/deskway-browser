@@ -1042,6 +1042,9 @@ impl Shell {
             None => self.show_active(),
         }
         self.last_space = self.session.active_space;
+        if crate::trace_input::on() {
+            crate::tasks::post_ui_delayed(3000, || defer(|sh| sh.trace_tree("mo")));
+        }
         if std::env::var("DESKWAY_SELFTEST").is_ok() {
             self.selftest_start();
         }
@@ -2890,6 +2893,10 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     fn show_active(&mut self) {
+        if crate::trace_input::on() {
+            // Chẩn đoán cuộn: ghi cây cửa sổ con sau khi đổi tab (đợi bố cục xong).
+            crate::tasks::post_ui_delayed(400, || defer(|sh| sh.trace_tree("doi tab")));
+        }
         // Không gian vừa chọn đang hiện ở cửa sổ khác: hai cửa sổ đổi không gian cho nhau.
         let now_space = self.session.active_space;
         let prev_space = self.last_space;
@@ -6715,6 +6722,17 @@ mod site_tests {
         assert_eq!(super::site_of("www.vnexpress.net"), "vnexpress.net");
         assert_eq!(super::site_of("dichvucong.gov.vn"), "dichvucong.gov.vn");
         assert_eq!(super::site_of("a.b.com.vn"), "b.com.vn");
+    }
+}
+
+impl Shell {
+    fn trace_tree(&mut self, why: &str) {
+        #[cfg(windows)]
+        if let Some(w) = &self.window {
+            crate::trace_input::snapshot(raw_hwnd(w) as _, why);
+        }
+        #[cfg(not(windows))]
+        let _ = why;
     }
 }
 

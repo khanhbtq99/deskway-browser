@@ -28,6 +28,7 @@ switch ($Group) {
   "shots"     { ./ci/win-shots.ps1 -Dir $Dir }
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
   "kiem3"     { ./ci/win-kiem3.ps1 -Dir $Dir }
+  "path"      { ./ci/win-path.ps1 -Dir $Dir }
   "tabclick"  { ./ci/win-tabclick.ps1 -Dir $Dir }
   "wake"      { ./ci/win-wake.ps1 -Dir $Dir }
   default     { throw "Không có nhóm bài thử $Group" }

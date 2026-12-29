@@ -27,6 +27,7 @@ pub mod store;
 pub mod tasks;
 pub mod ui;
 pub mod i18n;
+pub mod trace_input;
 
 use cef::*;
 use std::sync::{OnceLock, RwLock};
@@ -246,6 +247,7 @@ pub fn run(sandbox_info: *mut u8) {
         instance::rescue_if_stuck(exe_path.as_deref());
         return;
     }
+    trace_input::start(&profile);
     run_message_loop();
     // Tắt CEF có thể kẹt (còn trình duyệt chưa đóng): quá 8 giây thì thôi chờ, vẫn cập nhật và thoát.
     let exe2 = exe_path.clone();
