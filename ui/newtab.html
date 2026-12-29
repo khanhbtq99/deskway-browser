@@ -19,7 +19,7 @@
   }
   html, body { margin: 0; height: 100%; }
   body {
-    display: flex; justify-content: center;
+    display: flex; justify-content: center; align-items: flex-start;
     font: 15px/22px "Inter Variable", "Segoe UI", system-ui, sans-serif;
     background: var(--bg); color: var(--ink);
     -webkit-font-smoothing: antialiased;
@@ -54,6 +54,19 @@
   .rec a.zz span { color: var(--ink-2); }
   .hint { margin-top: 36px; font-size: 13px; color: var(--mute); display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; }
   .hint kbd { margin-right: 6px; }
+  .hint span { white-space: nowrap; }
+  /* Cửa sổ thấp (vd 1280×800) với nhiều ô ghim/tab gần đây: bớt đệm trên và khoảng
+     cách để hàng phím tắt cuối trang không bị đẩy xuống dưới mép cửa sổ; nội dung
+     dài hơn nữa thì cuộn được trọn, không cắt chữ. Cửa sổ lớn giữ nguyên bố cục. */
+  .wrap { padding-bottom: 32px; box-sizing: border-box; }
+  @media (max-height: 860px) {
+    body .wrap { padding-top: 6vh; }
+    .date { margin-bottom: 24px; }
+    .tiles, .rec, .hint { margin-top: 24px; }
+  }
+  @media (max-width: 640px) {
+    .hint { gap: 10px 16px; }
+  }
 </style>
 <script src="look.js" data-calm="calm-newtab.css"></script>
 </head>
