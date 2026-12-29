@@ -450,9 +450,7 @@ impl Session {
 
     // ---------- Tạo, đóng, kích hoạt ----------
 
-    /// Mở tab mới. Nếu có `opener` (tab mở ra nó, như Ctrl+bấm vào liên kết)
-    /// thì tab mới vào cùng đảo với opener, giống "tab islands" của Opera One.
-    pub fn open_tab(&mut self, url: &str, opener: Option<TabId>, activate: bool) -> TabId {
+    fn new_tab(&mut self, url: &str, opener: Option<TabId>) -> TabId {
         let id = self.alloc();
         self.tabs.insert(
             id,
@@ -478,6 +476,13 @@ impl Session {
             },
         );
 
+        id
+    }
+
+    /// Mở tab mới. Nếu có `opener` (tab mở ra nó, như Ctrl+bấm vào liên kết)
+    /// thì tab mới vào cùng đảo với opener, giống "tab islands" của Opera One.
+    pub fn open_tab(&mut self, url: &str, opener: Option<TabId>, activate: bool) -> TabId {
+        let id = self.new_tab(url, opener);
         let opener_space = opener.and_then(|o| self.space_of(o));
         let placed = match (opener, opener_space) {
             (Some(o), Some(sp)) if !self.is_pinned(o) => {
@@ -494,6 +499,44 @@ impl Session {
             self.activate(id);
         }
         id
+    }
+
+    /// Nhân bản ngay sau tab gốc, cùng không gian và cùng khu (ghim, đảo hay tab lẻ).
+    /// Không coi tab gốc là opener của một liên kết mới, nên không tự tạo đảo.
+    pub fn duplicate_tab(&mut self, tab: TabId) -> Option<TabId> {
+        let source = self.tabs.get(&tab)?;
+        let url = source.url.clone();
+        let space = self.space_of(tab)?;
+        let pin_url = if self.is_pinned(tab) { url.clone() } else { String::new() };
+        let shared_index = self.shared.iter().position(|t| *t == tab);
+        let target = if shared_index.is_some() {
+            None
+        } else {
+            let sp = self.space(space)?;
+            Some(if let Some(index) = sp.pinned.iter().position(|t| *t == tab) {
+                Target::Pinned { index: index + 1 }
+            } else {
+                let (index, item) = sp.items.iter().enumerate().find(|(_, i)| i.contains(tab))?;
+                match item {
+                    Item::Tab { .. } => Target::List { index: index + 1 },
+                    Item::Island(i) => Target::Island {
+                        island: i.id,
+                        index: i.tabs.iter().position(|t| *t == tab)? + 1,
+                    },
+                }
+            })
+        };
+        let id = self.new_tab(&url, None);
+        if let Some(index) = shared_index {
+            self.shared.insert(index + 1, id);
+        } else if let Some(target) = target {
+            self.move_tab(id, space, target);
+        }
+        if let Some(t) = self.tabs.get_mut(&id) {
+            t.pin_url = pin_url;
+        }
+        self.activate(id);
+        Some(id)
     }
 
     fn place_near_opener(&mut self, space: SpaceId, opener: TabId, tab: TabId) {
@@ -1228,7 +1271,7 @@ impl Session {
             }
             for item in &s.items {
                 if let Item::Island(i) = item {
-                    if i.tabs.len() < 2 {
+                    if i.tabs.is_empty() {
                         return Err(format!("island {} has {} tabs", i.id, i.tabs.len()));
                     }
                 }
@@ -1461,6 +1504,95 @@ mod tests {
 
     fn s() -> Session {
         Session::new()
+    }
+
+    #[test]
+    fn duplicate_loose_tab_is_adjacent_without_creating_island() {
+        let mut s = s();
+        let first = s.open_tab("https://a.example/", None, true);
+        let last = s.open_tab("https://b.example/", None, false);
+        let sp = s.active_space;
+        let other = s.spaces[1].id;
+        s.active_space = other;
+        let copy = s.duplicate_tab(first).unwrap();
+        assert_eq!(s.active_space, sp);
+        assert_eq!(s.active_tab(), Some(copy));
+        assert_eq!(s.order(sp), vec![first, copy, last]);
+        assert!(s.order(other).is_empty());
+        assert_eq!(s.tabs[&copy].url, s.tabs[&first].url);
+        assert_eq!(s.island_of(copy), None);
+        assert_eq!(s.island_of(first), None);
+        assert_eq!(s.tabs[&copy].opener, None);
+        assert_eq!(s.duplicate_tab(u64::MAX), None);
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn duplicate_inside_island_keeps_position_and_existing_island() {
+        let mut s = s();
+        let a = s.open_tab("https://a.example/", None, true);
+        let b = s.open_tab("https://b.example/", None, false);
+        let c = s.open_tab("https://c.example/", None, false);
+        let island = s.group(&[a, b, c], "Reading").unwrap();
+        let copy = s.duplicate_tab(b).unwrap();
+        assert_eq!(s.island_of(copy), Some(island));
+        assert_eq!(s.island_tabs(island), vec![a, b, copy, c]);
+        assert_eq!(s.current().items.len(), 1);
+        assert_eq!(s.active_tab(), Some(copy));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn duplicate_pinned_tab_stays_pinned_and_adjacent() {
+        let mut s = s();
+        let a = s.open_tab("https://a.example/", None, true);
+        let b = s.open_tab("https://b.example/", None, false);
+        let c = s.open_tab("https://c.example/", None, false);
+        s.pin(a, true);
+        s.pin(b, true);
+        let copy = s.duplicate_tab(a).unwrap();
+        assert_eq!(s.current().pinned, vec![a, copy, b]);
+        assert_eq!(s.order(s.active_space), vec![a, copy, b, c]);
+        assert!(s.is_pinned(copy));
+        assert_eq!(s.tabs[&copy].pin_url, s.tabs[&copy].url);
+        assert_eq!(s.active_tab(), Some(copy));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn duplicate_shared_tab_stays_shared() {
+        let mut s = s();
+        let a = s.open_tab("https://a.example/", None, true);
+        let b = s.open_tab("https://b.example/", None, false);
+        s.pin(a, true);
+        s.share(a, true);
+        s.pin(b, true);
+        s.share(b, true);
+        let copy = s.duplicate_tab(a).unwrap();
+        assert_eq!(s.shared, vec![a, copy, b]);
+        for sp in &s.spaces {
+            assert_eq!(s.order(sp.id), vec![a, copy, b]);
+        }
+        assert!(s.is_shared(copy));
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn single_tab_island_is_valid_and_can_grow() {
+        let mut s = s();
+        let a = s.open_tab("https://a.example/", None, true);
+        let island = s.group(&[a], "Reading").unwrap();
+        s.check().unwrap();
+        let json = serde_json::to_string(&s).unwrap();
+        let mut restored: Session = serde_json::from_str(&json).unwrap();
+        restored.prepare_restore();
+        restored.check().unwrap();
+        let b = restored.duplicate_tab(a).unwrap();
+        assert_eq!(restored.island_tabs(island), vec![a, b]);
+        restored.check().unwrap();
+        // Vẫn phát hiện đảo rỗng.
+        restored.island_mut(island).unwrap().tabs.clear();
+        assert!(restored.check().is_err());
     }
 
     #[test]

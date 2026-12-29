@@ -331,26 +331,78 @@ fn explain(e: &std::io::Error) -> String {
     }
 }
 
-/// Chép sang thư mục tạm để đọc (file SQLite của trình duyệt đang mở bị khoá).
-fn temp_copy(path: &Path) -> std::io::Result<PathBuf> {
-    let dir = std::env::temp_dir().join(format!("deskway-import-{}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
-    let dst = dir.join(path.file_name().unwrap_or_default());
-    std::fs::write(&dst, read_shared(path)?)?;
-    // SQLite ở chế độ WAL: chép cả file -wal để có dữ liệu mới nhất.
-    for ext in ["-wal", "-journal"] {
-        let side = PathBuf::from(format!("{}{ext}", path.display()));
-        if let Ok(b) = read_shared(&side) {
-            let _ = std::fs::write(PathBuf::from(format!("{}{ext}", dst.display())), b);
-        }
-    }
-    Ok(dst)
+/// Bản sao chỉ thuộc một lần đọc. Không dùng lại WAL/SHM từ hồ sơ khác;
+/// tự xoá cả thư mục (kể cả sidecar SQLite tạo thêm) khi đọc xong hoặc lỗi.
+struct TempCopy {
+    dir: PathBuf,
+    path: PathBuf,
 }
 
-fn open_ro(path: &Path) -> Result<rusqlite::Connection, String> {
+impl Drop for TempCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn sidecar(path: &Path, ext: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(ext);
+    PathBuf::from(name)
+}
+
+/// Chép sang thư mục tạm để đọc (file SQLite của trình duyệt đang mở bị khoá).
+fn temp_copy(path: &Path) -> std::io::Result<TempCopy> {
+    use rand_core::RngCore;
+    let file = path.file_name().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    // Tạo mới nguyên tử, kể cả hai lần nhập chạy đồng thời hoặc PID được dùng lại.
+    let dir = loop {
+        let mut nonce = [0u8; 16];
+        rand_core::OsRng.try_fill_bytes(&mut nonce).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let dir = std::env::temp_dir().join(format!("deskway-import-{}-{:032x}", std::process::id(), u128::from_le_bytes(nonce)));
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&dir) {
+            Ok(()) => break dir,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    };
+    let copy = TempCopy { path: dir.join(file), dir };
+    std::fs::write(&copy.path, read_shared(path)?)?;
+    // WAL giữ dữ liệu mới nhất; SHM được SQLite tạo lại, không chép từ hồ sơ nguồn.
+    for ext in ["-wal", "-journal"] {
+        match read_shared(&sidecar(path, ext)) {
+            Ok(b) => std::fs::write(sidecar(&copy.path, ext), b)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(copy)
+}
+
+/// Đóng SQLite trước khi xoá bản sao; trên Windows file đang mở không xoá được.
+struct ImportDb {
+    db: rusqlite::Connection,
+    _copy: TempCopy,
+}
+
+impl std::ops::Deref for ImportDb {
+    type Target = rusqlite::Connection;
+
+    fn deref(&self) -> &Self::Target {
+        &self.db
+    }
+}
+
+fn open_ro(path: &Path) -> Result<ImportDb, String> {
     let copy = temp_copy(path).map_err(|e| explain(&e))?;
-    rusqlite::Connection::open_with_flags(&copy, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .map_err(|e| e.to_string())
+    let db = rusqlite::Connection::open_with_flags(&copy.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| e.to_string())?;
+    Ok(ImportDb { db, _copy: copy })
 }
 
 pub fn chromium_bookmarks(path: &Path) -> Result<Vec<Bookmark>, String> {
@@ -1226,27 +1278,57 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
-    // Chạy riêng bài này để tái hiện lỗi đã biết, chưa sửa phần mã chạy.
     #[test]
-    #[ignore = "temp_copy giữ file WAL cũ khi chuyển sang hồ sơ khác cùng tên file"]
     fn temp_copy_should_not_reuse_sidecar_from_previous_profile() {
         let d = tmp("stale-wal");
         let first = d.join("first");
         let second = d.join("second");
         std::fs::create_dir_all(&first).unwrap();
         std::fs::create_dir_all(&second).unwrap();
-        let name = "History-regression-stale-wal";
+        let name = "History";
         std::fs::write(first.join(name), b"first").unwrap();
         std::fs::write(first.join(format!("{name}-wal")), b"old sidecar").unwrap();
+        std::fs::write(first.join(format!("{name}-shm")), b"old index").unwrap();
         std::fs::write(second.join(name), b"second").unwrap();
         let copied = temp_copy(&first.join(name)).unwrap();
-        let wal = copied.with_file_name(format!("{name}-wal"));
-        assert!(wal.exists());
-        assert_eq!(temp_copy(&second.join(name)).unwrap(), copied);
-        let stale = wal.exists();
-        std::fs::remove_file(&copied).unwrap();
-        if stale { std::fs::remove_file(&wal).unwrap(); }
+        assert_eq!(std::fs::read(sidecar(&copied.path, "-wal")).unwrap(), b"old sidecar");
+        assert!(!sidecar(&copied.path, "-shm").exists());
+        let next = temp_copy(&second.join(name)).unwrap();
+        assert_ne!(next.dir, copied.dir);
+        assert_eq!(std::fs::read(&next.path).unwrap(), b"second");
+        assert!(!sidecar(&next.path, "-wal").exists());
+        assert!(!sidecar(&next.path, "-shm").exists());
+        let old_dir = copied.dir.clone();
+        let next_dir = next.dir.clone();
+        drop(copied);
+        drop(next);
+        assert!(!old_dir.exists());
+        assert!(!next_dir.exists());
         std::fs::remove_dir_all(d).unwrap();
-        assert!(!stale, "File WAL từ hồ sơ trước vẫn nằm cạnh bản sao mới");
+    }
+
+    #[test]
+    fn imports_committed_wal_and_removes_temp_database_on_close() {
+        let dir = tmp("live-wal");
+        let path = dir.join("History");
+        let source = rusqlite::Connection::open(&path).unwrap();
+        source.execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;
+             CREATE TABLE urls(url TEXT, title TEXT, visit_count INTEGER, last_visit_time INTEGER, hidden INTEGER);
+             INSERT INTO urls VALUES('https://wal.example.test/', 'Saved', 2, 13380000000000000, 0);"
+        ).unwrap();
+        assert!(sidecar(&path, "-wal").exists());
+        let copied = open_ro(&path).unwrap();
+        let temp_dir = copied._copy.dir.clone();
+        let count: i32 = copied.query_row("SELECT count(*) FROM urls", [], |r| r.get(0)).unwrap();
+        assert_eq!(count, 1);
+        drop(copied);
+        assert!(!temp_dir.exists());
+        let history = chromium_history(&path).unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].url, "https://wal.example.test/");
+        assert!(sidecar(&path, "-wal").exists());
+        drop(source);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

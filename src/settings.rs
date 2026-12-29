@@ -212,7 +212,9 @@ impl Settings {
             let language = if NEW_PROFILE_FOLLOWS_WINDOWS { language_for(language()) } else { "vi" };
             return Settings { language: language.into(), ..Self::default() };
         }
-        loaded.value().unwrap_or_default()
+        let mut settings = loaded.value().unwrap_or_default();
+        crate::keys::normalize(&mut settings.keys, None);
+        settings
     }
 
     pub fn save(&self, profile: &Path) {
@@ -231,7 +233,8 @@ impl Settings {
                 }
             }
         }
-        if let Ok(next) = serde_json::from_value::<Settings>(cur) {
+        if let Ok(mut next) = serde_json::from_value::<Settings>(cur) {
+            crate::keys::normalize(&mut next.keys, Some(&self.keys));
             *self = next;
         }
         self.sidebar_width = self.sidebar_width.clamp(200, 420);

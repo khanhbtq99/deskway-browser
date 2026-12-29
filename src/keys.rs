@@ -1,6 +1,7 @@
 //! Phím tắt đổi được (như Zen): tên lệnh, nhãn, mã lệnh của cửa sổ, tổ hợp mặc định.
 
 use crate::shell::acc;
+use std::collections::{BTreeMap, HashSet};
 
 /// (tên lưu trong cài đặt, nhãn hiện ở trang cài đặt, mã lệnh, tổ hợp mặc định)
 pub const SHORTCUTS: &[(&str, &str, i32, &str)] = &[
@@ -49,6 +50,7 @@ pub fn localized_label(key: &str) -> &str {
 
 /// "Ctrl+Shift+K" → (mã phím Windows, shift, ctrl, alt). Phải có Ctrl hoặc Alt, trừ phím F.
 pub fn parse(combo: &str) -> Option<(i32, i32, i32, i32)> {
+    let combo = combo.trim();
     let (mut sh, mut ct, mut al) = (0, 0, 0);
     let mut key = None;
     for part in combo.split('+').map(str::trim) {
@@ -122,11 +124,65 @@ fn key_code(p: &str) -> Option<i32> {
     })
 }
 
+/// Cùng một mã phím/modifier luôn có cùng cách viết như trong trang Cài đặt.
+fn canonical(combo: &str) -> String {
+    let Some((key, sh, ct, al)) = parse(combo) else { return String::new() };
+    let key = match key {
+        0x30..=0x39 | 0x41..=0x5A => (key as u8 as char).to_string(),
+        0x70..=0x7B => format!("F{}", key - 0x6F),
+        _ => {
+            let names = ["Tab", "Left", "Up", "Right", "Down", "Enter", "Space",
+                "Backspace", "Delete", "Insert", "Home", "End", "PageUp", "PageDown",
+                "=", "-", ",", ".", "/", ";", "[", "]", "\\", "'", "`"];
+            names.into_iter().find(|n| key_code(&n.to_ascii_lowercase()) == Some(key))
+                .unwrap_or_default().to_string()
+        }
+    };
+    let mut parts = Vec::with_capacity(4);
+    if ct != 0 { parts.push("Ctrl"); }
+    if al != 0 { parts.push("Alt"); }
+    if sh != 0 { parts.push("Shift"); }
+    parts.push(&key);
+    parts.join("+")
+}
+
+/// Khi nạp: ưu tiên phím tuỳ chỉnh hơn mặc định. Khi sửa: lệnh vừa đổi
+/// (kể cả đặt lại mặc định) thắng lệnh cũ. Nếu có nhiều thay đổi trùng nhau,
+/// dùng thứ tự SHORTCUTS cố định vì file không ghi thời điểm gán từng phím.
+pub fn normalize(over: &mut BTreeMap<String, String>, previous: Option<&BTreeMap<String, String>>) {
+    for (name, _, _, _) in SHORTCUTS {
+        if let Some(combo) = over.get_mut(*name) {
+            *combo = canonical(combo);
+        }
+    }
+    let mut bindings: Vec<_> = SHORTCUTS.iter().map(|(name, _, _, def)| {
+        let combo = over.get(*name).map(String::as_str).unwrap_or(def);
+        let parsed = parse(combo);
+        let changed = previous.is_some_and(|old| {
+            parsed != parse(old.get(*name).map(String::as_str).unwrap_or(def))
+        });
+        let custom = parsed != parse(def);
+        (*name, parsed, changed, custom)
+    }).collect();
+    // sort_by_key ổn định: các lệnh cùng ưu tiên giữ thứ tự bảng.
+    bindings.sort_by_key(|(_, _, changed, custom)| (!*changed, !*custom));
+    let mut seen = HashSet::new();
+    for (name, parsed, _, _) in bindings {
+        if let Some(key) = parsed {
+            if !seen.insert(key) {
+                over.insert(name.into(), String::new());
+            }
+        }
+    }
+}
+
 /// Tổ hợp đang dùng cho mỗi lệnh: tổ hợp người dùng đặt (chuỗi rỗng là tắt), không thì mặc định.
-pub fn effective(over: &std::collections::BTreeMap<String, String>) -> Vec<(&'static str, &'static str, i32, String)> {
+pub fn effective(over: &BTreeMap<String, String>) -> Vec<(&'static str, &'static str, i32, String)> {
+    let mut normalized = over.clone();
+    normalize(&mut normalized, None);
     SHORTCUTS
         .iter()
-        .map(|(name, label, id, def)| (*name, *label, *id, over.get(*name).cloned().unwrap_or_else(|| def.to_string())))
+        .map(|(name, label, id, def)| (*name, *label, *id, normalized.get(*name).cloned().unwrap_or_else(|| def.to_string())))
         .collect()
 }
 
@@ -134,21 +190,93 @@ pub fn effective(over: &std::collections::BTreeMap<String, String>) -> Vec<(&'st
 mod tests {
     use super::*;
 
+    fn owners(settings: &BTreeMap<String, String>, combo: &str) -> Vec<&'static str> {
+        effective(settings).into_iter()
+            .filter(|(_, _, _, c)| parse(c).is_some() && parse(c) == parse(combo))
+            .map(|(name, _, _, _)| name)
+            .collect()
+    }
+
     #[test]
-    fn shortcut_override_collides_with_default_until_previous_binding_is_disabled() {
-        let mut overrides = std::collections::BTreeMap::new();
-        let owners = |settings: &std::collections::BTreeMap<String, String>| {
-            effective(settings)
-                .into_iter()
-                .filter(|(_, _, _, combo)| parse(combo) == Some((0x57, 0, 1, 0)))
-                .map(|(name, _, _, _)| name)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(owners(&overrides), vec!["close_tab"]);
+    fn shortcut_override_takes_default_and_normalizes_aliases() {
+        let mut overrides = BTreeMap::new();
+        assert_eq!(owners(&overrides, "Ctrl+W"), vec!["close_tab"]);
         overrides.insert("new_tab".into(), "control + w".into());
-        assert_eq!(owners(&overrides), vec!["new_tab", "close_tab"]);
-        overrides.insert("close_tab".into(), String::new());
-        assert_eq!(owners(&overrides), vec!["new_tab"]);
+        normalize(&mut overrides, None);
+        assert_eq!(owners(&overrides, "Ctrl+W"), vec!["new_tab"]);
+        assert_eq!(overrides["new_tab"], "Ctrl+W");
+        assert_eq!(overrides["close_tab"], "");
+        assert_eq!(canonical("shift + ALT + control + Left"), "Ctrl+Alt+Shift+Left");
+        assert_eq!(canonical("control++ "), "Ctrl+=");
+        assert_eq!(canonical("f01"), "F1");
+        assert_eq!(canonical("Ctrl+J+K"), "");
+    }
+
+    #[test]
+    fn reassignment_and_reset_disable_old_owner() {
+        let mut old = BTreeMap::from([("new_tab".into(), "Ctrl+W".into()), ("close_tab".into(), String::new())]);
+        let mut next = old.clone();
+        next.remove("close_tab"); // Đặt lại mặc định: Ctrl+W.
+        normalize(&mut next, Some(&old));
+        assert_eq!(owners(&next, "Ctrl+W"), vec!["close_tab"]);
+        assert_eq!(next["new_tab"], "");
+        old = next;
+        let mut next = old.clone();
+        next.insert("reload".into(), "control+w".into());
+        normalize(&mut next, Some(&old));
+        assert_eq!(owners(&next, "Ctrl+W"), vec!["reload"]);
+        assert_eq!(next["close_tab"], "");
+        let again = next.clone();
+        normalize(&mut next, None);
+        assert_eq!(next, again);
+    }
+
+    #[test]
+    fn duplicate_custom_bindings_have_one_deterministic_owner() {
+        let mut over = BTreeMap::from([
+            ("reload".into(), "alt + shift + F7".into()),
+            ("new_tab".into(), "SHIFT+ALT+f7".into()),
+        ]);
+        assert_eq!(owners(&over, "Alt+Shift+F7"), vec!["new_tab"]);
+        normalize(&mut over, None);
+        assert_eq!(over["new_tab"], "Alt+Shift+F7");
+        assert_eq!(over["reload"], "");
+        // Gán về reload sau đó: lệnh được đổi gần nhất thắng.
+        let mut next = over.clone();
+        next.insert("reload".into(), "alt+shift+F7".into());
+        normalize(&mut next, Some(&over));
+        assert_eq!(next["new_tab"], "");
+        assert_eq!(owners(&next, "Alt+Shift+F7"), vec!["reload"]);
+    }
+
+    #[test]
+    fn settings_load_patch_and_reload_persist_single_owner() {
+        use crate::settings::Settings;
+        let dir = std::env::temp_dir().join(format!("dw-key-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut settings = Settings::default();
+        settings.keys.insert("new_tab".into(), "control + w".into());
+        settings.save(&dir);
+        let mut settings = Settings::load(&dir);
+        assert_eq!(settings.keys["new_tab"], "Ctrl+W");
+        assert_eq!(settings.keys["close_tab"], "");
+        // Giao diện gửi cả map, đặt lại mặc định bằng cách bỏ khoá.
+        let mut keys = settings.keys.clone();
+        keys.remove("close_tab");
+        settings.patch(&serde_json::json!({ "keys": keys }));
+        assert_eq!(settings.keys["new_tab"], "");
+        assert_eq!(owners(&settings.keys, "Ctrl+W"), vec!["close_tab"]);
+        let mut keys = settings.keys.clone();
+        keys.insert("reload".into(), "control + w".into());
+        settings.patch(&serde_json::json!({ "keys": keys }));
+        assert_eq!(settings.keys["close_tab"], "");
+        assert_eq!(settings.keys["reload"], "Ctrl+W");
+        settings.save(&dir);
+        let loaded = Settings::load(&dir);
+        assert_eq!(loaded.keys, settings.keys);
+        assert_eq!(owners(&loaded.keys, "Ctrl+W"), vec!["reload"]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -156,6 +284,7 @@ mod tests {
         let mut seen = std::collections::HashSet::new();
         for (name, _, _, def) in SHORTCUTS {
             let k = parse(def).unwrap_or_else(|| panic!("{name}: {def}"));
+            assert_eq!(canonical(def), *def);
             assert!(seen.insert(k), "trùng phím {def}");
         }
         assert_eq!(parse("Ctrl+Shift+K"), Some((0x4B, 1, 1, 0)));
