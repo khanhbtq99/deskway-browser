@@ -2752,14 +2752,16 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let b64 = data.split_once(',').map(|(_, x)| x).unwrap_or(&data);
         let Ok(jpeg) = base64::engine::general_purpose::STANDARD.decode(b64.trim()) else { return };
         let Ok(reader) = image::ImageReader::new(std::io::Cursor::new(&jpeg)).with_guessed_format() else { return };
-        let Ok((jw, _)) = reader.into_dimensions() else { return };
+        let Ok((jw, jh)) = reader.into_dimensions() else { return };
         let Some(ct) = self.content.clone() else { return };
         let cb = ct.bounds();
         if cb.width < 50 || cb.height < 50 || jw < 50 {
             return;
         }
         let o = Self::view_origin_in_window(&w, &View::from(&ct));
-        let rect = Rect { x: o.x, y: o.y, width: cb.width, height: cb.height };
+        // Nút đặt ảnh giữa theo chiều dọc: cho lớp phủ cao đúng bằng ảnh (theo bề ngang khung) để ảnh nằm sát mép trên.
+        let img_h = ((jh as f64) * (cb.width as f64) / (jw as f64)).round() as i32;
+        let rect = Rect { x: o.x, y: o.y, width: cb.width, height: img_h.clamp(1, cb.height) };
         let Some(btn) = label_button_create(Some(&mut handlers::WakeCoverButton::new()), Some(&cs(""))) else { return };
         if let Some(img) = image_create() {
             // Ảnh chụp theo điểm ảnh thật của màn hình: tỉ lệ = rộng ảnh / rộng khung, để ảnh vừa khít bề ngang.
