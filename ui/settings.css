@@ -254,3 +254,26 @@ main { overflow-x: hidden; }
 .look.calm .t.z::before { opacity: .5; }
 .look.calm .r { height: 3px; width: 46px; margin-left: 3px; background: var(--pt); }
 @media (max-width: 720px) { .look-grid { grid-template-columns: 1fr; } }
+
+/* Cài đặt theo bề ngang thực của vùng nội dung (không ảnh hưởng Thư viện). */
+body:not(.lib) > main { container-type: inline-size; }
+.search-clear {
+  width: 24px; height: 24px; flex: none; border-radius: 6px;
+  color: var(--fg-dim); font-size: 20px; line-height: 1;
+}
+.search-clear:hover { background: var(--hover); color: var(--fg); }
+.search-clear[hidden] { display: none; }
+.sidebar-mode { flex-wrap: wrap; max-width: 100%; }
+.sidebar-mode button { min-height: 28px; height: auto; white-space: normal; }
+@container (max-width: 600px) {
+  .row:has(> .txt) { flex-wrap: wrap; gap: 8px 12px; }
+  .row:has(> .txt) > .txt { flex: 0 0 100%; min-width: 0; }
+  .row > .seg { flex-wrap: wrap; max-width: 100%; }
+  .row > select, .row > .input, .row > .btn { max-width: 100%; }
+  .row > .btn { white-space: normal; min-height: 32px; height: auto; }
+  .cols, .keys { grid-template-columns: minmax(0, 1fr); }
+  .keys > .row-k { flex-wrap: wrap; gap: 8px; min-width: 0; }
+  .keys > .row-k:nth-child(odd) { border-right: 0; }
+  .keys > .row-k:nth-child(2) { border-top: 1px solid var(--line); }
+  .keys .kc { flex-wrap: wrap; }
+}
