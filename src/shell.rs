@@ -2016,6 +2016,8 @@ impl Shell {
         v["thumb_pending"] = serde_json::json!(self.thumb_pending.len());
         v["test_notes"] = serde_json::json!(self.test_notes);
         // Tab nào đã có trình duyệt thật (-1: view có nhưng CEF chưa tạo trình duyệt).
+        v["pip"] = serde_json::json!(self.pip.iter().collect::<Vec<_>>());
+        v["video"] = serde_json::json!(self.video.iter().collect::<Vec<_>>());
         v["live_browser"] = serde_json::json!(self.live.iter().map(|(t, w)| (*t, w.browser().map(|b| b.identifier()).unwrap_or(-1))).collect::<Vec<_>>());
         v["pops"] = serde_json::json!(self.pops.iter().map(|p| { let b = p.ctrl.bounds(); serde_json::json!({"name": p.name, "shown": p.shown, "visible": p.ctrl.is_visible() != 0, "rect": [b.x, b.y, b.width, b.height]}) }).collect::<Vec<_>>());
         v["top_inset"] = serde_json::json!(top_inset());

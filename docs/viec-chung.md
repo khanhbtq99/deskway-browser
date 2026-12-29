@@ -7,26 +7,29 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/sidebar.*`: giữ cho tiếng Anh PR 3 (Codex) đến khi gộp xong.
-- `ui/settings.*`, `ui/safety.js`, `src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Import` và `Command::Duplicate` trong `src/shell.rs`: Codex (C1, C2, C3).
-- `src/handlers.rs`, `src/app.rs`, `assets/reader.js`, `ui/newtab.html`: muse (M1, M2).
+- `ui/settings.*`, `ui/safety.js`: Codex (C2).
+- `src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Duplicate` trong `src/shell.rs`: Codex (C3).
+- `assets/reader.js`, `ui/newtab.html`: muse (M2).
+- `ui/sidebar.*`: muse (M3) sau khi M2 xong; việc 7 của Codex (menu tab) chờ M3 gộp.
 - `ci/*.ps1`, `.github/workflows/`: Claude.
 - `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
 
-## Codex: nhận được ngay (làm song song được)
+## Thứ tự từ 29/12 (C1, M1 và tiếng Anh PR 3 đã gộp vào `fix-update`)
 
-**Làm trước mọi việc khác: C1, sửa trang Cài đặt** (công tắc không bấm được, tìm cài đặt, nhập dữ liệu thiếu từng phần). Chi tiết ở `docs/ke-hoach-codex.md`, mục C1. Nhánh `codex/sua-cai-dat`.
-Sau C1 mới nhận việc 1, PR 3 ở hàng đợi bên dưới. Sau đó: C2 (hai theme chung một bộ mục Cài đặt theo bố cục Calm Workspace), rồi C3 (mô hình tab, nhập dữ liệu, phím tắt). Chi tiết C2, C3 cũng ở `docs/ke-hoach-codex.md`.
+Làm ngay, mỗi việc một nhánh mới từ `fix-update` mới nhất:
+- **muse, M2:** chế độ đọc và trang tab mới (`assets/reader.js`, `ui/newtab.html`). Nhánh `muse/...` mới.
+- **Codex, C3:** mô hình tab, nhập dữ liệu, phím tắt (`src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Duplicate`). Nhánh `codex/...` mới.
+- **Codex, C2:** hai theme chung một bộ mục Cài đặt theo bố cục Calm Workspace (chủ dự án đã chọn ngày 29/12), `ui/settings.*`. Nhận được ngay vì C1 và tiếng Anh PR 3 đã gộp; không đụng file của C3 nên làm song song được.
 
-Bố cục Cài đặt cho C2: **theo Calm Workspace** (chủ dự án đã chọn ngày 29/12). C2 không còn phải chờ, nhưng vẫn làm sau tiếng Anh PR 3.
+Sau đó:
+- **muse, M3:** hỏi trước khi xoá ở thanh bên (`ui/sidebar.*`).
+- **Codex, việc 7:** menu chuột phải trên tab quá dài (`ui/sidebar.*`), sau khi M3 gộp.
 
-## muse: việc đang giao
-
-muse sửa theo `docs/ke-hoach-muse.md`: M1 kênh báo về từ trang (`src/handlers.rs`, `src/app.rs`), M2 chế độ đọc và trang tab mới (`assets/reader.js`, `ui/newtab.html`), M3 hỏi trước khi xoá ở thanh bên (chỉ sau khi PR 3 tiếng Anh gộp). Codex không nhận các việc này và không sửa các file đó.
+Chi tiết C2, C3 ở `docs/ke-hoach-codex.md`; M2, M3 ở `docs/ke-hoach-muse.md`.
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
-Đang mở: **việc 1, giao diện tiếng Anh, PR 3 (thanh bên)**, nhận sau khi PR C1 sửa trang Cài đặt đã mở (PR 1 và PR 2 đã gộp; làm trên `fix-update` mới nhất). PR 3 bật lại `NEW_PROFILE_FOLLOWS_WINDOWS`. Việc kế tiếp sau việc 1: việc 2.
+Việc 1 (giao diện tiếng Anh, 3 PR) đã gộp đủ ngày 29/12. Việc kế tiếp: việc 2, nhận sau C2.
 
 ### 1. Giao diện tiếng Anh (3 PR nối nhau)
 - Ai: Codex. Phần 1 nhận được ngay khi giao diện Calm Workspace đã ở `fix-update`. Phần 2 chờ thêm gói Microsoft Store (r3/store) gộp xong.
@@ -105,7 +108,8 @@ PR 3: thanh bên
 - Đợt 3 đã phát hành (0.2.163, nay là bản ổn định).
 - Đợt 4 đã ở `fix-update` và qua bài thử Windows, chờ phát hành cùng PR 2 tiếng Anh: dọn một lần dấu vết riêng tư bản cũ để lại, trang cảnh báo chứng chỉ mang màu Deskway, bài thử Windows chạy song song.
 - Sửa lỗi đăng nhập riêng (tab trong không gian có đăng nhập riêng không có trang, từ 0.2.69): `src/shell.rs`, `context_for` và `wake`. Bài thử Windows thêm KIỂM-26 (mới bật), KIỂM-27 (mở lại).
-- Trong lúc chờ PR: không thêm tính năng, không sửa file đang giữ cho việc 1.
+- 29/12: gộp C1 (#10), tiếng Anh PR 3 (#9), M1 (#11). Bài thử Windows: hồ sơ mới chạy tiếng Việt nhờ `DESKWAY_TEST_WINDOWS_LANG` (máy thử là Windows tiếng Anh); bài tiếng Anh thử thêm hồ sơ mới trên Windows tiếng Anh. Thêm KIỂM-28: trang giả lệnh và các đường thật (ẩn phần tử, hỏi lưu mật khẩu, âm thanh, video nổi).
+- Trong lúc chờ PR: không thêm tính năng, không sửa file đang giữ.
 
 ## Đã xong
 - Giao diện tiếng Anh PR 2 (PR #8): Cài đặt và câu chữ phần Rust, đã gộp; thử trên Windows cùng đợt 4.

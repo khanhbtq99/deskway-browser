@@ -115,6 +115,8 @@ jobs:
       HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
       HAS_RELEASE_TOKEN: ${{ secrets.RELEASES_TOKEN != '' }}
       PYTHONUTF8: "1"
+      # Máy thử là Windows tiếng Anh: hồ sơ mới vẫn tiếng Việt như máy người dùng chính (bài tiếng Anh tự đổi).
+      DESKWAY_TEST_WINDOWS_LANG: "0x042a"
     steps:
       - name: Kiểm tra khoá ký và token
         shell: bash
@@ -466,6 +468,7 @@ jobs:
         group: ${{ fromJSON(needs.plan.outputs.blocking) }}
     env:
       PYTHONUTF8: "1"
+      DESKWAY_TEST_WINDOWS_LANG: "0x042a"
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -500,6 +503,7 @@ jobs:
         group: ${{ fromJSON(needs.plan.outputs.extra) }}
     env:
       PYTHONUTF8: "1"
+      DESKWAY_TEST_WINDOWS_LANG: "0x042a"
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

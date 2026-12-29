@@ -224,8 +224,22 @@ fn substitute(mut rest: &str, values: &[(&str, &str)]) -> String {
 
 #[cfg(windows)]
 pub fn windows_language() -> u16 {
+    // Bài thử trên máy Windows tiếng Anh: đặt ngôn ngữ Windows giả cho hồ sơ mới (ví dụ 0x042a là tiếng Việt).
+    if let Some(v) = test_language() {
+        return v;
+    }
     // Không có tham số hay con trỏ đầu vào.
     unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() }
+}
+
+/// DESKWAY_TEST_WINDOWS_LANG (ví dụ "0x042a" hay "1066"): chỉ để bài thử chọn ngôn ngữ của hồ sơ mới.
+fn test_language() -> Option<u16> {
+    let v = std::env::var("DESKWAY_TEST_WINDOWS_LANG").ok()?;
+    let v = v.trim();
+    match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")) {
+        Some(h) => u16::from_str_radix(h, 16).ok(),
+        None => v.parse().ok(),
+    }
 }
 
 #[cfg(not(windows))]

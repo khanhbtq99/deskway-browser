@@ -94,6 +94,21 @@ try {
   Check "đổi ngôn ngữ: Deskway còn chạy" (Alive "đổi ngôn ngữ")
 } catch { Write-Host "TIẾNG-ANH dừng phần 2: $_"; $script:sai++ }
 
+# ---------- 3. Hồ sơ mới trên Windows tiếng Anh: tự chọn English, cả thanh bên ----------
+try {
+  $env:DESKWAY_TEST_WINDOWS_LANG = "0x0409"
+  $prof = Join-Path $tmp "profile-win-en"; New-Item -ItemType Directory -Force $prof | Out-Null
+  Start-Dw "win-en" $prof "$ok/"
+  $t = Settings-Title
+  Check "hồ sơ mới, Windows tiếng Anh: Cài đặt tiếng Anh" ($t -eq "Settings") "(tiêu đề: $t)"
+  Cmd 'ui:send({cmd:"test_note",key:"nt",value:document.querySelector(".new-tab span").textContent})'; Start-Sleep 0.5
+  $nt = (Probe).test_notes.nt
+  Check "hồ sơ mới, Windows tiếng Anh: thanh bên tiếng Anh" ($nt -eq "New tab") "(nút tab mới: $nt)"
+  Shot "en-6-ho-so-moi-windows-tieng-anh.jpg"
+  Check "hồ sơ mới, Windows tiếng Anh: Deskway còn chạy" (Alive "hồ sơ mới Windows tiếng Anh")
+} catch { Write-Host "TIẾNG-ANH dừng phần 3: $_"; $script:sai++ }
+$env:DESKWAY_TEST_WINDOWS_LANG = "0x042a"
+
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 Write-Host "TIẾNG-ANH tổng: $($script:sai) phép thử SAI"

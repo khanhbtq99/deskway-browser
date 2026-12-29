@@ -622,6 +622,81 @@ if (-not $p.HasExited) {
   Shot "kiem-25-cong-tac-cai-dat.jpg"
 }
 
+# KIỂM-28: trang web không giả được lệnh nội bộ của Deskway (trước 0.2.17x trang gọi console.log("[deskway-…]")
+# là mở được xem nhanh, hiện thẻ lưu mật khẩu, hiện loa, ẩn cả trang), còn các đường thật vẫn chạy.
+# Đọc một giá trị trong trang web thường (không có cầu nối send): ghi vào tiêu đề, đọc tiêu đề tab, rồi trả tiêu đề cũ.
+function PageNote($key, $js) {
+  Cmd ('page:window.__dwT=window.__dwT||document.title;document.title="NOTE:"+String(' + $js + ')'); Start-Sleep 0.8
+  $t = "$((ActiveTab).title)"
+  Cmd 'page:if(window.__dwT){document.title=window.__dwT;delete window.__dwT}'
+  $i = $t.IndexOf("NOTE:"); if ($i -lt 0) { return $null }
+  return $t.Substring($i + 5)
+}
+function Prompts { Cmd 'ui:send({cmd:"test_note",key:"pr",value:JSON.stringify((S.prompts||[]).map(p=>p.kind))})'; Start-Sleep 0.4; return "$((Probe).test_notes.pr)" }
+function ActiveTab { $st = Probe; TabsOf $st | Where-Object { "$($_.id)" -eq "$($st.active)" } | Select-Object -First 1 }
+if (-not $p.HasExited) {
+  Front
+  Cmd '{"cmd":"settings","patch":{"glance_key":"alt"}}'
+  Cmd ('{"cmd":"new","url":"' + $base + '/gia-lenh.html"}'); Start-Sleep 5
+  $st = Probe; $tg = ActiveTab; $pr = Prompts
+  $vis = PageNote "noidung" 'document.getElementById("noi-dung")&&document.getElementById("noi-dung").offsetParent!==null'
+  "KIỂM-28a trang giả lệnh: tiêu đề '$($tg.title)', xem nhanh $($st.peek_open), loa $($tg.audible), thẻ $pr, video $(@($st.video) -contains $tg.id), nổi $(@($st.pip) -contains $tg.id), nội dung còn $vis, ẩn phần tử đã lưu '$((@($st.settings.zapped.'127.0.0.1')) -join ',')'"
+  Expect "28a trang đã gọi các dòng giả" ($tg.title -like "*Đã gọi xong*")
+  Expect "28a trang không mở được xem nhanh" (-not $st.peek_open)
+  Expect "28a trang không hiện được loa" (-not $tg.audible)
+  Expect "28a trang không hiện được thẻ lưu mật khẩu" ($pr -notmatch "login|genpw")
+  Expect "28a trang không báo được video hay video nổi" (-not (@($st.video) -contains $tg.id) -and -not (@($st.pip) -contains $tg.id))
+  Expect "28a trang không ẩn được phần tử" ($vis -eq "true" -and -not ((@($st.settings.zapped.'127.0.0.1')) -contains "body"))
+  if ($st.peek_open) { Cmd '{"cmd":"peek_close"}'; Start-Sleep 1 }
+  Shot "kiem-28a-trang-gia-lenh.jpg"
+
+  # Ẩn phần tử thật: bật từ lệnh của Deskway rồi bấm chuột thật vào đoạn văn.
+  Cmd ('{"cmd":"zap","tab":' + $tg.id + '}'); Start-Sleep 1.5
+  $rt = PageNote "zp" '(()=>{const r=document.getElementById("noi-dung").getBoundingClientRect();return JSON.stringify([r.x,r.y,r.width,r.height])})()'
+  $av = (Probe).active_view
+  if ($rt -and $av) {
+    $a = $rt | ConvertFrom-Json; Front
+    [W]::SetCursorPos([int]($av[0] + $a[0] + 20), [int]($av[1] + $a[1] + $a[3] / 2)) | Out-Null; Start-Sleep 0.5
+    Click ([int]($av[0] + $a[0] + 20)) ([int]($av[1] + $a[1] + $a[3] / 2)) $false; Start-Sleep 1
+    [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+  }
+  $st = Probe; $zl = @($st.settings.zapped.'127.0.0.1')
+  $vis = PageNote "noidung2" 'document.getElementById("noi-dung").offsetParent!==null'
+  "KIỂM-28b ẩn phần tử bằng chuột thật: đã lưu '$($zl -join ',')', đoạn văn còn hiện $vis"
+  Expect "28b ẩn phần tử thật lưu được và ẩn đoạn văn" ((($zl -join ' ') -match "noi-dung") -and $vis -eq "false")
+  Cmd '{"cmd":"unzap","host":"127.0.0.1"}'; Start-Sleep 0.5
+
+  # Hỏi lưu mật khẩu thật: trang đăng nhập thử tự điền và bấm Đăng nhập.
+  Cmd ('{"cmd":"new","url":"http://127.0.0.1:8770/login-site/save.html"}'); Start-Sleep 7
+  $pr = Prompts
+  "KIỂM-28c trang đăng nhập: thẻ $pr"
+  Expect "28c hỏi lưu mật khẩu sau khi đăng nhập" ($pr -match "login")
+  Cmd '{"cmd":"login_save","save":false,"never":false}'; Start-Sleep 0.5
+
+  # Âm thanh thật: bấm chuột thật vào nút Phát.
+  Cmd ('{"cmd":"new","url":"' + $base + '/am-thanh.html"}'); Start-Sleep 3
+  $ta = ActiveTab
+  $rt = PageNote "phat" '(()=>{const r=document.getElementById("phat").getBoundingClientRect();return JSON.stringify([r.x,r.y,r.width,r.height])})()'
+  $av = (Probe).active_view
+  if ($rt -and $av) { $a = $rt | ConvertFrom-Json; Front; Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)) $false; Start-Sleep 3 }
+  $ta = TabsOf (Probe) | Where-Object { $_.id -eq $ta.id }
+  "KIỂM-28d âm thanh: tiêu đề '$($ta.title)', loa $($ta.audible)"
+  Expect "28d tab phát âm thanh hiện loa" ([bool]$ta.audible)
+  Cmd ('{"cmd":"close","tab":' + $ta.id + '}'); Start-Sleep 1
+
+  # Video và video nổi thật: trang video tự phát; rời tab thì video nổi lên.
+  Cmd ('{"cmd":"new","url":"' + $base + '/pip.html"}'); Start-Sleep 4
+  $tv = ActiveTab; $st = Probe
+  "KIỂM-28e video: tab $($tv.id) đang phát video $(@($st.video) -contains $tv.id)"
+  Expect "28e trang có video đang phát được nhận ra" (@($st.video) -contains $tv.id)
+  Cmd ('{"cmd":"activate","tab":' + $tg.id + '}'); Start-Sleep 4
+  $st = Probe
+  "KIỂM-28e rời tab video: video nổi $(@($st.pip) -contains $tv.id)"
+  Expect "28e rời tab video thì video nổi lên" (@($st.pip) -contains $tv.id)
+  Shot "kiem-28e-video-noi.jpg"
+  Cmd ('{"cmd":"close","tab":' + $tv.id + '}'); Start-Sleep 1
+}
+
 # KIỂM-26: bật đăng nhập riêng cho không gian mới rồi mở trang bằng chuột và bàn phím thật (hồ sơ mới tạo trên đĩa,
 # Chromium tạo chậm một nhịp: trước bản sửa, tab quay mãi không có trang).
 function ItemsOf($st) { $l = @(); foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $l += $it.tab } else { foreach ($t in $it.tabs) { $l += $t } } }; $l }

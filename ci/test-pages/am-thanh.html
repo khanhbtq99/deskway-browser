@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>Âm thanh thử</title>
+<body style="font:24px sans-serif;margin:40px">
+<button id="phat" style="font:28px sans-serif;padding:24px 48px">Phát</button>
+<p id="trang-thai">chưa phát</p>
+<script>
+// Bấm Phát (cú bấm thật) thì phát lặp tệp âm thanh: Deskway phải hiện loa và không cho tab ngủ.
+const a = new Audio("aac.m4a"); a.loop = true;
+document.getElementById("phat").addEventListener("click", () => a.play().then(() => {
+  document.getElementById("trang-thai").textContent = "đang phát"; document.title = "đang phát";
+}));
+</script>
+</body>
