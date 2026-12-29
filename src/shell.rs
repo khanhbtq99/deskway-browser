@@ -6626,6 +6626,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let old = sh.pops.remove(i);
                     old.ctrl.destroy();
                 }
+                // Đang gõ ở thanh bên (thanh lệnh mở bằng Ctrl+L) thì trả bàn phím về thanh bên, không về trang:
+                // trước đây cửa sổ con mới tạo lần đầu ở cửa sổ thứ hai làm ô gõ mất focus và thanh lệnh tự đóng.
+                let typing = sh.sidebar.as_ref().is_some_and(|sb| View::from(sb).has_focus() != 0);
                 let mut v = View::from(&view);
                 let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
                 ctrl.set_visible(0);
@@ -6635,7 +6638,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 sh.pops.push(Pop { name: name.clone(), view, ctrl, regions: vec![], shown: false });
                 // Cửa sổ con mới (đang ẩn) giành bàn phím: phím tắt và chữ gõ sẽ mất. Trả lại ngay và thêm
                 // hai lần nữa, vì Chromium có thể đưa bàn phím cho nó lần nữa khi tải xong.
-                let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false);
+                let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false) || typing;
                 if is_panel_header(&name) {
                     if !sh.temp_ctx {
                         if let Some((view, _)) = sh.panel_open.and_then(|i| sh.panels.get(&i)) { view.request_focus(); }

@@ -239,7 +239,7 @@ if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-
 Check "bấm Huỷ: không có tệp mới" ($dlg -ne [IntPtr]::Zero -and @(Get-ChildItem $dlA).Count -eq $nA -and @(Get-ChildItem $dlB).Count -eq $nB) ""
 Check "bấm Huỷ: Deskway còn chạy" (Alive) ""
 [Q]::SetForegroundWindow($h) | Out-Null
-Cmd '{"cmd":"new","url":"deskway://settings"}'; Start-Sleep 4
+Cmd '{"cmd":"open_settings"}'; Start-Sleep 4
 Cmd 'page:document.querySelector("[data-open=\"download_choose_directory\"]").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 Check "nút Chọn thư mục: hiện hộp chọn" ($dlg -ne [IntPtr]::Zero) ""
@@ -299,7 +299,10 @@ function BarTry($label) {
   "  ${label}: cửa sổ trước $(if ([Q]::GetForegroundWindow() -eq $h) { 'đúng' } else { 'khác' })"
   Key 0x4C -ctrl; Start-Sleep 1
   "  ${label}: sau Ctrl+L: " + (Note "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()')
+  Cmd 'ui:(()=>{const i=$("#bar-input");window.__blur="";if(i&&!i.__w){i.__w=1;i.addEventListener("blur",()=>{window.__blur+=" blur@"+(Date.now()%100000)+"->"+(document.activeElement&&document.activeElement.id)+"/"+document.hasFocus()})}})()'
   [System.Windows.Forms.SendKeys]::SendWait("chu"); Start-Sleep 3
+  "  ${label}: lúc gõ: " + (Note "blur" '"bay ra:"+window.__blur+" bây giờ "+(Date.now()%100000)')
+  Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-pop" | Select-Object -Last 3 | ForEach-Object { "  | $_" } }
   $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode})()'
   Check "${label}: gõ chữ thì có gợi ý" ($n -and [int]($n.Split("|")[0]) -gt 0) "$n"
   Key 0x1B; Key 0x1B
