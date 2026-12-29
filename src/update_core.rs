@@ -854,7 +854,9 @@ pub fn asset_name(path: &str) -> String {
 
 /// Tạo cặp khoá ký mới: (khoá bí mật, khoá công khai), dạng hex.
 pub fn keygen() -> (String, String) {
-    let key = SigningKey::generate(&mut rand_core::OsRng);
+    let mut seed = [0u8; 32];
+    rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut seed);
+    let key = SigningKey::from_bytes(&seed);
     (hex(&key.to_bytes()), hex(key.verifying_key().as_bytes()))
 }
 
