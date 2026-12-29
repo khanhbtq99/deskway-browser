@@ -2384,6 +2384,11 @@ impl Shell {
                             if let Some(b) = self.active_browser() {
                                 crate::cold::eval_gesture(&b, js);
                             }
+                        } else if line == "translate" {
+                            // Chỉ trong bài thử: như chọn "Dịch trang sang tiếng Việt" trong menu chuột phải.
+                            if let Some(b) = self.active_browser() {
+                                self.translate_start(b.identifier(), None, 300, 200);
+                            }
                         } else if let Some(rest) = line.strip_prefix("age ") {
                             // Chỉ trong bài thử: coi như tab đã để yên N phút, để thấy chấm nhiệt độ nguội dần.
                             let mut it = rest.split_whitespace();
@@ -2467,6 +2472,11 @@ impl Shell {
             "cur_win": self.cur_win,
             "win_spaces": self.wins.iter().map(|(id, c)| (*id, c.space)).collect::<Vec<_>>(),
             "view_win": self.view_win.iter().map(|(t, w)| (*t, *w)).collect::<Vec<_>>(),
+            "pane": self.pane_probe(),
+            "translation": self.translation_probe(),
+            "app_mb": self.app_mb,
+            "panel_open": self.panel_open,
+            "panels_live": self.panels.keys().collect::<Vec<_>>(),
         });
         let _ = std::fs::write(dir.join("state.json"), serde_json::to_string_pretty(&v).unwrap_or_default());
         eprintln!("[deskway-cmd] probe");

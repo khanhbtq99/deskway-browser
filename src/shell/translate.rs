@@ -157,7 +157,7 @@ impl PageEvent {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase { Language, Consent, Download, Ready, Loading, Translating }
 struct Batch { id: u32, texts: Vec<String> }
 struct Job {
@@ -304,6 +304,14 @@ impl Shell {
         }
     }
     /// Thẻ dùng cơ chế hỏi sẵn của Deskway, chỉ ở đúng thanh bên và tab đang hiện.
+    /// Chỉ cho bài thử: việc dịch đang ở bước nào, trình duyệt ẩn của bộ dịch còn mở không.
+    pub(super) fn translation_probe(&self) -> serde_json::Value {
+        serde_json::json!({
+            "phase": self.translation.job.as_ref().map(|j| format!("{:?}", j.phase)),
+            "host": self.translation.host.is_some(),
+        })
+    }
+
     pub(super) fn translation_consent_card(&self, front: &[TabId]) -> Option<serde_json::Value> {
         let j = self.translation.job.as_ref().filter(|j| j.phase == Phase::Consent)?;
         if self.sidebar.as_ref()?.browser()?.identifier() != j.sidebar

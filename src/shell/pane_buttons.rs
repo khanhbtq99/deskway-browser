@@ -198,6 +198,20 @@ wrap_button_delegate! {
 }
 
 impl Shell {
+    /// Chỉ cho bài thử: vùng nút của từng trang, cụm nút đang hiện và nút đang chọn bằng phím (toạ độ trong cửa sổ).
+    pub(super) fn pane_probe(&self) -> serde_json::Value {
+        let bar = self.pane_buttons.bar.as_ref().map(|bar| serde_json::json!({
+            "tab": bar.tab,
+            "focused": bar.focused,
+            "buttons": bar.buttons.iter().map(|b| { let r = b.ctrl.bounds(); [r.x, r.y, r.width, r.height] }).collect::<Vec<_>>(),
+        }));
+        serde_json::json!({
+            "bar": bar,
+            "keyboard": self.pane_buttons.keyboard,
+            "targets": self.pane_targets().into_iter().map(|(t, _, at)| serde_json::json!({"tab": t, "at": [at.x, at.y, at.width, at.height]})).collect::<Vec<_>>(),
+        })
+    }
+
     fn pane_controls_allowed(&self) -> bool {
         !self.temp_ctx && !self.keys_capture && !self.desk && !self.peek && !self.center_bar
             && self.peek_view.is_none() && self.tab_drag.is_none() && self.ai.is_none()

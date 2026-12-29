@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>tai</title>
+<p>Trang thử tải tệp.</p>
+<a id="short" href="chu.html" download="ngan.txt">ngắn</a>
+<a id="long" href="chu.html">dài</a>
+<script>
+// Tên rất dài, có chữ có dấu (nhiều ký tự UTF-16 hơn một byte), để xem Deskway cắt tên mà vẫn giữ đuôi.
+const n = "tài-liệu-rất-dài-" + "báo-cáo-tổng-hợp-".repeat(14) + "cuối.txt";
+document.getElementById("long").download = n;
+document.title = "tai " + n.length;
+</script>
