@@ -465,7 +465,7 @@ jobs:
           if [ -n "$WANT_GROUPS" ]; then
             want=" $(echo "$WANT_GROUPS" | tr ',' ' ') "
             pick() { for g in $1; do case "$want" in *" $g "*) printf '%s ' "$g";; esac; done; }
-            blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 english ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram")
+            blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 english ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram hwnd")
           fi
           tojson() { python3 -c 'import json,sys;print(json.dumps(list(dict.fromkeys(sys.argv[1:]))))' $1; }
           echo "blocking=$(tojson "$blocking")" >> "$GITHUB_OUTPUT"
