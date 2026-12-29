@@ -14,6 +14,13 @@ pub enum Command {
     TabSearch { request: u32 },
     /// Chọn kết quả, hoặc tab trống để trả bàn phím về trang khi huỷ.
     TabSearchPick { #[serde(default)] tab: Option<TabId> },
+    /// Luồng tin worker nội bộ, không được chấp nhận từ nội dung trang.
+    TranslateConsent { token: String, allow: bool },
+    TranslateChunk { token: String, asset: usize, offset: usize },
+    TranslateWorkerReady { token: String },
+    TranslateResult { token: String, batch: u32, texts: Vec<String> },
+    TranslateError { token: String, #[serde(default)] asset: Option<usize> },
+    TranslateClear,
     Activate { tab: TabId },
     Close { tab: TabId },
     New { #[serde(default)] url: Option<String>, #[serde(default)] background: bool, #[serde(default)] island: Option<IslandId> },
