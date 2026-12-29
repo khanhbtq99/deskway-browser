@@ -604,6 +604,9 @@ if ($p.HasExited -and $dead -eq 0) { $dead++; Show-DwCrash "KIỂM-20" }
 # KIỂM-25: công tắc trong trang Cài đặt, bấm chuột thật (bản 0.2.101 đến 0.2.163 bấm không ăn).
 if (-not $p.HasExited) {
   Front
+  $look0 = (Probe).settings.look
+  foreach ($look in "frost", "calm") {
+  Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '"}}'); Start-Sleep 1
   Cmd '{"cmd":"go","text":"deskway://settings"}'; Start-Sleep 3
   foreach ($k in "search_suggestions", "adblock") {
     $v0 = (Probe).settings.$k
@@ -614,12 +617,12 @@ if (-not $p.HasExited) {
     if (-not $rt -or $rt -eq "none" -or -not $st.active_view) { "KIỂM-25 không thấy công tắc $k (tiêu đề $rt)"; Expect "25 thấy công tắc $k trong Cài đặt" $false; continue }
     $a = $rt | ConvertFrom-Json; $av = $st.active_view
     Front
-    if ($k -eq "search_suggestions") { Shot "kiem-25a-truoc-khi-bam.jpg" }
+    if ($k -eq "search_suggestions") { Shot "kiem-25a-truoc-khi-bam-$look.jpg" }
     Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)); Start-Sleep 1.5
     $v1 = (Probe).settings.$k
     if ([bool]$v0 -eq [bool]$v1) {
       # Bấm lại một lần (máy thử đôi khi hiện hộp thoại của Windows che cửa sổ) và thử bằng JS để biết lỗi ở mã hay ở chỗ bấm.
-      Shot "kiem-25b-bam-khong-an-$k.jpg"
+      Shot "kiem-25b-bam-khong-an-$look-$k.jpg"
       Front; Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)); Start-Sleep 1.5
       $v1 = (Probe).settings.$k
       "KIỂM-25 bấm lại lần 2: $v0 -> $v1 (công tắc ở $($a -join ','), trang ở $($av -join ','))"
@@ -628,11 +631,13 @@ if (-not $p.HasExited) {
         "KIỂM-25 bấm bằng JS (chỉ để chẩn đoán): $v0 -> $((Probe).settings.$k)"
       }
     }
-    "KIỂM-25 công tắc $k trong Cài đặt: $v0 -> $v1"
-    Expect "25 bấm công tắc $k trong Cài đặt đổi được cài đặt" ([bool]$v0 -ne [bool]$v1)
+    "KIỂM-25 ($look) công tắc $k trong Cài đặt: $v0 -> $v1"
+    Expect "25 ($look) bấm công tắc $k trong Cài đặt đổi được cài đặt" ([bool]$v0 -ne [bool]$v1)
     Cmd ('{"cmd":"settings","patch":{"' + $k + '":' + $(if ($v0) { "true" } else { "false" }) + '}}'); Start-Sleep 0.5
   }
-  Shot "kiem-25-cong-tac-cai-dat.jpg"
+  Shot "kiem-25-cong-tac-cai-dat-$look.jpg"
+  }
+  Cmd ('{"cmd":"settings","patch":{"look":"' + $(if ($look0) { $look0 } else { "frost" }) + '"}}'); Start-Sleep 1
 }
 
 # KIỂM-28: trang web không giả được lệnh nội bộ của Deskway (trước 0.2.17x trang gọi console.log("[deskway-…]")

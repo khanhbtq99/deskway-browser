@@ -109,6 +109,22 @@ try {
 } catch { Write-Host "TIẾNG-ANH dừng phần 3: $_"; $script:sai++ }
 $env:DESKWAY_TEST_WINDOWS_LANG = "0x042a"
 
+# ---------- 4. Hồ sơ cũ có hai phím tắt tự đặt trùng nhau: chỉ một lệnh giữ phím, người dùng thấy ở Cài đặt ----------
+try {
+  $prof = Join-Path $tmp "profile-trung-phim"; New-Item -ItemType Directory -Force $prof | Out-Null
+  Set-Content (Join-Path $prof "settings.json") '{"language":"vi","keys":{"new_tab":"Ctrl+Shift+Y","reload":"control + shift + y"}}' -Encoding utf8
+  Start-Dw "trung-phim" $prof "$ok/"
+  $k = (Probe).settings.keys
+  Write-Host "TIẾNG-ANH-ĐO phím tắt trùng sau khi nạp: Tab mới '$($k.new_tab)', Tải lại trang '$($k.reload)'"
+  $held = @(@($k.new_tab, $k.reload) | Where-Object { $_ -eq "Ctrl+Shift+Y" }).Count
+  Check "phím tắt trùng: chỉ một lệnh giữ Ctrl+Shift+Y" ($held -eq 1) "(Tab mới '$($k.new_tab)', Tải lại '$($k.reload)')"
+  Cmd '{"cmd":"go","text":"deskway://settings"}'; Start-Sleep 3
+  Cmd 'page:send({cmd:"test_note",key:"rk",value:[...document.querySelectorAll(".row-k")].slice(0,40).map(r=>r.innerText.replace(/\s+/g," ").trim()).filter(t=>/Tab mới|Tải lại/.test(t)).join(" | ")})'; Start-Sleep 0.6
+  Write-Host "TIẾNG-ANH-ĐO phím tắt trùng, trang Cài đặt hiện: $((Probe).test_notes.rk)"
+  Shot "en-7-phim-tat-trung.jpg"
+  Check "phím tắt trùng: Deskway còn chạy" (Alive "phím tắt trùng")
+} catch { Write-Host "TIẾNG-ANH dừng phần 4: $_"; $script:sai++ }
+
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 Write-Host "TIẾNG-ANH tổng: $($script:sai) phép thử SAI"

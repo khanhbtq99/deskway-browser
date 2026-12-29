@@ -8,28 +8,24 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- `ui/settings.*`, `ui/safety.js`: Codex (C2).
-- `src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Duplicate` trong `src/shell.rs`: Codex (C3).
-- `assets/reader.js`, `ui/newtab.html`: muse (M2).
-- `ui/sidebar.*`: muse (M3) sau khi M2 xong; việc 7 của Codex (menu tab) chờ M3 gộp.
+- `ui/panes.js`, phần đầu bảng web trong `src/shell.rs`, trường ghim trong `src/settings.rs`: Codex (việc 2, PR #15 đang chờ gộp).
+- Chỗ dựng menu tab trong `ui/sidebar.js`: Codex (việc 7).
 - `ci/*.ps1`, `.github/workflows/`: Claude.
 - `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
 
-## Thứ tự từ 29/12 (C1, M1 và tiếng Anh PR 3 đã gộp vào `fix-update`)
+## Thứ tự từ 29/12
 
-Làm ngay, mỗi việc một nhánh mới từ `fix-update` mới nhất:
-- **muse, M2:** chế độ đọc và trang tab mới (`assets/reader.js`, `ui/newtab.html`). Nhánh `muse/...` mới.
-- **Codex, C3:** mô hình tab, nhập dữ liệu, phím tắt (`src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Duplicate`). Nhánh `codex/...` mới.
-- **Codex, C2:** hai theme chung một bộ mục Cài đặt theo bố cục Calm Workspace (chủ dự án đã chọn ngày 29/12), `ui/settings.*`. Nhận được ngay vì C1 và tiếng Anh PR 3 đã gộp; không đụng file của C3 nên làm song song được.
+Đã gộp vào `fix-update`: C1, tiếng Anh PR 3, M1 (đợt đang giữ); C2, C3, M2, M3 (đang chạy bài thử Windows cùng đợt).
 
-Đang mở thêm:
-- **Codex, việc 2:** đầu bảng Zalo, Messenger, Telegram (nhánh `codex/dau-bang`, từ `fix-update` 7648de2). Mã giao diện ở `ui/panes.js`; sửa `ui/sidebar.js` ít nhất có thể vì muse đang làm M3; không đụng `ui/settings.js`, `src/import.rs`, `src/keys.rs`, `src/model.rs`; trong `src/settings.rs` chỉ thêm trường ghim. Không vào đợt đang giữ.
+Đang mở:
+- **Codex, việc 2:** đầu bảng Zalo, Messenger, Telegram (PR #15, nhánh `codex/dau-bang`). Đợt sau.
+- **Codex, việc 7:** menu chuột phải trên tab quá dài (nhánh mới từ `fix-update`). Đợt sau.
 
 Sau đó:
-- **muse, M3:** hỏi trước khi xoá ở thanh bên (`ui/sidebar.*`).
-- **Codex, việc 7:** menu chuột phải trên tab quá dài (`ui/sidebar.*`), sau khi M3 gộp.
+- **Codex, việc 3:** nút trên từng trang khi chia màn hình, chờ PR #15 gộp.
+- **Claude:** nâng `rusqlite` (lên 0.41 trở lên) và `ed25519-dalek`/`curve25519-dalek` (lên 5.1 trở lên) vì hai lỗ hổng đã công bố; thử lại nhập dữ liệu và toàn bộ bài tự cập nhật (từ 0.2.115, 0.2.140, 0.2.163). Đợt sau.
 
-Chi tiết C2, C3 ở `docs/ke-hoach-codex.md`; M2, M3 ở `docs/ke-hoach-muse.md`.
+Chi tiết các việc của Codex ở `docs/ke-hoach-codex.md` và bên dưới; của muse ở `docs/ke-hoach-muse.md`.
 
 ## Codex: hàng đợi giao diện (mỗi lúc chỉ MỘT việc mở)
 Các việc dưới đây cùng sửa `ui/sidebar.*`, `ui/settings.*`, nên làm lần lượt. Việc sau chỉ nhận khi PR của việc trước đã gộp vào `fix-update`.
