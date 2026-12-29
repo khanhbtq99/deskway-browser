@@ -120,6 +120,10 @@ pub struct Settings {
     pub safe_browsing: bool,
     /// Hỏi trước khi giữ file chạy được, lối tắt, ổ đĩa ảo...
     pub safe_downloads: bool,
+    /// Không đặt thư mục riêng thì dùng thư mục Tải xuống của hệ thống.
+    pub download_dir: Option<PathBuf>,
+    /// Hỏi nơi lưu từng file; ảnh chụp luôn dùng thư mục mặc định.
+    pub download_ask: bool,
     /// Tên miền người dùng chọn "Không cảnh báo trang này nữa".
     pub safe_sites: Vec<String>,
 }
@@ -191,6 +195,8 @@ impl Default for Settings {
             split_fold: true,
             safe_browsing: true,
             safe_downloads: true,
+            download_dir: None,
+            download_ask: false,
             safe_sites: vec![],
         }
     }
@@ -589,4 +595,21 @@ fn profile_language() {
     assert_eq!(load(0x0409), "vi");
     std::fs::remove_file(path).unwrap();
     std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn download_settings_default_and_roundtrip() {
+    let old: Settings = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
+    assert_eq!(old.download_dir, None);
+    assert!(!old.download_ask);
+    let mut changed = old;
+    changed.patch(&serde_json::json!({"download_dir":"D:\\Tải xuống","download_ask":true}));
+    assert_eq!(changed.download_dir, Some(PathBuf::from(r"D:\Tải xuống")));
+    assert!(changed.download_ask);
+    let saved: Settings = serde_json::from_str(&serde_json::to_string(&changed).unwrap()).unwrap();
+    assert_eq!(saved.download_dir, changed.download_dir);
+    assert!(saved.download_ask);
+    changed.patch(&serde_json::json!({"download_dir":null,"download_ask":false}));
+    assert_eq!(changed.download_dir, None);
+    assert!(!changed.download_ask);
 }

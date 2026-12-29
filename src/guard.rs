@@ -130,8 +130,7 @@ pub fn cards() -> Vec<serde_json::Value> {
 pub fn keep(id: u32) {
     let h = held().remove(&id);
     if let Some(h) = h {
-        let path = crate::handlers::unique_download_path(&h.name);
-        h.cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+        crate::handlers::continue_download(&h.name, &h.cb);
     }
 }
 

@@ -658,26 +658,230 @@ wrap_context_menu_handler! {
 
 // ---------------- Tải xuống ----------------
 
-/// Đặt tên file không trùng trong thư mục Tải xuống.
-pub fn unique_download_path(name: &str) -> std::path::PathBuf {
-    let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
-    let _ = std::fs::create_dir_all(&dir);
-    let clean: String = name
-        .chars()
+/// Thư mục Tải xuống hệ thống: chỉ ghi nhớ đường dẫn, không tạo thư mục ở lúc dựng giao diện.
+pub fn system_download_dir() -> Option<&'static std::path::Path> {
+    static DIR: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| dirs::download_dir().or_else(|| dirs::home_dir().map(|p| p.join("Downloads"))))
+        .as_deref()
+}
+
+/// Kiểm tra thật quyền ghi (ACL, ổ rút ra...), không chỉ dựa vào cờ readonly.
+fn check_directory_writable(dir: &std::path::Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    if !dir.is_absolute() || !dir.is_dir() {
+        return Err(Error::new(ErrorKind::NotFound, "download directory unavailable"));
+    }
+    for _ in 0..16 {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let probe = dir.join(format!(".deskway-write-check-{}-{n}", std::process::id()));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+            Ok(mut f) => {
+                let written = f.write_all(b"1");
+                drop(f);
+                let removed = std::fs::remove_file(probe);
+                return written.and(removed);
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Error::new(ErrorKind::AlreadyExists, "could not check download directory"))
+}
+
+/// Không tạo lại thư mục riêng đã biến mất (ví dụ ổ USB). Chỉ thư mục mặc định của hệ thống
+/// mới được tạo nếu cần. Kết quả thứ hai cho biết đã phải dùng đường dẫn dự phòng.
+fn choose_download_dir(
+    custom: Option<&std::path::Path>,
+    default: Option<&std::path::Path>,
+) -> std::io::Result<(std::path::PathBuf, bool)> {
+    if let Some(dir) = custom.filter(|dir| check_directory_writable(dir).is_ok()) {
+        return Ok((dir.to_path_buf(), false));
+    }
+    let dir = default.filter(|p| p.is_absolute()).ok_or_else(||
+        std::io::Error::new(std::io::ErrorKind::NotFound, "system download directory unavailable"))?;
+    std::fs::create_dir_all(dir)?;
+    check_directory_writable(dir)?;
+    Ok((dir.to_path_buf(), custom.is_some()))
+}
+
+/// Dùng chung cho file thường, file được giữ và ảnh chụp. Không sửa lựa chọn đã lưu:
+/// khi ổ đĩa được cắm lại, người dùng có thể tiếp tục lưu vào thư mục đó.
+pub fn download_directory(st: &crate::settings::Settings) -> Option<std::path::PathBuf> {
+    match choose_download_dir(st.download_dir.as_deref(), system_download_dir()) {
+        Ok((dir, fallback)) => {
+            if fallback {
+                defer(|sh| sh.toast(tr("Không dùng được thư mục đã chọn. Lưu vào Tải xuống của hệ thống.")));
+            }
+            Some(dir)
+        }
+        Err(_) => {
+            defer(|sh| sh.toast(tr("Không ghi được vào thư mục Tải xuống.")));
+            None
+        }
+    }
+}
+
+/// Tên do mạng cung cấp: giữ trong đúng thư mục được chọn, bỏ tên thiết bị dành riêng của Windows.
+fn clean_download_name(name: &str) -> String {
+    let clean: String = name.chars()
         .filter(|c| !crate::safety::is_hidden_char(*c))
         .map(|c| if "\\/:*?\"<>|".contains(c) || c.is_control() { '_' } else { c })
         .collect();
-    let clean = if clean.trim().is_empty() { "tai-xuong".to_string() } else { clean };
-    let p = std::path::Path::new(&clean);
-    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
-    let mut path = dir.join(&clean);
-    let mut n = 1;
-    while path.exists() {
-        path = dir.join(format!("{stem} ({n}){ext}"));
-        n += 1;
+    let clean = clean.trim().trim_end_matches(['.', ' ']);
+    if clean.is_empty() {
+        return "tai-xuong".into();
     }
-    path
+    let stem = clean.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"));
+    if reserved { format!("_{clean}") } else { clean.to_string() }
+}
+
+/// Đặt tên file không trùng, trong thư mục đã chọn. Tính cả liên kết bị đứt để không ghi đè.
+fn unique_download_path(dir: &std::path::Path, name: &str) -> std::io::Result<std::path::PathBuf> {
+    let clean = clean_download_name(name);
+    let p = std::path::Path::new(&clean);
+    let stem = p.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default();
+    let ext = p.extension().map(|s| format!(".{}", s.to_string_lossy())).unwrap_or_default();
+    for n in 0..10_000 {
+        let path = if n == 0 { dir.join(&clean) } else { dir.join(format!("{stem} ({n}){ext}")) };
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "download name unavailable"))
+}
+
+/// Chỉ gọi sau khi đã qua cảnh báo file nguy hiểm. CEF tự hiện hộp Save As và huỷ
+/// lượt tải nếu người dùng đóng hộp thoại; không tự chọn hộ người dùng.
+pub fn continue_download(name: &str, cb: &BeforeDownloadCallback) {
+    let st = crate::settings_global();
+    let Some(dir) = download_directory(&st) else { return };
+    let Ok(path) = unique_download_path(&dir, name) else {
+        defer(|sh| sh.toast(tr("Không đặt được tên file tải xuống.")));
+        return;
+    };
+    cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), i32::from(st.download_ask));
+}
+
+wrap_run_file_dialog_callback! {
+    struct DownloadFolderPicker;
+
+    impl RunFileDialogCallback {
+        fn on_file_dialog_dismissed(&self, file_paths: Option<&mut CefStringList>) {
+            let Some(paths) = file_paths else { return };
+            let paths: *mut cef::sys::_cef_string_list_t = paths.into();
+            if paths.is_null() { return; }
+            // Danh sách là của CEF, chỉ đọc trong callback. cef_string_list_value cấp chuỗi mới,
+            // nên phải trả chuỗi bằng cef_string_utf16_clear, không giải phóng danh sách.
+            let path = unsafe {
+                let mut value: cef::sys::cef_string_utf16_t = std::mem::zeroed();
+                let ok = cef::sys::cef_string_list_size(paths) > 0
+                    && cef::sys::cef_string_list_value(paths, 0, &mut value) != 0;
+                let path = ok.then(|| std::path::PathBuf::from(CefString::from(std::ptr::from_ref(&value)).to_string()));
+                cef::sys::cef_string_utf16_clear(&mut value);
+                path
+            };
+            let Some(path) = path else { return };
+            if check_directory_writable(&path).is_err() {
+                defer(|sh| sh.toast(tr("Không ghi được vào thư mục này. Hãy chọn thư mục khác.")));
+                return;
+            }
+            defer(move |sh| sh.set_download_directory(Some(path)));
+        }
+    }
+}
+
+/// Hộp chọn thư mục của CEF dùng hộp thoại native, có chủ là cửa sổ chứa trang Cài đặt.
+pub fn pick_download_directory(host: &BrowserHost, st: &crate::settings::Settings) {
+    let initial = st.download_dir.as_deref().filter(|p| p.is_dir()).or_else(|| system_download_dir());
+    let initial = initial.map(|p| CefString::from(p.to_string_lossy().as_ref()));
+    let mut cb = DownloadFolderPicker::new();
+    host.run_file_dialog(FileDialogMode::OPEN_FOLDER,
+        Some(&CefString::from(tr("Chọn thư mục tải xuống"))), initial.as_ref(), None, Some(&mut cb));
+}
+
+#[cfg(test)]
+mod download_path_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    struct TestDir(PathBuf);
+    impl TestDir {
+        fn new() -> Self {
+            let p = std::env::temp_dir().join(format!("deskway-download-test-{}-{}", std::process::id(),
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+            std::fs::create_dir_all(&p).unwrap();
+            Self(p)
+        }
+    }
+    impl Drop for TestDir {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn custom_directory_and_system_default() {
+        let root = TestDir::new();
+        let custom = root.0.join("Đã chọn");
+        let default = root.0.join("Downloads");
+        std::fs::create_dir(&custom).unwrap();
+        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (custom.clone(), false));
+        assert!(!default.exists());
+        assert_eq!(choose_download_dir(None, Some(&default)).unwrap(), (default.clone(), false));
+        assert_eq!(std::fs::read_dir(&custom).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&default).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn missing_or_invalid_custom_uses_default_without_recreating_custom() {
+        let root = TestDir::new();
+        let custom = root.0.join("USB");
+        let default = root.0.join("Downloads");
+        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (default.clone(), true));
+        assert!(!custom.exists());
+        // Không phải thư mục, không thể ghi file vào trong: cũng phải quay về mặc định.
+        std::fs::write(&custom, b"file").unwrap();
+        assert_eq!(choose_download_dir(Some(&custom), Some(&default)).unwrap(), (default.clone(), true));
+        assert_eq!(std::fs::read(&custom).unwrap(), b"file");
+        assert!(choose_download_dir(Some(&custom), None).is_err());
+        assert!(choose_download_dir(None, Some(&custom)).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn readonly_custom_uses_default() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = TestDir::new();
+        let custom = root.0.join("Read only");
+        let default = root.0.join("Downloads");
+        std::fs::create_dir(&custom).unwrap();
+        std::fs::set_permissions(&custom, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let choice = choose_download_dir(Some(&custom), Some(&default)).unwrap();
+        std::fs::set_permissions(&custom, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // Chạy với root có thể vẫn ghi được dù mode chỉ đọc.
+        if unsafe { libc::geteuid() } != 0 {
+            assert_eq!(choice, (default, true));
+        }
+    }
+
+    #[test]
+    fn duplicate_names_and_server_path_are_safe() {
+        let root = TestDir::new();
+        let p = &root.0;
+        std::fs::write(p.join("Tài liệu.pdf"), b"first").unwrap();
+        std::fs::write(p.join("Tài liệu (1).pdf"), b"second").unwrap();
+        assert_eq!(unique_download_path(p, "Tài liệu.pdf").unwrap(), p.join("Tài liệu (2).pdf"));
+        assert_eq!(std::fs::read(p.join("Tài liệu.pdf")).unwrap(), b"first");
+        assert_eq!(unique_download_path(p, "..").unwrap(), p.join("tai-xuong"));
+        assert_eq!(unique_download_path(p, r"..\sample.txt").unwrap().parent(), Some(p.as_path()));
+        assert_eq!(unique_download_path(p, "CON.txt").unwrap(), p.join("_CON.txt"));
+        assert_eq!(unique_download_path(p, "test.txt. ").unwrap(), p.join("test.txt"));
+    }
 }
 
 wrap_download_handler! {
@@ -706,8 +910,7 @@ wrap_download_handler! {
             if crate::guard::hold_download(browser, download_item, &name, cb) {
                 return 1;
             }
-            let path = unique_download_path(&name);
-            cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+            continue_download(&name, cb);
             1
         }
 
@@ -718,16 +921,26 @@ wrap_download_handler! {
             callback: Option<&mut DownloadItemCallback>,
         ) {
             let Some(d) = download_item else { return };
+            // Sau Save As, lấy tên thật từ đường dẫn CEF báo (có thể khác tên trang gợi ý).
+            let path = s(&d.full_path());
+            let done = d.is_complete() != 0;
+            let canceled = d.is_canceled() != 0 || d.interrupt_reason() == DownloadInterruptReason::USER_CANCELED;
+            let name = if done {
+                std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| s(&d.suggested_file_name()))
+            } else {
+                s(&d.suggested_file_name())
+            };
             let info = crate::shell::Download {
                 id: d.id(),
-                name: s(&d.suggested_file_name()),
-                path: s(&d.full_path()),
+                name,
+                path,
                 url: s(&d.url()),
                 percent: d.percent_complete(),
                 received: d.received_bytes(),
                 total: d.total_bytes(),
                 speed: d.current_speed(),
-                state: if d.is_complete() != 0 { "done" } else if d.is_canceled() != 0 { "canceled" } else if d.is_interrupted() != 0 { "failed" } else if d.is_paused() != 0 { "paused" } else { "running" }.into(),
+                state: if done { "done" } else if canceled { "canceled" } else if d.is_interrupted() != 0 { "failed" } else if d.is_paused() != 0 { "paused" } else { "running" }.into(),
             };
             let cb = callback.cloned();
             defer(move |sh| sh.on_download(info, cb));

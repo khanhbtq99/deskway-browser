@@ -722,7 +722,13 @@ window.deskwayEnglish = {
   "Ghim bảng": "Pin panel",
   "Bỏ ghim bảng": "Unpin panel",
   "Mở thành tab": "Open as tab",
-  "Đóng bảng": "Close panel"
+  "Đóng bảng": "Close panel",
+  "Tải xuống của hệ thống": "System Downloads",
+  "Thư mục lưu mặc định": "Default download folder",
+  "Đổi…": "Change…",
+  "Hỏi chỗ lưu mỗi lần tải": "Ask where to save each download",
+  "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",
+  "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder."
 };
 
 // Trang lỗi dùng riêng phần này.

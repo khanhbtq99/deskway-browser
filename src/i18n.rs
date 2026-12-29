@@ -197,6 +197,12 @@ fn english_text(key: &str) -> &str {
         // muse (M4): danh sách chặn quảng cáo tải hụt, tên file ảnh chụp.
         "Chưa tải được {n} danh sách chặn quảng cáo. Deskway sẽ thử lại khi mở lần sau" => "Could not download {n} ad-blocking lists. Deskway will try again next time it opens",
         "Ảnh chụp {name} {stamp}.png" => "Screenshot {name} {stamp}.png",
+        "Không dùng được thư mục đã chọn. Lưu vào Tải xuống của hệ thống." => "The selected folder is unavailable. Using the system Downloads folder.",
+        "Không ghi được vào thư mục Tải xuống." => "Could not write to the Downloads folder.",
+        "Không đặt được tên file tải xuống." => "Could not name the download file.",
+        "Không ghi được vào thư mục này. Hãy chọn thư mục khác." => "Cannot write to this folder. Choose another folder.",
+        "Chọn thư mục tải xuống" => "Choose download folder",
+        "Đã lưu ảnh: {name}" => "Saved screenshot: {name}",
         _ => key,
     }
 }
