@@ -129,6 +129,55 @@ wrap_v8_handler! {
     }
 }
 
+thread_local! {
+    // Chỉ có entry khi người dùng thật sự mở dịch; hết context thì bỏ tham chiếu V8.
+    static PAGE_TRANSLATORS: std::cell::RefCell<std::collections::HashMap<String, V8Value>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn translation_control(frame: &Frame, raw: &str) {
+    if frame.is_main() == 0 || raw.len() > 128 * 1024 { return; }
+    let url = s(&frame.url());
+    if !(url.starts_with("http://") || url.starts_with("https://")) { return; }
+    let Ok(m) = serde_json::from_str::<serde_json::Value>(raw) else { return };
+    let Some(op) = m.get("op").and_then(|x| x.as_str()) else { return };
+    let id = s(&frame.identifier());
+    let Some(mut ctx) = frame.v8_context() else { return };
+    if ctx.enter() == 0 { return; }
+    // Mọi nhánh ra khỏi closure đều gọi exit phía dưới.
+    (|| {
+        if op == "start" {
+            let old = PAGE_TRANSLATORS.with(|p| p.borrow_mut().remove(&id));
+            if let Some(old) = old {
+                let a = [v8_value_create_string(Some(&CefString::from(r#"{"op":"restore"}"#)))];
+                old.execute_function_with_context(Some(&mut ctx), None, Some(&a));
+            }
+            let mut ret = None;
+            let mut exc = None;
+            let source = include_str!("../assets/translate/page.js");
+            if ctx.eval(Some(&CefString::from(source)), Some(&CefString::from("deskway://translate-page.js")), 1, Some(&mut ret), Some(&mut exc)) == 0 { return; }
+            let Some(factory) = ret.filter(|v| v.is_function() != 0) else { return };
+            let mut handler = PageHandler::new();
+            let args = [
+                v8_value_create_function(Some(&CefString::from("send")), Some(&mut handler)),
+                v8_value_create_string(Some(&CefString::from(raw))),
+            ];
+            if let Some(controller) = factory.execute_function_with_context(Some(&mut ctx), None, Some(&args)).filter(|v| v.is_function() != 0) {
+                PAGE_TRANSLATORS.with(|p| p.borrow_mut().insert(id.clone(), controller));
+            }
+        } else {
+            let f = PAGE_TRANSLATORS.with(|p| {
+                if op == "restore" { p.borrow_mut().remove(&id) } else { p.borrow().get(&id).cloned() }
+            });
+            if let Some(f) = f {
+                let args = [v8_value_create_string(Some(&CefString::from(raw)))];
+                f.execute_function_with_context(Some(&mut ctx), None, Some(&args));
+            }
+        }
+    })();
+    ctx.exit();
+}
+
 wrap_app! {
     pub struct DeskwayApp;
 
@@ -243,6 +292,12 @@ wrap_render_process_handler! {
             message: Option<&mut ProcessMessage>,
         ) -> ::std::os::raw::c_int {
             let Some(msg) = message else { return 0 };
+            if source_process == ProcessId::BROWSER && s(&msg.name()) == crate::shell::translate::CONTROL {
+                if let (Some(frame), Some(a)) = (frame, msg.argument_list()) {
+                    translation_control(frame, &s(&a.string(0)));
+                }
+                return 1;
+            }
             if source_process == ProcessId::BROWSER && s(&msg.name()) == MSG_CONFIG {
                 if let (Some(frame), Some(a)) = (frame, msg.argument_list()) {
                     PAGE_CONFIG.with(|c| c.borrow_mut().insert(s(&frame.identifier()), s(&a.string(0))));
@@ -283,6 +338,12 @@ wrap_render_process_handler! {
                 }
             }
             1
+        }
+
+        fn on_context_released(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, _context: Option<&mut V8Context>) {
+            if let Some(frame) = frame {
+                PAGE_TRANSLATORS.with(|p| p.borrow_mut().remove(&s(&frame.identifier())));
+            }
         }
 
         fn on_context_created(

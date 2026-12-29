@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 /// Phần nối AI với CEF (nút, bảng, tab AI đang điều khiển).
 #[path = "ai/glue.rs"]
 pub mod ai;
+pub(crate) mod translate;
 
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
@@ -576,6 +577,7 @@ struct OnceGrant {
 
 pub struct Shell {
     pub session: Session,
+    translation: translate::TranslationState,
     pub settings: Settings,
     window: Option<Window>,
     sidebar: Option<BrowserView>,
@@ -869,6 +871,7 @@ pub fn start() {
     }
 
     let shell = Shell {
+        translation: translate::TranslationState::default(),
         session,
         settings,
         window: None,
@@ -1217,6 +1220,12 @@ impl Shell {
 
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
+        // Worker dịch có thể trả kết quả khi người dùng đã sang cửa sổ khác:
+        // định tuyến theo đúng host, tuyệt đối không chuyển cửa sổ vì tin nền.
+        if matches!(&cmd, Command::TranslateConsent { .. } | Command::TranslateChunk { .. } |
+            Command::TranslateWorkerReady { .. } | Command::TranslateResult { .. } | Command::TranslateError { .. }) {
+            return self.translation_host_command(browser, cmd);
+        }
         if let Some(w) = self.win_of_sidebar(browser) {
             // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
             if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
@@ -3387,6 +3396,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     pub fn on_browser_closed(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         self.by_browser.remove(&browser_id);
         if let Some(view) = self.closing.remove(&browser_id) {
             unparent(&view);
@@ -3614,6 +3624,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
     pub fn on_main_load_start(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         let Some(tab) = self.tab_of(browser_id) else { return };
         self.halo_done.borrow_mut().remove(&tab);
         self.loaded_ui.remove(&tab);
@@ -3686,6 +3697,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     pub fn on_crashed(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         // Tiến trình của tab bị sập: cho tab ngủ, bấm vào sẽ tải lại.
         if let Some(tab) = self.tab_of(browser_id) {
             self.put_to_sleep(tab);
@@ -3744,10 +3756,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 let u = self.settings.search_url(t.selection.trim());
                 self.open_peek(u);
             }
-            TRANSLATE_TEXT => {
-                let q: String = url::form_urlencoded::byte_serialize(t.selection.trim().as_bytes()).collect();
-                self.open_from(browser, format!("https://translate.google.com/?sl=auto&tl=vi&op=translate&text={q}"), false);
-            }
+            TRANSLATE_TEXT => self.translate_start(browser, Some(t.selection), t.x, t.y),
             OPEN_TEXT_URL => {
                 let u = to_url(t.selection.trim(), &self.settings);
                 self.open_from(browser, u, false);
@@ -3771,10 +3780,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     crate::cold::screenshot(&b, path);
                 }
             }
-            TRANSLATE_PAGE => {
-                let q: String = url::form_urlencoded::byte_serialize(t.page.as_bytes()).collect();
-                self.open_from(browser, format!("https://translate.google.com/translate?sl=auto&tl=vi&u={q}"), false);
-            }
+            TRANSLATE_PAGE => self.translate_start(browser, None, t.x, t.y),
             ZAP => {
                 if let Some(tab) = tab {
                     self.handle(Command::Zap { tab });
@@ -5483,6 +5489,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::OpenSettings => self.open_settings(),
+            Command::TranslateClear => self.translation_clear(),
+            // Tin worker chỉ được xử lý qua handle_from có kiểm tra id của host.
+            Command::TranslateConsent { .. } | Command::TranslateChunk { .. } |
+            Command::TranslateWorkerReady { .. } | Command::TranslateResult { .. } | Command::TranslateError { .. } => {},
             Command::Ai { op, data } => self.ai_command(op, data),
             Command::Desk { on } => {
                 if on != self.desk {

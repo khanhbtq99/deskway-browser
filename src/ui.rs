@@ -3,6 +3,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("sidebar.html", include_str!("../ui/sidebar.html")),
     ("sidebar.css", include_str!("../ui/sidebar.css")),
     ("sidebar.js", include_str!("../ui/sidebar.js")),
+    ("translate-host.js", include_str!("../ui/translate-host.js")),
     ("panes.js", include_str!("../ui/panes.js")),
     ("look.js", include_str!("../ui/look.js")),
     ("calm.css", include_str!("../ui/calm.css")),
