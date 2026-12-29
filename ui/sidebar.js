@@ -774,11 +774,11 @@ function renderCards() {
         <button class="btn" data-act="login-never">${T("Không bao giờ")}</button></div></div>`;
       continue;
     }
-    // Không ghi nhớ sẵn: "Cho phép lần này" hết khi đóng tab; "Luôn cho phép" và "Chặn" mới ghi nhớ. Nút × để hỏi lại sau.
+    // Không ghi nhớ sẵn: "Cho phép lần này" hết khi không còn tab nào mở trang này; "Luôn cho phép" và "Chặn" mới ghi nhớ. Nút × để hỏi lại sau.
     const what = p.perms.length > 1 ? p.perms.slice(0, -1).join(", ") + T(" và ") + p.perms[p.perms.length - 1] : p.perms[0];
     h += `<div class="card perm"><button class="x" data-perm="${p.id}" data-allow="0" data-remember="0" title="${T("Để sau, lần tới trang hỏi lại")}" aria-label="${T("Để sau")}">${ICON.close}</button>
       <div class="t"><b>${esc(p.origin)}</b> ${what === T("thông báo") ? T("muốn gửi thông báo") : T("muốn dùng {permission}", { permission: esc(what) })}</div>
-      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="${T("Tới khi đóng tab")}">${T("Cho phép lần này")}</button>
+      <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="${T("Tới khi không còn tab nào mở trang này")}">${T("Cho phép lần này")}</button>
       <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">${T("Luôn cho phép")}</button>
       <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="${T("Trang này sẽ không hỏi lại")}">${T("Chặn")}</button></div></div>`;
   }
@@ -1276,7 +1276,7 @@ document.addEventListener("click", (e) => {
     case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? T("Đã bật lại chặn quảng cáo trên {host}", { host: host }) : T("Đã tắt chặn quảng cáo trên {host}", { host: host })); return closeSiteInfo();
     case "unzap": send({ cmd: "unzap", host: host.replace(/^www\./, "") }); return closeSiteInfo();
     case "boost": closeSiteInfo(); return openBoost(S.activeUrl);
-    case "cookies": send({ cmd: "site_clear_cookies", url: S.activeUrl }); return closeSiteInfo();
+    case "cookies": if (!confirm(T("Xoá cookie của {host}? Bạn có thể bị đăng xuất khỏi trang này.", { host }))) return; send({ cmd: "site_clear_cookies", url: S.activeUrl }); return closeSiteInfo();
     case "close": return closeSiteInfo();
   }
 });
@@ -1597,7 +1597,12 @@ menu.addEventListener("click", (e) => {
     case "ungroup": return send({ cmd: "ungroup", island: id });
     case "islchild": return send({ cmd: "island_child", island: id });
     case "islparent": return send({ cmd: "island_parent", island: id, parent: b ? +b : null });
-    case "closeisland": return send({ cmd: "close_island", island: id });
+    case "closeisland": {
+      const isl = S.space.items.find((i) => i.id === id);
+      const n = isl ? isl.tabs.length : 0;
+      if (n >= 4 && !confirm(T("Đóng cả đảo gồm {count} tab?", { count: n }))) return;
+      return send({ cmd: "close_island", island: id });
+    }
     case "sprename": {
       const name = prompt(T("Tên không gian"), sp.name);
       if (name) send({ cmd: "space_edit", space: id, name, icon: sp.icon, color: sp.color });
@@ -2011,7 +2016,7 @@ $("#panel-body").addEventListener("click", (e) => {
   const uz = e.target.closest("[data-unzap]");
   if (uz) { send({ cmd: "unzap", host: uz.dataset.unzap }); return; }
   const rm = e.target.closest("[data-panel-rm]");
-  if (rm) { send({ cmd: "panel_remove", index: +rm.dataset.panelRm }); return; }
+  if (rm) { if (!confirm(T("Bỏ bảng web này?"))) return; send({ cmd: "panel_remove", index: +rm.dataset.panelRm }); return; }
   if (e.target.closest("[data-panel-add]")) {
     const u = $("#pn-url").value.trim();
     if (u) { let name = u.replace(/^https?:\/\//, "").split(/[/.]/)[0]; if (name === "www" || name === "web") name = u.replace(/^https?:\/\//, "").split(".")[1] || name; send({ cmd: "panel_add", name: name.charAt(0).toUpperCase() + name.slice(1), url: u }); }
