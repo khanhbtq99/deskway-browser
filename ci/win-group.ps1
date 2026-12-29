@@ -28,6 +28,7 @@ switch ($Group) {
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
   "tabclick"  { ./ci/win-tabclick.ps1 -Dir $Dir }
   "hwnd"      { ./ci/win-hwnd.ps1 -Dir $Dir }
+  "wheel"     { ./ci/win-wheel.ps1 -Dir $Dir }
   default     { throw "Không có nhóm bài thử $Group" }
 }
 $code = $LASTEXITCODE
