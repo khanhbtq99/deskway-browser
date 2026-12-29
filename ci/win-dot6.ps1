@@ -243,6 +243,13 @@ Cmd '{"cmd":"new","url":"deskway://settings"}'; Start-Sleep 4
 Cmd 'page:document.querySelector("[data-open=\"download_choose_directory\"]").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 Check "nút Chọn thư mục: hiện hộp chọn" ($dlg -ne [IntPtr]::Zero) ""
+if ($dlg -eq [IntPtr]::Zero) {
+  "  cửa sổ của Deskway: " + ([Q]::Windows((Pids)) -join " | ")
+  "  tab đang mở: " + ((Tabs (Probe) | ForEach-Object { $_.url }) -join " | ")
+  Cmd 'page:document.title="nut:"+document.querySelectorAll("[data-open=\"download_choose_directory\"]").length+":"+location.href'; Start-Sleep 1
+  "  trang Cài đặt: " + ((Tabs (Probe) | Where-Object { $_.title -like "nut:*" } | ForEach-Object { $_.title }) -join " ")
+  Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "download_choose|deskway-cmd" | Select-Object -Last 5 | ForEach-Object { "  | $_" } }
+}
 if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2 }
 $st = Probe
 Check "Huỷ chọn thư mục: giữ thư mục cũ" ("$($st.settings.download_dir)" -eq $dlA) "$($st.settings.download_dir)"
@@ -289,7 +296,9 @@ Launch "$base/chu.html?1 $base/chu.html?2 $base/links.html"
 Start-Sleep 2
 function BarTry($label) {
   [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+  "  ${label}: cửa sổ trước $(if ([Q]::GetForegroundWindow() -eq $h) { 'đúng' } else { 'khác' })"
   Key 0x4C -ctrl; Start-Sleep 1
+  "  ${label}: sau Ctrl+L: " + (Note "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()')
   [System.Windows.Forms.SendKeys]::SendWait("chu"); Start-Sleep 3
   $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode})()'
   Check "${label}: gõ chữ thì có gợi ý" ($n -and [int]($n.Split("|")[0]) -gt 0) "$n"
