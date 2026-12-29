@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 /// Phần nối AI với CEF (nút, bảng, tab AI đang điều khiển).
 #[path = "ai/glue.rs"]
 pub mod ai;
+mod pane_buttons;
 
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
@@ -539,6 +540,11 @@ pub mod acc {
     pub const DESK: i32 = 1037;
     pub const AI: i32 = 1038;
     pub const TAB_SEARCH: i32 = 1044;
+    pub const PANE_FOCUS: i32 = 1045;
+    pub const PANE_NEXT: i32 = 1046;
+    pub const PANE_PREV: i32 = 1047;
+    pub const PANE_PRESS: i32 = 1048;
+    pub const PANE_ESCAPE: i32 = 1049;
     pub const SPACE_ALT_BASE: i32 = 1300; // Alt+1..9 như Zen
     pub const COPY_URL: i32 = 1021;
     pub const BOOKMARK: i32 = 1022;
@@ -744,6 +750,7 @@ fn panel_open_after_remove(open: Option<usize>, removed: usize) -> Option<usize>
 
 pub struct Shell {
     pub session: Session,
+    pane_buttons: pane_buttons::PaneButtons,
     pub settings: Settings,
     window: Option<Window>,
     sidebar: Option<BrowserView>,
@@ -1053,6 +1060,7 @@ pub fn start() {
     }
 
     let shell = Shell {
+        pane_buttons: pane_buttons::PaneButtons::default(),
         session,
         settings,
         window: None,
@@ -1382,6 +1390,7 @@ impl Shell {
                 self.place_panes(&v);
             }
         }
+        self.pane_controls_reset();
         self.mru_cycle = None;
         self.swap_ctx(win);
         self.apply_sidebar_width();
@@ -1492,6 +1501,7 @@ impl Shell {
             }
         }
         crate::handlers::EXTRA_WINDOWS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.pane_controls_reset();
         self.swap_ctx(win);
         self.build_window(window);
         if self.session.active_tab().is_none() {
@@ -1557,6 +1567,7 @@ impl Shell {
     }
 
     pub fn on_extra_destroyed(&mut self, win: u32) {
+        self.pane_window_gone(win);
         crate::handlers::EXTRA_WINDOWS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-win] cửa sổ {win} đã đóng");
@@ -1774,6 +1785,7 @@ impl Shell {
     }
 
     pub fn on_window_destroyed(&mut self) {
+        self.pane_window_gone(0);
         // Cửa sổ chính đóng: các trường cửa sổ phải là của cửa sổ chính.
         self.swap_ctx(0);
         self.save_now();
@@ -2506,6 +2518,7 @@ impl Shell {
         let b = ct.bounds();
         if self.settings.look == "calm" { self.layout_panel(); }
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
+            self.pane_buttons_layout(&[]);
             return;
         }
         let rects = self.page_rects(visible, b.width, b.height);
@@ -2520,6 +2533,7 @@ impl Shell {
         }
         self.place_corners(visible);
         self.place_div(visible);
+        self.pane_buttons_layout(visible);
         // Trang vừa chuyển chỗ (thanh địa chỉ trên trang, chia màn hình, đổi cỡ cửa sổ): khung dưới thanh lệnh theo.
         self.apply_halo();
     }
@@ -4715,6 +4729,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             SPLIT_COLS => self.handle(Command::SplitMode { mode: 0 }),
             SPLIT_ROWS => self.handle(Command::SplitMode { mode: 1 }),
             UNSPLIT => self.handle(Command::Unsplit),
+            PANE_FOCUS | PANE_NEXT | PANE_PREV | PANE_PRESS | PANE_ESCAPE => {
+                let win = self.cur_win;
+                post_ui_delayed(30, move || defer(move |sh| sh.pane_accelerator(win, id)));
+            }
             NEW_WINDOW => self.open_window(None),
             DESK => {
                 if let Some(sb) = &self.sidebar {
@@ -5249,6 +5267,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::KeysCapture { on } => {
                 if on != self.keys_capture {
+                    self.pane_controls_reset();
                     self.keys_capture = on;
                     if let Some(w) = self.window.clone() {
                         w.remove_all_accelerators();
@@ -5590,6 +5609,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.regrid();
                 }
                 if before.keys != self.settings.keys {
+                    self.pane_controls_reset();
                     for (_, c) in &self.wins {
                         if let Some(w) = &c.window {
                             w.remove_all_accelerators();
