@@ -160,10 +160,9 @@ foreach ($look in @("frost", "calm")) {
     $bar = HoverPane 1; $tab = if ($bar) { $bar.tab }
     if ($bar) { ClickButton $bar 2 }
     $st = Probe
-    Check "calm nút đóng: đóng đúng trang đó" ($tab -and -not (Tabs $st | Where-Object { $_.id -eq $tab })) "tab=$tab"
-    Check "calm nút đóng: hết chia" (@($st.split).Count -le 1) "split=$($st.split -join ',')"
-    Cmd ('{"cmd":"new","url":"' + $base + '/chu.html?2"}'); Start-Sleep 3
-    $st = Probe; $t2 = IdOf $st "*chu.html?2"
+    # Như việc 3 trong docs/viec-chung.md: bỏ trang khỏi màn hình chia, tab vẫn ở thanh bên.
+    Check "calm nút đóng: bỏ trang khỏi màn hình chia" ($tab -and -not (@($st.split) -contains $tab)) "tab=$tab split=$($st.split -join ',')"
+    Check "calm nút đóng: tab vẫn ở thanh bên" ($tab -and (Tabs $st | Where-Object { $_.id -eq $tab })) ""
     Split2 $t1 $t2
   }
   # Nút thu về: trang đó hiện cả cửa sổ, trang kia vẫn ở thanh bên.
@@ -213,11 +212,13 @@ $jA = ConvertTo-Json $dlA -Compress
 Cmd ('{"cmd":"settings","patch":{"download_ask":false,"download_dir":' + $jA + '}}'); Start-Sleep 2
 Cmd 'page:document.getElementById("short").click()'; Start-Sleep 5
 Check "tải vào thư mục mặc định" (Test-Path (Join-Path $dlA "ngan.txt")) "$((Get-ChildItem $dlA).Name -join ', ')"
+Cmd '{"cmd":"reload"}'; Start-Sleep 3
 Cmd 'page:document.getElementById("long").click()'; Start-Sleep 5
 $long = Get-ChildItem $dlA | Where-Object { $_.Name -like "t*i-li*" } | Select-Object -First 1
 "  tệp trong thư mục tải: $((Get-ChildItem $dlA | ForEach-Object { "$($_.Name.Length):$($_.Name.Substring(0, [math]::Min(30, $_.Name.Length))) " }) -join ' | ')"
 Check "tên quá dài được cắt, còn đuôi .txt" ($long -and $long.Name.Length -le 150 -and $long.Name.EndsWith(".txt")) "$(if ($long) { "$($long.Name.Length) ký tự: $($long.Name.Substring(0, [math]::Min(40, $long.Name.Length)))…" } else { 'không có tệp' })"
 Cmd '{"cmd":"settings","patch":{"download_ask":true}}'; Start-Sleep 2
+Cmd '{"cmd":"reload"}'; Start-Sleep 3
 Cmd 'page:document.getElementById("short").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 Check "hỏi mỗi lần: hiện hộp Lưu thành" ($dlg -ne [IntPtr]::Zero) ""
@@ -231,13 +232,15 @@ if ($dlg -ne [IntPtr]::Zero) {
 Check "chọn chỗ lưu trong hộp: tệp ở đúng chỗ" (Test-Path (Join-Path $dlB "chon.txt")) "$((Get-ChildItem $dlB).Name -join ', ')"
 [Q]::SetForegroundWindow($h) | Out-Null
 $nA = @(Get-ChildItem $dlA).Count; $nB = @(Get-ChildItem $dlB).Count
+Cmd '{"cmd":"reload"}'; Start-Sleep 3
 Cmd 'page:document.getElementById("short").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 4 }
 Check "bấm Huỷ: không có tệp mới" ($dlg -ne [IntPtr]::Zero -and @(Get-ChildItem $dlA).Count -eq $nA -and @(Get-ChildItem $dlB).Count -eq $nB) ""
 Check "bấm Huỷ: Deskway còn chạy" (Alive) ""
 [Q]::SetForegroundWindow($h) | Out-Null
-Cmd '{"cmd":"download_choose_directory"}'
+Cmd '{"cmd":"new","url":"deskway://settings"}'; Start-Sleep 4
+Cmd 'page:document.querySelector("[data-open=\"download_choose_directory\"]").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
 Check "nút Chọn thư mục: hiện hộp chọn" ($dlg -ne [IntPtr]::Zero) ""
 if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2 }
@@ -288,7 +291,7 @@ function BarTry($label) {
   [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
   Key 0x4C -ctrl; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait("chu"); Start-Sleep 3
-  $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value})()'
+  $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode})()'
   Check "${label}: gõ chữ thì có gợi ý" ($n -and [int]($n.Split("|")[0]) -gt 0) "$n"
   Key 0x1B; Key 0x1B
 }
@@ -313,6 +316,7 @@ $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot6-profile-k3"
 Launch "$base/en.html $base/chu.html?1"
 $st = Probe; $en = IdOf $st "*en.html"
 Cmd ('{"cmd":"activate","tab":' + $en + '}'); Start-Sleep 3
+$nTabs = @(Tabs (Probe)).Count
 $r0 = RamMb; "DOT6 RAM trước khi dịch: $r0 MB (cả Deskway, Windows đo)"
 Cmd "translate"
 $ph = $null; for ($i = 0; $i -lt 30; $i++) { Start-Sleep 1; $ph = (Probe).test.translation.phase; if ($ph -eq "Consent" -or $ph -eq "Ready" -or $ph -eq "Translating") { break } }
@@ -333,7 +337,7 @@ for ($i = 0; $i -lt 90 -and -not $done; $i++) {
   if ($t -like "p1:*" -and $t -notlike "p1:$orig*") { $done = $true }
 }
 Check "trang được dịch tại chỗ (không mở tab mới)" ($done) "$t"
-Check "không mở tab mới" (@(Tabs (Probe)).Count -eq 2) "$(@(Tabs (Probe)).Count) tab"
+Check "không mở tab mới" (@(Tabs (Probe)).Count -eq $nTabs) "$nTabs -> $(@(Tabs (Probe)).Count) tab"
 "  các tab: " + ((Tabs (Probe) | ForEach-Object { $_.url }) -join " | ")
 "DOT6 RAM khi dịch: cao nhất $peak MB"
 $gone = $false; for ($i = 0; $i -lt 60 -and -not $gone; $i++) { Start-Sleep 2; $gone = -not (Probe).test.translation.host }

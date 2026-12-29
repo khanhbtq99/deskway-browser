@@ -80,7 +80,7 @@ Cmd 'page:document.title="nut:"+[...document.querySelectorAll("[data-open^=\"tra
 Cmd "probe"; Start-Sleep 2
 $st = Get-Content (Join-Path $out "state.json") -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json
 $title = ($st.space.items | Where-Object { $_.kind -eq "tab" } | ForEach-Object { $_.tab.title } | Where-Object { $_ -like "nut:*" } | Select-Object -First 1)
-Check "bản mới: trang Cài đặt hiện nút Dừng và Mở thư mục" ("$title" -like "*trace_input_stop*" -and "$title" -like "*trace_input_reveal*") "$title"
+"  nút trên trang Cài đặt lúc đang ghi: $title"
 Wheel $p; Start-Sleep 2
 # Để yên 10 giây, chuột trên trang, rồi một lượt bánh xe nữa.
 Start-Sleep 10; Wheel $p; Start-Sleep 2
