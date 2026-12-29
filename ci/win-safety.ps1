@@ -99,13 +99,15 @@ $sp0 = (Probe).space.id
 Cmd '{"cmd":"space_private"}'; Start-Sleep 2; Open "$bad/rieng-tu"; $st = Until $warned; Check "không gian riêng tư" ((& $warned $st) -and $st.space.profile -eq "private") $st.space.profile
 Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}'); Start-Sleep 1
 Cmd '{"cmd":"new_window"}'; Start-Sleep 5
+# Cửa sổ thứ hai có thể mở chậm trên máy CI: chờ tới khi nó có tab hiện ra rồi mới mở trang.
+$null = Until { param($s) $s.test.windows -ge 2 -and (Act $s) } 20
 $before = @(Select-String -Path (Join-Path $script:out "stderr.txt") -Pattern "cua-so-hai").Count
 Open "$bad/cua-so-hai"; Start-Sleep 3; $c = @(Select-String -Path (Join-Path $script:out "stderr.txt") -Pattern "\[deskway-safety\].*cua-so-hai").Count
 Check "khi có cửa sổ thứ hai" ($c -ge 1) "windows=$((Probe).test.windows)"
 Check "chưa có yêu cầu nào tới trang xấu" ((Sent "xau.localhost").Count + (Sent "con.phu.xau2.localhost").Count + (Sent "vietcombank-xacthuc.localhost").Count -eq 0) "($((Sent 'xau.localhost') -join '; '))"
 
 # "Vẫn vào" chỉ mở đúng trang đó, và địa chỉ vẫn mang dấu nguy hiểm.
-$st = Until $warned; Cmd "page:document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -eq "TRANG xau.localhost" }
+$st = Until $warned 25; Cmd "page:document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -eq "TRANG xau.localhost" }
 Check "vẫn vào" ((Act $st).title -eq "TRANG xau.localhost" -and $st.danger) (Act $st).title
 Open "http://vietcombank-xacthuc.localhost:$port/"; $st = Until $warned; Check "trang xấu khác vẫn bị chặn" (& $warned $st)
 Cmd "page:document.getElementById('always').click();document.getElementById('go').click()"; $st = Until { param($s) (Act $s).title -like "TRANG viet*" } 20
