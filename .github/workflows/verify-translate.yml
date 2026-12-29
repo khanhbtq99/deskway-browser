@@ -16,7 +16,7 @@ jobs:
         run: python3 -I tools/verify-translate.py "$RUNNER_TEMP/fixture"
       - name: Dịch thật trong Chromium, đo RAM
         run: |
-          python3 -m pip install --quiet playwright==1.49.1 psutil
+          python3 -m pip install --quiet playwright psutil
           python3 -m playwright install chromium-headless-shell
           shell=$(find ~/.cache/ms-playwright -name chrome-headless-shell -type f | head -1)
           python3 assets/translate/tests/run.py "$shell" "$RUNNER_TEMP/fixture"
