@@ -10,6 +10,10 @@ use serde_json::{json, Value};
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
     Ready,
+    /// Tìm tab: chỉ xin tên, địa chỉ và trạng thái ngủ; không tải trang.
+    TabSearch { request: u32 },
+    /// Chọn kết quả, hoặc tab trống để trả bàn phím về trang khi huỷ.
+    TabSearchPick { #[serde(default)] tab: Option<TabId> },
     Activate { tab: TabId },
     Close { tab: TabId },
     New { #[serde(default)] url: Option<String>, #[serde(default)] background: bool, #[serde(default)] island: Option<IslandId> },
@@ -302,6 +306,32 @@ fn tab_json(s: &Session, id: TabId) -> Value {
     }
 }
 
+/// Không để kết quả tìm tab lộ nội dung không gian khoá. Không gian đang xem
+/// chỉ được tìm khi nó thực sự đã mở khoá, như thanh bên hiện tại.
+pub fn tab_search_allowed(s: &Session, unlocked: &std::collections::HashSet<SpaceId>, tab: TabId) -> bool {
+    s.tabs.contains_key(&tab) && s.space_of(tab).and_then(|id| s.space(id)).is_some_and(|sp| {
+        s.is_shared(tab) || !sp.locked || (sp.id == s.active_space && unlocked.contains(&sp.id))
+    })
+}
+
+/// Không dùng snapshot/overview vì biểu tượng, ảnh và RAM không cần cho tìm kiếm.
+/// Dữ liệu chỉ tạo khi có yêu cầu; tab dùng chung xuất hiện đúng một lần.
+pub fn tab_search(s: &Session, unlocked: &std::collections::HashSet<SpaceId>) -> Value {
+    let row = |id: TabId, space: Option<&str>| {
+        let t = s.tabs.get(&id)?;
+        Some(json!({
+            "id": id, "title": t.title, "label": t.label, "url": t.url,
+            "sleeping": t.sleeping, "lastActive": t.last_active, "space": space,
+        }))
+    };
+    let mut tabs: Vec<Value> = s.shared.iter().filter_map(|id| row(*id, None)).collect();
+    for sp in &s.spaces {
+        if sp.locked && (sp.id != s.active_space || !unlocked.contains(&sp.id)) { continue; }
+        tabs.extend(s.own_order(sp.id).into_iter().filter_map(|id| row(id, Some(&sp.name))));
+    }
+    json!({"tabs": tabs, "locked": s.spaces.iter().any(|sp| sp.locked && (sp.id != s.active_space || !unlocked.contains(&sp.id)))})
+}
+
 /// Mọi không gian cho màn quản lý không gian: tab (kèm MB đang giữ), đảo, tab ghim. Không gian khoá chỉ có tên.
 pub fn overview(s: &Session, mb: &std::collections::HashMap<TabId, u32>, other_windows: &[SpaceId]) -> Value {
     let tab = |id: TabId| {
@@ -499,6 +529,55 @@ mod tests {
         );
         assert_eq!(parse(r#"{"cmd":"new"}"#), Some(Command::New { url: None, background: false, island: None }));
         assert_eq!(parse(r#"{"cmd":"rm -rf"}"#), None);
+    }
+
+    #[test]
+    fn tab_search_includes_sleeping_pinned_grouped_shared_and_other_spaces() {
+        let mut s = Session::new();
+        let first = s.active_space;
+        let shared = s.open_tab("https://shared.test", None, true);
+        s.share(shared, true);
+        let a = s.open_tab("https://group.test/a", None, true);
+        let b = s.open_tab("https://group.test/b", None, true);
+        s.group(&[a, b], "Group").unwrap();
+        let other = s.add_space("Work", "work", "blue");
+        s.active_space = other;
+        let pinned = s.open_tab("https://work.test/nap", None, true);
+        s.pin(pinned, true);
+        s.tabs.get_mut(&pinned).unwrap().label = "Important".into();
+        s.tabs.get_mut(&pinned).unwrap().sleeping = true;
+        let locked = s.add_space("Locked", "home", "blue");
+        s.active_space = locked;
+        let hidden = s.open_tab("https://hidden.test", None, true);
+        s.space_mut(locked).unwrap().locked = true;
+        s.active_space = first;
+        let unlocked = std::collections::HashSet::new();
+        let before = serde_json::to_value(&s).unwrap();
+        let result = tab_search(&s, &unlocked);
+        let tabs = result["tabs"].as_array().unwrap();
+        assert_eq!(tabs.iter().filter(|t| t["id"] == shared).count(), 1);
+        for id in [a, b, pinned] {
+            assert!(tabs.iter().any(|t| t["id"] == id));
+        }
+        let t = tabs.iter().find(|t| t["id"] == pinned).unwrap();
+        assert_eq!(t["sleeping"], true);
+        assert_eq!(t["label"], "Important");
+        assert_eq!(t["space"], "Work");
+        assert!(t.get("favicon").is_none());
+        assert!(tabs.iter().all(|t| t["id"] != hidden));
+        assert_eq!(result["locked"], true);
+        assert!(!tab_search_allowed(&s, &unlocked, hidden));
+        assert!(tab_search_allowed(&s, &unlocked, pinned));
+        assert!(!tab_search_allowed(&s, &unlocked, u64::MAX));
+        assert_eq!(serde_json::to_value(&s).unwrap(), before);
+        s.active_space = locked;
+        let unlocked = std::collections::HashSet::from([locked]);
+        assert!(tab_search_allowed(&s, &unlocked, hidden));
+        assert!(tab_search(&s, &unlocked)["tabs"].as_array().unwrap().iter().any(|t| t["id"] == hidden));
+        s.active_space = first;
+        assert!(!tab_search_allowed(&s, &unlocked, hidden));
+        s.close_tab(pinned);
+        assert!(!tab_search_allowed(&s, &unlocked, pinned));
     }
 
     #[test]

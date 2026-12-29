@@ -15,6 +15,7 @@ pub const FILES: &[(&str, &str)] = &[
     ("library.js", include_str!("../ui/library.js")),
     ("ai.html", include_str!("../ui/ai.html")),
     ("ai.js", include_str!("../ui/ai.js")),
+    ("tab-search.js", include_str!("../ui/tab-search.js")),
     ("ai-mark.js", include_str!("../ui/ai-mark.js")),
     ("blocked.html", include_str!("../ui/blocked.html")),
     ("safety.js", include_str!("../ui/safety.js")),

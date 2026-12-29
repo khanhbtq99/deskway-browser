@@ -9,7 +9,7 @@ FILES = [
     "ui/newtab.html", "ui/blocked.html", "ui/error.html",
     "ui/library.html", "ui/library.js", "ui/safety.js",
     "ui/settings.html", "ui/settings.js",
-    "ui/sidebar.html", "ui/sidebar.js", "ui/ai-mark.js",
+    "ui/sidebar.html", "ui/sidebar.js", "ui/ai-mark.js", "ui/tab-search.js",
 ]
 RUST_FILES = ["src/shell.rs", "src/handlers.rs", "src/import.rs", "src/keys.rs", "src/update.rs"]
 VI = re.compile(r"[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]")

@@ -103,6 +103,33 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   background: var(--bg);
 }
 
+/* Tìm tab đang mở: cùng tiến trình và khung thanh bên, không mở thêm cửa sổ con. */
+.tab-search {
+  position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column;
+  gap: 8px; padding: 12px 8px 8px; background: var(--bg); color: var(--fg);
+  -webkit-app-region: no-drag;
+}
+body.tab-search-open #app { visibility: hidden; }
+.ts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+.ts-head strong { min-width: 0; font: 600 14px/20px var(--font-display); }
+.ts-close { width: 30px; height: 30px; flex: none; border-radius: 8px; font-size: 22px; color: var(--fg-dim); }
+.ts-close:hover { background: var(--hover); color: var(--fg); }
+.ts-input { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); color: var(--fg); font: inherit; }
+.ts-input::placeholder { color: var(--fg-faint); }
+.ts-input:focus { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
+.ts-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ts-row { display: flex; flex-direction: column; gap: 2px; padding: 8px; margin-bottom: 3px; border: 1px solid transparent; border-radius: 8px; cursor: default; }
+.ts-row:hover { background: var(--hover); }
+.ts-row[aria-selected="true"] { background: var(--accsoft); border-color: var(--accent); }
+.ts-name, .ts-url, .ts-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-name { font-weight: 550; }
+.ts-url, .ts-meta, .ts-status, .ts-hint { font-size: 12px; line-height: 16px; color: var(--fg-dim); }
+.ts-url { color: var(--fg-faint); }
+.ts-url:empty { display: none; }
+.ts-sleep { color: var(--ice); }
+.ts-status, .ts-hint { padding: 0 4px; }
+.ts-hint { border-top: 1px solid var(--line); padding-top: 8px; }
+
 /* ---------- Hàng trên cùng: điều hướng và nút cửa sổ ---------- */
 .top {
   height: 32px;
