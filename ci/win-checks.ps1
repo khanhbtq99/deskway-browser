@@ -332,6 +332,7 @@ function ClickSel($sel, $right) {
 # mở lại nếu đang thu nhỏ.
 function Front {
   Get-Process | Where-Object { $_.MainWindowTitle -eq "System Properties" } | ForEach-Object { try { $_.CloseMainWindow() | Out-Null } catch {} }
+  $dlg = [W]::FindWindow($null, "System Properties"); if ($dlg -ne [IntPtr]::Zero) { [W]::PostMessage($dlg, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 0.5 }
   if ([W]::IsIconic($h)) { [W]::ShowWindow($h, 9) | Out-Null; Start-Sleep 0.8 }
   [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.4
 }
@@ -612,9 +613,21 @@ if (-not $p.HasExited) {
     $st = Probe; $rt = $st.test_notes.sw
     if (-not $rt -or $rt -eq "none" -or -not $st.active_view) { "KIỂM-25 không thấy công tắc $k (tiêu đề $rt)"; Expect "25 thấy công tắc $k trong Cài đặt" $false; continue }
     $a = $rt | ConvertFrom-Json; $av = $st.active_view
-    [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.3
+    Front
+    if ($k -eq "search_suggestions") { Shot "kiem-25a-truoc-khi-bam.jpg" }
     Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)); Start-Sleep 1.5
     $v1 = (Probe).settings.$k
+    if ([bool]$v0 -eq [bool]$v1) {
+      # Bấm lại một lần (máy thử đôi khi hiện hộp thoại của Windows che cửa sổ) và thử bằng JS để biết lỗi ở mã hay ở chỗ bấm.
+      Shot "kiem-25b-bam-khong-an-$k.jpg"
+      Front; Click ([int]($av[0] + $a[0] + $a[2] / 2)) ([int]($av[1] + $a[1] + $a[3] / 2)); Start-Sleep 1.5
+      $v1 = (Probe).settings.$k
+      "KIỂM-25 bấm lại lần 2: $v0 -> $v1 (công tắc ở $($a -join ','), trang ở $($av -join ','))"
+      if ([bool]$v0 -eq [bool]$v1) {
+        Cmd ('page:document.querySelector(''[data-sw="' + $k + '"]'').click()'); Start-Sleep 1.5
+        "KIỂM-25 bấm bằng JS (chỉ để chẩn đoán): $v0 -> $((Probe).settings.$k)"
+      }
+    }
     "KIỂM-25 công tắc $k trong Cài đặt: $v0 -> $v1"
     Expect "25 bấm công tắc $k trong Cài đặt đổi được cài đặt" ([bool]$v0 -ne [bool]$v1)
     Cmd ('{"cmd":"settings","patch":{"' + $k + '":' + $(if ($v0) { "true" } else { "false" }) + '}}'); Start-Sleep 0.5
@@ -666,7 +679,9 @@ if (-not $p.HasExited) {
   Expect "28b ẩn phần tử thật lưu được và ẩn đoạn văn" ((($zl -join ' ') -match "noi-dung") -and $vis -eq "false")
   Cmd '{"cmd":"unzap","host":"127.0.0.1"}'; Start-Sleep 0.5
 
-  # Hỏi lưu mật khẩu thật: trang đăng nhập thử tự điền và bấm Đăng nhập.
+  # Hỏi lưu mật khẩu thật: trang đăng nhập thử tự điền và bấm Đăng nhập. Bài trước đã lưu đúng tên và mật khẩu này,
+  # nên xoá trước, nếu không Deskway (đúng) chỉ hiện thẻ Điền mà không hỏi lưu.
+  Cmd '{"cmd":"password_remove","host":"127.0.0.1","user":"nguoi-moi"}'; Start-Sleep 0.5
   Cmd ('{"cmd":"new","url":"http://127.0.0.1:8770/login-site/save.html"}'); Start-Sleep 7
   $pr = Prompts
   "KIỂM-28c trang đăng nhập: thẻ $pr"

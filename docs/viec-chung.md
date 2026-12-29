@@ -22,6 +22,9 @@ Làm ngay, mỗi việc một nhánh mới từ `fix-update` mới nhất:
 - **Codex, C3:** mô hình tab, nhập dữ liệu, phím tắt (`src/model.rs`, `src/import.rs`, `src/keys.rs`, `Command::Duplicate`). Nhánh `codex/...` mới.
 - **Codex, C2:** hai theme chung một bộ mục Cài đặt theo bố cục Calm Workspace (chủ dự án đã chọn ngày 29/12), `ui/settings.*`. Nhận được ngay vì C1 và tiếng Anh PR 3 đã gộp; không đụng file của C3 nên làm song song được.
 
+Đang mở thêm:
+- **Codex, việc 2:** đầu bảng Zalo, Messenger, Telegram (nhánh `codex/dau-bang`, từ `fix-update` 7648de2). Mã giao diện ở `ui/panes.js`; sửa `ui/sidebar.js` ít nhất có thể vì muse đang làm M3; không đụng `ui/settings.js`, `src/import.rs`, `src/keys.rs`, `src/model.rs`; trong `src/settings.rs` chỉ thêm trường ghim. Không vào đợt đang giữ.
+
 Sau đó:
 - **muse, M3:** hỏi trước khi xoá ở thanh bên (`ui/sidebar.*`).
 - **Codex, việc 7:** menu chuột phải trên tab quá dài (`ui/sidebar.*`), sau khi M3 gộp.
