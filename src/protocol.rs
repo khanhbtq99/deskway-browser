@@ -185,6 +185,8 @@ pub enum Command {
     PasswordsClear,
     /// Trả lời hỏi quyền (camera, micro, thông báo...).
     Permission { id: u64, allow: bool, remember: bool },
+    DownloadChooseDirectory,
+    DownloadResetDirectory,
     DownloadOpen { id: u32 },
     DownloadShow { id: u32 },
     DownloadCancel { id: u32 },
@@ -427,6 +429,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "defaultBrowser": x.default_browser.clone(),
         "canReopen": !s.closed.is_empty(),
         "downloads": x.downloads,
+        "systemDownloadDir": crate::handlers::system_download_dir().map(|p| p.to_string_lossy().into_owned()),
         "prompts": x.prompts,
         "peek": x.peek,
         "panel": x.panel,

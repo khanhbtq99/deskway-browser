@@ -200,6 +200,12 @@ fn english_text(key: &str) -> &str {
         "Đổi chỗ trang" => "Swap pane",
         "Thu về một trang" => "Return to a single page",
         "Bỏ trang khỏi màn hình chia" => "Remove pane from split",
+        "Không dùng được thư mục đã chọn. Lưu vào Tải xuống của hệ thống." => "The selected folder is unavailable. Using the system Downloads folder.",
+        "Không ghi được vào thư mục Tải xuống." => "Could not write to the Downloads folder.",
+        "Không đặt được tên file tải xuống." => "Could not name the download file.",
+        "Không ghi được vào thư mục này. Hãy chọn thư mục khác." => "Cannot write to this folder. Choose another folder.",
+        "Chọn thư mục tải xuống" => "Choose download folder",
+        "Đã lưu ảnh: {name}" => "Saved screenshot: {name}",
         _ => key,
     }
 }
