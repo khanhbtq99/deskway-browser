@@ -871,7 +871,31 @@ fn clean_download_name(name: &str) -> String {
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
         || stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"))
             .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"));
-    if reserved { format!("_{clean}") } else { clean.to_string() }
+    let name = if reserved { format!("_{clean}") } else { clean.to_string() };
+    shorten_download_name(&name)
+}
+
+/// Tên quá dài (NTFS tối đa 255 đơn vị UTF-16, đường dẫn đầy đủ còn ngắn hơn) làm lượt tải hỏng im lặng.
+/// Cắt phần tên ở ranh giới ký tự, giữ đuôi ngắn, chừa chỗ cho " (9999)".
+const MAX_NAME_UNITS: usize = 150;
+fn shorten_download_name(name: &str) -> String {
+    let units = |s: &str| s.encode_utf16().count();
+    if units(name) <= MAX_NAME_UNITS {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 && units(&name[i..]) <= 16 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    let room = MAX_NAME_UNITS - units(ext);
+    let mut out = String::new();
+    for c in stem.chars() {
+        if units(&out) + c.len_utf16() > room { break; }
+        out.push(c);
+    }
+    let out = out.trim_end().trim_end_matches(['.', ' ']);
+    let out = if out.is_empty() { "tai-xuong" } else { out };
+    format!("{out}{ext}")
 }
 
 // Giữ cả tên gợi ý và đường dẫn CEF báo khi Save As đã chọn tên khác.
@@ -985,6 +1009,20 @@ pub fn pick_download_directory(host: &BrowserHost, st: &crate::settings::Setting
 #[cfg(test)]
 mod download_path_tests {
     use super::*;
+
+    #[test]
+    fn long_names_are_shortened_on_char_boundaries_keeping_extension() {
+        let long = format!("{}.pdf", "ế".repeat(300));
+        let short = clean_download_name(&long);
+        assert!(short.encode_utf16().count() <= MAX_NAME_UNITS);
+        assert!(short.ends_with(".pdf"));
+        assert!(short.starts_with("ếế"));
+        let ascii = "a".repeat(300);
+        assert_eq!(clean_download_name(&ascii).len(), MAX_NAME_UNITS);
+        assert_eq!(clean_download_name("bao-cao.pdf"), "bao-cao.pdf");
+        let odd = format!("{}.{}", "b".repeat(200), "x".repeat(40));
+        assert!(clean_download_name(&odd).encode_utf16().count() <= MAX_NAME_UNITS);
+    }
     use std::path::PathBuf;
 
     struct TestDir(PathBuf);

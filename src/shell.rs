@@ -820,6 +820,9 @@ pub struct Shell {
     /// Ảnh chụp đang chờ kết quả: đường dẫn -> địa chỉ trang. Xong thì đưa vào Tải xuống;
     /// quá hạn mà DevTools không trả lời thì báo lỗi thay vì im lặng.
     shot_pending: HashMap<PathBuf, String>,
+    /// RAM của cả Deskway (mọi tiến trình) lần đọc gần nhất, MB.
+    app_mb: u32,
+    app_mb_at: Option<std::time::Instant>,
     /// Mã cho mục Tải xuống tự tạo (ảnh chụp): dải cao để không trùng mã CEF cấp cho file tải.
     next_shot_id: u32,
     /// Toast chờ thanh bên tải xong mới hiện (như thông báo file hỏng trong push_now).
@@ -1110,6 +1113,8 @@ pub fn start() {
         downloads: vec![],
         download_cbs: HashMap::new(),
         shot_pending: HashMap::new(),
+        app_mb: 0,
+        app_mb_at: None,
         next_shot_id: 0xF000_0000,
         pending_toasts: vec![],
         pending_toast_retries: 0,
@@ -1972,12 +1977,10 @@ impl Shell {
     /// hẹn hết hạn chờ. Không chụp được ở bất kỳ bước nào cũng báo lỗi bằng toast.
     fn start_screenshot(&mut self, browser: i32, page: &str) {
         let Some(b) = self.browser_for_screenshot(browser) else {
-            self.toast(tr("Không chụp được trang này"));
-            return;
+            return self.screenshot_failed("no-page");
         };
         if b.host().is_none() {
-            self.toast(tr("Không chụp được trang này"));
-            return;
+            return self.screenshot_failed("no-host");
         }
         let title = self
             .tab_of(browser)
@@ -1997,14 +2000,28 @@ impl Shell {
         if name.is_empty() {
             name = tr("trang").to_string();
         }
-        let Some(dir) = handlers::download_directory(&self.settings) else { return };
+        let Some(dir) = handlers::download_directory(&self.settings) else {
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() { eprintln!("[deskway-shot] fail no-folder"); }
+            return;
+        };
         let file_name = trf("Ảnh chụp {name} {stamp}.png", &[("name", &name), ("stamp", &local_stamp())]);
         let pending = &self.shot_pending;
         let path = unique_screenshot_path(&dir, &file_name, |p| p.exists() || pending.contains_key(p));
         self.shot_pending.insert(path.clone(), page.to_string());
         let wait = path.clone();
         post_ui_delayed(15_000, move || defer(move |sh| sh.screenshot_timed_out(&wait)));
-        crate::cold::screenshot(&b, path);
+        if !crate::cold::screenshot(&b, path.clone()) {
+            // CEF không nhận lệnh chụp (trang chưa sẵn sàng): báo ngay, không chờ 15 giây.
+            self.shot_pending.remove(&path);
+            self.screenshot_failed("cef-refused");
+        }
+    }
+
+    fn screenshot_failed(&mut self, why: &str) {
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-shot] fail {why}");
+        }
+        self.toast(tr("Không chụp được trang này"));
     }
 
     /// Video trong tab bắt đầu hoặc thôi nổi (picture-in-picture).
@@ -3511,10 +3528,17 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             tabs.insert(t.to_string(), serde_json::json!({"mb": mb / n.max(1), "shared": n > 1}));
         }
         let total: u32 = per_pid.values().map(|(mb, _)| *mb).sum();
-        let js = format!("window.__dw&&__dw.mem&&__dw.mem({})", serde_json::json!({"tabs": tabs, "total": total}));
+        // "total" chỉ cộng tiến trình của các trang; "app" là cả Deskway (giao diện, GPU, mạng...),
+        // gần với số Task Manager hiện. Đọc ít nhất 30 giây một lần cho nhẹ.
+        if self.app_mb_at.map(|t| t.elapsed().as_secs() >= 30).unwrap_or(true) {
+            self.app_mb = crate::instance::app_private_mb();
+            self.app_mb_at = Some(std::time::Instant::now());
+        }
+        let app = self.app_mb;
+        let js = format!("window.__dw&&__dw.mem&&__dw.mem({})", serde_json::json!({"tabs": tabs, "total": total, "app": app}));
         self.ui_call(&js);
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-            eprintln!("[deskway-mem] tổng {total} MB, {} tab", tabs.len());
+            eprintln!("[deskway-mem] tổng {total} MB, {} tab, cả Deskway {app} MB", tabs.len());
         }
     }
 
@@ -5719,7 +5743,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         };
                         self.start_screenshot(b.identifier(), &page);
                     }
-                    None => self.toast(tr("Không chụp được trang này")),
+                    None => self.screenshot_failed("no-active-page"),
                 }
             }
             Command::DevTools => {

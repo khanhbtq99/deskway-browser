@@ -736,6 +736,7 @@ window.deskwayEnglish = {
   "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",
   "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder.",
   "Tải mô hình": "Download model",
+  "Cả Deskway (giao diện, đồ hoạ, mạng và mọi tab): {mb} MB, gần với số Task Manager hiện.": "All of Deskway (interface, graphics, network and every tab): {mb} MB, close to what Task Manager shows.",
   "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space."
 };
 

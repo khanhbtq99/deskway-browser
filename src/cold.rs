@@ -217,7 +217,7 @@ wrap_dev_tools_message_observer! {
             success: ::std::os::raw::c_int,
             result: Option<&[u8]>,
         ) {
-            if message_id != 41 {
+            if message_id != SHOT_ID.with(|s| s.get()) {
                 return;
             }
             let path = self.path.clone();
@@ -238,11 +238,14 @@ wrap_dev_tools_message_observer! {
 
 thread_local! {
     static SHOTS: std::cell::RefCell<Vec<Registration>> = Default::default();
+    /// Mã DevTools của lần chụp màn hình gần nhất.
+    static SHOT_ID: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
 }
 
 /// Chụp phần trang đang thấy thành ảnh PNG vào `path`; xong thì báo về vỏ.
-pub fn screenshot(browser: &Browser, path: std::path::PathBuf) {
-    let Some(host) = browser.host() else { return };
+/// Trả false khi CEF không nhận lệnh (không có host, hay execute_dev_tools_method trả 0).
+pub fn screenshot(browser: &Browser, path: std::path::PathBuf) -> bool {
+    let Some(host) = browser.host() else { return false };
     let mut obs = ShotObserver::new(path);
     if let Some(reg) = host.add_dev_tools_message_observer(Some(&mut obs)) {
         // Chỉ giữ một đăng ký: lần chụp trước đã xong, bỏ đi để kết quả mới không ghi đè ảnh cũ.
@@ -256,7 +259,10 @@ pub fn screenshot(browser: &Browser, path: std::path::PathBuf) {
     if let Some(d) = dict.as_mut() {
         d.set_string(Some(&CefString::from("format")), Some(&CefString::from("png")));
     }
-    host.execute_dev_tools_method(41, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut());
+    // Mỗi lần chụp một mã mới, tăng dần (CEF đòi mã không trùng trong một trình duyệt), ở dải riêng
+    // để không đụng mã 42 của ảnh nhỏ tab ghim.
+    let id = SHOT_ID.with(|s| { let n = s.get().max(100_000) + 1; s.set(n); n });
+    host.execute_dev_tools_method(id, Some(&CefString::from("Page.captureScreenshot")), dict.as_mut()) != 0
 }
 
 

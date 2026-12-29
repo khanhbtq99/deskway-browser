@@ -118,6 +118,40 @@ mod win {
         }
     }
 
+    /// Bộ nhớ riêng (như cột "Bộ nhớ" của Task Manager) của Deskway và mọi tiến trình con, cháu, tính MB.
+    pub fn app_private_mb() -> u32 {
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+        let me = std::process::id();
+        let all = processes();
+        let mut ours = vec![me];
+        let mut i = 0;
+        while i < ours.len() {
+            let p = ours[i];
+            for (c, parent) in &all {
+                if *parent == p && !ours.contains(c) && *c != 0 {
+                    ours.push(*c);
+                }
+            }
+            i += 1;
+        }
+        let mut bytes: u64 = 0;
+        for pid in ours {
+            unsafe {
+                let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+                if h.is_null() {
+                    continue;
+                }
+                let mut c: PROCESS_MEMORY_COUNTERS_EX = std::mem::zeroed();
+                c.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+                if K32GetProcessMemoryInfo(h, &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS, c.cb) != 0 {
+                    bytes += c.PrivateUsage as u64;
+                }
+                CloseHandle(h);
+            }
+        }
+        (bytes / (1024 * 1024)) as u32
+    }
+
     pub fn kill(pid: u32) {
         unsafe {
             let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
@@ -178,4 +212,16 @@ pub fn rescue_if_stuck(exe: Option<&std::path::Path>) {
     }
     #[cfg(not(windows))]
     let _ = exe;
+}
+
+/// RAM của cả Deskway (mọi tiến trình), MB; 0 khi không đọc được.
+pub fn app_private_mb() -> u32 {
+    #[cfg(windows)]
+    {
+        win::app_private_mb()
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
 }

@@ -336,7 +336,7 @@ function renderMem() {
     // Calm Workspace: một dòng chữ, bấm vào mới xem từng tab.
     // RAM tính cho tab ở mọi không gian, nên số tab ngủ cũng vậy; trang tab mới dùng đúng hai số này.
     const zz = S.stats ? Math.max(0, (S.stats.tabs || 0) - (S.stats.awake || 0)) : asleep;
-    el.innerHTML = `<span class="ml">RAM <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? T(" · {n} tab ngủ", { n: zz }) : ""}</span>${ICON.chev}`;
+    el.innerHTML = `<span class="ml">${T("RAM của tab")} <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? T(" · {n} tab ngủ", { n: zz }) : ""}</span>${ICON.chev}`;
     el.classList.remove("has-saved");
     el.title = T("RAM các tab đang giữ{detail}. Bấm để xem từng tab", { detail: saved ? T(". {count} tab đang ngủ ở không gian này trước đó giữ khoảng {mb} MB", { count: asleep, mb: saved }) : "" });
     if ($("#mempop")) renderMemPop();
@@ -372,6 +372,7 @@ function renderMemPop() {
   el.innerHTML = `<div class="mp-h"><strong>${T("RAM của {space}", { space: esc(S.space.name) })}</strong><span class="num">${MEM.total || 0} MB</span></div>
     <div class="mp-list">${live.map(row).join("")}${asleep.map(row).join("")}</div>
     ${approx ? `<div class="mp-note">${T("Số có dấu ≈ là ước lượng: vài tab dùng chung một tiến trình.")}</div>` : ""}
+    ${MEM.app ? `<div class="mp-note">${T("Cả Deskway (giao diện, đồ hoạ, mạng và mọi tab): {mb} MB, gần với số Task Manager hiện.", { mb: MEM.app })}</div>` : ""}
     <div class="mp-f"><span>${T("Tự cho ngủ sau {minutes} phút để yên", { minutes: (S.settings && S.settings.sleep_minutes) || 0 })}</span>
     ${can ? `<button class="btn primary" data-act="sleep-all">${sleepIcon() + T("Cho ngủ {count} tab", { count: can })}</button>` : ""}</div>`;
 }
