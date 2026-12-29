@@ -368,7 +368,7 @@ pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
                     texts.push(t);
                 }
             }
-            assert_eq!(failed.len(), failed_count(&outcomes));
+            debug_assert_eq!(failed.len(), failed_count(&outcomes));
             // Báo cả khi không danh sách nào dùng được, trước khi giữ bộ lọc dự phòng.
             report_failed(&failed);
             if texts.is_empty() {
