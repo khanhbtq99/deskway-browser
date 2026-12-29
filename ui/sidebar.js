@@ -1424,8 +1424,63 @@ function finishRename(save) {
 // ---------------- Menu chuột phải ----------------
 
 const menu = $("#menu");
+// Menu tab có các trang con ngay trong cùng khung: không mở lớp nổi mới, không tràn khỏi thanh bên.
+let tabMenu = null;
+function tabMenuLink(page, label, arrow = "") {
+  return `<button type="button" data-tab-menu-page="${page}" title="${esc(label)}"><span>${esc(label)}</span>${arrow ? `<span class="tm-arrow" aria-hidden="true">${arrow}</span>` : ""}</button>`;
+}
+function placeTabMenu() {
+  if (!tabMenu) return;
+  const { x, y, right } = tabMenu.anchor;
+  // Giữ nhãn đầy đủ khi thanh bên hẹp và chữ bị rút gọn.
+  for (const b of menu.querySelectorAll("button[data-m]")) b.title = b.firstElementChild.textContent;
+  menu.style.left = Math.max(6, Math.min(right ? x - menu.offsetWidth : x, innerWidth - menu.offsetWidth - 6)) + "px";
+  menu.style.top = Math.max(6, Math.min(y, innerHeight - menu.offsetHeight - 6)) + "px";
+}
+function showTabMenuPage(page, index = 0) {
+  if (!tabMenu) return;
+  if (page === "root") {
+    menu.innerHTML = tabMenu.root;
+  } else {
+    const items = tabMenu[page];
+    if (!Array.isArray(items)) return;
+    // Nhiều đảo/không gian: chia trang thay vì bắt cuộn hoặc cắt bớt đích.
+    const size = Math.max(1, Math.min(15, Math.floor((innerHeight - 22) / 30) - 3));
+    const count = Math.max(1, Math.ceil(items.length / size));
+    index = Math.max(0, Math.min(index, count - 1));
+    menu.innerHTML = [
+      tabMenuLink("root", T("Quay lại"), "‹"), "<hr>",
+      ...items.slice(index * size, (index + 1) * size),
+      count > 1 ? "<hr>" : "",
+      index > 0 ? tabMenuLink(page + ":" + (index - 1), T("Trang trước"), "‹") : "",
+      index + 1 < count ? tabMenuLink(page + ":" + (index + 1), T("Trang sau"), "›") : "",
+    ].join("");
+  }
+  tabMenu.page = page;
+  menu.scrollTop = 0;
+  placeTabMenu();
+  menu.querySelector("button")?.focus({ preventScroll: true });
+}
+menu.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tab-menu-page]");
+  if (!b || !tabMenu) return;
+  const [page, index] = b.dataset.tabMenuPage.split(":");
+  showTabMenuPage(page, Number(index || 0));
+});
+menu.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !tabMenu) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (tabMenu.page !== "root") showTabMenuPage("root");
+  else menu.hidden = true;
+});
+new MutationObserver(() => {
+  if (menu.hidden) { tabMenu = null; delete menu.dataset.tabMenu; }
+}).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  tabMenu = null;
+  delete menu.dataset.tabMenu;
   const tabEl = e.target.closest("[data-tab]");
   const head = e.target.closest("[data-island-head]");
   const sp = e.target.closest("[data-space]");
@@ -1450,39 +1505,47 @@ document.addEventListener("contextmenu", (e) => {
     const islands = S.space.items.filter((i) => i.kind === "island" && i.id !== myIsland);
     const order = allTabs();
     const below = order.slice(order.indexOf(id) + 1).length;
-    html = [
-      item(`new-after:${id}`, inIsland ? T("Tab mới trong đảo này") : T("Tab mới"), inIsland ? "" : "Ctrl+T"),
-      item(`reload:${id}`, T("Tải lại")),
-      item(`dup:${id}`, T("Nhân bản tab")),
+    const more = [
       item(`label:${id}`, t && t.label ? T("Đổi tên tab (đang đặt riêng)") : T("Đổi tên tab")),
       item(`tabicon:${id}`, t && t.icon ? T("Đổi biểu tượng tab (emoji)") : T("Dùng emoji làm biểu tượng tab")),
-      t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? T("Bỏ dấu trang") : T("Thêm dấu trang")) : T("Thêm hoặc bỏ dấu trang"), id === S.active ? "Ctrl+D" : "") : "",
-      t && t.url ? item(`copyurl:${id}`, T("Chép địa chỉ"), "Ctrl+Shift+C") : "",
-      "<hr>",
-      item(`pin:${id}:${!pinned}`, pinned ? T("Bỏ ghim") : T("Ghim lên đầu"), "Ctrl+Shift+P"),
       pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinreset:${id}`, T("Về trang đã ghim")) : "",
       pinned && findTab(id)?.pinUrl && findTab(id).pinUrl !== findTab(id).url ? item(`pinset:${id}`, T("Lấy trang này làm trang ghim")) : "",
       (S.detached || []).includes(id) ? item(`reattach:${id}`, T("Đưa về cửa sổ chính")) : item(`detach:${id}`, T("Tách ra cửa sổ riêng")),
       item(`share:${id}:${!tabEl.dataset.shared}`, tabEl.dataset.shared ? T("Chỉ ghim ở không gian này") : T("Ghim ở mọi không gian")),
+      t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? T("Cho phép tự ngủ") : T("Không bao giờ cho ngủ")) : "",
+      t && !t.sleeping ? item(`zap:${id}`, T("Ẩn phần tử trên trang…")) : "",
+      t && /^https?:/.test(t.url || "") ? item(`sharepage:${id}`, T("Chia sẻ trang…")) : "",
+    ].filter(Boolean);
+    const move = [
+      inIsland ? item(`out:${id}`, T("Đưa ra khỏi đảo")) : (pinned ? "" : item(`group:${id}`, T("Tạo đảo mới từ tab này"))),
+      ...(pinned ? [] : islands.map((i) => item(`toisland:${id}:${i.id}`, T("Đưa vào đảo “{name}”", { name: i.name })))),
+      ...moveToSpaceItems(id),
+    ].filter(Boolean);
+    html = [
+      item(`new-after:${id}`, inIsland ? T("Tab mới trong đảo này") : T("Tab mới"), inIsland ? "" : "Ctrl+T"),
+      item(`reload:${id}`, T("Tải lại")),
+      item(`dup:${id}`, T("Nhân bản tab")),
+      t && /^https?:/.test(t.url) ? item(`bm:${id}`, id === S.active ? (S.bookmarked ? T("Bỏ dấu trang") : T("Thêm dấu trang")) : T("Thêm hoặc bỏ dấu trang"), id === S.active ? "Ctrl+D" : "") : "",
+      t && t.url ? item(`copyurl:${id}`, T("Chép địa chỉ"), "Ctrl+Shift+C") : "",
+      "<hr>",
+      item(`pin:${id}:${!pinned}`, pinned ? T("Bỏ ghim") : T("Ghim lên đầu"), "Ctrl+Shift+P"),
       S.split && S.split.includes(id)
         ? item(`splitmv:${id}:-1`, T("Dời trang sang trước")) + item(`splitmv:${id}:1`, T("Dời trang sang sau")) + (S.split.length > 2 ? item(`splitrm:${id}`, T("Bỏ khỏi màn hình chia")) : item("unsplit", T("Thôi chia màn hình"), "Ctrl+Alt+U"))
         : (S.split && S.split.includes(S.active) && S.split.length < 4 ? item(`split:${id}`, T("Thêm vào màn hình chia"))
           : item(`split:${id}`, T("Chia đôi với tab đang mở"), "Ctrl+Shift+D")),
-      inIsland ? item(`out:${id}`, T("Đưa ra khỏi đảo")) : (pinned ? "" : item(`group:${id}`, T("Tạo đảo mới từ tab này"))),
-      pinned ? "" : islands.map((i) => item(`toisland:${id}:${i.id}`, T("Đưa vào đảo “{name}”", { name: i.name }))).join(""),
-      moveToSpaceItems(id),
+      move.length ? tabMenuLink("move", T("Đảo và không gian"), "›") : "",
       "<hr>",
       t && !t.sleeping && S.active !== id ? item(`sleep:${id}`, T("Cho ngủ ngay")) : "",
       t ? item(`mute:${id}:${!t.muted}`, t.muted ? T("Bật tiếng tab") : T("Tắt tiếng tab")) : "",
-      t ? item(`awake:${id}:${!t.keepAwake}`, t.keepAwake ? T("Cho phép tự ngủ") : T("Không bao giờ cho ngủ")) : "",
-      t && !t.sleeping ? item(`zap:${id}`, T("Ẩn phần tử trên trang…")) : "",
       t && /^https?:/.test(t.url || "") ? item(`boost:${id}`, T("Boost: chỉnh màu, phông cho trang này…")) : "",
-      t && /^https?:/.test(t.url || "") ? item(`sharepage:${id}`, T("Chia sẻ trang…")) : "",
+      tabMenuLink("more", T("Thêm…"), "›"),
       "<hr>",
       item(`close:${id}`, T("Đóng tab"), "Ctrl+W", "danger"),
       order.length > 1 ? item(`closeothers:${id}`, T("Đóng các tab khác"), "", "danger") : "",
       below ? item(`closebelow:${id}`, T("Đóng {count} tab bên dưới", { count: below }), "", "danger") : "",
     ].join("");
+    tabMenu = { root: html, more, move, page: "root", anchor: { x: e.clientX, y: e.clientY, right: !!e.dwRight } };
+    menu.dataset.tabMenu = "1";
   } else if (head) {
     const id = +head.dataset.islandHead;
     const isl = S.space.items.find((i) => i.id === id);
@@ -1552,6 +1615,7 @@ document.addEventListener("contextmenu", (e) => {
   // Bấm chuột phải ở thanh địa chỉ trên trang: menu hiện ngay chỗ bấm, trong một cửa sổ con.
   if (e.target.ownerDocument !== document && menuFloat(e)) return;
   if (HOME.menu) { unpark("menu", menu); popShow("dw-menu", null); }
+  if (tabMenu) { menu.scrollTop = 0; placeTabMenu(); return; }
   const r = menu.getBoundingClientRect();
   // Menu nằm gọn trong thanh bên (thanh bên là một khung riêng, phần tràn ra sẽ bị cắt).
   menu.style.left = Math.max(6, Math.min(e.dwRight ? e.clientX - r.width : e.clientX, innerWidth - r.width - 6)) + "px";
@@ -1573,7 +1637,7 @@ function islandOf(id) {
 }
 function moveToSpaceItems(id) {
   return S.spaces.filter((s) => s.id !== S.space.id)
-    .map((s) => item(`tospace:${id}:${s.id}`, T("Chuyển sang {space}", { space: s.name }))).join("");
+    .map((s) => item(`tospace:${id}:${s.id}`, T("Chuyển sang {space}", { space: s.name })));
 }
 document.addEventListener("mousedown", (e) => {
   if (!menu.hidden && !e.target.closest("#menu")) menu.hidden = true;
