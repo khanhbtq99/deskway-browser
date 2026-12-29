@@ -1697,8 +1697,15 @@ menu.addEventListener("click", (e) => {
     case "islchild": return send({ cmd: "island_child", island: id });
     case "islparent": return send({ cmd: "island_parent", island: id, parent: b ? +b : null });
     case "closeisland": {
-      const isl = S.space.items.find((i) => i.id === id);
-      const n = isl ? isl.tabs.length : 0;
+      // Đóng cả đảo con (Rust đóng theo cây đảo), nên đếm cả tab của đảo con:
+      // đúng số trên đầu đảo và đúng số tab sẽ đóng.
+      const isls = S.space.items.filter((i) => i.kind !== "tab");
+      const ids = new Set([id]);
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const i of isls) if (i.parent != null && ids.has(i.parent) && !ids.has(i.id)) { ids.add(i.id); grew = true; }
+      }
+      const n = isls.filter((i) => ids.has(i.id)).reduce((a, i) => a + i.tabs.length, 0);
       if (n >= 4 && !confirm(T("Đóng cả đảo gồm {count} tab?", { count: n }))) return;
       return send({ cmd: "close_island", island: id });
     }
