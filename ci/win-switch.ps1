@@ -25,6 +25,9 @@ function Probe {
   for ($i = 0; $i -lt 40 -and -not (Test-Path $f); $i++) { Start-Sleep -Milliseconds 100 }
   Start-Sleep -Milliseconds 100; Get-Content $f -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json
 }
+# Để đọc được ngăn xếp nếu có lỗi lúc thoát: bật in ngăn xếp và đặt tệp pdb (chỉ có ở máy thử) cạnh Deskway.
+$env:RUST_BACKTRACE = "1"
+if (Test-Path "dist/pdb") { Copy-Item "dist/pdb/*.pdb" (Split-Path $exe) -Force -ErrorAction SilentlyContinue }
 $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt"); Start-Sleep 20
 $p.Refresh(); [S]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
 $miss = @{}; $tries = @{}
@@ -59,6 +62,14 @@ foreach ($look in "frost", "calm") {
 "SWITCH số lần phải đo lại (đo trúng lúc mục dựng lại): $([int]$remeasure)"
 $bad = 0
 foreach ($key in $tries.Keys | Sort-Object) { "SWITCH tổng $key`: sai $([int]$miss[$key]) / $($tries[$key])"; $bad += [int]$miss[$key] }
+# Thoát như người dùng (Thoát Deskway), rồi xem có tiến trình nào tắt ngang không.
+Cmd '{"cmd":"quit"}'
+for ($i = 0; $i -lt 30 -and @(Get-Process Deskway -ErrorAction SilentlyContinue).Count -gt 0; $i++) { Start-Sleep 1 }
+$err = Get-Content (Join-Path $out "stderr.txt") -ErrorAction SilentlyContinue
+$at = @($err | Select-String "panicked" | ForEach-Object { $_.LineNumber })
+"SWITCH lúc thoát: $($at.Count) lần tắt ngang"
+foreach ($l in $at | Select-Object -First 2) { $err[($l - 2)..([math]::Min($err.Count - 1, $l + 45))] | ForEach-Object { "  | $_" } }
+if ($at.Count -gt 0) { $bad++ }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 if ($bad -gt 0) { exit 1 }
