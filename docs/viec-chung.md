@@ -29,6 +29,7 @@ Chờ PR khác gộp:
 - **Codex, K2:** thanh lệnh và menu thanh bên. Nhận sau khi #17 và #18 gộp.
 - **muse, M5:** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con. Nhận sau khi #15 gộp.
 - **Codex, việc 3:** nút trên từng trang khi chia màn hình. Nhận sau khi #15 gộp.
+- **Codex, K3:** dịch ngay tại trang, dịch trên máy bằng Bergamot. Nhận sau khi K1 gộp.
 
 Claude, đợt đang làm: gộp lần lượt #15, #17, #18; thao tác trackpad; tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` (lên 0.41 trở lên) và `ed25519-dalek`/`curve25519-dalek` (lên 5.1 trở lên) vì hai lỗ hổng đã công bố.
 

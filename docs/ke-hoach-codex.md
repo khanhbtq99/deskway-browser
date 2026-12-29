@@ -84,6 +84,27 @@ Nhánh `codex/k2-thanh-lenh`. Tệp được sửa: `ui/sidebar.js` (thanh lện
 
 **Xong khi.** Thử bằng Chromium headless: gợi ý đến muộn, phím lên xuống, Enter, cả hai theme. Claude thử trên Windows bằng phím thật khi gộp.
 
+### K3. Dịch ngay tại trang (nhận sau khi K1 đã gộp)
+
+Nhánh `codex/k3-dich-trang`. Hiện nay "Dịch trang sang tiếng Việt" và "Dịch đoạn này" (`TRANSLATE_PAGE` và mục dịch đoạn trong menu chuột phải, `src/shell.rs` khoảng dòng 3519 và 3544) mở translate.google.com ở tab mới. Khánh muốn dịch ngay tại trang.
+
+**Cách dịch đã chọn: dịch trên máy bằng bộ dịch Bergamot** (bộ dịch Firefox dùng, chạy bằng WebAssembly). Lý do:
+- Không cần khoá, không trả phí, chữ trên trang không rời máy. Mô hình Anh sang Việt (en-vi) đã ở trạng thái phát hành trong danh sách mô hình của Mozilla, khoảng 32 MB. Trang tiếng khác thì dịch qua tiếng Anh như Firefox.
+- Không dùng Translator API có sẵn của Chromium: nó cần tải bộ dịch của Google qua trình cập nhật thành phần, mà Deskway tắt trình cập nhật đó (`disable-component-update`), và chưa rõ chạy được trong nhân Vetra.
+- Không dùng dịch vụ đám mây: cần khoá và tài khoản trả phí. Không dùng địa chỉ dịch không chính thức.
+
+**Việc trước khi viết mã:** đọc giấy phép của bộ dịch Bergamot và của mô hình en-vi, ghi vào PR. Nếu giấy phép không cho Deskway tải và dùng, dừng và báo Claude, không đổi sang cách khác.
+
+**Yêu cầu.**
+1. "Dịch trang sang tiếng Việt": chữ trên chính trang đổi sang tiếng Việt, tab và vị trí cuộn giữ nguyên. Có nút "Hiện bản gốc". Phần trang tải thêm khi cuộn cũng được dịch.
+2. "Dịch đoạn này": kết quả hiện trong ô nhỏ cạnh đoạn đã chọn, không mở tab.
+3. Chỉ chạy khi người dùng bấm, không tự dịch. Không dịch ô nhập, ô mật khẩu, vùng sửa được. Tab riêng tư cũng chỉ dịch trên máy như vậy.
+4. Lần đầu dùng: hỏi một câu trước khi tải mô hình (nói rõ tải từ đâu, bao nhiêu MB). Mô hình lưu trong thư mục hồ sơ, lần sau không tải lại; có chỗ xoá trong Cài đặt.
+5. RAM: bộ dịch chỉ nạp khi đang dịch và giải phóng sau khi xong. Ghi trong PR số RAM lúc dịch và sau khi xong. Người không dùng dịch thì không tốn thêm RAM.
+6. Chữ mới bọc `T()`/`tr()` và có bản tiếng Anh.
+
+**Xong khi.** Thử bằng Chromium headless trên một trang tiếng Anh mẫu: dịch được, "Hiện bản gốc" trả lại đúng chữ cũ, đoạn tải thêm được dịch, ô nhập không bị đụng. Claude thử trên Windows khi gộp.
+
 ## Không đụng tới
 
 - `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4).
