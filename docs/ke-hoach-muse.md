@@ -93,7 +93,7 @@ Nhánh `muse/m5-khung`. Lý do chờ: #15 (đầu bảng web) sửa cùng phần
 
 **Xong khi.** Có bài `cargo test` cho phần mô hình (đảo con, chỉ số bảng); các lệnh thử chung qua.
 
-### M6. Chọn chỗ lưu tệp tải xuống (Khánh nhờ 29/12; nhận sau M5 và sau khi #20 gộp, vì cùng phần Tải xuống)
+### M6. Chọn chỗ lưu tệp tải xuống (Khánh nhờ 29/12; chuyển sang Codex, nhánh `codex/cho-luu`, nhận ngay)
 
 Khánh muốn có cài đặt để chọn: mỗi lần tải thì hỏi chỗ lưu, hay lưu vào thư mục mặc định.
 

@@ -8,8 +8,10 @@ Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử kh
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
 ## File đang có người giữ
-- Phần dịch trang (K3): Codex, từ 29/12.
+- Phần nút trên từng trang khi chia màn hình (việc 3): Codex, nhánh `codex/nut-chia`, từ 29/12.
+- Phần tải xuống trong `src/handlers.rs` và `src/guard.rs`, mục Tải xuống trong Cài đặt (M6): Codex, nhánh `codex/cho-luu`, từ 29/12.
 - File của M5 ghi ở `docs/ke-hoach-muse.md`: muse, từ 29/12.
+- Phần dịch trang (K3): PR #21 chờ gộp.
 - `src/blocker.rs`, `Shell::on_screenshot` trong `src/shell.rs`: muse (M4, PR #20 chờ gộp).
 - `ci/*.ps1`, `.github/workflows/`, phần đánh thức tab ngủ trong `src/shell.rs`: Claude.
 - `ui/en.js`, `src/i18n.rs`: ai cũng thêm câu, thêm vào cuối bảng.
@@ -21,14 +23,15 @@ Kế hoạch mới viết theo nhận xét của Codex và muse về 0.2.201: K1
 
 Đã gộp vào fix-update: #15 (việc 2), #17 (việc 7), #18 (việc 4), #19 (K1). M4 là PR #20, đang xem.
 
-Thứ tự của Codex:
-1. **K3 (đang làm):** dịch ngay tại trang, dịch trên máy bằng Bergamot.
-2. **Việc 3:** nút trên từng trang khi chia màn hình, gồm nút thu về (mục 3 bên dưới). Nhận sau K3.
-3. **K2:** thanh lệnh và menu thanh bên. Nhận sau việc 3.
+M4 (PR #20) đã gộp. K3 xong, là PR #21 chờ xem.
 
-Của muse:
-- **M5 (đang làm):** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con.
-- **M6:** chọn chỗ lưu tệp tải xuống (hỏi mỗi lần hay lưu mặc định). Nhận sau M5 và sau khi #20 gộp. Nội dung ở `docs/ke-hoach-muse.md`.
+Codex, đang làm song song (ba nhánh cùng chạm `src/shell.rs`, Claude gộp lần lượt):
+- **Việc 3:** nút trên từng trang khi chia màn hình, gồm nút thu về (mục 3 bên dưới).
+- **M6:** chọn chỗ lưu tệp tải xuống (hỏi mỗi lần hay lưu mặc định). Chuyển từ muse sang Codex 29/12; nội dung ở `docs/ke-hoach-muse.md`, mục M6.
+- Sau hai việc trên: **K2**, thanh lệnh và menu thanh bên.
+
+muse, đang làm:
+- **M5:** chia khung thứ 5, bỏ một bảng web, đóng đảo cha có đảo con.
 
 Claude, đợt đang làm: tab ngủ dậy không khựng (ảnh phủ, giữ chỗ cuộn); bài tự cập nhật từ 0.2.163; nâng `rusqlite` 0.44 và `ed25519-dalek` 3 (`curve25519-dalek` 5.1.1); tìm tab không hiện tab riêng tư ở không gian khác; mở đường dẫn tệp Windows; công tắc chẩn đoán trackpad; gộp M4.
 
