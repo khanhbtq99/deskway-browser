@@ -41,10 +41,19 @@ languages pivot through English. Do not silently update the catalog or
 accept a different hash. Model artifacts are fetched only after consent
 (or reused from the profile); no text is included in those requests.
 
-A worker is created only for pending text batches. When the page has no
-further text, Deskway terminates it, dropping the WASM memory, and retains
-only the compressed model files on disk and restoration data for the
-translated DOM. The engine never sends page text to a translation server.
+A worker is created only for pending text batches, inside a hidden 1×1
+off-screen browser with its own fresh in-memory CEF RequestContext. CEF
+does not share renderers between different RequestContexts. The browser
+can only load the two pinned local host resources and a local Blob worker;
+it has no generic sidebar commands. When the page has no further text,
+or on cancellation, failure or shutdown, Deskway closes the entire hidden
+browser and drops the context instead of just terminating a worker in the
+long-lived sidebar renderer. DOM additions after idle start a new context.
+Only the compressed model files on disk and restoration data for the
+translated DOM remain. The engine never sends page text to a translation
+server. Model downloads are explicitly approved through the existing
+Deskway cards. Models are cached in the profile even for private-space
+translation (model files are not browsing history or personal page text).
 
 The language is selected from the document/selection's declared HTML language;
 untagged documents default to English. Translation is limited to the main
@@ -57,6 +66,10 @@ Download the gzip files for `en-vi` and `es-en` from the pinned catalog
 into a separate fixture directory (the test checks the decoded hashes).
 With Python Playwright, psutil and Chromium headless shell installed:
 `python3 assets/translate/tests/run.py /path/to/chrome-headless-shell /path/to/fixture`.
-The fixture serves only local files and simulates Rust IPC; production
-page, worker and host code are exercised without a translation service.
+The fixture serves only local files and simulates the Rust IPC, streaming
+chunks from disk and using a separate ephemeral Chromium context per
+translation burst. Production page, worker, host HTML/JS and consent card
+are exercised without a translation service. The test checks renderer
+PIDs disappear after context close and records total Chromium process
+tree RSS/PSS before, during and after (Linux; not native CEF/Windows).
 No extra project runtime dependencies are required.

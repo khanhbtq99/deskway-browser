@@ -6,6 +6,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+mod host;
+
 const WASM: &[u8] = include_bytes!("../../assets/translate/bergamot.wasm.gz");
 const GLUE: &str = include_str!("../../assets/translate/bergamot-translator.js");
 const WORKER: &str = include_str!("../../assets/translate/worker.js");
@@ -159,13 +161,26 @@ impl PageEvent {
 enum Phase { Language, Consent, Download, Ready, Loading, Translating }
 struct Batch { id: u32, texts: Vec<String> }
 struct Job {
-    token: String, page: i32, frame: String, host: i32, phase: Phase,
+    token: String, page: i32, frame: String, sidebar: i32, phase: Phase,
+    consent_bytes: usize,
     plan: Option<Plan>, pending: Option<Batch>, loaded: bool, asset: usize, offset: usize,
     last_batch: u32, cancel: Arc<AtomicBool>, progress: Instant, watching: bool,
 }
 #[derive(Default)]
-pub(super) struct TranslationState { job: Option<Job>, clearing: bool }
+pub(super) struct TranslationState {
+    job: Option<Job>,
+    clearing: bool,
+    shutting_down: bool,
+    host: Option<host::Host>,
+    next_host: u64,
+}
 pub(crate) const CONTROL: &str = "dw-translation-control";
+
+/// Không cho trang này vào danh sách is_ui_page: không có cầu lệnh của thanh bên.
+pub(crate) fn is_host_url(url: &str, sidebar: &str) -> bool {
+    sidebar.strip_suffix("sidebar.html").filter(|p| p.starts_with("file:"))
+        .is_some_and(|base| url == format!("{base}translate-host.html"))
+}
 
 fn control(frame: &cef::Frame, data: serde_json::Value) {
     if let Some(mut msg) = cef::process_message_create(Some(&cs(CONTROL))) {
@@ -175,15 +190,14 @@ fn control(frame: &cef::Frame, data: serde_json::Value) {
 }
 
 impl Shell {
-    fn translation_host(&self, id: i32) -> Option<cef::Frame> {
-        let frame = |v: &Option<cef::BrowserView>| v.as_ref().and_then(|sb| sb.browser()).filter(|b| b.identifier() == id).and_then(|b| b.main_frame());
-        frame(&self.sidebar).or_else(|| self.wins.iter().find_map(|(_, c)| frame(&c.sidebar)))
-    }
     fn translation_page(&self, j: &Job) -> Option<cef::Frame> {
         self.browser_by_id(j.page).and_then(|b| b.main_frame()).filter(|f| crate::tasks::s(&f.identifier()) == j.frame)
     }
     fn translation_host_call(&self, j: &Job, method: &str, args: serde_json::Value) -> bool {
-        let Some(f) = self.translation_host(j.host) else { return false };
+        let Some(f) = self.translation.host.as_ref()
+            .filter(|h| h.token == j.token && !h.closing && h.started)
+            .and_then(|h| h.browser.as_ref()).and_then(|b| b.main_frame())
+            .filter(|f| is_host_url(&crate::tasks::s(&f.url()), &ui_url())) else { return false };
         let Some(a) = args.as_array() else { return false };
         let args = a.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",");
         f.execute_java_script(Some(&cs(&format!("window.__dwTranslate&&__dwTranslate.{method}({args})"))), Some(&cs("deskway://translate-host")), 0);
@@ -195,17 +209,19 @@ impl Shell {
         }
     }
     fn translation_stop(&mut self, restore: bool, message: &str) {
-        if let Some(j) = self.translation.job.take() {
-            j.cancel.store(true, Ordering::Relaxed);
-            self.translation_host_call(&j, "stop", serde_json::json!([j.token]));
+        let job = self.translation.job.take();
+        if let Some(j) = &job { j.cancel.store(true, Ordering::Relaxed); }
+        self.translation_close_host();
+        if let Some(j) = job {
+            if j.phase == Phase::Consent { self.schedule_push(); }
             if let Some(f) = self.translation_page(&j) {
                 control(&f, if restore { serde_json::json!({"op":"restore"}) }
                     else { serde_json::json!({"op":"stop","token":j.token,"text":message}) });
             }
         }
     }
-    pub(super) fn translation_browser_gone(&mut self, id: i32) {
-        if self.translation.job.as_ref().is_some_and(|j| j.page == id || j.host == id) {
+    pub(crate) fn translation_browser_gone(&mut self, id: i32) {
+        if self.translation.job.as_ref().is_some_and(|j| j.page == id || j.sidebar == id) {
             self.translation_stop(false, tr("Đã dừng dịch"));
         }
     }
@@ -213,12 +229,11 @@ impl Shell {
     /// Menu native là đường duy nhất bắt đầu phiên/tải. Trang chỉ gửi lô chữ cho
     /// phiên đã mở và đúng khung chính.
     pub(super) fn translate_start(&mut self, browser: i32, selection: Option<String>, x: i32, y: i32) {
-        if self.translation.clearing { return; }
+        if self.translation.clearing || self.translation.shutting_down { return; }
         let Some(frame) = self.browser_by_id(browser).and_then(|b| b.main_frame()) else { return };
         let url = crate::tasks::s(&frame.url());
         if !(url.starts_with("http://") || url.starts_with("https://")) { return; }
-        let Some(host) = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()) else { return };
-        self.translation_stop(false, tr("Đã dừng dịch"));
+        let Some(sidebar) = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()) else { return };
         use rand_core::RngCore;
         let mut nonce = [0u8; 16];
         if rand_core::OsRng.try_fill_bytes(&mut nonce).is_err() { return; }
@@ -229,9 +244,10 @@ impl Shell {
             self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đoạn chọn quá dài, hãy chọn ngắn hơn")).unwrap_or_default()));
             return;
         }
+        self.translation_stop(false, tr("Đã dừng dịch"));
         self.translation.job = Some(Job {
-            token: token.clone(), page: browser, host, frame: crate::tasks::s(&frame.identifier()),
-            phase: Phase::Language, plan: None, pending: None, loaded: false, asset: 0, offset: 0, last_batch: 0,
+            token: token.clone(), page: browser, sidebar, frame: crate::tasks::s(&frame.identifier()),
+            phase: Phase::Language, consent_bytes: 0, plan: None, pending: None, loaded: false, asset: 0, offset: 0, last_batch: 0,
             cancel: Arc::new(AtomicBool::new(false)), progress: Instant::now(), watching: false,
         });
         control(&frame, serde_json::json!({
@@ -260,11 +276,8 @@ impl Shell {
                 if bytes == 0 { self.translation_begin_page(); }
                 else {
                     j.phase = Phase::Consent;
-                    if let Some(j) = &self.translation.job {
-                        let mb = format!("{:.1}", bytes as f64 / 1_000_000.0);
-                        let text = trf("Tải mô hình dịch từ kho Mozilla ({mb} MB)? Chữ trên trang chỉ được dịch trên máy.", &[("mb", &mb)]);
-                        self.translation_host_call(j, "consent", serde_json::json!([j.token, text]));
-                    }
+                    j.consent_bytes = bytes;
+                    self.schedule_push();
                     self.translation_touch();
                 }
             }
@@ -275,8 +288,8 @@ impl Shell {
                 if j.loaded { self.translation_send_batch(); } else { self.translation_load_worker(); }
             }
             PageEvent::Idle { .. } if j.phase == Phase::Ready && j.pending.is_none() => {
-                self.translation_host_call(j, "stop", serde_json::json!([j.token]));
                 if let Some(j) = self.translation.job.as_mut() { j.loaded = false; }
+                self.translation_close_host();
             }
             PageEvent::Cancel { .. } => self.translation_stop(true, ""),
             _ => {}
@@ -290,6 +303,23 @@ impl Shell {
             if let Some(f) = self.translation_page(j) { control(&f, serde_json::json!({"op":"begin","token":j.token})); }
         }
     }
+    /// Thẻ dùng cơ chế hỏi sẵn của Deskway, chỉ ở đúng thanh bên và tab đang hiện.
+    pub(super) fn translation_consent_card(&self, front: &[TabId]) -> Option<serde_json::Value> {
+        let j = self.translation.job.as_ref().filter(|j| j.phase == Phase::Consent)?;
+        if self.sidebar.as_ref()?.browser()?.identifier() != j.sidebar
+            || !front.contains(&self.tab_of(j.page)?) || self.translation_page(j).is_none() { return None; }
+        let mb = format!("{:.1}", j.consent_bytes as f64 / 1_000_000.0);
+        let text = trf("Tải mô hình dịch từ kho Mozilla ({mb} MB)? Chữ trên trang chỉ được dịch trên máy.", &[("mb", &mb)]);
+        Some(serde_json::json!({"kind":"translate", "token":j.token, "text":text}))
+    }
+
+    pub(super) fn translation_consent_from(&mut self, browser: i32, token: String, allow: bool) {
+        let Some(j) = self.translation.job.as_ref() else { return };
+        if j.sidebar != browser || j.token != token || j.phase != Phase::Consent
+            || self.translation_page(j).is_none() { return; }
+        self.translation_consent(allow);
+    }
+
     fn translation_consent(&mut self, allow: bool) {
         if !allow { self.translation_stop(true, ""); return; }
         let Some(j) = self.translation.job.as_mut() else { return };
@@ -297,6 +327,7 @@ impl Shell {
         j.phase = Phase::Download;
         let token = j.token.clone();
         let cancel = j.cancel.clone();
+        self.schedule_push();
         if let Some(j) = &self.translation.job { self.translation_status(j, tr("Đang tải mô hình dịch…")); }
         std::thread::spawn(move || {
             let ok = download(&plan, &token, &cancel).is_ok();
@@ -313,11 +344,7 @@ impl Shell {
         let Some(p) = &j.plan else { return };
         if missing_size(p) != 0 { self.translation_stop(false, tr("Mô hình dịch đã bị xoá. Hãy dịch lại.")); return; }
         j.phase = Phase::Loading; j.asset = 0; j.offset = 0;
-        let Some(j) = &self.translation.job else { return };
-        let Some(p) = &j.plan else { return };
-        if !self.translation_host_call(j, "start", serde_json::json!([j.token, p.assets, p.legs, GLUE, WORKER])) {
-            self.translation_stop(false, tr("Không dịch được. Hãy thử lại.")); return;
-        }
+        self.translation_open_host();
         self.translation_touch();
     }
     fn translation_send_batch(&mut self) {
@@ -356,11 +383,13 @@ impl Shell {
         self.translation_touch();
     }
 
-    pub(super) fn translation_host_command(&mut self, browser: i32, cmd: Command) {
+    fn translation_host_command(&mut self, generation: u64, browser: i32, cmd: Command) {
         let Some(j) = self.translation.job.as_ref() else { return };
-        if j.host != browser || self.translation_page(j).is_none() { return; }
+        if !self.translation.host.as_ref().is_some_and(|h| h.generation == generation
+            && !h.closing && h.started && h.token == j.token
+            && h.browser.as_ref().is_some_and(|b| b.identifier() == browser))
+            || self.translation_page(j).is_none() { return; }
         match cmd {
-            Command::TranslateConsent { token, allow } if token == j.token && j.phase == Phase::Consent => self.translation_consent(allow),
             Command::TranslateChunk { token, asset, offset } if token == j.token => self.translation_chunk(asset, offset),
             Command::TranslateWorkerReady { token } if token == j.token && j.phase == Phase::Loading
                 && j.plan.as_ref().is_some_and(|p| j.asset == p.assets.len()) => {
@@ -386,6 +415,12 @@ impl Shell {
             }
             _ => {}
         }
+    }
+
+    pub(super) fn translation_shutdown(&mut self) {
+        self.translation.shutting_down = true;
+        self.translation_stop(false, tr("Đã dừng dịch"));
+        self.translation_close_host();
     }
 
     pub(super) fn translation_clear(&mut self) {

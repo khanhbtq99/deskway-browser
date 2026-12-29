@@ -1,8 +1,10 @@
-// Cầu nối chỉ trong thanh bên tin cậy. Worker và bộ nhớ WASM được huỷ khi hết một lượt dịch.
+// Cầu nối chỉ trong trình duyệt dịch ẩn. Không có quyền lệnh của thanh bên.
 "use strict";
 (() => {
   let current = null;
-  const send = cmd => window.deskway?.send(JSON.stringify(cmd));
+  const native = window.__dwTranslateSend;
+  delete window.__dwTranslateSend;
+  const send = cmd => native?.(JSON.stringify(cmd));
   function stop(token) {
     if (!current || (token && current.token !== token)) return;
     const old = current;
@@ -15,9 +17,6 @@
     send({ cmd: "translate_error", token, asset });
   }
   window.__dwTranslate = {
-    consent(token, text) {
-      send({ cmd: "translate_consent", token, allow: window.confirm(text) });
-    },
     start(token, assets, legs, glue, workerCode) {
       stop();
       let url;

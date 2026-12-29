@@ -785,6 +785,13 @@ function renderCards() {
   let h = "";
   for (const p of S.prompts || []) {
     if (p.kind === "file") { h += fileCard(p); continue; }
+    if (p.kind === "translate") {
+      h += `<div class="card perm"><div class="t">${esc(p.text)}</div>
+        <div class="d">${T("Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.")}</div>
+        <div class="row"><button class="btn primary" data-translate-consent="1" data-token="${esc(p.token)}">${T("Tải mô hình")}</button>
+        <button class="btn" data-translate-consent="0" data-token="${esc(p.token)}">${T("Không")}</button></div></div>`;
+      continue;
+    }
     if (p.kind === "genpw") {
       h += `<div class="card"><div class="t">${T("Dùng mật khẩu mạnh cho {origin}?", { origin: esc(p.origin) })}</div>
         <div class="d">${T("Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.")}</div>
@@ -1319,6 +1326,13 @@ document.addEventListener("click", (e) => {
 // ---------------- Bấm chuột ----------------
 
 document.addEventListener("click", (e) => {
+  const translateConsent = e.target.closest("[data-translate-consent]");
+  if (translateConsent) {
+    if (translateConsent.disabled) return;
+    for (const b of translateConsent.closest(".card").querySelectorAll("button")) b.disabled = true;
+    send({ cmd: "translate_consent", token: translateConsent.dataset.token, allow: translateConsent.dataset.translateConsent === "1" });
+    return;
+  }
   const perm = e.target.closest("[data-perm]");
   if (perm) {
     const id = +perm.dataset.perm;

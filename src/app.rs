@@ -360,6 +360,17 @@ wrap_render_process_handler! {
                 .map(|cl| s(&cl.switch_value(Some(&CefString::from(UI_SWITCH)))))
                 .unwrap_or_default();
             let url = s(&frame.url());
+            // Trình duyệt dịch ẩn chỉ có đường gửi tin worker. Client riêng kiểm tra
+            // mã trình duyệt, lượt khởi tạo, token và đúng loại lệnh ở tiến trình chính.
+            if main && crate::shell::translate::is_host_url(&url, &ui) {
+                if let Some(global) = context.global() {
+                    let mut handler = BridgeHandler::new();
+                    if let Some(mut send) = v8_value_create_function(Some(&CefString::from("translateSend")), Some(&mut handler)) {
+                        global.set_value_bykey(Some(&CefString::from("__dwTranslateSend")), Some(&mut send), Default::default());
+                    }
+                }
+                return;
+            }
             // Chỉ trang thanh bên của mình (file cục bộ) mới được gửi lệnh.
             // Bảng AI cũng có `deskway.send`, nhưng tin của nó đi vào một ống riêng (handlers::AiClient), không phải lệnh của thanh bên.
             let own_ui = main && (crate::shell::is_ui_page(&url, &ui) || crate::shell::ai::is_panel(&url, &ui));

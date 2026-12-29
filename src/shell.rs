@@ -1354,12 +1354,13 @@ impl Shell {
 
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
-        // Worker dịch có thể trả kết quả khi người dùng đã sang cửa sổ khác:
-        // định tuyến theo đúng host, tuyệt đối không chuyển cửa sổ vì tin nền.
-        if matches!(&cmd, Command::TranslateConsent { .. } | Command::TranslateChunk { .. } |
-            Command::TranslateWorkerReady { .. } | Command::TranslateResult { .. } | Command::TranslateError { .. }) {
-            return self.translation_host_command(browser, cmd);
+        // Thẻ tải thuộc đúng thanh bên. Kết quả worker đi qua client dịch riêng,
+        // không bao giờ qua cầu lệnh chung (cũng không đổi cửa sổ vì tin nền).
+        if let Command::TranslateConsent { token, allow } = &cmd {
+            return self.translation_consent_from(browser, token.clone(), *allow);
         }
+        if matches!(&cmd, Command::TranslateChunk { .. } | Command::TranslateWorkerReady { .. } |
+            Command::TranslateResult { .. } | Command::TranslateError { .. }) { return; }
         if let Some(w) = self.win_of_sidebar(browser) {
             // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
             if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
@@ -1726,6 +1727,7 @@ impl Shell {
     }
 
     pub fn on_window_destroyed(&mut self) {
+        self.translation_shutdown();
         // Cửa sổ chính đóng: các trường cửa sổ phải là của cửa sổ chính.
         self.swap_ctx(0);
         self.save_now();
@@ -5740,7 +5742,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::OpenSettings => self.open_settings(),
             Command::TranslateClear => self.translation_clear(),
-            // Tin worker chỉ được xử lý qua handle_from có kiểm tra id của host.
+            // Thẻ được kiểm tra ở handle_from; tin worker chỉ đến client dịch riêng.
             Command::TranslateConsent { .. } | Command::TranslateChunk { .. } |
             Command::TranslateWorkerReady { .. } | Command::TranslateResult { .. } | Command::TranslateError { .. } => {},
             Command::Ai { op, data } => self.ai_command(op, data),
@@ -6725,6 +6727,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             prompts: serde_json::Value::Array({
                 let mut v = crate::guard::cards();
                 v.extend(prompts);
+                if let Some(card) = self.translation_consent_card(&front) { v.push(card); }
                 if let Some((url, user, _, update)) = &self.pending_login {
                     v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }

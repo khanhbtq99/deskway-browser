@@ -249,7 +249,11 @@ pub fn browser_count() -> i32 {
     BROWSERS.load(Ordering::SeqCst)
 }
 
-fn browser_closed() {
+pub(crate) fn translation_host_opened() {
+    BROWSERS.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn browser_closed() {
     let left = BROWSERS.fetch_sub(1, Ordering::SeqCst) - 1;
     if left <= 0 && WINDOW_GONE.load(Ordering::SeqCst) {
         quit_message_loop();
@@ -1326,7 +1330,11 @@ wrap_life_span_handler! {
             BROWSERS.fetch_add(1, Ordering::SeqCst);
         }
 
-        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(b) = browser {
+                let id = b.identifier();
+                defer(move |sh| sh.translation_browser_gone(id));
+            }
             browser_closed();
         }
     }

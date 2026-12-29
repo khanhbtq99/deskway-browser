@@ -1,16 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{min-height:2200px}</style>
 <script>
-window.failures=[];window.addEventListener("error", e=>{if(e.message)failures.push(e.message)});
-window.addEventListener("unhandledrejection", e=>failures.push(String(e.reason)));
+window.failures=[];window.addEventListener("error",e=>{if(e.message)failures.push(e.message)});
+window.addEventListener("unhandledrejection",e=>failures.push(String(e.reason)));
 const shadowAttach=Element.prototype.attachShadow;window.roots=[];
 Element.prototype.attachShadow=function(o){let r=shadowAttach.call(this,o);roots.push(r);return r};
-const W=window.Worker;let activeWorkers=0, peakHeap=0, workerCount=0, terminated=0;
-window.Worker=class extends W {
- constructor(...a){super(...a);this.live=true;workerCount++;activeWorkers++;this.addEventListener("message",e=>{peakHeap=Math.max(peakHeap,e.data.heap||0)})}
- terminate(){if(this.live){activeWorkers--;terminated++;this.live=false;}super.terminate()}
-};
-</script><script src="translate-host.js"></script>
-</head><body>
+</script></head><body>
 <h1 id="title">Hello, world!</h1>
 <p id="para">This browser translates text on your device.</p>
 <p id="mixed"> Keep <a id="link" href="#example">Hello, world!</a> here. </p>
@@ -19,97 +13,15 @@ window.Worker=class extends W {
 <p id="hidden" hidden>Hello, world!</p>
 <div style="height:1800px"></div>
 <script>
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const tests=[];const check=(ok,label)=>{tests.push({ok:!!ok,label});if(!ok)console.log("FAIL "+label);};
-let pageFactory,glue,workerCode,catalog,assetsData,route,controller,pending,loaded,loading,hostErrors=0,stage="idle",token,allow,confirms=0,chunkCalls=0,received=0, idleEvents=0, corruption=false;
-function routeFor(source) {
- const keys=source==="en"?["en-vi"]:[source+"-en","en-vi"];
- const assets=[{kind:"wasm",name:"bergamot-translator.wasm",leg:null,size:1786141,rawSize:4960506,hash:"f38ef807636a7c994afedaab7ff8ffe0d590d21897f05139f747b80fd7bbe926",local:"bergamot.wasm.gz"}];
- const legs=[];
- keys.forEach((key,leg)=>{
-  const p=catalog.packs[key];legs.push({source:p.source,target:p.target,precision:p.files.some(a=>a.kind==="model"&&a.name.endsWith("intgemm8.bin"))?"int8shiftAll":"int8shiftAlphaAll"});
-  p.files.forEach(f=>assets.push({...f,rawSize:f.raw_size,leg,local:f.path.split("/").at(-1)}));
- });
- return {assets,legs};
-}
 const labels={title:"Dịch trên máy",close:"Đóng",original:"Hiện bản gốc",preparing:"Đang chuẩn bị",translating:"Đang dịch",done:"Đã dịch",failed:"Lỗi"};
-async function prepare(source) {
- route=routeFor(source);
- assetsData=await Promise.all(route.assets.map(async a=>new Uint8Array(await (await fetch(a.local)).arrayBuffer())));
- if(corruption) assetsData[1][Math.floor(assetsData[1].length/2)]^=255;
-}
-function control(m){controller(JSON.stringify({token,...m}));}
-function workerStart(){loading=true;loaded=false;__dwTranslate.start(token,route.assets,route.legs,glue,workerCode);}
-function b64(a){let str="";for(let i=0;i<a.length;i+=8192)str+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(str);}
-window.confirm=()=>{confirms++;return allow;};
-window.deskway={send(raw){const m=JSON.parse(raw);queueMicrotask(()=>{
- if(m.token!==token)return;
- switch(m.cmd){
- case "translate_consent":if(m.allow)control({op:"begin"});else control({op:"restore"});break;
- case "translate_chunk":{
-  chunkCalls++;const a=assetsData[m.asset],slice=a.subarray(m.offset,m.offset+256*1024);
-  __dwTranslate.chunk(token,m.asset,m.offset,b64(slice));break;}
- case "translate_worker_ready":loading=false;loaded=true;__dwTranslate.batch(token,pending.batch,pending.texts);break;
- case "translate_result":received++;pending=null;control({op:"result",batch:m.batch,texts:m.texts});break;
- case "translate_error":hostErrors++;loading=false;loaded=false;pending=null;control({op:"stop",text:"Lỗi"});break;
- }
-})}};
-function pageSend(kind,raw){const m=JSON.parse(raw);queueMicrotask(()=>{
- if(m.token!==token)return;
- if(m.op==="ready"){__dwTranslate.consent(token,"Tải từ Mozilla");}
- if(m.op==="batch"){pending=m;if(loaded)__dwTranslate.batch(token,m.batch,m.texts);else if(!loading)workerStart();}
- if(m.op==="idle"){idleEvents++;__dwTranslate.stop(token);loaded=false;}
- if(m.op==="cancel"){__dwTranslate.stop(token);loaded=false;}
-})}
-function start(mode,text=""){
- if(controller)controller(JSON.stringify({op:"restore"}));
- token=crypto.randomUUID().replaceAll("-","");
- pending=null;loading=false;loaded=false;
- controller=pageFactory(pageSend,JSON.stringify({token,mode,text,labels,x:100,y:100}));
-}
-async function until(fn,label,ms=180000){const start=performance.now();while(!fn()){if(performance.now()-start>ms)throw Error("timeout "+label+" hostErrors="+hostErrors+" active="+activeWorkers);await wait(80);}}
-window.runQA=async()=>{
- glue=await (await fetch("bergamot-translator.js")).text();
- workerCode=await (await fetch("worker.js")).text();
- pageFactory=eval(await (await fetch("page.js")).text());
- catalog=await (await fetch("catalog.json")).json();
- await prepare("en");
- stage="baseline";await wait(1500);
- allow=false;start("page");await wait(150);
- check(confirms===1&&workerCount===0&&chunkCalls===0&&document.querySelector("#title").textContent==="Hello, world!","declined consent no load/translation");
- allow=true;stage="en-active";scrollTo(0,300);start("page");
- await until(()=>document.querySelector("#title").textContent==="Xin chào, thế giới!" && activeWorkers===0,"direct translated then idle");
- stage="en-idle";await wait(1500);
- check(document.querySelector("#para").textContent==="Trình duyệt này dịch văn bản trên thiết bị của bạn.","real en-vi output");
- check(document.querySelector("#link").getAttribute("href")==="#example"&&document.querySelector("#link").textContent==="Xin chào, thế giới!","link markup unchanged");
- check(document.querySelector("#input").value==="Hello, world!"&&document.querySelector("#area").value==="Do not translate this."&&document.querySelector("#pw").value==="private-secret","input textarea password unchanged");
- check(document.querySelector("#editable").textContent==="Hello, world!"&&document.querySelector("#skip").textContent==="Hello, world!"&&document.querySelector("#hidden").textContent==="Hello, world!","editable translate=no and hidden untouched");
- check(Math.abs(scrollY-300)<2,"scroll preserved");
- check(activeWorkers===0&&terminated>=1,"worker terminated after translation");
- const dynamic=document.createElement("p");dynamic.id="dynamic";dynamic.textContent="Hello, world!";document.body.append(dynamic);
- stage="dynamic-active";
- await until(()=>dynamic.textContent==="Xin chào, thế giới!"&&activeWorkers===0,"dynamic translated");
- check(workerCount>=2&&activeWorkers===0,"dynamic batch reload and frees worker");
- controller(JSON.stringify({op:"restore"})); check(document.querySelector("#title").textContent==="Hello, world!"&&document.querySelector("#para").textContent==="This browser translates text on your device."&&dynamic.textContent==="Hello, world!"&&document.querySelector("#mixed").textContent===" Keep Hello, world! here. ","exact restore");
- // Remove the page again after restore; mutate content and verify no background work.
- const before=workerCount;dynamic.textContent="Another page.";await wait(250);check(workerCount===before,"restore stops observer");
- const r=document.createRange();r.selectNodeContents(document.querySelector("#title"));getSelection().removeAllRanges();getSelection().addRange(r);
- stage="selection";start("selection","Hello, world!");
- await until(()=>roots.at(-1)?.querySelector(".status")?.textContent==="Xin chào, thế giới!"&&activeWorkers===0,"selected text translated");
- check(document.querySelector("#title").textContent==="Hello, world!","selection does not mutate page");
- roots.at(-1).querySelector("button").click();check(!roots.at(-1).host.isConnected,"selection close");
- getSelection().removeAllRanges();
- await prepare("es");document.documentElement.lang="es";document.querySelector("#title").textContent="Hola, mundo!";
- stage="pivot-active";start("selection","Hola, mundo!");
- await until(()=>roots.at(-1)?.querySelector(".status")?.textContent!=="Đang dịch"&&roots.at(-1)?.querySelector(".status")?.textContent!=="Đang chuẩn bị"&&activeWorkers===0,"pivot");
- check(/chào|thế giới/i.test(roots.at(-1).querySelector(".status").textContent),"real pivot: "+roots.at(-1).querySelector(".status").textContent);
- stage="pivot-idle";await wait(1200);roots.at(-1).querySelector("button").click();
- document.documentElement.lang="en";corruption=true;await prepare("en");let beforeErr=hostErrors;
- stage="corrupt";start("selection","Hello, world!");await until(()=>hostErrors>beforeErr&&activeWorkers===0,"corrupt bytes rejected");
- check(roots.at(-1).querySelector(".status").textContent==="Lỗi","integrity error visible and worker freed");
- check(failures.length===0,"no uncaught errors "+failures.join(";"));
- stage="done";await wait(2000);
- return {tests,peakHeap,workerCount,terminated,activeWorkers,chunkCalls,received,idleEvents,hostErrors};
+let controller,token,pageFactory;
+window.qaInit=async()=>{pageFactory=eval(await(await fetch("page.js")).text())};
+window.qaStart=({mode,text,nonce})=>{
+ if(controller) controller(JSON.stringify({op:"restore"}));
+ token=nonce;
+ controller=pageFactory((kind,raw)=>window.__qaPageSend(kind,raw),JSON.stringify({token,mode,text,labels,x:100,y:100}));
 };
-window.getPhase=()=>stage;
+window.qaControl=m=>controller(JSON.stringify({token,...m}));
+window.qaStatus=()=>roots.at(-1)?.querySelector(".status")?.textContent;
+window.qaClose=()=>roots.at(-1)?.querySelector("button")?.click();
 </script></body></html>

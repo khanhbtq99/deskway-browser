@@ -11,7 +11,7 @@ FILES = [
     "ui/settings.html", "ui/settings.js",
     "ui/sidebar.html", "ui/sidebar.js", "ui/ai-mark.js", "ui/tab-search.js",
 ]
-RUST_FILES = ["src/shell.rs", "src/shell/translate.rs", "src/handlers.rs", "src/import.rs", "src/keys.rs", "src/update.rs"]
+RUST_FILES = ["src/shell.rs", "src/shell/translate.rs", "src/shell/translate/host.rs", "src/handlers.rs", "src/import.rs", "src/keys.rs", "src/update.rs"]
 VI = re.compile(r"[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]")
 CALL = re.compile(r"""\b(T|trf|tr)\s*\(\s*(["'`])((?:\\.|(?!\2).)*?)\2""", re.S)
 SLOT = re.compile(r"\{\w+\}")

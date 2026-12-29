@@ -725,7 +725,9 @@ window.deskwayEnglish = {
   "Ghim bảng": "Pin panel",
   "Bỏ ghim bảng": "Unpin panel",
   "Mở thành tab": "Open as tab",
-  "Đóng bảng": "Close panel"
+  "Đóng bảng": "Close panel",
+  "Tải mô hình": "Download model",
+  "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space."
 };
 
 // Trang lỗi dùng riêng phần này.
