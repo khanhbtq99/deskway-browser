@@ -45,6 +45,7 @@ enum PageMsg {
     Zap { sel: String, done: bool },
     /// Vị trí cuộn lúc trang bị ẩn (rời tab): để tab ngủ rồi dậy cuộn lại đúng chỗ.
     Scroll(i32),
+    Translate(crate::shell::translate::PageEvent),
 }
 
 /// Đọc một tin dw-page. Khung con chỉ được báo âm thanh đang phát; các loại khác phải từ khung chính.
@@ -55,6 +56,7 @@ fn parse_page_msg(kind: &str, payload: &str, main_frame: bool, glance_key: &str)
     }
     Some(match kind {
         "dcl" => PageMsg::Dcl,
+        "translate" => PageMsg::Translate(crate::shell::translate::PageEvent::parse(payload)?),
         "scroll" => PageMsg::Scroll(payload.trim().parse::<i64>().ok()?.clamp(0, 50_000_000) as i32),
         "cosm" => {
             #[derive(serde::Deserialize)]
@@ -247,7 +249,11 @@ pub fn browser_count() -> i32 {
     BROWSERS.load(Ordering::SeqCst)
 }
 
-fn browser_closed() {
+pub(crate) fn translation_host_opened() {
+    BROWSERS.fetch_add(1, Ordering::SeqCst);
+}
+
+pub(crate) fn browser_closed() {
     let left = BROWSERS.fetch_sub(1, Ordering::SeqCst) - 1;
     if left <= 0 && WINDOW_GONE.load(Ordering::SeqCst) {
         quit_message_loop();
@@ -388,6 +394,7 @@ wrap_client! {
                 let main_url = b.main_frame().map(|f| s(&f.url())).unwrap_or_default();
                 match parsed {
                     PageMsg::Dcl => defer(move |sh| sh.on_main_dcl(id)),
+                    PageMsg::Translate(event) => defer(move |sh| sh.translation_event(id, event)),
                     PageMsg::Cosm { c, i } => {
                         // Trang báo class, id của nó: trả CSS ẩn khung quảng cáo theo bộ lọc chung.
                         if let (Some(css), Some(f)) = (crate::blocker::generic_css(&main_url, &c, &i), b.main_frame()) {
@@ -1784,7 +1791,11 @@ wrap_life_span_handler! {
             BROWSERS.fetch_add(1, Ordering::SeqCst);
         }
 
-        fn on_before_close(&self, _browser: Option<&mut Browser>) {
+        fn on_before_close(&self, browser: Option<&mut Browser>) {
+            if let Some(b) = browser {
+                let id = b.identifier();
+                defer(move |sh| sh.translation_browser_gone(id));
+            }
             browser_closed();
         }
     }

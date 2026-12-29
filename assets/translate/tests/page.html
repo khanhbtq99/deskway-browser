@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><style>body{min-height:2200px}</style>
+<script>
+window.failures=[];window.addEventListener("error",e=>{if(e.message)failures.push(e.message)});
+window.addEventListener("unhandledrejection",e=>failures.push(String(e.reason)));
+const shadowAttach=Element.prototype.attachShadow;window.roots=[];
+Element.prototype.attachShadow=function(o){let r=shadowAttach.call(this,o);roots.push(r);return r};
+</script></head><body>
+<h1 id="title">Hello, world!</h1>
+<p id="para">This browser translates text on your device.</p>
+<p id="mixed"> Keep <a id="link" href="#example">Hello, world!</a> here. </p>
+<input id="input" value="Hello, world!"><input id="pw" type="password" value="private-secret">
+<textarea id="area">Do not translate this.</textarea><div id="editable" contenteditable>Hello, world!</div><p id="skip" translate="no">Hello, world!</p>
+<p id="hidden" hidden>Hello, world!</p>
+<div style="height:1800px"></div>
+<script>
+const labels={title:"Dịch trên máy",close:"Đóng",original:"Hiện bản gốc",preparing:"Đang chuẩn bị",translating:"Đang dịch",done:"Đã dịch",failed:"Lỗi"};
+let controller,token,pageFactory;
+window.qaInit=async()=>{pageFactory=eval(await(await fetch("page.js")).text())};
+window.qaStart=({mode,text,nonce})=>{
+ if(controller) controller(JSON.stringify({op:"restore"}));
+ token=nonce;
+ controller=pageFactory((kind,raw)=>window.__qaPageSend(kind,raw),JSON.stringify({token,mode,text,labels,x:100,y:100}));
+};
+window.qaControl=m=>controller(JSON.stringify({token,...m}));
+window.qaStatus=()=>roots.at(-1)?.querySelector(".status")?.textContent;
+window.qaClose=()=>roots.at(-1)?.querySelector("button")?.click();
+</script></body></html>

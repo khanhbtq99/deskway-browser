@@ -231,6 +231,8 @@ pub fn run(sandbox_info: *mut u8) {
     let settings = Settings {
         // Sandbox Chromium: bật khi chạy qua bootstrap.exe (có sandbox_info); bản chạy thẳng file exe (Linux, thử) thì tắt.
         no_sandbox: sandbox_info.is_null() as i32,
+        // Chỉ trình duyệt dịch theo yêu cầu dùng OSR 1×1; mọi tab vẫn dùng BrowserView.
+        windowless_rendering_enabled: 1,
         root_cache_path: CefString::from(user_data.to_string_lossy().as_ref()),
         cache_path: CefString::from(user_data.join("Default").to_string_lossy().as_ref()),
         persist_session_cookies: 1,

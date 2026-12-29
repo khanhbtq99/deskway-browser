@@ -29,7 +29,7 @@ function saveCss() {
 // Giữ địa chỉ mục (#general, #memory, #adblock...) ở cả hai theme.
 const SECTIONS = [
   ["general", T("Chung"), '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
-    (r) => sectionBody("", card([r.db, r.language, r.search, r.login]))],
+    (r) => sectionBody("", card([r.db, r.language, r.search, r.login, row(T("Mô hình dịch trên máy"), T("Xoá mô hình đã tải. Lần dịch sau sẽ hỏi tải lại."), `<button class="btn quiet" data-open="translate_clear">${T("Xoá mô hình dịch")}</button>`)]))],
   ["look", T("Giao diện"), '<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 8h6.9M12 12h8M12 16h6.9"/>',
     (r) => sectionBody("", card([r.look, r.theme, r.bar_top, r.right, r.sidebarMode, r.width, r.floating, r.css]))],
   ["memory", T("Tab và không gian"), '<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10v4M12 10v4M16 10v4"/>', memory],

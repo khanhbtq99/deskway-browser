@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 pub mod ai;
 mod pane_buttons;
 pub(crate) use pane_buttons::pane_keyboard_event;
+pub(crate) mod translate;
 
 static UI_URL: OnceLock<String> = OnceLock::new();
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
@@ -752,6 +753,7 @@ fn panel_open_after_remove(open: Option<usize>, removed: usize) -> Option<usize>
 pub struct Shell {
     pub session: Session,
     pane_buttons: pane_buttons::PaneButtons,
+    translation: translate::TranslationState,
     pub settings: Settings,
     window: Option<Window>,
     sidebar: Option<BrowserView>,
@@ -1062,6 +1064,7 @@ pub fn start() {
 
     let shell = Shell {
         pane_buttons: pane_buttons::PaneButtons::default(),
+        translation: translate::TranslationState::default(),
         session,
         settings,
         window: None,
@@ -1433,6 +1436,13 @@ impl Shell {
             }));
             return;
         }
+        // Thẻ tải thuộc đúng thanh bên. Kết quả worker đi qua client dịch riêng,
+        // không bao giờ qua cầu lệnh chung (cũng không đổi cửa sổ vì tin nền).
+        if let Command::TranslateConsent { token, allow } = &cmd {
+            return self.translation_consent_from(browser, token.clone(), *allow);
+        }
+        if matches!(&cmd, Command::TranslateChunk { .. } | Command::TranslateWorkerReady { .. } |
+            Command::TranslateResult { .. } | Command::TranslateError { .. }) { return; }
         if let Some(w) = self.win_of_sidebar(browser) {
             // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
             if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
@@ -1802,6 +1812,7 @@ impl Shell {
 
     pub fn on_window_destroyed(&mut self) {
         self.pane_window_gone(0);
+        self.translation_shutdown();
         // Cửa sổ chính đóng: các trường cửa sổ phải là của cửa sổ chính.
         self.swap_ctx(0);
         self.save_now();
@@ -3723,6 +3734,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     pub fn on_browser_closed(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         self.by_browser.remove(&browser_id);
         if let Some(view) = self.closing.remove(&browser_id) {
             unparent(&view);
@@ -3950,6 +3962,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
     pub fn on_main_load_start(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         let Some(tab) = self.tab_of(browser_id) else { return };
         self.halo_done.borrow_mut().remove(&tab);
         self.loaded_ui.remove(&tab);
@@ -4022,6 +4035,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     }
 
     pub fn on_crashed(&mut self, browser_id: i32) {
+        self.translation_browser_gone(browser_id);
         // Tiến trình của tab bị sập: cho tab ngủ, bấm vào sẽ tải lại.
         if let Some(tab) = self.tab_of(browser_id) {
             self.put_to_sleep(tab);
@@ -4080,10 +4094,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 let u = self.settings.search_url(t.selection.trim());
                 self.open_peek(u);
             }
-            TRANSLATE_TEXT => {
-                let q: String = url::form_urlencoded::byte_serialize(t.selection.trim().as_bytes()).collect();
-                self.open_from(browser, format!("https://translate.google.com/?sl=auto&tl=vi&op=translate&text={q}"), false);
-            }
+            TRANSLATE_TEXT => self.translate_start(browser, Some(t.selection), t.x, t.y),
             OPEN_TEXT_URL => {
                 let u = to_url(t.selection.trim(), &self.settings);
                 self.open_from(browser, u, false);
@@ -4095,10 +4106,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 }
             }
             SCREENSHOT => self.start_screenshot(browser, &t.page),
-            TRANSLATE_PAGE => {
-                let q: String = url::form_urlencoded::byte_serialize(t.page.as_bytes()).collect();
-                self.open_from(browser, format!("https://translate.google.com/translate?sl=auto&tl=vi&u={q}"), false);
-            }
+            TRANSLATE_PAGE => self.translate_start(browser, None, t.x, t.y),
             ZAP => {
                 if let Some(tab) = tab {
                     self.handle(Command::Zap { tab });
@@ -5821,6 +5829,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::OpenSettings => self.open_settings(),
+            Command::TranslateClear => self.translation_clear(),
+            // Thẻ được kiểm tra ở handle_from; tin worker chỉ đến client dịch riêng.
+            Command::TranslateConsent { .. } | Command::TranslateChunk { .. } |
+            Command::TranslateWorkerReady { .. } | Command::TranslateResult { .. } | Command::TranslateError { .. } => {},
             Command::Ai { op, data } => self.ai_command(op, data),
             Command::Desk { on } => {
                 if on != self.desk {
@@ -6825,6 +6837,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
             prompts: serde_json::Value::Array({
                 let mut v = crate::guard::cards();
                 v.extend(prompts);
+                if let Some(card) = self.translation_consent_card(&front) { v.push(card); }
                 if let Some((url, user, _, update)) = &self.pending_login {
                     v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }

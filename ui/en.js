@@ -680,6 +680,9 @@ window.deskwayEnglish = {
   "Như Arc: tab đóng lại nhưng tìm lại được ở thanh lệnh ({count} tab đã lưu trữ)": "Like Arc: tabs close but can be found in the command bar ({count} archived)",
   "{tabs} tab: {awake} đang mở, trong đó {cold} đã nén; {sleeping} đang ngủ": "{tabs} tabs: {awake} awake, {cold} compressed; {sleeping} sleeping",
   "Đã chặn {count} yêu cầu từ lúc mở. {allowed}": "Blocked {count} requests since launch. {allowed}",
+  "Mô hình dịch trên máy": "On-device translation models",
+  "Xoá mô hình đã tải. Lần dịch sau sẽ hỏi tải lại.": "Delete downloaded models. The next translation will ask to download them again.",
+  "Xoá mô hình dịch": "Delete translation models",
   "{n} phần tử": "{n} elements",
   "{name} · mở bảng điều khiển": "{name} · open popup",
   "Đầy đủ": "Full",
@@ -731,7 +734,9 @@ window.deskwayEnglish = {
   "Đổi…": "Change…",
   "Hỏi chỗ lưu mỗi lần tải": "Ask where to save each download",
   "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",
-  "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder."
+  "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder.",
+  "Tải mô hình": "Download model",
+  "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space."
 };
 
 // Trang lỗi dùng riêng phần này.
