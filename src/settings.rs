@@ -128,6 +128,9 @@ pub struct Settings {
 pub struct WebPanel {
     pub name: String,
     pub url: String,
+    /// Nhớ ghim bảng; chỉ Calm Workspace dùng.
+    #[serde(default)]
+    pub pinned: bool,
 }
 
 impl Default for Settings {
@@ -151,9 +154,9 @@ impl Default for Settings {
             site_permissions: Default::default(),
             once_permissions: vec![],
             panels: vec![
-                WebPanel { name: "Zalo".into(), url: "https://chat.zalo.me/".into() },
-                WebPanel { name: "Messenger".into(), url: "https://www.messenger.com/".into() },
-                WebPanel { name: "Telegram".into(), url: "https://web.telegram.org/a/".into() },
+                WebPanel { name: "Zalo".into(), url: "https://chat.zalo.me/".into(), pinned: false },
+                WebPanel { name: "Messenger".into(), url: "https://www.messenger.com/".into(), pinned: false },
+                WebPanel { name: "Telegram".into(), url: "https://web.telegram.org/a/".into(), pinned: false },
             ],
             archive_hours: 0,
             window: None,

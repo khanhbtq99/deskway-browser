@@ -388,6 +388,42 @@ fn pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool, ratio: f32) -> Ve
     }
 }
 
+/// Đầu bảng web Calm: chiều cao bằng CSS, bề rộng tính theo vùng trang thực tế.
+const PANEL_HEADER_H: i32 = 36;
+fn is_panel_header(name: &str) -> bool { name.starts_with("dw-panel-") }
+
+/// Khung bảng tính từ góc vùng nội dung; reserve là phần ngang cần chừa cho trang.
+fn panel_geometry(w: i32, h: i32, window_w: i32, top: i32, right: bool, pinned: bool, n: usize, mode: u8) -> Option<(Rect, i32)> {
+    let width = 420.min(window_w / 2).min(w - CARD_GAP * 2);
+    let height = h - top - CARD_GAP;
+    if width < 120 || height < PANEL_HEADER_H + 40 {
+        return None;
+    }
+    let cols = match (n, mode) {
+        (0 | 1, _) | (_, 1) => 1,
+        (n, 2) if n >= 3 => 2,
+        (n, _) => n as i32,
+    };
+    // Không ép ghim khi thiếu chỗ cho bảng và ô trang; vẫn nhớ lựa chọn khi cửa sổ rộng lại.
+    let reserve = if pinned && width >= 240 && w - width - CARD_GAP >= (cols * (MIN_PANE + CARD_GAP)).max(480) {
+        width + CARD_GAP
+    } else { 0 };
+    let x = if right { CARD_GAP } else { w - width - CARD_GAP };
+    Some((Rect { x, y: top, width, height }, reserve))
+}
+
+fn reserved_pane_rects(n: usize, mode: u8, w: i32, h: i32, right: bool, ratio: f32, reserve: i32) -> Vec<Rect> {
+    let mut rects = pane_rects(n, mode, w - reserve, h, right, ratio);
+    if right && reserve > 0 {
+        for r in &mut rects { r.x += reserve; }
+    }
+    rects
+}
+
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
 /// Trang hẹp hơn cỡ này (px) thì nhiều trang web bắt đầu cắt menu, đẩy chữ ra ngoài: thanh bên tạm thu lại.
 const NARROW_PANE: i32 = 600;
 /// Kéo vách giữa hai trang: không trang nào nhỏ hơn cỡ này.
@@ -1137,6 +1173,11 @@ impl Shell {
             if let Some((_, c)) = self.panels.get(&i) {
                 c.set_visible(0);
             }
+            if self.settings.look == "calm" {
+                self.layout_panel();
+                let v = self.visible_tabs();
+                self.place_panes(&v);
+            }
         }
         self.mru_cycle = None;
         self.swap_ctx(win);
@@ -1165,6 +1206,14 @@ impl Shell {
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
         if let Some(w) = self.win_of_sidebar(browser) {
+            // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
+            if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
+                return;
+            }
+            if w != self.cur_win && matches!(&cmd, Command::PopClose { name } | Command::Pop { name, .. } if is_panel_header(name)) {
+                self.with_win(w, |sh| sh.handle(cmd));
+                return;
+            }
             self.focus_window(w);
         }
         self.handle(cmd);
@@ -1230,6 +1279,14 @@ impl Shell {
         }
         if self.peek_view.is_some() {
             self.close_peek();
+        }
+        if self.settings.look == "calm" && self.cur_win == 0 {
+            if let Some(i) = self.panel_open.take() {
+                if let Some((_, c)) = self.panels.get(&i) { c.set_visible(0); }
+                self.layout_panel();
+                let v = self.visible_tabs();
+                self.place_panes(&v);
+            }
         }
         crate::handlers::EXTRA_WINDOWS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.swap_ctx(win);
@@ -1985,7 +2042,7 @@ impl Shell {
             downloads: serde_json::Value::Null,
             prompts: serde_json::Value::Null,
             peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
-            panel: self.panel_open,
+            panel: if self.settings.look == "calm" && self.cur_win != 0 { None } else { self.panel_open },
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
             split_fold: self.split_fold,
@@ -2129,10 +2186,11 @@ impl Shell {
     fn place_panes(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         let b = ct.bounds();
+        if self.settings.look == "calm" { self.layout_panel(); }
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             return;
         }
-        let rects = pane_rects(visible.len(), self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
+        let rects = self.page_rects(visible, b.width, b.height);
         for (t, r) in visible.iter().zip(rects.iter()) {
             if let Some(view) = self.live.get(t) {
                 let v = View::from(view);
@@ -2161,7 +2219,7 @@ impl Shell {
     /// Vách giữa hai trang: một cửa sổ con mảnh của thanh bên nằm đúng khe giữa, kéo để đổi tỉ lệ.
     fn place_div(&self, visible: &[TabId]) {
         let (Some(p), Some(w), Some(ct)) = (self.pops.iter().find(|p| p.name == "dw-div"), &self.window, &self.content) else { return };
-        let hide = !p.shown || visible.len() != 2 || self.desk || self.peek || self.center_bar || self.peek_view.is_some() || self.panel_open.is_some() || w.is_fullscreen() != 0;
+        let hide = !p.shown || visible.len() != 2 || self.desk || self.peek || self.center_bar || self.peek_view.is_some() || (self.panel_open.is_some() && self.panel_reserve() == 0) || w.is_fullscreen() != 0;
         if hide {
             if p.ctrl.is_visible() != 0 {
                 p.ctrl.set_visible(0);
@@ -2170,7 +2228,7 @@ impl Shell {
         }
         let v = View::from(ct);
         let (b, o) = (v.bounds(), Self::view_origin_in_window(w, &v));
-        let r = pane_rects(2, self.split_mode, b.width, b.height, self.settings.sidebar_right, self.ratio_of(visible));
+        let r = self.page_rects(visible, b.width, b.height);
         let at = if self.split_mode == 1 {
             Rect { x: o.x + r[0].x, y: o.y + r[0].y + r[0].height, width: r[0].width, height: CARD_GAP }
         } else {
@@ -2288,6 +2346,14 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     want.push((6, ring, Rect { x: x0, y: y0 + radius, width: 1, height: len_y }));
                     want.push((7, ring, Rect { x: o.x + b.width - 1, y: y0 + radius, width: 1, height: len_y }));
                 }
+            }
+        }
+        if let Some((mut panel, _)) = self.calm_panel_geometry() {
+            if let Some(ct) = &self.content {
+                let o = Self::view_origin_in_window(&w, &View::from(ct));
+                panel.x += o.x;
+                panel.y += o.y;
+                want.retain(|(_, _, r)| !overlaps(r, &panel));
             }
         }
         // Bỏ lớp nổi khác màu nền hay khác bán kính (đổi sáng tối, đổi theme) để tạo lại với ảnh đúng.
@@ -3029,7 +3095,13 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let p = cursor_dip()?;
         let w = self.window.clone()?;
         let ct = self.content.clone()?;
-        let cb = View::from(&ct).bounds_in_screen();
+        let mut cb = View::from(&ct).bounds_in_screen();
+        if let Some((panel, reserve)) = self.calm_panel_geometry() {
+            if p.x >= cb.x + panel.x && p.x < cb.x + panel.x + panel.width
+                && p.y >= cb.y + panel.y && p.y < cb.y + panel.y + panel.height { return None; }
+            if self.settings.sidebar_right { cb.x += reserve; }
+            cb.width -= reserve;
+        }
         if p.x < cb.x || p.y < cb.y || p.x >= cb.x + cb.width || p.y >= cb.y + cb.height || cb.width < 80 || cb.height < 80 {
             return None;
         }
@@ -4007,7 +4079,54 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     // ---------------- Bảng web (Opera sidebar messengers) ----------------
 
+    fn calm_panel_geometry(&self) -> Option<(Rect, i32)> {
+        if self.settings.look != "calm" || self.cur_win != 0 || self.temp_ctx {
+            return None;
+        }
+        let (Some(i), Some(w), Some(ct)) = (self.panel_open, &self.window, &self.content) else { return None };
+        if w.is_fullscreen() != 0 || !self.panels.contains_key(&i) { return None; }
+        let p = self.settings.panels.get(i)?;
+        let b = ct.bounds();
+        panel_geometry(b.width, b.height, w.size().width, top_inset().max(CARD_GAP), self.settings.sidebar_right, p.pinned, self.visible_tabs().len(), self.split_mode)
+    }
+
+    fn panel_reserve(&self) -> i32 {
+        self.calm_panel_geometry().map(|(_, reserve)| reserve).unwrap_or(0)
+    }
+
+    fn page_rects(&self, visible: &[TabId], width: i32, height: i32) -> Vec<Rect> {
+        reserved_pane_rects(visible.len(), self.split_mode, width, height, self.settings.sidebar_right, self.ratio_of(visible), self.panel_reserve())
+    }
+
+    fn hide_panel_header(&self) {
+        for p in self.pops.iter().filter(|p| is_panel_header(&p.name)) {
+            if p.ctrl.is_visible() != 0 { p.ctrl.set_visible(0); }
+        }
+    }
+
+    /// Chỉ gọi từ lệnh UI, không từ callback xếp bố cục.
+    fn close_calm_panel(&mut self) {
+        if let Some(i) = self.panel_open.take() {
+            if let Some((view, ctrl)) = self.panels.remove(&i) {
+                ctrl.set_visible(0);
+                if let Some(h) = view.browser().and_then(|b| b.host()) { h.close_browser(1); }
+                ctrl.destroy();
+            }
+        }
+        self.hide_panel_header();
+        let v = self.visible_tabs();
+        self.place_panes(&v);
+        self.schedule_push();
+    }
+
     fn toggle_panel(&mut self, index: usize) {
+        let calm = self.settings.look == "calm";
+        if calm && index >= self.settings.panels.len() { return; }
+        if calm && self.panel_open.is_some() {
+            let same = self.panel_open == Some(index);
+            self.close_calm_panel();
+            if same { self.focus_back(false); return; }
+        }
         if self.panel_open == Some(index) {
             if let Some((_, c)) = self.panels.get(&index) {
                 c.set_visible(0);
@@ -4035,13 +4154,52 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         }
         self.panel_open = Some(index);
         self.layout_panel();
+        if calm {
+            let v = self.visible_tabs();
+            self.place_panes(&v);
+            if let Some((view, _)) = self.panels.get(&index) { view.request_focus(); }
+        }
         self.schedule_push();
     }
 
     fn layout_panel(&self) {
-        if self.temp_ctx {
+        if self.temp_ctx || self.cur_win != 0 {
             return;
         }
+        if self.settings.look == "calm" {
+            let geometry = if self.desk || self.center_bar { None } else { self.calm_panel_geometry() };
+            let Some((mut rect, _)) = geometry else {
+                self.hide_panel_header();
+                if let Some((_, c)) = self.panel_open.and_then(|i| self.panels.get(&i)) {
+                    if c.is_visible() != 0 { c.set_visible(0); }
+                }
+                return;
+            };
+            let (Some(w), Some(ct), Some((_, ctrl))) = (&self.window, &self.content, self.panel_open.and_then(|i| self.panels.get(&i))) else { return };
+            let o = Self::view_origin_in_window(w, &View::from(ct));
+            rect.x += o.x;
+            rect.y += o.y;
+            if let Some(p) = self.pops.iter().rev().find(|p| is_panel_header(&p.name) && p.shown) {
+                for old in self.pops.iter().filter(|x| is_panel_header(&x.name) && x.name != p.name) {
+                    if old.ctrl.is_visible() != 0 { old.ctrl.set_visible(0); }
+                }
+                let header = Rect { height: PANEL_HEADER_H, ..rect.clone() };
+                let old = p.ctrl.bounds();
+                if (old.x, old.y, old.width, old.height) != (header.x, header.y, header.width, header.height) {
+                    p.ctrl.set_bounds(Some(&header));
+                }
+                if p.ctrl.is_visible() == 0 { p.ctrl.set_visible(1); }
+                rect.y += PANEL_HEADER_H;
+                rect.height -= PANEL_HEADER_H;
+            } else { self.hide_panel_header(); }
+            let old = ctrl.bounds();
+            if (old.x, old.y, old.width, old.height) != (rect.x, rect.y, rect.width, rect.height) {
+                ctrl.set_bounds(Some(&rect));
+            }
+            if ctrl.is_visible() == 0 { ctrl.set_visible(1); }
+            return;
+        }
+        self.hide_panel_header();
         let (Some(i), Some(w)) = (self.panel_open, &self.window) else { return };
         let Some((v, ctrl)) = self.panels.get(&i) else { return };
         let b = w.bounds();
@@ -4062,6 +4220,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             ctrl.destroy();
         }
         self.panel_open = None;
+        if self.settings.look == "calm" {
+            self.hide_panel_header();
+            let v = self.visible_tabs();
+            self.place_panes(&v);
+        }
     }
 
     // ---------------- Tìm trong trang ----------------
@@ -4594,7 +4757,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let Some(ct) = self.content.clone() else { return };
                 if let [a, b] = v[..] {
                     let c = View::from(&ct).bounds_in_screen();
-                    let all = pane_rects(1, 0, c.width, c.height, self.settings.sidebar_right, 0.5)[0].clone();
+                    let all = reserved_pane_rects(1, 0, c.width, c.height, self.settings.sidebar_right, 0.5, self.panel_reserve())[0].clone();
                     // Con trỏ ở giữa vách.
                     let (at, len) = if self.split_mode == 1 { (y - c.y - all.y, all.height) } else { (x - c.x - all.x, all.width) };
                     let free = (len - CARD_GAP).max(1);
@@ -4966,6 +5129,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if let Some((oc, _, _)) = self.drag_preview.take() {
                         oc.destroy();
                     }
+                    self.layout_panel();
                     self.regrid();
                 }
                 if before.keys != self.settings.keys {
@@ -5162,6 +5326,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         }
                     }
                     self.layout_sidebar();
+                    if self.settings.look == "calm" { let v = self.visible_tabs(); self.place_panes(&v); }
                     if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                         eprintln!("[deskway-desk] {on}");
                     }
@@ -5184,6 +5349,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 } else if name == "dw-div" {
                     let v = self.visible_tabs();
                     self.place_div(&v);
+                } else if is_panel_header(&name) {
+                    self.layout_panel();
                 } else if !show {
                     self.pops[i].ctrl.set_visible(0);
                 } else {
@@ -5201,7 +5368,13 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let v = self.visible_tabs();
                     self.place_corners(&v);
                 }
-                if show && focus {
+                if is_panel_header(&name) {
+                    if show && !was_shown && self.cur_win == 0 && !self.temp_ctx && self.settings.look == "calm" {
+                        if let Some((view, ctrl)) = self.panel_open.and_then(|i| self.panels.get(&i)) {
+                            if ctrl.is_visible() != 0 { view.request_focus(); }
+                        }
+                    }
+                } else if show && focus {
                     self.pops[i].view.request_focus();
                 } else if show && !was_shown {
                     // Hiện một lớp nổi có thể giành bàn phím: trả về chỗ người dùng đang gõ.
@@ -5246,6 +5419,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     p.ctrl.destroy();
                     if name == "dw-top" {
                         self.apply_top_inset();
+                    } else if is_panel_header(&name) && self.settings.look == "calm" {
+                        self.layout_panel();
                     }
                 }
             }
@@ -5656,10 +5831,38 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.toggle_panel(index)
                 }
             }
+            Command::PanelPin { index, on } => {
+                if self.cur_win == 0 && self.settings.look == "calm" && self.panel_open == Some(index) {
+                    if let Some(p) = self.settings.panels.get_mut(index) {
+                        p.pinned = on;
+                        crate::set_settings_global(self.settings.clone());
+                        self.settings.save(&profile());
+                        let v = self.visible_tabs();
+                        self.place_panes(&v);
+                        self.schedule_push();
+                    }
+                }
+            }
+            Command::PanelClose { index } => {
+                if self.cur_win == 0 && self.settings.look == "calm" && self.panel_open == Some(index) {
+                    self.close_calm_panel();
+                    self.focus_back(false);
+                }
+            }
+            Command::PanelToTab { index } => {
+                if self.cur_win == 0 && self.settings.look == "calm" && self.panel_open == Some(index) {
+                    let url = self.panels.get(&index).and_then(|(v, _)| v.browser()).and_then(|b| b.main_frame()).map(|f| crate::tasks::s(&f.url()));
+                    if let Some(url) = url.filter(|u| url::Url::parse(u).is_ok_and(|x| matches!(x.scheme(), "http" | "https") && x.host_str().is_some())) {
+                        self.close_calm_panel();
+                        self.session.open_tab(&url, None, true);
+                        self.show_active();
+                    }
+                }
+            }
             Command::PanelAdd { name, url } => {
                 let url = to_url(&url, &self.settings);
                 if !url.is_empty() {
-                    self.settings.panels.push(crate::settings::WebPanel { name: name.chars().take(30).collect(), url });
+                    self.settings.panels.push(crate::settings::WebPanel { name: name.chars().take(30).collect(), url, pinned: false });
                     self.settings.save(&profile());
                 }
                 self.schedule_push();
@@ -5803,9 +6006,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 // Cửa sổ con mới (đang ẩn) giành bàn phím: phím tắt và chữ gõ sẽ mất. Trả lại ngay và thêm
                 // hai lần nữa, vì Chromium có thể đưa bàn phím cho nó lần nữa khi tải xong.
                 let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false);
-                sh.focus_back(to_sidebar);
-                for ms in [250, 900] {
-                    post_ui_delayed(ms, move || defer(move |sh| sh.with_win(win, |sh| sh.focus_back(to_sidebar))));
+                if is_panel_header(&name) {
+                    if !sh.temp_ctx {
+                        if let Some((view, _)) = sh.panel_open.and_then(|i| sh.panels.get(&i)) { view.request_focus(); }
+                        else { sh.focus_back(to_sidebar); }
+                    }
+                } else {
+                    sh.focus_back(to_sidebar);
+                    for ms in [250, 900] {
+                        post_ui_delayed(ms, move || defer(move |sh| sh.with_win(win, |sh| sh.focus_back(to_sidebar))));
+                    }
                 }
                 sh.ui_call(&format!("__dw.popReady && __dw.popReady({})", serde_json::to_string(&name).unwrap_or_default()));
             });
@@ -5826,6 +6036,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     fn layout_sidebar(&self) {
         self.layout_top();
+        if self.settings.look == "calm" { self.layout_panel(); }
         self.ai_layout();
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };
         let size = w.size();
@@ -6066,7 +6277,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
                 v
             }),
             peek: self.peek_view.as_ref().map(|(_, _, u)| u.clone()),
-            panel: self.panel_open,
+            panel: if self.settings.look == "calm" && self.cur_win != 0 { None } else { self.panel_open },
             split: (!self.split.is_empty()).then(|| self.split.clone()),
             split_mode: self.split_mode,
             split_fold: self.split_fold,
@@ -6200,6 +6411,61 @@ mod corner_tests {
 #[cfg(test)]
 mod pane_tests {
     use super::*;
+
+    #[test]
+    fn pinned_panel_keeps_pages_and_divider_apart_on_either_side() {
+        for right in [false, true] {
+            for (n, mode) in [(1, 0), (2, 0), (2, 1), (3, 2), (4, 2), (4, 0)] {
+                for ratio in [0.05, 0.5, 0.95] {
+                    let (panel, reserve) = panel_geometry(1600, 800, 1864, 8, right, true, n, mode).unwrap();
+                    assert_eq!(reserve, 420 + CARD_GAP);
+                    let pages = reserved_pane_rects(n, mode, 1600, 800, right, ratio, reserve);
+                    assert_eq!(pages.len(), n);
+                    for page in &pages {
+                        assert!(!overlaps(page, &panel));
+                        assert!(page.width >= MIN_PANE && page.height > 0);
+                        assert!(page.x >= 0 && page.x + page.width <= 1600);
+                        let gap = if right { page.x - (panel.x + panel.width) } else { panel.x - (page.x + page.width) };
+                        assert!(gap >= CARD_GAP);
+                    }
+                    if n == 2 && mode == 0 { assert_eq!(pages[1].x - (pages[0].x + pages[0].width), CARD_GAP); }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn narrow_panel_floats_and_top_bar_is_clear() {
+        for right in [false, true] {
+            for (width, n, mode) in [(420, 1, 0), (780, 2, 0), (1200, 4, 0)] {
+                let (panel, reserve) = panel_geometry(width, 700, width + 264, TOP_BAR_H, right, true, n, mode).unwrap();
+                assert_eq!(reserve, 0);
+                assert_eq!(panel.y, TOP_BAR_H);
+                assert!(panel.height > PANEL_HEADER_H && panel.x >= 0 && panel.x + panel.width <= width);
+                let a = pane_rects(n, mode, width, 700, right, 0.5);
+                let b = reserved_pane_rects(n, mode, width, 700, right, 0.5, reserve);
+                assert_eq!(a.iter().map(|r| (r.x,r.y,r.width,r.height)).collect::<Vec<_>>(), b.iter().map(|r| (r.x,r.y,r.width,r.height)).collect::<Vec<_>>());
+            }
+            assert_eq!(panel_geometry(1600, 800, 1864, TOP_BAR_H, right, false, 2, 0).unwrap().1, 0);
+            assert!(panel_geometry(100, 700, 500, TOP_BAR_H, right, true, 1, 0).is_none());
+            assert!(panel_geometry(1600, 80, 1864, TOP_BAR_H, right, true, 1, 0).is_none());
+        }
+    }
+
+    #[test]
+    fn panel_pin_backward_compatible_and_commands_parse() {
+        let mut p: crate::settings::WebPanel = serde_json::from_str(r#"{"name":"Example","url":"https://example.test/"}"#).unwrap();
+        assert!(!p.pinned);
+        p.pinned = true;
+        let mut settings = crate::settings::Settings::default();
+        assert!(settings.panels.iter().all(|p| !p.pinned));
+        settings.panels.push(p);
+        let back: crate::settings::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(back.panels.last().unwrap().pinned);
+        assert_eq!(crate::protocol::parse(r#"{"cmd":"panel_pin","index":0,"on":true}"#), Some(Command::PanelPin { index: 0, on: true }));
+        assert_eq!(crate::protocol::parse(r#"{"cmd":"panel_to_tab","index":1}"#), Some(Command::PanelToTab { index: 1 }));
+        assert_eq!(crate::protocol::parse(r#"{"cmd":"panel_close","index":2}"#), Some(Command::PanelClose { index: 2 }));
+    }
 
     #[test]
     fn panes_fill_card_area() {

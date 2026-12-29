@@ -646,6 +646,7 @@ function render() {
   if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
   applyBarPlace();
   splitDivSync();
+  panelHeaderSync();
   const cb2 = $('.foot [data-act="compact"]');
   if (cb2) cb2.title = S.splitFold ? T("Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)") : T("Thu gọn thanh bên (Ctrl+Shift+S)");
   for (const k in POPS) popSync(POPS[k]);
