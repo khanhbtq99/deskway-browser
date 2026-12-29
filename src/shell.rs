@@ -1418,6 +1418,21 @@ impl Shell {
 
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
+        // Hộp chọn thư mục thuộc đúng trang Cài đặt gửi lệnh, kể cả ở cửa sổ khác/đang chia màn hình.
+        if matches!(&cmd, Command::DownloadChooseDirectory) {
+            // Ra khỏi callback cầu nối JS trước khi mở hộp native. Chỉ dùng đúng browser
+            // gửi lệnh, không mượn browser nội dung/side bar của cửa sổ đang active.
+            post_ui(move || defer(move |sh| {
+                let is_settings = sh.tab_of(browser).and_then(|t| sh.session.tabs.get(&t))
+                    .is_some_and(|t| t.url.starts_with(SETTINGS_URL));
+                if is_settings {
+                    if let Some(host) = sh.browser_by_id(browser).and_then(|b| b.host()) {
+                        handlers::pick_download_directory(&host, &sh.settings);
+                    }
+                }
+            }));
+            return;
+        }
         if let Some(w) = self.win_of_sidebar(browser) {
             // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
             if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
@@ -1911,7 +1926,7 @@ impl Shell {
             self.downloads.truncate(30);
         }
         self.schedule_push();
-        let msg = trf("Đã lưu ảnh vào Tải xuống: {name}", &[("name", &name)]);
+        let msg = trf("Đã lưu ảnh: {name}", &[("name", &name)]);
         self.toast(&msg);
     }
 
@@ -1971,11 +1986,7 @@ impl Shell {
         if name.is_empty() {
             name = tr("trang").to_string();
         }
-        let dir = dirs::download_dir().unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Downloads"));
-        if std::fs::create_dir_all(&dir).is_err() {
-            self.toast(tr("Không chụp được trang này"));
-            return;
-        }
+        let Some(dir) = handlers::download_directory(&self.settings) else { return };
         let file_name = trf("Ảnh chụp {name} {stamp}.png", &[("name", &name), ("stamp", &local_stamp())]);
         let pending = &self.shot_pending;
         let path = unique_screenshot_path(&dir, &file_name, |p| p.exists() || pending.contains_key(p));
@@ -4178,6 +4189,15 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
     }
 
+    /// Chỉ gọi sau khi người dùng chọn thư mục native hoặc nhấn về mặc định.
+    pub fn set_download_directory(&mut self, path: Option<PathBuf>) {
+        handlers::remember_download_directory(path.as_deref());
+        self.settings.download_dir = path;
+        crate::set_settings_global(self.settings.clone());
+        self.settings.save(&profile());
+        self.schedule_push();
+    }
+
     pub fn on_download(&mut self, mut d: Download, cb: Option<DownloadItemCallback>) {
         crate::guard::mark(&mut d);
         if let Some(cb) = cb {
@@ -4187,8 +4207,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         if done {
             self.download_cbs.remove(&d.id);
         }
-        // File đã chọn "Bỏ" khi chưa có tên: không để lại một dòng trống trong danh sách.
-        if d.state == "canceled" && d.name.is_empty() && d.path.is_empty() {
+        // Huỷ hộp Save As hoặc chọn "Bỏ" khi chưa có đường dẫn thật: không để lại dòng treo.
+        if d.state == "canceled" && d.path.is_empty() {
             self.downloads.retain(|x| x.id != d.id);
             return self.schedule_push();
         }
@@ -6290,13 +6310,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.ui_call(&format!("__dw.passwords({sum},{msg})"));
             }
             Command::Permission { id, allow, remember } => self.answer_prompt(id, allow, remember),
+            // Hộp chọn được định tuyến theo browser trong handle_from.
+            Command::DownloadChooseDirectory => {},
+            Command::DownloadResetDirectory => self.set_download_directory(None),
             Command::DownloadOpen { id } => {
-                if let Some(d) = self.downloads.iter().find(|d| d.id == id) {
+                if let Some(d) = self.downloads.iter().find(|d| d.id == id && d.state == "done" && !d.path.is_empty()) {
                     Self::reveal(&d.path, false);
                 }
             }
             Command::DownloadShow { id } => {
-                if let Some(d) = self.downloads.iter().find(|d| d.id == id) {
+                if let Some(d) = self.downloads.iter().find(|d| d.id == id && d.state == "done" && !d.path.is_empty()) {
                     Self::reveal(&d.path, true);
                 }
             }

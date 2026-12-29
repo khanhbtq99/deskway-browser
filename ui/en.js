@@ -724,7 +724,14 @@ window.deskwayEnglish = {
   "Mở thành tab": "Open as tab",
   "Đóng bảng": "Close panel",
   "Điều khiển nút chia màn hình": "Control split-view buttons",
-  "F6, Shift+F6 và Ctrl+F6 đều đã dùng": "F6, Shift+F6 and Ctrl+F6 are all assigned"
+  "F6, Shift+F6 và Ctrl+F6 đều đã dùng": "F6, Shift+F6 and Ctrl+F6 are all assigned",
+  "Tải xuống của hệ thống": "System Downloads",
+  "Thư mục lưu mặc định": "Default download folder",
+  "Thư mục này hiện không dùng được.": "This folder is currently unavailable.",
+  "Đổi…": "Change…",
+  "Hỏi chỗ lưu mỗi lần tải": "Ask where to save each download",
+  "Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó.": "When off, files are saved to the folder above. Screenshots are always saved there.",
+  "Mở Deskway để chọn thư mục.": "Open Deskway to choose a folder."
 };
 
 // Trang lỗi dùng riêng phần này.

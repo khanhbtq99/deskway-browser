@@ -277,3 +277,7 @@ body:not(.lib) > main { container-type: inline-size; }
   .keys > .row-k:nth-child(2) { border-top: 1px solid var(--line); }
   .keys .kc { flex-wrap: wrap; }
 }
+
+/* M6: nút đổi và về mặc định cạnh đường dẫn; xuống hàng khi cửa sổ hẹp ở cả hai theme. */
+.download-dir-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
+.download-dir-actions .btn:disabled { opacity: .45; cursor: not-allowed; }

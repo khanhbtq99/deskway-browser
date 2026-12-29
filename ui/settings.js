@@ -36,7 +36,7 @@ const SECTIONS = [
   ["adblock", T("Riêng tư"), '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/>', adblock],
   ["safety", T("An toàn"), '<path d="M12 4 3 19.5h18z"/><path d="M12 10v4.5M12 17v.01"/>', safetySection],
   ["passwords", T("Mật khẩu"), '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', passwords],
-  ["downloads", T("Tải xuống"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', () => sectionBody("", card([SAFE_DL_ROW()]))],
+  ["downloads", T("Tải xuống"), '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', downloadsSection],
   ["keys", T("Phím tắt"), '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>', keys],
   ["panels", T("Bảng web bên cạnh"), '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/>', panels],
   ["extensions", T("Tiện ích mở rộng"), '<path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/>', extensions],
@@ -115,6 +115,17 @@ function rows() {
   };
 }
 const card = (list) => `<div class="card">${list.join("")}</div>`;
+
+function downloadsSection() {
+  const st = S.settings;
+  const folder = st.download_dir || S.systemDownloadDir || T("Tải xuống của hệ thống");
+  const folderHelp = esc(folder) + (st.download_dir && S.downloadDirUnavailable ? `<br><span role="status">${T("Thư mục này hiện không dùng được.")}</span>` : "");
+  return sectionBody("", card([
+    row(T("Thư mục lưu mặc định"), folderHelp, `<div class="download-dir-actions"><button class="btn" data-open="download_choose_directory">${T("Đổi…")}</button><button class="btn quiet" data-open="download_reset_directory"${st.download_dir ? "" : " disabled"}>${T("Về mặc định")}</button></div>`),
+    row(T("Hỏi chỗ lưu mỗi lần tải"), T("Nếu tắt, file tải xuống tự lưu vào thư mục trên. Ảnh chụp luôn lưu ở đó."), sw("download_ask")),
+    SAFE_DL_ROW(),
+  ]));
+}
 
 function memory(r) {
   const s = S.stats || { tabs: 0, awake: 0, cold: 0 };
@@ -544,6 +555,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 
 function demo(cmd) {
   if (cmd.cmd === "settings") { Object.assign(S.settings, cmd.patch); return render(); }
+  if (cmd.cmd === "download_choose_directory") return toast(T("Mở Deskway để chọn thư mục."));
+  if (cmd.cmd === "download_reset_directory") { S.settings.download_dir = null; S.downloadDirUnavailable = false; return render(); }
   if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
   if (cmd.cmd === "import_scan") return __dw.importers([{ id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
   if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 2, tabs: 23, islands: 3, bookmarks: 214, history: 2980 }, notes: [], report: [{ what: T("Dấu trang"), ok: true, detail: T("{n} dấu trang", { n: 214 }) }, { what: T("Lịch sử"), ok: true, detail: T("{n} trang hay vào", { n: 2980 }) }, { what: T("Tab đang mở"), ok: true, detail: T("{tabs} tab, {islands} đảo tab, {windows} cửa sổ", { tabs: 23, islands: 3, windows: 2 }) }, { what: T("Mật khẩu"), ok: false, detail: T("Không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu") }, { what: T("Cookie và phiên đăng nhập"), ok: false, detail: T("Được mã hoá theo máy, cần đăng nhập lại các trang") }], extensions: [{ name: "uBlock Origin Lite", store_url: "x" }] }), 300);
