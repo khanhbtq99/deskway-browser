@@ -700,7 +700,11 @@ window.deskwayEnglish = {
   "Xoá cookie của {host}? Bạn có thể bị đăng xuất khỏi trang này.": "Clear cookies for {host}? You may be signed out of this site.",
   "Bỏ bảng web này?": "Remove this web panel?",
   "Đóng cả đảo gồm {count} tab?": "Close the entire group of {count} tabs?",
-  "Tới khi không còn tab nào mở trang này": "Until no tab has this site open"
+  "Tới khi không còn tab nào mở trang này": "Until no tab has this site open",
+  "Ghim bảng": "Pin panel",
+  "Bỏ ghim bảng": "Unpin panel",
+  "Mở thành tab": "Open as tab",
+  "Đóng bảng": "Close panel"
 };
 
 // Trang lỗi dùng riêng phần này.

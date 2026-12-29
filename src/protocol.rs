@@ -198,6 +198,9 @@ pub enum Command {
     FindStop,
     /// Bật/tắt bảng web bên phải (Zalo, Messenger...).
     Panel { index: usize },
+    PanelPin { index: usize, on: bool },
+    PanelToTab { index: usize },
+    PanelClose { index: usize },
     PanelAdd { name: String, url: String },
     PanelRemove { index: usize },
     /// Mở lại tab đã lưu trữ.
