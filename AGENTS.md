@@ -8,6 +8,7 @@ Deskway là trình duyệt cho Windows viết bằng Rust trên nhân Chromium (
 - `node --check ui/<file>.js` cho mọi file JS đã sửa.
 - `cd tools/update-sim && cargo test --locked`: chỉ khi việc được giao có đụng bộ cập nhật.
 - Chạy thật trên Windows do CI làm (`.github/workflows/build-windows.yml`, các bài `ci/win-*.ps1`). Bạn không chạy được, nên nói rõ trong PR là chưa thử trên Windows.
+- PR chỉ chạy phần nhanh (thử Rust, dựng bản, chạy trên Linux). Dấu xanh trên PR **chưa** có nghĩa là đã qua bài thử Windows: bài thử Windows đầy đủ do Claude chạy khi gộp vào `fix-update`.
 
 ## Bản đồ mã
 - `src/lib.rs`: khởi động, công cụ dòng lệnh (`--update-sign`...). `src/main.rs`: bản chạy thẳng không sandbox.

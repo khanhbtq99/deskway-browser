@@ -2,6 +2,7 @@
 
 Danh sách việc. Mỗi việc ghi: ai làm (Claude, Codex, trống), nhánh, file được sửa, và thế nào là xong.
 Mọi PR vào `fix-update`. Bản phát hành được dựng theo đợt, sau khi cả đợt qua các bài thử trên Windows.
+PR chỉ chạy phần nhanh (thử Rust, dựng bản, Linux); dấu xanh trên PR chưa có nghĩa là đã qua bài thử Windows. Bài thử Windows đầy đủ chạy khi Claude gộp.
 
 Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử không cần Windows. Claude giữ việc cần chạy trên Windows,
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.

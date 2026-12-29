@@ -2,6 +2,11 @@
 # Nhóm chặn phát hành: update115, update140, ui, reopen. Các nhóm khác chỉ để xem, hỏng không chặn.
 param([Parameter(Mandatory)][string]$Group, [string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Stop"
+# Lượt dò lỗi (DESKWAY_SOFT_FAIL=1, chỉ khi bấm chạy tay và chọn "soft"): nhóm hỏng ghi vào bản tóm tắt, không làm lượt hỏng.
+$soft = $env:DESKWAY_SOFT_FAIL -eq "1"
+$global:LASTEXITCODE = 0
+$code = 0
+try {
 switch ($Group) {
   "update115" { ./ci/win-update.ps1 -OldTag v0.2.115 -OldSha B121BB25D211923C2BA055C6029846BF3A4AA77191209A75D5828C4BE8579CDA -OldZipSha 3070804FD8FDC47A08BA6156D9EB4425113106550FEE366F254E8EC3D1692A58 }
   "update140" { ./ci/win-update.ps1 -OldOnly -OldTag v0.2.140 -OldSha 3CAD300B16467C1483E1DB297F92231D4559F1BA0D2EF2EAC38A37FB663CDB67 -OldZipSha A1B9A083D62F00933D9B85F6FB14F1FBDE8C4BAEAD0FBC0C0BFFFB821C4AE4F4 }
@@ -23,4 +28,13 @@ switch ($Group) {
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
   default     { throw "Không có nhóm bài thử $Group" }
 }
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+$code = $LASTEXITCODE
+} catch { Write-Host "Nhóm $Group dừng vì lỗi: $_"; $code = 1 }
+if ($code) {
+  if ($soft) {
+    Write-Host "::warning::Nhóm $Group HỎNG (mã $code). Lượt dò lỗi nên không tính là hỏng; xem nhật ký của bước này."
+    if ($env:GITHUB_STEP_SUMMARY) { "### Nhóm $Group: HỎNG (mã $code), lượt dò lỗi" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY }
+    exit 0
+  }
+  exit $code
+}

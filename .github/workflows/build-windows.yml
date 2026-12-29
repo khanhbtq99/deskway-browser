@@ -14,6 +14,16 @@ on:
         description: "Chỉ chạy các nhóm bài thử Windows này, cách nhau bằng dấu phẩy (ví dụ ui,crash). Để trống là chạy như thường."
         type: string
         default: ""
+      soft:
+        description: "Dò lỗi: nhóm bài thử Windows nào hỏng chỉ ghi vào bản tóm tắt, cả lượt không tính là hỏng (không dùng cho lượt thử cuối trước khi đăng)"
+        type: boolean
+        default: false
+
+# Lượt cũ của cùng nhánh (hay cùng PR) tự huỷ khi có lượt mới; lượt bị huỷ không gửi mail.
+# main không bị huỷ: mỗi lần đẩy lên main là một lượt riêng, có thể phát hành.
+concurrency:
+  group: build-${{ github.ref == 'refs/heads/main' && github.run_id || github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Quyền mặc định của mọi job: chỉ đọc. Job nào cần ghi thì tự khai.
 permissions:
@@ -429,10 +439,12 @@ jobs:
         shell: bash
         env:
           QUICK: ${{ inputs.quick }}
-          GROUPS: ${{ inputs.groups }}
+          # GROUPS là biến riêng của bash nên dùng tên khác.
+          WANT_GROUPS: ${{ inputs.groups }}
           REF: ${{ github.ref_name }}
           IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
           HAS_KEY: ${{ secrets.DESKWAY_UPDATE_KEY != '' }}
+          EVENT: ${{ github.event_name }}
         run: |
           # Chặn phát hành: tự cập nhật từ hai bản đã phát hành, giao diện bằng chuột thật, đóng mở lại.
           blocking="ui reopen"
@@ -448,8 +460,10 @@ jobs:
             r3/theme) extra="$extra theme themeram" ;;
           esac
           if [ "$QUICK" = true ]; then blocking=""; extra=""; fi
-          if [ -n "$GROUPS" ]; then
-            want=" $(echo "$GROUPS" | tr ',' ' ') "
+          # PR của Codex, muse: chỉ chạy phần nhanh (thử Rust, dựng bản, Linux). Bài thử Windows đầy đủ chạy khi gộp.
+          if [ "$EVENT" = pull_request ]; then blocking=""; extra=""; echo "PR: chỉ chạy phần nhanh, chưa chạy bài thử Windows."; fi
+          if [ -n "$WANT_GROUPS" ]; then
+            want=" $(echo "$WANT_GROUPS" | tr ',' ' ') "
             pick() { for g in $1; do case "$want" in *" $g "*) printf '%s ' "$g";; esac; done; }
             blocking=$(pick "$blocking"); extra=$(pick "$extra mp4 english ram crash shots bar safety r2merge r2ui pdf news extapi theme themeram")
           fi
@@ -469,6 +483,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
       DESKWAY_TEST_WINDOWS_LANG: "0x042a"
+      DESKWAY_SOFT_FAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.soft && github.ref != 'refs/heads/main' && '1' || '0' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -504,6 +519,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
       DESKWAY_TEST_WINDOWS_LANG: "0x042a"
+      DESKWAY_SOFT_FAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.soft && github.ref != 'refs/heads/main' && '1' || '0' }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

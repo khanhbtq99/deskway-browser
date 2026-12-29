@@ -233,6 +233,7 @@ pub fn windows_language() -> u16 {
 }
 
 /// DESKWAY_TEST_WINDOWS_LANG (ví dụ "0x042a" hay "1066"): chỉ để bài thử chọn ngôn ngữ của hồ sơ mới.
+#[cfg(windows)]
 fn test_language() -> Option<u16> {
     let v = std::env::var("DESKWAY_TEST_WINDOWS_LANG").ok()?;
     let v = v.trim();
