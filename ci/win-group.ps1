@@ -1,5 +1,5 @@
 # Chạy một nhóm bài thử Windows trên bản đã dựng ở job windows (tải về dist/). Mỗi nhóm chạy trên một máy riêng, song song.
-# Nhóm chặn phát hành: update115, update140, ui, reopen. Các nhóm khác chỉ để xem, hỏng không chặn.
+# Nhóm chặn phát hành: update115, update140, ui, reopen, tabclick. Các nhóm khác chỉ để xem, hỏng không chặn.
 param([Parameter(Mandatory)][string]$Group, [string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Stop"
 # Lượt dò lỗi (DESKWAY_SOFT_FAIL=1, chỉ khi bấm chạy tay và chọn "soft"): nhóm hỏng ghi vào bản tóm tắt, không làm lượt hỏng.
@@ -26,6 +26,7 @@ switch ($Group) {
   "themeram"  { ./ci/win-ram.ps1 -Dir $Dir -Looks frost,calm }
   "shots"     { ./ci/win-shots.ps1 -Dir $Dir }
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
+  "tabclick"  { ./ci/win-tabclick.ps1 -Dir $Dir }
   default     { throw "Không có nhóm bài thử $Group" }
 }
 $code = $LASTEXITCODE
