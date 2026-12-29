@@ -414,6 +414,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "splitDiv": x.split_div,
         "detached": x.detached,
         "settings": x.settings,
+        "paneFocusKey": crate::keys::pane_focus_combo(&x.settings.keys),
         "shortcuts": crate::keys::SHORTCUTS.iter().map(|(name, label, _, def)| json!({
             "name": name, "label": label, "default": def,
             "combo": x.settings.keys.get(*name).cloned().unwrap_or_else(|| def.to_string()),

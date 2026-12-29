@@ -187,6 +187,15 @@ pub fn effective(over: &BTreeMap<String, String>) -> Vec<(&'static str, &'static
         .collect()
 }
 
+/// Tổ hợp tự chọn để vào cụm nút chia màn hình. Không tranh phím của lệnh khác.
+pub fn pane_focus_combo(over: &BTreeMap<String, String>) -> Option<&'static str> {
+    let bindings = effective(over);
+    ["F6", "Shift+F6", "Ctrl+F6"].into_iter().find(|combo| {
+        let target = parse(combo);
+        !bindings.iter().any(|(_, _, _, c)| parse(c) == target)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +205,18 @@ mod tests {
             .filter(|(_, _, _, c)| parse(c).is_some() && parse(c) == parse(combo))
             .map(|(name, _, _, _)| name)
             .collect()
+    }
+
+    #[test]
+    fn pane_focus_uses_only_free_shortcuts() {
+        let mut over = BTreeMap::new();
+        assert_eq!(pane_focus_combo(&over), Some("F6"));
+        over.insert("new_tab".into(), "f6".into());
+        assert_eq!(pane_focus_combo(&over), Some("Shift+F6"));
+        over.insert("reload".into(), "shift+f6".into());
+        assert_eq!(pane_focus_combo(&over), Some("Ctrl+F6"));
+        over.insert("close_tab".into(), "control+F6".into());
+        assert_eq!(pane_focus_combo(&over), None);
     }
 
     #[test]

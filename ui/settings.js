@@ -248,8 +248,9 @@ function keys() {
       <button class="btn sm" data-key="${k.name}">${capKey === k.name ? T("Thôi") : T("Đổi")}</button>
       ${k.combo !== k.default && capKey !== k.name ? `<button class="btn sm" data-key-reset="${k.name}" title="${esc(T("Về {combo}", { combo: k.default }))}">${T("Mặc định")}</button>` : ""}
     </span></div>`).join("");
+  const pane = `<div class="row-k"><span>${T("Điều khiển nút chia màn hình")}</span><span class="kc">${S.paneFocusKey ? kbds(S.paneFocusKey) : `<span class="muted">${T("F6, Shift+F6 và Ctrl+F6 đều đã dùng")}</span>`}</span></div>`;
   const fx = fixed.map(([l, k]) => `<div class="row-k"><span>${l}</span><span>${k.split(" ").map((x) => `<kbd>${esc(x)}</kbd>`).join("")}</span></div>`).join("");
-  return sectionBody(T("Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12."), `<div class="card"><div class="keys">${list}${fx}</div></div>`);
+  return sectionBody(T("Bấm Đổi rồi bấm tổ hợp phím mới. Phím phải có Ctrl hoặc Alt, trừ các phím F1 đến F12."), `<div class="card"><div class="keys">${list}${pane}${fx}</div></div>`);
 }
 // Tên phím theo e.code, cùng cách viết với keys.rs.
 function keyName(e) {

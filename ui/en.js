@@ -722,7 +722,9 @@ window.deskwayEnglish = {
   "Ghim bảng": "Pin panel",
   "Bỏ ghim bảng": "Unpin panel",
   "Mở thành tab": "Open as tab",
-  "Đóng bảng": "Close panel"
+  "Đóng bảng": "Close panel",
+  "Điều khiển nút chia màn hình": "Control split-view buttons",
+  "F6, Shift+F6 và Ctrl+F6 đều đã dùng": "F6, Shift+F6 and Ctrl+F6 are all assigned"
 };
 
 // Trang lỗi dùng riêng phần này.

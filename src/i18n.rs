@@ -197,6 +197,9 @@ fn english_text(key: &str) -> &str {
         // muse (M4): danh sách chặn quảng cáo tải hụt, tên file ảnh chụp.
         "Chưa tải được {n} danh sách chặn quảng cáo. Deskway sẽ thử lại khi mở lần sau" => "Could not download {n} ad-blocking lists. Deskway will try again next time it opens",
         "Ảnh chụp {name} {stamp}.png" => "Screenshot {name} {stamp}.png",
+        "Đổi chỗ trang" => "Swap pane",
+        "Thu về một trang" => "Return to a single page",
+        "Bỏ trang khỏi màn hình chia" => "Remove pane from split",
         _ => key,
     }
 }

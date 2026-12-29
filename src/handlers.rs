@@ -323,6 +323,24 @@ fn adblock_handler() -> ResourceRequestHandler {
 
 // ---------------- Client cho tab nội dung ----------------
 
+// CEF dùng kiểu sự kiện native khác nhau; chỉ đọc KeyEvent đã chuẩn hoá.
+#[cfg(windows)]
+type PaneOsKeyEvent = cef::sys::MSG;
+#[cfg(target_os = "linux")]
+type PaneOsKeyEvent = cef::sys::XEvent;
+
+wrap_keyboard_handler! {
+    struct PaneKeys;
+    impl KeyboardHandler {
+        fn on_pre_key_event(&self, browser: Option<&mut Browser>, event: Option<&KeyEvent>,
+            _os_event: Option<&mut PaneOsKeyEvent>, _is_keyboard_shortcut: Option<&mut i32>) -> i32 {
+            let (Some(browser), Some(event)) = (browser, event) else { return 0 };
+            crate::shell::pane_keyboard_event(browser.identifier(), event) as i32
+        }
+    }
+}
+
+
 wrap_client! {
     pub struct TabClient {
         display: DisplayHandler,
@@ -337,6 +355,7 @@ wrap_client! {
     }
 
     impl Client {
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> { Some(PaneKeys::new()) }
         fn drag_handler(&self) -> Option<DragHandler> { Some(self.drag.clone()) }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> { Some(self.menu.clone()) }
         fn display_handler(&self) -> Option<DisplayHandler> { Some(self.display.clone()) }
@@ -1246,6 +1265,7 @@ wrap_client! {
 
     impl Client {
         fn life_span_handler(&self) -> Option<LifeSpanHandler> { Some(self.life.clone()) }
+        fn keyboard_handler(&self) -> Option<KeyboardHandler> { Some(PaneKeys::new()) }
         fn drag_handler(&self) -> Option<DragHandler> { Some(self.drag.clone()) }
         fn request_handler(&self) -> Option<RequestHandler> { Some(self.request.clone()) }
 
@@ -1738,6 +1758,7 @@ wrap_window_delegate! {
                 if on {
                     sh.focus_window(win);
                 }
+                sh.pane_buttons_activation(win, on);
                 sh.with_win_pub(win, &format!("__dw.windowActive({on})"));
             });
         }
