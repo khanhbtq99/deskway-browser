@@ -461,6 +461,49 @@ fn grid_rects(n: usize, x0: i32, y0: i32, w: i32, h: i32, cw: i32, rh: i32) -> V
         .collect()
 }
 
+/// Tab của một đảo và mọi đảo con của nó, theo thứ tự vẽ: đảo cha trước, đảo con theo
+/// thứ tự trong danh sách. Mô hình chỉ lồng một tầng, nhưng đi hết cây (chống vòng, như
+/// `move_island`) để dữ liệu cũ lồng sâu hơn cũng không sót tab khi đóng cả đảo.
+fn island_tree_tabs(session: &Session, island: crate::model::IslandId) -> Vec<TabId> {
+    let Some(space) = session
+        .spaces
+        .iter()
+        .find(|s| s.items.iter().any(|it| matches!(it, crate::model::Item::Island(i) if i.id == island)))
+    else {
+        return vec![];
+    };
+    let mut ids = vec![island];
+    let mut seen: HashSet<crate::model::IslandId> = HashSet::from([island]);
+    loop {
+        let more: Vec<crate::model::IslandId> = space
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                crate::model::Item::Island(i)
+                    if i.parent.map(|p| seen.contains(&p)).unwrap_or(false) && !seen.contains(&i.id) =>
+                {
+                    Some(i.id)
+                }
+                _ => None,
+            })
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        seen.extend(more.iter().copied());
+        ids.extend(more);
+    }
+    ids.iter()
+        .flat_map(|id| {
+            space.items.iter().find_map(|it| match it {
+                crate::model::Item::Island(i) if i.id == *id => Some(i.tabs.clone()),
+                _ => None,
+            })
+        })
+        .flatten()
+        .collect()
+}
+
 pub mod acc {
     pub const NEW_TAB: i32 = 1001;
     pub const FOCUS_BAR: i32 = 1002;
@@ -683,6 +726,20 @@ struct OnceGrant {
     bits: u32,
     /// Hỏi từ khung xem nhanh: hết khi đóng khung.
     peek: bool,
+}
+
+/// M5: đã đủ 4 khung và tab xin chia chưa nằm trong nhóm thì từ chối, giữ nguyên nhóm.
+fn split_is_full(split: &[TabId], tab: TabId) -> bool {
+    split.len() >= 4 && !split.contains(&tab)
+}
+
+/// M5: chỉ số bảng đang mở sau khi bỏ bảng `removed` khỏi danh sách.
+fn panel_open_after_remove(open: Option<usize>, removed: usize) -> Option<usize> {
+    match open {
+        Some(i) if i == removed => None,
+        Some(i) if i > removed => Some(i - 1),
+        other => other,
+    }
 }
 
 pub struct Shell {
@@ -4617,20 +4674,6 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         v.request_focus();
     }
 
-    fn close_panels(&mut self) {
-        for (_, (view, ctrl)) in self.panels.drain() {
-            if let Some(h) = view.browser().and_then(|b| b.host()) {
-                h.close_browser(1);
-            }
-            ctrl.destroy();
-        }
-        self.panel_open = None;
-        if self.settings.look == "calm" {
-            self.hide_panel_header();
-            let v = self.visible_tabs();
-            self.place_panes(&v);
-        }
-    }
 
     // ---------------- Tìm trong trang ----------------
 
@@ -5064,7 +5107,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.after_change();
             }
             Command::CloseIsland { island } => {
-                for t in self.session.island_tabs(island) {
+                for t in island_tree_tabs(&self.session, island) {
                     self.put_to_sleep(t);
                     self.session.close_tab(t);
                 }
@@ -5074,6 +5117,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.show_active();
             }
             Command::Split { tab } => {
+                if split_is_full(&self.split, tab) {
+                    self.ui_call(&format!("__dw.toast&&__dw.toast({})", serde_json::to_string(tr("Chia màn hình tối đa 4 trang")).unwrap_or_default()));
+                    return;
+                }
                 let active = self.session.active_tab();
                 if active.map(|a| self.split.contains(&a)).unwrap_or(false) && !self.split.contains(&tab) && self.split.len() < 4 {
                     // Đang chia màn hình: thêm một ô (tối đa 4), như kéo thêm tab vào nhóm chia của Zen.
@@ -6308,9 +6355,28 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::PanelRemove { index } => {
                 if index < self.settings.panels.len() {
-                    self.close_panels();
+                    let was_open = self.panel_open == Some(index);
+                    // Chỉ đóng đúng bảng bị bỏ; bảng khác giữ trang và đăng nhập.
+                    if let Some((view, ctrl)) = self.panels.remove(&index) {
+                        ctrl.set_visible(0);
+                        if let Some(h) = view.browser().and_then(|b| b.host()) {
+                            h.close_browser(1);
+                        }
+                        ctrl.destroy();
+                    }
+                    // Bảng sau bảng bị bỏ dời chỉ số lên một.
+                    let old = std::mem::take(&mut self.panels);
+                    self.panels = old.into_iter().map(|(i, v)| (if i > index { i - 1 } else { i }, v)).collect();
+                    self.panel_open = panel_open_after_remove(self.panel_open, index);
                     self.settings.panels.remove(index);
                     self.settings.save(&profile());
+                    if was_open {
+                        self.hide_panel_header();
+                        let v = self.visible_tabs();
+                        self.place_panes(&v);
+                    } else if self.panel_open.is_some() {
+                        self.layout_panel();
+                    }
                 }
                 self.schedule_push();
             }
@@ -7030,4 +7096,53 @@ fn raw_hwnd(w: &Window) -> isize {
 #[cfg(not(windows))]
 fn raw_hwnd(w: &Window) -> isize {
     w.window_handle() as isize
+}
+
+#[cfg(test)]
+mod m5_tests {
+    use super::*;
+
+    #[test]
+    fn split_fifth_frame_is_refused() {
+        assert!(split_is_full(&[1, 2, 3, 4], 5));
+        assert!(!split_is_full(&[1, 2, 3, 4], 4));
+        assert!(!split_is_full(&[1, 2, 3], 4));
+    }
+
+    #[test]
+    fn panel_index_shifts_after_remove() {
+        assert_eq!(panel_open_after_remove(Some(2), 0), Some(1));
+        assert_eq!(panel_open_after_remove(Some(0), 0), None);
+        assert_eq!(panel_open_after_remove(Some(0), 2), Some(0));
+        assert_eq!(panel_open_after_remove(None, 1), None);
+    }
+
+    #[test]
+    fn island_tabs_include_children() {
+        let mut s = Session::new();
+        let space = s.active_space;
+        let a = s.open_tab("https://a.example/", None, true);
+        let b = s.open_tab("https://b.example/", None, false);
+        let parent = s.group(&[a, b], "cha").unwrap();
+        let c = s.open_tab("https://c.example/", None, false);
+        let d = s.open_tab("https://d.example/", None, false);
+        let e = s.open_tab("https://e.example/", None, false);
+        let f = s.open_tab("https://f.example/", None, false);
+        let child = s.group(&[c, d, e, f], "con").unwrap();
+        assert!(s.set_island_parent(child, Some(parent)));
+        let loose = s.open_tab("https://loose.example/", None, false);
+        // Cha 2 tab + con 4 tab = 6, đúng số câu hỏi ở thanh bên; tab lẻ không dính.
+        assert_eq!(island_tree_tabs(&s, parent), vec![a, b, c, d, e, f]);
+        assert_eq!(island_tree_tabs(&s, child), vec![c, d, e, f]);
+        assert!(island_tree_tabs(&s, 9999).is_empty());
+        // Đóng như Command::CloseIsland: mọi tab vào danh sách mở lại được.
+        for t in island_tree_tabs(&s, parent) { s.close_tab(t); }
+        assert_eq!(s.order(space), vec![loose]);
+        assert_eq!(s.closed.len(), 6);
+        s.check().unwrap();
+        // Ctrl+Shift+T: tab đóng sau cùng (f) mở lại trước.
+        let back = s.reopen_closed().unwrap();
+        assert_eq!(s.tabs[&back].url, "https://f.example/");
+        assert_eq!(s.closed.len(), 5);
+    }
 }
