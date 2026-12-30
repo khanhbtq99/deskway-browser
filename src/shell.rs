@@ -700,6 +700,52 @@ struct Prompt {
     cb: PromptCb,
 }
 
+/// Một thẻ hỏi thuộc về một browser của một tab, không phải cửa sổ vừa được focus.
+struct TabCard<T> {
+    id: u64,
+    browser: i32,
+    tab: TabId,
+    payload: T,
+}
+
+/// Mỗi loại thẻ giữ tối đa một yêu cầu/browser, có mã mới khi nội dung đổi.
+/// Giới hạn số thẻ để trang nền không giữ vô hạn dữ liệu trong RAM.
+struct TabCards<T> {
+    next: u64,
+    entries: Vec<TabCard<T>>,
+}
+
+impl<T> Default for TabCards<T> {
+    fn default() -> Self { Self { next: 1, entries: Vec::new() } }
+}
+
+impl<T: PartialEq> TabCards<T> {
+    fn offer(&mut self, browser: i32, tab: TabId, payload: T) -> u64 {
+        if let Some(c) = self.entries.iter().find(|c| c.browser == browser && c.tab == tab && c.payload == payload) {
+            return c.id;
+        }
+        self.remove_browser(browser);
+        if self.entries.len() >= 16 { self.entries.remove(0); }
+        let id = self.next;
+        self.next += 1;
+        self.entries.push(TabCard { id, browser, tab, payload });
+        id
+    }
+
+    fn visible<'a>(&'a self, front: &'a [TabId]) -> impl Iterator<Item = &'a TabCard<T>> + 'a {
+        self.entries.iter().filter(move |c| front.contains(&c.tab))
+    }
+
+    fn take(&mut self, id: u64, front: &[TabId]) -> Option<TabCard<T>> {
+        let i = self.entries.iter().position(|c| c.id == id && front.contains(&c.tab))?;
+        Some(self.entries.remove(i))
+    }
+
+    fn remove_browser(&mut self, browser: i32) {
+        self.entries.retain(|c| c.browser != browser);
+    }
+}
+
 /// Tên quyền dễ hiểu.
 fn perm_names(bits: u32, media: bool) -> Vec<&'static str> {
     let table: &[(u32, &str)] = if media {
@@ -869,13 +915,13 @@ pub struct Shell {
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
-    pending_login: Option<(String, String, String, bool)>,
+    pending_login: TabCards<(String, String, String, bool)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
-    pending_gen: Option<(i32, String)>,
+    pending_gen: TabCards<String>,
     /// Trang có ô đăng nhập và có mật khẩu đã lưu: chờ người dùng bấm Điền (trình duyệt, địa chỉ khung chính, tên).
-    pending_fill: Option<(i32, String, String)>,
+    pending_fill: TabCards<(String, String)>,
     /// Mật khẩu mạnh Deskway vừa tạo cho một trang (tên miền, mật khẩu): chỉ đúng mật khẩu này mới được lưu không hỏi.
-    gen_pass: Option<(String, String)>,
+    gen_pass: Option<(i32, String, String)>,
     /// Trang đã lưu mật khẩu mạnh trong lần chạy này: không gợi ý lại.
     gen_done: std::collections::HashSet<String>,
     /// Tab đang hiện ở lần vẽ trước (để biết tab nào vừa bị rời đi).
@@ -1158,9 +1204,9 @@ pub fn start() {
         next_prompt: 1 << 48,
         peek_view: None,
         peek_extra: Vec::new(),
-        pending_login: None,
-        pending_gen: None,
-        pending_fill: None,
+        pending_login: TabCards::default(),
+        pending_gen: TabCards::default(),
+        pending_fill: TabCards::default(),
         gen_pass: None,
         gen_done: Default::default(),
         prev_visible: Vec::new(),
@@ -1497,6 +1543,10 @@ impl Shell {
         }
         if matches!(&cmd, Command::TranslateChunk { .. } | Command::TranslateWorkerReady { .. } |
             Command::TranslateResult { .. } | Command::TranslateError { .. }) { return; }
+        if matches!(&cmd, Command::LoginSave { .. } | Command::LoginFill { .. } | Command::GenPassword { .. })
+            && self.win_of_sidebar(browser).is_none() {
+            return;
+        }
         if let Some(w) = self.win_of_sidebar(browser) {
             // Bỏ cú bấm đầu bảng đến muộn sau khi đổi cửa sổ; dọn view ở đúng cửa sổ cũ.
             if w != self.cur_win && matches!(&cmd, Command::PanelPin { .. } | Command::PanelToTab { .. } | Command::PanelClose { .. }) {
@@ -1521,6 +1571,31 @@ impl Shell {
             return self.content.clone().map(|c| (c, self.content_layout.clone()));
         }
         self.wins.iter().find(|(id, _)| *id == win).and_then(|(_, c)| c.content.clone().map(|ct| (ct, c.content_layout.clone())))
+    }
+
+    /// Chỉ những tab thực sự thuộc cửa sổ đang dựng thanh bên mới nhận thẻ hỏi.
+    fn card_front(&self) -> Vec<TabId> {
+        let Some(active) = self.session.active_tab() else { return Vec::new() };
+        let mut tabs = if self.split.contains(&active) { self.split.clone() } else { vec![active] };
+        tabs.retain(|t| self.view_win.get(t).copied() == Some(self.cur_win));
+        tabs
+    }
+
+    /// Thẻ tải xuống theo tab gốc; khi tab/cửa sổ đã đóng thì vẫn có thẻ ở cửa sổ giữ nó.
+    fn download_card_visible(&self, tab: Option<TabId>, win: u32, front: &[TabId]) -> bool {
+        if let Some(t) = tab.filter(|t| self.session.tabs.contains_key(t)) {
+            return front.contains(&t);
+        }
+        let owner = if win == self.cur_win || self.wins.iter().any(|(id, _)| *id == win) { win } else { 0 };
+        self.cur_win == owner
+    }
+
+    pub fn register_download_card(&mut self, id: u32, browser: Option<i32>) {
+        let tab = browser.and_then(|b| self.tab_of(b));
+        let win = tab.and_then(|t| self.view_win.get(&t).copied())
+            .or_else(|| browser.and_then(|b| self.win_of_sidebar(b))).unwrap_or(self.cur_win);
+        crate::guard::bind_card(id, tab, win);
+        self.refresh_blocked();
     }
 
     /// Tab đang hiện ở các cửa sổ khác (không cho ngủ, không ẩn).
@@ -2121,18 +2196,19 @@ impl Shell {
         let found = self.vault().find(&url).first().map(|l| l.username.clone());
         let Some(user) = found else { return };
         // Không điền ngay: hỏi trên thẻ của Deskway, người dùng bấm Điền mới điền.
-        self.pending_fill = Some((browser, url, user));
+        let id = self.pending_fill.offer(browser, tab, (url, user));
         self.schedule_push();
         // Bài thử tự động (không có người bấm): giả lập bấm Điền.
         if std::env::var_os("DESKWAY_SELFTEST_PRESS_FILL").is_some() {
-            self.do_login_fill();
+            if let Some(card) = self.pending_fill.take(id, &[tab]) { self.do_login_fill(card); }
         }
     }
 
     /// Điền mật khẩu đã lưu sau khi người dùng bấm Điền trên thẻ của Deskway. Mã điền chạy một lần, không để
     /// lại hàm nào trên trang; chỉ điền vào khung chính khi nó vẫn đúng là trang đã hỏi.
-    fn do_login_fill(&mut self) {
-        let Some((browser, url, user)) = self.pending_fill.take() else { return };
+    fn do_login_fill(&mut self, card: TabCard<(String, String)>) {
+        let browser = card.browser;
+        let (url, user) = card.payload;
         let pass = self.vault().find(&url).iter().find(|l| l.username == user).map(|l| l.password.clone());
         let Some(pass) = pass else { return };
         let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) else { return };
@@ -2148,6 +2224,8 @@ impl Shell {
 
     /// Trang https vừa gửi ô đăng nhập. Địa chỉ là của khung chính do Chromium báo.
     pub fn on_new_password_field(&mut self, browser: i32, url: String) {
+        let Some(tab) = self.tab_of(browser) else { return };
+        if self.session.profile_of(tab) == "private" { return; }
         let host = crate::vault::norm_host(&url);
         if !self.settings.offer_save_passwords || self.settings.never_save_passwords.contains(&host) || self.gen_done.contains(&host) {
             return;
@@ -2155,7 +2233,7 @@ impl Shell {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-newpw] gợi ý mật khẩu mạnh cho {}", crate::vault::norm_host(&url));
         }
-        self.pending_gen = Some((browser, url));
+        self.pending_gen.offer(browser, tab, url);
         self.schedule_push();
     }
 
@@ -2164,23 +2242,24 @@ impl Shell {
             return;
         }
         // Không gian riêng tư: không hỏi lưu mật khẩu.
-        if let Some(tab) = self.by_browser.get(&browser).copied() {
-            if self.session.profile_of(tab) == "private" {
-                return;
-            }
-        }
+        let Some(tab) = self.tab_of(browser) else { return };
+        if self.session.profile_of(tab) == "private" { return; }
+        // Đã gửi biểu mẫu: những thẻ hỏi điền/tạo trên biểu mẫu cũ không cần nữa.
+        self.pending_fill.remove_browser(browser);
+        self.pending_gen.remove_browser(browser);
+        self.schedule_push();
         let host = crate::vault::norm_host(&url);
         // Lưu không hỏi chỉ khi đúng là mật khẩu Deskway vừa tạo cho đúng trang này (trang không tự nhận được).
-        let generated = self.gen_pass.as_ref().map(|(h, p)| *h == host && *p == pass).unwrap_or(false);
+        let generated = self.gen_pass.as_ref().map(|(b, h, p)| *b == browser && *h == host && *p == pass).unwrap_or(false);
         if generated && !host.is_empty() {
             if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                 eprintln!("[deskway-loginsave] lưu mật khẩu mạnh Deskway đã tạo cho {host}");
             }
-            self.pending_gen = None;
+            self.pending_login.remove_browser(browser);
             self.gen_pass = None;
             self.gen_done.insert(host.clone());
-            self.pending_login = Some((url, user, pass, false));
-            self.handle(Command::LoginSave { save: true, never: false });
+            // Giữ hành vi tự lưu mật khẩu mạnh do chính Deskway tạo; không mượn thẻ của tab khác.
+            self.save_login_answer((url, user, pass, false), true, false);
             return;
         }
         if host.is_empty() || self.settings.never_save_passwords.contains(&host) {
@@ -2193,7 +2272,30 @@ impl Shell {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-loginsave] hỏi lưu cho {host}");
         }
-        self.pending_login = Some((url, user, pass, same.is_some()));
+        self.pending_login.offer(browser, tab, (url, user, pass, same.is_some()));
+        self.schedule_push();
+    }
+
+    /// Phần lưu như trước; thẻ hỏi đã được xác thực đúng mã và đúng tab trước khi gọi.
+    fn save_login_answer(&mut self, (url, user, pass, _): (String, String, String, bool), save: bool, never: bool) {
+        let host = crate::vault::norm_host(&url);
+        if save {
+            let origin = match url.split_once("://") {
+                Some((sch, rest)) => format!("{sch}://{}/", rest.split(['/', '?', '#']).next().unwrap_or("")),
+                None => url.clone(),
+            };
+            let v = self.vault();
+            v.remove(&host, &user);
+            v.logins.push(crate::vault::Login { url: origin, username: user, password: pass, note: String::new() });
+            let r = v.save();
+            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&match r {
+                Ok(()) => trf("Đã lưu mật khẩu cho {host}", &[("host", &host)]),
+                Err(e) => trf("Không lưu được mật khẩu: {e}", &[("e", &e.to_string())]),
+            }).unwrap_or_default()));
+        } else if never && !self.settings.never_save_passwords.contains(&host) {
+            self.settings.never_save_passwords.push(host);
+            self.settings.save(&profile());
+        }
         self.schedule_push();
     }
 
@@ -3178,6 +3280,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         match browser.as_ref().and_then(|b| b.host()) {
             Some(_) => {
                 let id = browser.as_ref().map(|b| b.identifier()).unwrap_or(-1);
+                self.clear_browser_cards(id);
                 self.by_browser.remove(&id);
                 self.media.remove(&id);
                 self.cold.remove(&tab);
@@ -3767,7 +3870,15 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.by_browser.insert(browser_id, tab);
     }
 
+    fn clear_browser_cards(&mut self, browser: i32) {
+        self.pending_login.remove_browser(browser);
+        self.pending_gen.remove_browser(browser);
+        self.pending_fill.remove_browser(browser);
+        if self.gen_pass.as_ref().is_some_and(|(b, _, _)| *b == browser) { self.gen_pass = None; }
+    }
+
     pub fn on_browser_closed(&mut self, browser_id: i32) {
+        self.clear_browser_cards(browser_id);
         self.translation_browser_gone(browser_id);
         self.by_browser.remove(&browser_id);
         if let Some(view) = self.closing.remove(&browser_id) {
@@ -3996,6 +4107,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     /// Trang bắt đầu mở một địa chỉ mới ở khung chính: hiện "đang tải" lại.
     pub fn on_main_load_start(&mut self, browser_id: i32) {
+        self.pending_gen.remove_browser(browser_id);
+        self.pending_fill.remove_browser(browser_id);
         self.translation_browser_gone(browser_id);
         let Some(tab) = self.tab_of(browser_id) else { return };
         self.halo_done.borrow_mut().remove(&tab);
@@ -6250,23 +6363,25 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
-            Command::LoginFill { fill } => {
-                if fill {
-                    self.do_login_fill();
-                } else {
-                    self.pending_fill = None;
+            Command::LoginFill { id, fill } => {
+                let front = self.card_front();
+                if let Some(card) = self.pending_fill.take(id, &front) {
+                    if fill { self.do_login_fill(card); }
                 }
                 self.schedule_push();
             }
-            Command::GenPassword { use_it } => {
-                if let Some((browser, url)) = self.pending_gen.take() {
+            Command::GenPassword { id, use_it } => {
+                let front = self.card_front();
+                if let Some(card) = self.pending_gen.take(id, &front) {
+                    let browser = card.browser;
+                    let url = card.payload;
                     if use_it {
                         if let Some(f) = self.browser_by_id(browser).and_then(|b| b.main_frame()) {
                             // Chỉ điền khi khung chính vẫn là trang đó.
                             if crate::vault::norm_host(&crate::tasks::s(&f.url())) == crate::vault::norm_host(&url) {
                                 let pass = strong_password();
                                 f.execute_java_script(Some(&cs(&fill_js("", &pass, true))), Some(&cs("deskway://passwords")), 0);
-                                self.gen_pass = Some((crate::vault::norm_host(&url), pass));
+                                self.gen_pass = Some((browser, crate::vault::norm_host(&url), pass));
                                 self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã điền mật khẩu mạnh. Bấm đăng ký là Deskway lưu lại")).unwrap_or_default()));
                             }
                         }
@@ -6274,26 +6389,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.schedule_push();
             }
-            Command::LoginSave { save, never } => {
-                if let Some((url, user, pass, _)) = self.pending_login.take() {
-                    let host = crate::vault::norm_host(&url);
-                    if save {
-                        let origin = match url.split_once("://") {
-                            Some((sch, rest)) => format!("{sch}://{}/", rest.split(['/', '?', '#']).next().unwrap_or("")),
-                            None => url.clone(),
-                        };
-                        let v = self.vault();
-                        v.remove(&host, &user);
-                        v.logins.push(crate::vault::Login { url: origin, username: user, password: pass, note: String::new() });
-                        let r = v.save();
-                        self.ui_call(&format!("__dw.toast({})", serde_json::to_string(&match r {
-                            Ok(()) => trf("Đã lưu mật khẩu cho {host}", &[("host", &host)]),
-                            Err(e) => trf("Không lưu được mật khẩu: {e}", &[("e", &e.to_string())]),
-                        }).unwrap_or_default()));
-                    } else if never && !self.settings.never_save_passwords.contains(&host) {
-                        self.settings.never_save_passwords.push(host);
-                        self.settings.save(&profile());
-                    }
+            Command::LoginSave { id, save, never } => {
+                let front = self.card_front();
+                if let Some(card) = self.pending_login.take(id, &front) {
+                    self.save_login_answer(card.payload, save, never);
                 }
                 self.schedule_push();
             }
@@ -6376,14 +6475,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     cb.cancel();
                 }
             }
-            Command::DownloadKeep { id } => {
+            Command::DownloadKeep { id, card } => {
+                if card && !crate::guard::card_visible(id, |t, w| self.download_card_visible(t, w, &self.card_front())) { return; }
                 crate::guard::keep(id);
                 if let Some(d) = self.downloads.iter_mut().find(|d| d.id == id && d.state == "held") {
                     d.state = "running".into();
                 }
                 self.schedule_push();
             }
-            Command::DownloadDiscard { id } => {
+            Command::DownloadDiscard { id, card } => {
+                if card && !crate::guard::card_visible(id, |t, w| self.download_card_visible(t, w, &self.card_front())) { return; }
                 crate::guard::discard(id);
                 if let Some(cb) = self.download_cbs.remove(&id) {
                     cb.cancel();
@@ -6914,19 +7015,20 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
         let x = Extra {
             downloads: serde_json::to_value(&self.downloads).unwrap_or_default(),
             prompts: serde_json::Value::Array({
-                let mut v = crate::guard::cards();
+                let card_front = self.card_front();
+                let mut v = crate::guard::cards_for(|t, w| self.download_card_visible(t, w, &card_front));
                 v.extend(prompts);
                 if let Some(card) = self.translation_consent_card(&front) { v.push(card); }
-                if let Some((url, user, _, update)) = &self.pending_login {
-                    v.push(serde_json::json!({"kind": "login", "origin": crate::vault::norm_host(url), "user": user, "update": update}));
+                for c in self.pending_login.visible(&card_front) {
+                    let (url, user, _, update) = &c.payload;
+                    v.push(serde_json::json!({"kind": "login", "id": c.id, "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }
-                if let Some((_, url)) = &self.pending_gen {
-                    v.push(serde_json::json!({"kind": "genpw", "origin": crate::vault::norm_host(url)}));
+                for c in self.pending_gen.visible(&card_front) {
+                    v.push(serde_json::json!({"kind": "genpw", "id": c.id, "origin": crate::vault::norm_host(&c.payload)}));
                 }
-                if let Some((b, url, user)) = &self.pending_fill {
-                    if self.by_browser.get(b).map(|t| front.contains(t)).unwrap_or(false) {
-                        v.push(serde_json::json!({"kind": "fill", "origin": crate::vault::norm_host(url), "user": user}));
-                    }
+                for c in self.pending_fill.visible(&card_front) {
+                    let (url, user) = &c.payload;
+                    v.push(serde_json::json!({"kind": "fill", "id": c.id, "origin": crate::vault::norm_host(url), "user": user}));
                 }
                 v
             }),
@@ -7000,6 +7102,27 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tab_cards_deduplicate_and_reject_stale_or_other_tab() {
+        use super::TabCards;
+        let mut cards = TabCards::default();
+        let a = cards.offer(1, 10, "first");
+        assert_eq!(cards.offer(1, 10, "first"), a);
+        let b = cards.offer(2, 20, "second");
+        assert_ne!(a, b);
+        assert_eq!(cards.visible(&[10]).map(|c| c.id).collect::<Vec<_>>(), vec![a]);
+        assert!(cards.take(a, &[20]).is_none());
+        let changed = cards.offer(1, 10, "new payload");
+        assert_ne!(a, changed);
+        assert!(cards.take(a, &[10]).is_none());
+        assert_eq!(cards.take(b, &[10,20]).unwrap().payload, "second");
+        assert!(cards.take(b, &[20]).is_none());
+        cards.remove_browser(1);
+        assert_eq!(cards.visible(&[10]).count(), 0);
+        for i in 1..=30 { cards.offer(i, i as u64, "fixture"); }
+        assert_eq!(cards.entries.len(), 16);
+    }
+
     #[test]
     fn single_page_content_insets_match_manual_geometry() {
         use super::{content_insets, CARD_GAP, TOP_BAR_H};

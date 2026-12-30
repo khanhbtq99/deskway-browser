@@ -135,6 +135,24 @@ Shot "an-toan-5-the-file.jpg"
 Cmd ('{"cmd":"download_discard","id":' + $c.id + '}'); Start-Sleep 2; $st = Probe
 Check "bỏ file: không còn thẻ, không còn file" (@($st.file_cards).Count -eq 0 -and -not (Test-Path "$dl/hoa-don*") -and @($st.dl | Where-Object { -not $_.name }).Count -eq 0) "trạng thái: $(@($st.dl | ForEach-Object { $_.name + '=' + $_.state }) -join ',')"
 "  File tạm còn lại trong Tải xuống: $(@(Get-ChildItem $dl -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
+# Thẻ tải nguy hiểm thuộc tab đã yêu cầu, nút cũ không thể trả lời khi chuyển tab.
+function VisibleFileCards {
+  Cmd 'ui:send({cmd:"test_note",key:"visibleFiles",value:JSON.stringify((S.prompts||[]).filter(p=>p.kind==="file").map(p=>p.id))})'
+  return @(((Probe).test_notes.visibleFiles | ConvertFrom-Json))
+}
+Open "$ok/a"; $src = Until { param($s) (Act $s).title -eq "TRANG trang.localhost" }; $srcId = $src.active
+Cmd "page:location.href='$ok/tai/hoa-don.pdf.exe'"
+$st = Until { param($s) @($s.file_cards).Count -gt 0 }; $held = @($st.file_cards)[0]
+Check "thẻ file hiện đúng tab gốc" ($held -and (@(VisibleFileCards) -contains $held.id))
+Open "$ok/b"; $st = Until { param($s) (Act $s).title -eq "TRANG trang.localhost" }
+Check "tab khác không thấy thẻ file gốc" (-not (@(VisibleFileCards) -contains $held.id))
+Cmd ('ui:send({cmd:"download_discard",card:true,id:' + $held.id + '})')
+Check "cú bấm thẻ cũ không huỷ file ở tab khác" (@((Probe).file_cards | Where-Object id -eq $held.id).Count -eq 1)
+Cmd ('{"cmd":"activate","tab":' + $srcId + '}')
+Check "về tab gốc còn thẻ file" (@(VisibleFileCards) -contains $held.id)
+Cmd ('ui:document.querySelector("#cards [data-dl=discard][data-id=' + $held.id + ']")?.click()')
+$st = Until { param($s) @($s.file_cards).Count -eq 0 }
+Check "bỏ đúng file từ thẻ gốc" (@($st.file_cards).Count -eq 0)
 Get-File "cai-dat.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
 Check "chương trình thường: hỏi nhẹ" ($c -and -not $c.high) "$($c.why)"
 Cmd ('{"cmd":"download_keep","id":' + $c.id + '}'); Start-Sleep 3

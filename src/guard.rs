@@ -81,6 +81,8 @@ struct Held {
     host: String,
     risk: Risk,
     cb: BeforeDownloadCallback,
+    // Gắn bởi Shell sau callback CEF; chưa gắn thì chưa hiện trên thanh bên.
+    owner: Option<(Option<crate::model::TabId>, u32)>,
 }
 
 static HELD: Mutex<BTreeMap<u32, Held>> = Mutex::new(BTreeMap::new());
@@ -92,6 +94,7 @@ fn held() -> std::sync::MutexGuard<'static, BTreeMap<u32, Held>> {
 /// Trả về true nếu giữ file lại để hỏi; false thì tải như thường.
 pub fn hold_download(browser: Option<&mut Browser>, item: Option<&mut DownloadItem>, name: &str, cb: &BeforeDownloadCallback) -> bool {
     let Some(d) = item else { return false };
+    let browser_id = browser.as_ref().map(|b| b.identifier());
     let page = browser.and_then(|b| b.main_frame()).map(|f| s(&f.url())).unwrap_or_default();
     let mut from = s(&d.url());
     if !from.starts_with("http") {
@@ -101,8 +104,9 @@ pub fn hold_download(browser: Option<&mut Browser>, item: Option<&mut DownloadIt
     let Some(risk) = safety::file_risk(name, &from, &page) else { return false };
     let host = Some(crate::model::host_of(&from)).filter(|h| !h.is_empty()).unwrap_or_else(|| crate::model::host_of(&page));
     let name: String = name.chars().filter(|c| !safety::is_hidden_char(*c)).collect();
-    held().insert(d.id(), Held { name, host, risk, cb: cb.clone() });
-    defer(|sh| sh.refresh_blocked());
+    let id = d.id();
+    held().insert(id, Held { name, host, risk, cb: cb.clone(), owner: None });
+    defer(move |sh| sh.register_download_card(id, browser_id));
     true
 }
 
@@ -122,9 +126,27 @@ pub fn mark(d: &mut crate::shell::Download) {
     }
 }
 
-/// Thẻ hỏi ở thanh bên, file mới nhất trước.
+pub fn bind_card(id: u32, tab: Option<crate::model::TabId>, win: u32) {
+    if let Some(h) = held().get_mut(&id) { h.owner = Some((tab, win)); }
+}
+
+fn card_json(id: u32, h: &Held) -> serde_json::Value {
+    serde_json::json!({ "kind": "file", "id": id, "name": h.name, "origin": h.host, "high": h.risk.high, "why": h.risk.why })
+}
+
+/// Bài thử đọc toàn bộ thẻ đang chờ (không dùng để vẽ ở cửa sổ).
 pub fn cards() -> Vec<serde_json::Value> {
-    held().iter().rev().take(3).map(|(id, h)| serde_json::json!({ "kind": "file", "id": id, "name": h.name, "origin": h.host, "high": h.risk.high, "why": h.risk.why })).collect()
+    held().iter().rev().take(3).map(|(id, h)| card_json(*id, h)).collect()
+}
+
+/// Lọc theo tab/cửa sổ trước khi lấy ba thẻ mới nhất.
+pub fn cards_for(visible: impl Fn(Option<crate::model::TabId>, u32) -> bool) -> Vec<serde_json::Value> {
+    held().iter().rev().filter(|(_, h)| h.owner.is_some_and(|(t, w)| visible(t, w)))
+        .take(3).map(|(id, h)| card_json(*id, h)).collect()
+}
+
+pub fn card_visible(id: u32, visible: impl Fn(Option<crate::model::TabId>, u32) -> bool) -> bool {
+    held().get(&id).and_then(|h| h.owner).is_some_and(|(t, w)| visible(t, w))
 }
 
 pub fn keep(id: u32) {

@@ -814,23 +814,23 @@ function renderCards() {
     if (p.kind === "genpw") {
       h += `<div class="card"><div class="t">${T("Dùng mật khẩu mạnh cho {origin}?", { origin: esc(p.origin) })}</div>
         <div class="d">${T("Deskway tạo một mật khẩu ngẫu nhiên 17 ký tự, điền vào ô và lưu lại khi bạn đăng ký.")}</div>
-        <div class="row"><button class="btn primary" data-act="genpw-yes">${T("Dùng")}</button>
-        <button class="btn" data-act="genpw-no">${T("Không")}</button></div></div>`;
+        <div class="row"><button class="btn primary" data-act="genpw-yes" data-card-id="${p.id}">${T("Dùng")}</button>
+        <button class="btn" data-act="genpw-no" data-card-id="${p.id}">${T("Không")}</button></div></div>`;
       continue;
     }
     if (p.kind === "fill") {
       h += `<div class="card"><div class="t">${T("Điền mật khẩu đã lưu cho {origin}?", { origin: esc(p.origin) })}</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
-        <div class="row"><button class="btn primary" data-act="login-fill">${T("Điền")}</button>
-        <button class="btn" data-act="login-fill-no">${T("Không")}</button></div></div>`;
+        <div class="row"><button class="btn primary" data-act="login-fill" data-card-id="${p.id}">${T("Điền")}</button>
+        <button class="btn" data-act="login-fill-no" data-card-id="${p.id}">${T("Không")}</button></div></div>`;
       continue;
     }
     if (p.kind === "login") {
       h += `<div class="card"><div class="t">${p.update ? T("Cập nhật mật khẩu cho {origin}?", { origin: esc(p.origin) }) : T("Lưu mật khẩu cho {origin}?", { origin: esc(p.origin) })}</div>
         ${p.user ? `<div class="d">${esc(p.user)}</div>` : ""}
-        <div class="row"><button class="btn primary" data-act="login-save">${p.update ? T("Cập nhật") : T("Lưu")}</button>
-        <button class="btn" data-act="login-no">${T("Không")}</button>
-        <button class="btn" data-act="login-never">${T("Không bao giờ")}</button></div></div>`;
+        <div class="row"><button class="btn primary" data-act="login-save" data-card-id="${p.id}">${p.update ? T("Cập nhật") : T("Lưu")}</button>
+        <button class="btn" data-act="login-no" data-card-id="${p.id}">${T("Không")}</button>
+        <button class="btn" data-act="login-never" data-card-id="${p.id}">${T("Không bao giờ")}</button></div></div>`;
       continue;
     }
     // Không ghi nhớ sẵn: "Cho phép lần này" hết khi không còn tab nào mở trang này; "Luôn cho phép" và "Chặn" mới ghi nhớ. Nút × để hỏi lại sau.
@@ -1437,7 +1437,7 @@ document.addEventListener("click", (e) => {
   if (dl) {
     const k = dl.dataset.dl, id = +dl.dataset.id;
     if (k === "clear") send({ cmd: "downloads_clear" });
-    else send({ cmd: "download_" + k, id });
+    else send({ cmd: "download_" + k, id, card: !!dl.closest("#cards") });
     return;
   }
   const pnl = e.target.closest("[data-panel]");
@@ -1480,7 +1480,7 @@ document.addEventListener("dblclick", (e) => {
   if (e.target.closest(".top") && !e.target.closest("button")) send({ cmd: "window", action: "maximize" });
 });
 
-function doAct(a) {
+function doAct(a, el) {
   switch (a) {
     case "win-close": return send({ cmd: "window", action: "close" });
     case "win-min": return send({ cmd: "window", action: "minimize" });
@@ -1497,13 +1497,13 @@ function doAct(a) {
     case "library": return send({ cmd: "open_library", section: "history" });
     case "clear-space": return send({ cmd: "clear_space" });
     case "downloads": panelMode = "downloads"; $("#panel").hidden = false; return renderDownloads();
-    case "genpw-yes": return send({ cmd: "gen_password", use_it: true });
-    case "genpw-no": return send({ cmd: "gen_password", use_it: false });
-    case "login-fill": return send({ cmd: "login_fill", fill: true });
-    case "login-fill-no": return send({ cmd: "login_fill", fill: false });
-    case "login-save": return send({ cmd: "login_save", save: true });
-    case "login-no": return send({ cmd: "login_save", save: false });
-    case "login-never": return send({ cmd: "login_save", save: false, never: true });
+    case "genpw-yes": return send({ cmd: "gen_password", id: +el?.dataset.cardId, use_it: true });
+    case "genpw-no": return send({ cmd: "gen_password", id: +el?.dataset.cardId, use_it: false });
+    case "login-fill": return send({ cmd: "login_fill", id: +el?.dataset.cardId, fill: true });
+    case "login-fill-no": return send({ cmd: "login_fill", id: +el?.dataset.cardId, fill: false });
+    case "login-save": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: true });
+    case "login-no": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: false });
+    case "login-never": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: false, never: true });
     case "peek-tab": return send({ cmd: "peek_to_tab" });
     case "peek-close": return send({ cmd: "peek_close" });
     case "settings-close": $("#panel").hidden = true; return;

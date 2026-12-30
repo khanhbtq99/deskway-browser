@@ -178,11 +178,11 @@ pub enum Command {
     /// Bật hoặc tắt chế độ đọc ở tab đang mở.
     Reader,
     /// Trả lời thẻ "Lưu mật khẩu?".
-    LoginSave { save: bool, #[serde(default)] never: bool },
+    LoginSave { id: u64, save: bool, #[serde(default)] never: bool },
     /// Trả lời thẻ "Dùng mật khẩu mạnh?".
-    GenPassword { use_it: bool },
+    GenPassword { id: u64, use_it: bool },
     /// Người dùng bấm Điền (hay Không) trên thẻ điền mật khẩu đã lưu.
-    LoginFill { fill: bool },
+    LoginFill { id: u64, fill: bool },
     /// Cho mọi tab của một không gian ngủ (Unload Space của Zen); others: các không gian khác.
     SleepSpace { space: SpaceId, #[serde(default)] others: bool },
     /// Không gian kế tiếp / trước đó (Ctrl+Alt+→/←, vuốt ngang).
@@ -199,8 +199,8 @@ pub enum Command {
     DownloadCancel { id: u32 },
     DownloadsClear,
     /// File tải về đang bị hỏi: giữ hoặc bỏ.
-    DownloadKeep { id: u32 },
-    DownloadDiscard { id: u32 },
+    DownloadKeep { id: u32, #[serde(default)] card: bool },
+    DownloadDiscard { id: u32, #[serde(default)] card: bool },
     /// Tải lại danh sách trang lừa đảo ngay.
     SafetyUpdate,
     PeekClose,

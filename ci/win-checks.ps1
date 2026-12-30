@@ -697,7 +697,23 @@ if (-not $p.HasExited) {
   $pr = Prompts
   "KIỂM-28c trang đăng nhập: thẻ $pr"
   Expect "28c hỏi lưu mật khẩu sau khi đăng nhập" ($pr -match "login")
-  Cmd '{"cmd":"login_save","save":false,"never":false}'; Start-Sleep 0.5
+  # Hai tab cùng yêu cầu lưu: mã và thao tác phải độc lập. Dùng trang thử cục bộ, không mật khẩu thật.
+  function LoginCardId {
+    Cmd 'ui:send({cmd:"test_note",key:"loginCard",value:String((S.prompts||[]).filter(p=>p.kind==="login").map(p=>p.id).join(","))})'
+    Start-Sleep 0.4
+    return "$((Probe).test_notes.loginCard)"
+  }
+  $la = ActiveTab; $ida = LoginCardId
+  Cmd '{"cmd":"new","url":"http://127.0.0.1:8770/login-site/save.html?tab=2"}'; Start-Sleep 7
+  $lb = ActiveTab; $idb = LoginCardId
+  Expect "28c2 hai tab có mã thẻ riêng, không hiện thẻ cũ" ($ida -match '^\d+$' -and $idb -match '^\d+$' -and $ida -ne $idb -and $la.id -ne $lb.id)
+  Cmd ('ui:send({cmd:"login_save",save:false,id:' + $ida + '})'); Start-Sleep 0.5
+  Expect "28c3 lệnh đến muộn của tab cũ không bỏ thẻ mới" ((LoginCardId) -eq $idb)
+  Cmd 'ui:document.querySelector("#cards [data-act=login-no]")?.click()'; Start-Sleep 0.5
+  Expect "28c4 bỏ đúng thẻ của tab mới" (-not (LoginCardId))
+  Cmd ('{"cmd":"activate","tab":' + $la.id + '}'); Start-Sleep 0.5
+  Expect "28c5 quay về tab đầu còn đúng thẻ ban đầu" ((LoginCardId) -eq $ida)
+  Cmd 'ui:document.querySelector("#cards [data-act=login-no]")?.click()'; Start-Sleep 0.5
 
   # Âm thanh thật: bấm chuột thật vào nút Phát.
   Cmd ('{"cmd":"new","url":"' + $base + '/am-thanh.html"}'); Start-Sleep 3
