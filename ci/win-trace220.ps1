@@ -9,8 +9,14 @@ public static class T {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 }
 "@
+[T]::SetProcessDPIAware() | Out-Null
 $tag = "v0.2.220"
 $prof = Join-Path $env:LOCALAPPDATA "Deskway"
 $work = Join-Path $env:RUNNER_TEMP "trace220"; New-Item -ItemType Directory -Force $work | Out-Null
@@ -196,6 +202,214 @@ Cmd '{"cmd":"settings","patch":{"sidebar_right":true}}'
 $deadline = [DateTime]::UtcNow.AddSeconds(20)
 do { $st = FreshProbe; if (LayoutReady $st $true) { break } } while ([DateTime]::UtcNow -lt $deadline)
 Check "thanh địa chỉ trên trang: thanh bên phải đúng lề" (LayoutReady $st $true) "khung=$($st.active_view_local -join ',')"
+
+# 6. Chia màn hình: không chỉ kiểm tra trang đang chọn. Tạo 4 tài liệu HTML độc lập,
+# mỗi trang tự báo số cuộn bằng tiêu đề sau sự kiện scroll; không gọi scrollTo trong bài thử.
+# Bắt HWND thật theo hình học của từng ô, kích chuột/bánh xe vào giữa ô và kiểm tra đúng tab cuộn.
+# Bài thử xếp lại cửa sổ ở nguyên kích thước để phát hiện giành bounds giữa BoxLayout và place_panes.
+function SplitTabs($state) {
+  $tabs = @($state.space.pinned)
+  foreach ($it in $state.space.items) { if ($it.kind -eq "tab") { $tabs += $it.tab } else { $tabs += $it.tabs } }
+  return $tabs
+}
+function SplitScrollY($state, $id) {
+  $tab = SplitTabs $state | Where-Object { $_.id -eq $id } | Select-Object -First 1
+  if ($tab.title -match '^trace-split-\d+:(\d+)$') { return [int]$Matches[1] }
+  return -1
+}
+function SplitLocalRects($state, $mode, $n) {
+  $w = [int]$state.content_size[0] - 8
+  $top = [int]$state.top_inset
+  $h = [int]$state.content_size[1] - $top - 8
+  if ($w -le 0 -or $h -le 0) { return }
+  if ($mode -eq 2 -and $n -ge 3) {
+    $cw = [int][math]::Floor(($w - 8) / 2)
+    $rh = [int][math]::Floor(($h - 8) / 2)
+    if ($n -eq 3) {
+      [pscustomobject]@{ x=0; y=$top; w=$cw; h=$h }
+      [pscustomobject]@{ x=$cw+8; y=$top; w=$w-$cw-8; h=$rh }
+      [pscustomobject]@{ x=$cw+8; y=$top+$rh+8; w=$w-$cw-8; h=$h-$rh-8 }
+    } else {
+      foreach ($i in 0..3) {
+        $col = $i % 2; $row = [int][math]::Floor($i/2)
+        [pscustomobject]@{ x=$col*($cw+8); y=$top+$row*($rh+8); w=$(if ($col -eq 0) {$cw} else {$w-$cw-8}); h=$(if ($row -eq 0) {$rh} else {$h-$rh-8}) }
+      }
+    }
+    return
+  }
+  $len = if ($mode -eq 1) { $h } else { $w }
+  $free = $len - 8*($n-1)
+  $each = if ($n -eq 2) { [int][math]::Round($free/2, [MidpointRounding]::AwayFromZero) } else { [int][math]::Floor($free/$n) }
+  foreach ($i in 0..($n-1)) {
+    $at = $i*($each+8)
+    $sz = if ($i -eq $n-1) { $len-$at } else { $each }
+    if ($mode -eq 1) { [pscustomobject]@{ x=0; y=$top+$at; w=$w; h=$sz } }
+    else { [pscustomobject]@{ x=$at; y=$top; w=$sz; h=$h } }
+  }
+}
+function SplitPhysicalRects($state, $mode, $n, $single) {
+  # CEF trả theo DIP, trace HWND theo pixel vật lý; máy CI dùng màn hình chính.
+  $p.Refresh()
+  $dpi = [T]::GetDpiForWindow($p.MainWindowHandle)
+  $scale = if ($dpi) { $dpi / 96.0 } else { 1.0 }
+  # Khung nội dung không đổi khi tắt tự thu thanh bên. Lấy gốc từ trang đơn trước khi
+  # chia, không phụ thuộc BrowserView được lồng sâu bao nhiêu Panel trong bố cục chia.
+  $ox = [int]$single.active_view[0]
+  $oy = [int]$single.active_view[1] - [int]$single.top_inset
+  foreach ($r in (SplitLocalRects $state $mode $n)) {
+    [pscustomobject]@{ x=[int][math]::Round(($ox+$r.x)*$scale); y=[int][math]::Round(($oy+$r.y)*$scale); w=[int][math]::Round($r.w*$scale); h=[int][math]::Round($r.h*$scale) }
+  }
+}
+function SplitHWNDs($traceText, $expected, $ids) {
+  $rows = [regex]::Matches($traceText, '(?m)^\d+(?:\.\d+)?\ttree\t(0x[0-9a-f]+)\tChrome_RenderWidgetHostHWND\tparent=[^\t]+\tvisible=true\t(-?\d+),(-?\d+) (\d+)x(\d+)') |
+    ForEach-Object { [pscustomobject]@{ hwnd=$_.Groups[1].Value; x=[int]$_.Groups[2].Value; y=[int]$_.Groups[3].Value; w=[int]$_.Groups[4].Value; h=[int]$_.Groups[5].Value } }
+  # Khớp theo cả vị trí và kích thước (không chọn HWND lớn nhất: có nhiều trang và thanh bên).
+  $result = @()
+  for ($i=0; $i -lt $expected.Count; $i++) {
+    $want = $expected[$i]
+    $found = @($rows | Where-Object {
+      [math]::Abs($_.x-$want.x) -le 3 -and [math]::Abs($_.y-$want.y) -le 3 -and
+      [math]::Abs($_.w-$want.w) -le 3 -and [math]::Abs($_.h-$want.h) -le 3
+    } | Sort-Object hwnd -Unique)
+    if ($found.Count -ne 1) { return }
+    $r = $found[0]
+    $result += [pscustomobject]@{ id=$ids[$i]; hwnd=$r.hwnd; x=$r.x; y=$r.y; w=$r.w; h=$r.h }
+  }
+  if (@($result.hwnd | Select-Object -Unique).Count -eq $expected.Count) { return $result }
+}
+function SplitRectsStable($panes) {
+  foreach ($r in $panes) {
+    $handle = [IntPtr]([Convert]::ToInt64($r.hwnd.Substring(2),16))
+    $actual = New-Object T+RECT
+    if (-not [T]::IsWindowVisible($handle) -or -not [T]::GetWindowRect($handle,[ref]$actual)) { return $false }
+    if ($actual.L -ne $r.x -or $actual.T -ne $r.y -or ($actual.R-$actual.L) -ne $r.w -or ($actual.B-$actual.T) -ne $r.h) { return $false }
+  }
+  return $true
+}
+function SplitWheel($r) {
+  $p.Refresh(); [T]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+  [T]::SetCursorPos([int]($r.x+[math]::Floor($r.w/2)),[int]($r.y+[math]::Floor($r.h/2))) | Out-Null
+  # Bấm vào ô rồi cuộn, không phụ thuộc thiết lập Windows "cuộn cửa sổ không kích hoạt".
+  [T]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)
+  [T]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)
+  for ($i=0; $i -lt 3; $i++) { [T]::mouse_event(0x0800,0,0,-120,[UIntPtr]::Zero); Start-Sleep -Milliseconds 150 }
+}
+function SplitWheelAndCheck($label,$panes) {
+  foreach ($r in $panes) {
+    $before = SplitScrollY (FreshProbe) $r.id
+    SplitWheel $r
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do { $after = SplitScrollY (FreshProbe) $r.id } while ($after -le $before -and [DateTime]::UtcNow -lt $deadline)
+    Check "$label tab $($r.id): bánh xe thật cuộn đúng tài liệu" ($before -ge 0 -and $after -gt $before) "$before -> $after px"
+  }
+}
+function TestSplitLayout($mode,$n,$barTop,$allIds) {
+  $label = "chia $n ô mode=$mode bar_top=$barTop"
+  $ids = @($allIds[0..($n-1)])
+  Cmd '{"cmd":"unsplit"}'
+  Cmd (@{cmd='settings';patch=@{bar_top=$barTop;compact=$false;sidebar_icons=$false;sidebar_right=$false;split_fold=$false}} | ConvertTo-Json -Compress)
+  Cmd (@{cmd='activate';tab=$ids[0]} | ConvertTo-Json -Compress)
+  $wantTop = if ($barTop) { 44 } else { 8 }
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  do {
+    $single = FreshProbe
+    $baseReady = $single -and $single.active -eq $ids[0] -and -not $single.split -and $single.top_inset -eq $wantTop -and
+      $single.active_view -and $single.content_size -and $single.active_view[2] -eq ([int]$single.content_size[0]-8) -and
+      $single.active_view[3] -eq ([int]$single.content_size[1]-$wantTop-8)
+    if ($baseReady) { break }
+  } while ([DateTime]::UtcNow -lt $deadline)
+  Check "${label}: xác định gốc khung từ trang đơn" $baseReady "$($single.active_view -join ',')"
+  if (-not $baseReady) { return }
+  foreach ($i in 1..($n-1)) { Cmd (@{cmd='split';tab=$ids[$i]} | ConvertTo-Json -Compress) }
+  Cmd (@{cmd='split_mode';mode=$mode} | ConvertTo-Json -Compress)
+  Cmd '{"cmd":"split_even"}'
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  do {
+    $state = FreshProbe
+    $ready = $state -and ($state.split -join ',') -eq ($ids -join ',') -and $state.splitMode -eq $mode -and $state.top_inset -eq $wantTop -and $state.active_view -and $state.content_size -and ($state.content_size -join ',') -eq ($single.content_size -join ',')
+    if ($ready) { break }
+  } while ([DateTime]::UtcNow -lt $deadline)
+  Check "${label}: đã chia đúng số trang/thứ tự và lề" $ready "split=$($state.split -join ','); top=$($state.top_inset)"
+  if (-not $ready) { return }
+  $p.Refresh(); [T]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+  $expected = @(SplitPhysicalRects $state $mode $n $single)
+  $known = @(Traces | ForEach-Object { $_.Name })
+  Cmd '{"cmd":"trace_input_start"}'
+  $deadline = [DateTime]::UtcNow.AddSeconds(10)
+  $fixture = $null; $panes = @()
+  do {
+    $fixture = Traces | Where-Object { $_.Name -notin $known } | Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($fixture) {
+      $traceText = Get-Content $fixture.FullName -Raw -ErrorAction SilentlyContinue
+      if ($traceText) { $panes = @(SplitHWNDs $traceText $expected $ids); if ($panes.Count -eq $n) { break } }
+    }
+    Start-Sleep -Milliseconds 100
+  } while ([DateTime]::UtcNow -lt $deadline)
+  Check "${label}: đúng $n HWND trang thật ở các ô khác nhau" ($expected.Count -eq $n -and $panes.Count -eq $n) "$($panes.hwnd -join ',')"
+  if ($panes.Count -eq $n) {
+    $stable = SplitRectsStable $panes
+    SplitWheelAndCheck "$label trước xếp lại" $panes
+    foreach ($i in 1..6) {
+      Cmd 'relayout'
+      $state = FreshProbe
+      if (-not $state -or ($state.split -join ',') -ne ($ids -join ',') -or -not (SplitRectsStable $panes)) { $stable = $false }
+    }
+    Check "${label}: sáu lượt xếp lại không đổi vị trí/kích thước HWND" $stable ""
+    SplitWheelAndCheck "$label sau xếp lại" $panes
+    Check "${label}: tất cả HWND giữ nguyên sau cuộn" (SplitRectsStable $panes) ""
+  }
+  Cmd '{"cmd":"trace_input_stop"}'
+  if (-not $fixture) { return }
+  $deadline = [DateTime]::UtcNow.AddSeconds(10)
+  do {
+    $traceText = Get-Content $fixture.FullName -Raw -ErrorAction SilentlyContinue
+    if ($traceText -match '# dung:') { break }
+    Start-Sleep -Milliseconds 100
+  } while ([DateTime]::UtcNow -lt $deadline)
+  Check "${label}: trace đã dừng (không bị cắt theo giới hạn)" ($traceText -match '# dung:' -and $traceText -notmatch '# dung: (du gioi han|het 3 phut)') ""
+  foreach ($r in $panes) {
+    $handle = [regex]::Escape($r.hwnd)
+    $wheel = [regex]::Matches($traceText, "\t(?:post|send)\tWM_MOUSEWHEEL\t$handle\t").Count
+    $size = [regex]::Matches($traceText, "\t(?:post|send)\tWM_SIZE\t$handle\t").Count
+    Check "$label tab $($r.id): HWND nhận bánh xe cả hai lượt" ($wheel -ge 2) "$wheel dòng"
+    Check "$label tab $($r.id): không WM_SIZE trong lúc cuộn/xếp lại" ($size -eq 0) "$size dòng"
+  }
+  $manual = [regex]::Matches($traceText, '\tapp\tdat cho trang').Count
+  Check "${label}: không đặt lại bounds thủ công ở cùng cỡ cửa sổ" ($manual -eq 0) "$manual lần"
+}
+
+$splitIds = @()
+Cmd '{"cmd":"unsplit"}'
+foreach ($i in 1..4) {
+  $path = Join-Path $work "trace-split-$i.html"
+  @"
+<!doctype html><meta charset="utf-8"><title>trace-split-${i}:0</title>
+<style>html{scroll-behavior:auto}body{margin:0;min-height:24000px;background:repeating-linear-gradient(#eee 0 120px,#acd 120px 240px)}</style>
+<h1>Pane $i</h1>
+<script>addEventListener('scroll',()=>{document.title='trace-split-${i}:'+Math.round(scrollY)})</script>
+"@ | Set-Content -Path $path -Encoding utf8
+  Cmd (@{cmd='new';url=([Uri]::new($path)).AbsoluteUri} | ConvertTo-Json -Compress)
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  do {
+    $state = FreshProbe
+    if ((ActiveTitle $state) -eq "trace-split-${i}:0" -and $state.active_view) { break }
+  } while ([DateTime]::UtcNow -lt $deadline)
+  $ready = (ActiveTitle $state) -eq "trace-split-${i}:0" -and $state.active_view
+  Check "tài liệu chia $i đã sẵn sàng" $ready ""
+  if ($ready) { $splitIds += $state.active }
+}
+if ($splitIds.Count -eq 4 -and @($splitIds | Select-Object -Unique).Count -eq 4) {
+  foreach ($barTop in @($false,$true)) {
+    TestSplitLayout 1 2 $barTop $splitIds
+    TestSplitLayout 2 4 $barTop $splitIds
+  }
+  # Lưới ba ô khác hình lưới bốn; bốn hàng là trường hợp thường rộng nhưng thấp.
+  TestSplitLayout 2 3 $true $splitIds
+  TestSplitLayout 1 4 $true $splitIds
+} else {
+  Check "đủ 4 tab riêng biệt để thử chia màn hình" $false "$($splitIds -join ',')"
+}
+Cmd '{"cmd":"unsplit"}'
 
 Check "bản mới: Deskway còn chạy" (@(Get-Process Deskway -ErrorAction SilentlyContinue).Count -gt 0) ""
 Stop-Dw
