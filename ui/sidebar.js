@@ -462,7 +462,8 @@ function syncFeatureHint() {
   const scope = kind ? S.space.id + ":" + kind : "";
   if (scope !== hintScope) { hintScope = scope; hintShowing = ""; }
   const bit = { split: 1, peek: 2, desk: 4 }[kind] || 0;
-  const anchor = kind === "desk" ? $("#desk .dscroll") : $("#cards");
+  // #cards có thể đã dời sang popup native; mẹo phải luôn nằm trong thanh bên thật.
+  const anchor = kind === "desk" ? $("#desk .dscroll") : document.querySelector("#pinned");
   let el = document.getElementById("feature-hint");
   if (!kind || !anchor || (!hintShowing && ((hintLocalSeen | (S.settings.feature_hints_seen || 0)) & bit))) {
     if (el) el.remove();
@@ -478,7 +479,7 @@ function syncFeatureHint() {
   el.className = "feature-hint";
   el.dataset.hint = kind;
   el.innerHTML = `<span role="status">${esc(text)}</span><button type="button" class="btn" data-act="hint-close" data-sb-key="hint-close" aria-label="${T("Đóng gợi ý")}">${T("Đóng")}</button>`;
-  if (kind === "desk") anchor.before(el); else anchor.after(el);
+  anchor.before(el);
   hintShowing = kind;
   if (!(hintLocalSeen & bit)) {
     hintLocalSeen |= bit;

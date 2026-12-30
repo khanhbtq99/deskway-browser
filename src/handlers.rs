@@ -1991,7 +1991,16 @@ wrap_browser_view_delegate! {
         tab: TabId,
     }
 
-    impl ViewDelegate {}
+    impl ViewDelegate {
+        // CefView mặc định lấy bounds hiện tại làm preferred size nếu chưa có kích cỡ
+        // riêng. Khi chia, điều đó làm BoxLayout giữ kích cỡ cũ trước khi chia flex.
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size { width: 1, height: 1 }
+        }
+        fn height_for_width(&self, _view: Option<&mut View>, _width: i32) -> i32 {
+            1
+        }
+    }
 
     impl BrowserViewDelegate {
         fn on_browser_created(&self, _browser_view: Option<&mut BrowserView>, browser: Option<&mut Browser>) {
@@ -2043,7 +2052,7 @@ pub fn set_slot_width(w: i32) {
     SLOT_WIDTH.store(w, Ordering::Relaxed);
 }
 
-// Khung nội dung: sau mỗi lượt xếp của bố cục hộp, đặt lại lưới chia màn hình nếu đang chia lưới.
+// Khung nội dung: sau mỗi lượt xếp của bố cục hộp, đặt các lớp nổi theo khung trang thực tế.
 wrap_panel_delegate! {
     pub struct ContentDelegate {}
 

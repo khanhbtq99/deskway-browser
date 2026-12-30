@@ -150,9 +150,11 @@ Cmd ('ui:send({cmd:"download_discard",card:true,id:' + $held.id + '})')
 Check "cú bấm thẻ cũ không huỷ file ở tab khác" (@((Probe).file_cards | Where-Object id -eq $held.id).Count -eq 1)
 Cmd ('{"cmd":"activate","tab":' + $srcId + '}')
 Check "về tab gốc còn thẻ file" (@(VisibleFileCards) -contains $held.id)
-Cmd ('ui:document.querySelector("#cards [data-dl=discard][data-id=' + $held.id + ']")?.click()')
+# #cards có thể nằm trong document của pop dw-perm, $ tìm cả các pop.
+# Kiểm tra đã tìm đúng nút thật rồi mới bấm; không gửi lệnh discard thay cho cú bấm UI.
+Cmd ('ui:(()=>{const b=$("#cards [data-dl=discard][data-id=' + $held.id + ']");send({cmd:"test_note",key:"fileCardClicked",value:String(!!b&&!b.disabled)});if(b&&!b.disabled)b.click()})()')
 $st = Until { param($s) @($s.file_cards).Count -eq 0 }
-Check "bỏ đúng file từ thẻ gốc" (@($st.file_cards).Count -eq 0)
+Check "bỏ đúng file từ thẻ gốc" ($st.test_notes.fileCardClicked -eq "true" -and @($st.file_cards).Count -eq 0)
 Get-File "cai-dat.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
 Check "chương trình thường: hỏi nhẹ" ($c -and -not $c.high) "$($c.why)"
 Cmd ('{"cmd":"download_keep","id":' + $c.id + '}'); Start-Sleep 3

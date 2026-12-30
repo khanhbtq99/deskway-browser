@@ -17,6 +17,7 @@ use std::sync::OnceLock;
 #[path = "ai/glue.rs"]
 pub mod ai;
 mod pane_buttons;
+mod pane_layout;
 pub(crate) use pane_buttons::pane_keyboard_event;
 pub(crate) mod translate;
 
@@ -827,6 +828,7 @@ pub struct Shell {
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
     drag_regions: Vec<DraggableRegion>,
     content_layout: Option<BoxLayout>,
+    native_panes: Option<pane_layout::NativePanes>,
     root_layout: Option<BoxLayout>,
     /// Tab đang có tiến trình Chromium.
     live: HashMap<TabId, BrowserView>,
@@ -995,6 +997,7 @@ struct WinCtx {
     slot: Option<Panel>,
     drag_regions: Vec<DraggableRegion>,
     content_layout: Option<BoxLayout>,
+    native_panes: Option<pane_layout::NativePanes>,
     root_layout: Option<BoxLayout>,
     split: Vec<TabId>,
     split_mode: u8,
@@ -1148,6 +1151,7 @@ pub fn start() {
         slot: None,
         drag_regions: vec![],
         content_layout: None,
+        native_panes: None,
         root_layout: None,
         sidebar_ctrl: None,
         pops: Vec::new(),
@@ -1365,6 +1369,7 @@ impl Shell {
             // Như Zen: trang web nằm trong một thẻ cách mép cửa sổ 8 px, nền xung quanh cùng màu thanh bên.
             ct.set_insets(Some(&content_insets(CARD_GAP, self.settings.sidebar_right, 0)));
             self.content_layout = ct.set_to_box_layout(Some(&content_box(true)));
+            self.native_panes = self.content_layout.as_ref().and_then(|layout| pane_layout::NativePanes::new(ct, layout));
         }
         window.set_background_color(0xFF1E1E22);
         window.set_title(Some(&cs("Deskway")));
@@ -1403,6 +1408,7 @@ impl Shell {
         std::mem::swap(&mut self.slot, &mut c.slot);
         std::mem::swap(&mut self.drag_regions, &mut c.drag_regions);
         std::mem::swap(&mut self.content_layout, &mut c.content_layout);
+        std::mem::swap(&mut self.native_panes, &mut c.native_panes);
         std::mem::swap(&mut self.root_layout, &mut c.root_layout);
         std::mem::swap(&mut self.split, &mut c.split);
         std::mem::swap(&mut self.split_mode, &mut c.split_mode);
@@ -1971,6 +1977,7 @@ impl Shell {
         self.live.clear();
         self.sidebar = None;
         self.sidebar_ctrl = None;
+        self.native_panes = None;
         self.content = None;
         self.window = None;
         handlers::window_destroyed();
@@ -2331,17 +2338,14 @@ impl Shell {
         self.schedule_push();
     }
 
-    /// Xếp các ô chia màn hình: cột hay hàng dùng bố cục hộp của khung nội dung, lưới thì đặt vị trí tay.
+    /// Chỉ lệnh UI (hoặc một lượt post_ui riêng), không gọi trong callback xếp bố cục.
+    /// Dùng các nhóm Panel có BoxLayout cố định: luôn chỉ CEF đặt bounds của BrowserView.
     fn layout_split(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         self.sync_content_insets(&ct);
+        self.sync_native_panes(visible);
         ct.layout();
-        // Bố cục hộp có thể còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện); lượt đó cũng gọi regrid
-        // qua ContentDelegate::on_layout_changed, hẹn thêm cho chắc.
         self.place_panes(visible);
-        for ms in [20i64, 150] {
-            post_ui_delayed(ms, || defer(|sh| sh.regrid()));
-        }
     }
 
     /// Đặt thanh bên bên trái hay bên phải: đổi chỗ khoảng chừa trong bố cục gốc và lề của khung trang.
@@ -2728,6 +2732,7 @@ impl Shell {
                 }
             }
             self.view_win.insert(tab, self.cur_win);
+            self.invalidate_native_panes(tab);
             w.close();
         }
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
@@ -2763,32 +2768,19 @@ impl Shell {
         }
     }
 
-    /// Đặt vị trí các trang đang hiện trong khung nội dung: một trang, cột, hàng hay lưới.
-    /// Một trang để BoxLayout làm chủ; chia màn hình vẫn cần tự đặt các ô.
-    /// Không dựng lại bố cục hộp (Chromium từng báo lỗi thêm observer hai lần).
+    /// Cập nhật các lớp nổi theo bounds thật của các trang. Callback xếp bố cục không được
+    /// đổi cây View hay tự đặt lại bounds của BrowserView: DirectManipulation dừng khi HWND đổi cỡ.
     fn place_panes(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         let b = ct.bounds();
         if self.settings.look == "calm" { self.layout_panel(); }
         self.sync_content_insets(&ct);
+        // Đổi kích cỡ cửa sổ/bảng ghim có thể làm tỉ lệ hai trang cần chặn lại ở MIN_PANE.
+        // Chỉ lập lịch khi bộ tham số native thật sự đổi, không sửa layout ngay trong callback.
+        self.schedule_native_panes(visible);
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             self.pane_buttons_layout(&[]);
             return;
-        }
-        let rects = self.page_rects(visible, b.width, b.height);
-        // Với một trang đang hiện, CEF đã biết đúng lề và flex=1; không đặt bounds thủ công.
-        // Mỗi lần thay kích thước HWND làm DirectManipulation dừng cử chỉ đang cuộn.
-        for (t, r) in visible.iter().zip(rects.iter()).filter(|_| visible.len() > 1) {
-            if let Some(view) = self.live.get(t) {
-                let v = View::from(view);
-                let cur = v.bounds();
-                if (cur.x, cur.y, cur.width, cur.height) != (r.x, r.y, r.width, r.height) {
-                    if crate::trace_input::on() {
-                        crate::trace_input::note(&format!("dat cho trang tab={t} {},{} {}x{} -> {},{} {}x{}", cur.x, cur.y, cur.width, cur.height, r.x, r.y, r.width, r.height));
-                    }
-                    v.set_bounds(Some(r));
-                }
-            }
         }
         self.place_corners(visible);
         self.place_div(visible);
@@ -2809,22 +2801,29 @@ impl Shell {
 
     /// Vách giữa hai trang: một cửa sổ con mảnh của thanh bên nằm đúng khe giữa, kéo để đổi tỉ lệ.
     fn place_div(&self, visible: &[TabId]) {
-        let (Some(p), Some(w), Some(ct)) = (self.pops.iter().find(|p| p.name == "dw-div"), &self.window, &self.content) else { return };
+        let (Some(p), Some(w)) = (self.pops.iter().find(|p| p.name == "dw-div"), &self.window) else { return };
         let hide = !p.shown || visible.len() != 2 || self.desk || self.peek || self.center_bar || self.peek_view.is_some() || (self.panel_open.is_some() && self.panel_reserve() == 0) || w.is_fullscreen() != 0;
         if hide {
-            if p.ctrl.is_visible() != 0 {
-                p.ctrl.set_visible(0);
-            }
+            if p.ctrl.is_visible() != 0 { p.ctrl.set_visible(0); }
             return;
         }
-        let v = View::from(ct);
-        let (b, o) = (v.bounds(), Self::view_origin_in_window(w, &v));
-        let r = self.page_rects(visible, b.width, b.height);
-        let at = if self.split_mode == 1 {
-            Rect { x: o.x + r[0].x, y: o.y + r[0].y + r[0].height, width: r[0].width, height: CARD_GAP }
-        } else {
-            Rect { x: o.x + r[0].x + r[0].width, y: o.y + r[0].y, width: CARD_GAP, height: r[0].height }
+        let (Some(first), Some(second)) = (self.live.get(&visible[0]), self.live.get(&visible[1])) else {
+            if p.ctrl.is_visible() != 0 { p.ctrl.set_visible(0); }
+            return;
         };
+        let (first, second) = (View::from(first), View::from(second));
+        let (a, b) = (first.bounds_in_screen(), second.bounds_in_screen());
+        let o = w.client_area_bounds_in_screen();
+        let at = if self.split_mode == 1 {
+            Rect { x: a.x - o.x, y: a.y + a.height - o.y, width: a.width, height: b.y - a.y - a.height }
+        } else {
+            Rect { x: a.x + a.width - o.x, y: a.y - o.y, width: b.x - a.x - a.width, height: a.height }
+        };
+        // CEF chưa xếp xong (hoặc view đang dời sang ô khác): không để vách đè lên trang.
+        if at.width <= 0 || at.height <= 0 {
+            if p.ctrl.is_visible() != 0 { p.ctrl.set_visible(0); }
+            return;
+        }
         let cur = p.ctrl.bounds();
         if (cur.x, cur.y, cur.width, cur.height) != (at.x, at.y, at.width, at.height) {
             p.ctrl.set_bounds(Some(&at));
@@ -3225,6 +3224,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         self.view_win.insert(tab, self.cur_win);
         self.live.insert(tab, view);
+        self.invalidate_native_panes(tab);
     }
 
     /// Ngữ cảnh cookie cho một hồ sơ không gian. "" là hồ sơ chính (None: dùng mặc định).
@@ -3283,6 +3283,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         self.video.remove(&tab);
         let Some(view) = self.live.remove(&tab) else { return };
+        let owner = self.view_win.get(&tab).copied().unwrap_or(self.cur_win);
         view.set_visible(0);
         let browser = view.browser();
         // Nhớ số RAM tab đang giữ (chia đều nếu chung tiến trình), để dải RAM nói được đã đỡ bao nhiêu.
@@ -3298,32 +3299,28 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 self.media.remove(&id);
                 self.cold.remove(&tab);
                 self.hidden_since.remove(&tab);
-                if let Some(ct) = &self.content {
-                    let mut v = View::from(&view);
-                    ct.remove_child_view(Some(&mut v));
-                }
+                unparent(&view);
                 drop(browser);
                 // Dỡ view trong một cửa sổ ẩn: CEF huỷ trình duyệt và tiến trình của nó.
                 crate::handlers::bury(view);
             }
             None => {
                 // Trình duyệt chưa kịp tạo: gỡ view luôn.
-                if let Some(ct) = &self.content {
-                    let mut v = View::from(&view);
-                    ct.remove_child_view(Some(&mut v));
-                }
+                unparent(&view);
             }
         }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.sleeping = true;
             t.loading = false;
         }
-        if self.split.contains(&tab) {
-            self.split.retain(|t| *t != tab);
-            if self.split.len() < 2 {
-                self.split.clear();
+        self.with_win(owner, |sh| {
+            if sh.split.contains(&tab) {
+                sh.split.retain(|t| *t != tab);
+                if sh.split.len() < 2 { sh.split.clear(); }
+                let visible = sh.visible_tabs();
+                sh.schedule_native_panes(&visible);
             }
-        }
+        });
     }
 
     fn visible_tabs(&self) -> Vec<TabId> {
@@ -3433,6 +3430,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                         }
                     }
                     self.view_win.insert(*t, self.cur_win);
+                    self.invalidate_native_panes(*t);
                 }
             }
         }
@@ -4750,10 +4748,6 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         self.calm_panel_geometry().map(|(_, reserve)| reserve).unwrap_or(0)
     }
 
-    fn page_rects(&self, visible: &[TabId], width: i32, height: i32) -> Vec<Rect> {
-        reserved_pane_rects(visible.len(), self.split_mode, width, height, self.settings.sidebar_right, self.ratio_of(visible), self.panel_reserve())
-    }
-
     fn hide_panel_header(&self) {
         for p in self.pops.iter().filter(|p| is_panel_header(&p.name)) {
             if p.ctrl.is_visible() != 0 { p.ctrl.set_visible(0); }
@@ -5425,7 +5419,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     let free = (len - CARD_GAP).max(1);
                     let lo = MIN_PANE.min(free / 2) as f32 / free as f32;
                     self.split_ratio = (((at - CARD_GAP / 2) as f32 / free as f32).clamp(lo, 1.0 - lo), a, b);
-                    self.place_panes(&v);
+                    self.layout_split(&v);
                 }
                 if done {
                     self.focus_back(false);
@@ -5434,7 +5428,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::SplitEven => {
                 self.split_ratio = (0.5, 0, 0);
                 let v = self.visible_tabs();
-                self.place_panes(&v);
+                self.layout_split(&v);
                 self.focus_back(false);
             }
             Command::SplitKeepSidebar => {
@@ -6241,6 +6235,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
                     }
+                    self.native_pane_color(c);
                     // Chỗ chừa cho thanh bên: lộ ra khi thanh bên nổi lên giữa (thanh lệnh của thanh địa chỉ trên trang).
                     if let Some(sl) = &self.slot {
                         sl.set_background_color(c);
