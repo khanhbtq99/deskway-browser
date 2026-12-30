@@ -1873,6 +1873,10 @@ wrap_request_handler! {
             // Thanh bên không bao giờ rời khỏi trang của nó: liên kết mở thành tab.
             let url = request.map(|r| s(&r.url())).unwrap_or_default();
             let main = frame.map(|f| f.is_main() != 0).unwrap_or(true);
+            if main && std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                let bid = _browser.as_ref().map(|b| b.identifier()).unwrap_or(-1);
+                eprintln!("[deskway-ui-load] trình duyệt {bid} tải {url} (cử chỉ {_user_gesture}, chuyển hướng {_is_redirect})");
+            }
             // Thanh bên và trang cài đặt (cùng dùng client này) được tải trang của chính mình;
             // cửa sổ con của thanh bên là trang trống do thanh bên tự vẽ.
             if !main || url.is_empty() || url == "about:blank" || crate::shell::is_ui_page(&url, &ui_url()) {

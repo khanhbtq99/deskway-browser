@@ -298,13 +298,16 @@ function BarTry($label) {
   [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
   "  ${label}: cửa sổ trước $(if ([Q]::GetForegroundWindow() -eq $h) { 'đúng' } else { 'khác' })"
   Key 0x4C -ctrl; Start-Sleep 1
-  "  ${label}: sau Ctrl+L: " + (Note "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()')
+  "  ${label}: sau Ctrl+L: " + (Note "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())')
   Cmd 'ui:(()=>{const i=$("#bar-input");window.__blur="";if(i&&!i.__w){i.__w=1;i.addEventListener("blur",()=>{window.__blur+=" blur@"+(Date.now()%100000)+"->"+(document.activeElement&&document.activeElement.id)+"/"+document.hasFocus()})}})()'
   [System.Windows.Forms.SendKeys]::SendWait("chu"); Start-Sleep 3
   "  ${label}: lúc gõ: " + (Note "blur" '"bay ra:"+window.__blur+" bây giờ "+(Date.now()%100000)')
   Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-pop" | Select-Object -Last 3 | ForEach-Object { "  | $_" } }
-  $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode})()'
+  $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())})()'
   Check "${label}: gõ chữ thì có gợi ý" ($n -and [int]($n.Split("|")[0]) -gt 0) "$n"
+  if (-not ($n -and [int]($n.Split("|")[0]) -gt 0)) {
+    Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-(ui-load|ui-cmd|win|pop|key)" | Select-Object -Last 40 | ForEach-Object { "  | $_" } }
+  }
   Key 0x1B; Key 0x1B
 }
 $h1 = $h

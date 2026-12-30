@@ -2389,6 +2389,8 @@ impl Shell {
                             self.test_probe(&dir);
                         } else if let Some(js) = line.strip_prefix("ui:") {
                             // Chỉ trong bài thử: chạy JS trên thanh bên (mở bảng RAM để chụp ảnh...).
+                            let sid = self.sidebar.as_ref().and_then(|v| v.browser()).map(|b| b.identifier()).unwrap_or(-1);
+                            eprintln!("[deskway-ui-cmd] cửa sổ {} thanh bên {sid}", self.cur_win);
                             self.ui_call(js);
                         } else if let Some(js) = line.strip_prefix("ai:") {
                             self.ai_test(js);
