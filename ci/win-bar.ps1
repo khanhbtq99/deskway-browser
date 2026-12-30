@@ -173,15 +173,38 @@ function ErrCase($label, $url, $want, $shot) {
 }
 ErrCase "không kết nối được" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" "loi-1-ket-noi.jpg"
 ErrCase "tên miền sai" "http://khong-co-trang-nay.invalid/" "Không tìm thấy tên miền" "loi-2-ten-mien.jpg"
-# Trang cảnh báo chứng chỉ là của Chromium (chữ tiếng Việt của Chromium), chỉ đổi màu: xem bước dưới.
-ErrCase "chứng chỉ hết hạn" "https://expired.badssl.com/" "Lỗi bảo mật" "loi-3-chung-chi.jpg"
-$st = Probe; $hasBypass = $false
-Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...document.querySelectorAll('a,button')].map(e=>e.textContent.trim()).join(',')"; Start-Sleep 1
-$st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
-Cmd "page:document.title='dw='+(document.documentElement.dataset.deskway||'')+'|bg='+getComputedStyle(document.body).backgroundColor"; Start-Sleep 1
-$st = Probe; $t2 = (Act $st).title; Write-Host "THANH-ĐO màu trang chứng chỉ: $t2"
-Check "trang chứng chỉ mang màu Deskway" ($t2 -like "dw=cert|*") "($t2)"
-Shot "loi-3b-chung-chi-mau.jpg"
+# Trang cảnh báo chứng chỉ là của Chromium (chữ tiếng Việt của Chromium), chỉ đổi màu.
+# Dùng chứng chỉ thử đã hết hạn trên loopback, không phụ thuộc DNS/mạng hay proxy bên ngoài.
+$tlsDir = Join-Path $tmp ("tls-" + [guid]::NewGuid().ToString("N"))
+$tlsServer = $null
+try {
+  New-Item -ItemType Directory -Path $tlsDir -ErrorAction Stop | Out-Null
+  $tlsServer = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @("ci/tls-error-server.py", ('"' + $tlsDir + '"')) -RedirectStandardOutput (Join-Path $tlsDir "stdout.txt") -RedirectStandardError (Join-Path $tlsDir "stderr.txt") -ErrorAction Stop
+  $ready = Join-Path $tlsDir "ready.txt"
+  $deadline = [DateTime]::UtcNow.AddSeconds(15)
+  while (-not (Test-Path $ready) -and -not $tlsServer.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100; $tlsServer.Refresh() }
+  if ($tlsServer.HasExited -or -not (Test-Path $ready)) { throw "Máy chủ TLS thử không sẵn sàng" }
+  [int]$tlsPort = Get-Content $ready -Raw -ErrorAction Stop
+  if ($tlsPort -lt 1 -or $tlsPort -gt 65535) { throw "Cổng TLS thử không hợp lệ: $tlsPort" }
+  Write-Host "THANH-ĐO TLS thử: $(Get-Content (Join-Path $tlsDir 'stdout.txt') -Raw)"
+  ErrCase "chứng chỉ hết hạn" "https://127.0.0.1:$tlsPort/" "Lỗi bảo mật" "loi-3-chung-chi.jpg"
+  $st = Probe; $hasBypass = $false
+  Cmd "page:document.title=document.querySelectorAll('a,button').length+'|'+[...document.querySelectorAll('a,button')].map(e=>e.textContent.trim()).join(',')"; Start-Sleep 1
+  $st = Probe; $t = (Act $st).title; Write-Host "THANH-ĐO nút trên trang chứng chỉ: $t"
+  Cmd "page:document.title='dw='+(document.documentElement.dataset.deskway||'')+'|bg='+getComputedStyle(document.body).backgroundColor"; Start-Sleep 1
+  $st = Probe; $t2 = (Act $st).title; Write-Host "THANH-ĐO màu trang chứng chỉ: $t2"
+  Check "trang chứng chỉ mang màu Deskway" ($t2 -like "dw=cert|*") "($t2)"
+  Shot "loi-3b-chung-chi-mau.jpg"
+} catch {
+  Check "dựng và thử chứng chỉ hết hạn trên máy này" $false "$_"
+  if (Test-Path (Join-Path $tlsDir "stderr.txt")) { Get-Content (Join-Path $tlsDir "stderr.txt") | Write-Host }
+} finally {
+  if ($tlsServer -and -not $tlsServer.HasExited) {
+    Stop-Process -Id $tlsServer.Id -Force -ErrorAction SilentlyContinue
+    $tlsServer.WaitForExit(5000) | Out-Null
+  }
+  Remove-Item $tlsDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 # Thử lại nhiều lần, đổi nền, chia màn hình, quay lại trang trước.
 ErrCase "trang lỗi lần nữa" "http://127.0.0.1:65530/" "Không kết nối được tới trang này" $null
 foreach ($i in 1..5) { Cmd "page:document.querySelector('button').click()"; Start-Sleep -Milliseconds 700 }
