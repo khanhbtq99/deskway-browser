@@ -709,13 +709,18 @@ if (-not $p.HasExited) {
   Expect "28c2 hai tab có mã thẻ riêng, không hiện thẻ cũ" ($ida -match '^\d+$' -and $idb -match '^\d+$' -and $ida -ne $idb -and $la.id -ne $lb.id)
   Cmd ('ui:send({cmd:"login_save",save:false,id:' + $ida + '})'); Start-Sleep 0.5
   Expect "28c3 lệnh đến muộn của tab cũ không bỏ thẻ mới" ((LoginCardId) -eq $idb)
-  Cmd 'ui:(()=>{const b=$("#cards [data-act=login-no]");send({cmd:"test_note",key:"loginNoClicked",value:String(!!b&&!b.disabled)});if(b&&!b.disabled)b.click()})()'; Start-Sleep 0.5
-  Expect "28c nút Không có thật trong thẻ đang hiện" ((Probe).test_notes.loginNoClicked -eq "true")
-  Expect "28c4 bỏ đúng thẻ của tab mới" (-not (LoginCardId))
+  . (Join-Path $PSScriptRoot "win-card-click.ps1")
+  $point = Get-DwCardButtonPoint ('#cards [data-act=login-no][data-card-id="' + $idb + '"]')
+  Expect "28c nút Không có thật trong thẻ đang hiện" ([bool]$point)
+  if ($point) { Click $point[0] $point[1] $false }
+  $hit = Test-DwCardButtonHit
+  Expect "28c4 bỏ đúng thẻ của tab mới" ($hit -and -not (LoginCardId))
   Cmd ('{"cmd":"activate","tab":' + $la.id + '}'); Start-Sleep 0.5
   Expect "28c5 quay về tab đầu còn đúng thẻ ban đầu" ((LoginCardId) -eq $ida)
-  Cmd 'ui:(()=>{const b=$("#cards [data-act=login-no]");send({cmd:"test_note",key:"loginNoClickedFirst",value:String(!!b&&!b.disabled)});if(b&&!b.disabled)b.click()})()'; Start-Sleep 0.5
-  Expect "28c6 bỏ thẻ của tab đầu qua nút thật" ((Probe).test_notes.loginNoClickedFirst -eq "true" -and -not (LoginCardId))
+  $point = Get-DwCardButtonPoint ('#cards [data-act=login-no][data-card-id="' + $ida + '"]')
+  if ($point) { Click $point[0] $point[1] $false }
+  $hit = Test-DwCardButtonHit
+  Expect "28c6 bỏ thẻ của tab đầu qua nút thật" ($point -and $hit -and -not (LoginCardId))
 
   # Âm thanh thật: bấm chuột thật vào nút Phát.
   Cmd ('{"cmd":"new","url":"' + $base + '/am-thanh.html"}'); Start-Sleep 3

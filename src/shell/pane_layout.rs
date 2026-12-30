@@ -95,6 +95,7 @@ fn same_view(a: &View, b: &View) -> bool {
 fn arrange_group(panel: &Panel, layout: &BoxLayout, target: &[(BrowserView, i32)], flex_changed: bool) -> Option<BrowserView> {
     let parent = View::from(panel);
     let mut focus = None;
+    let mut weights_changed = false;
     for (browser, weight) in target {
         let mut v = View::from(browser);
         let moved = !v.parent_view().is_some_and(|p| same_view(&p, &parent));
@@ -103,8 +104,18 @@ fn arrange_group(panel: &Panel, layout: &BoxLayout, target: &[(BrowserView, i32)
             unparent(browser);
             panel.add_child_view(Some(&mut v));
         }
-        if moved || flex_changed { layout.set_flex_for_view(Some(&mut v), *weight); }
+        if moved || flex_changed {
+            layout.set_flex_for_view(Some(&mut v), *weight);
+            weights_changed = true;
+        }
         if v.is_visible() == 0 { v.set_visible(1); }
+    }
+    if weights_changed {
+        // CEF chỉ gán kBoxLayoutFlexKey; Chromium không tự vô hiệu hoá bộ nhớ đệm
+        // ProposedLayout khi khoá flex đổi. Cùng kích thước cha, layout() vẫn có thể
+        // dùng lại tỉ lệ cũ nếu không báo Panel này cần xếp lại. Chỉ làm một lần khi
+        // thực sự đổi plan/cha, tuyệt đối không vô hiệu hoá trong callback layout.
+        panel.invalidate_layout();
     }
     // Chỉ cần thứ tự tương đối của các trang hiện; tab ẩn/cột ẩn không ảnh hưởng.
     let want: Vec<View> = target.iter().map(|(b, _)| View::from(b)).collect();

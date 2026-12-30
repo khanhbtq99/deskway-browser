@@ -150,11 +150,17 @@ Cmd ('ui:send({cmd:"download_discard",card:true,id:' + $held.id + '})')
 Check "cú bấm thẻ cũ không huỷ file ở tab khác" (@((Probe).file_cards | Where-Object id -eq $held.id).Count -eq 1)
 Cmd ('{"cmd":"activate","tab":' + $srcId + '}')
 Check "về tab gốc còn thẻ file" (@(VisibleFileCards) -contains $held.id)
-# #cards có thể nằm trong document của pop dw-perm, $ tìm cả các pop.
-# Kiểm tra đã tìm đúng nút thật rồi mới bấm; không gửi lệnh discard thay cho cú bấm UI.
-Cmd ('ui:(()=>{const b=$("#cards [data-dl=discard][data-id=' + $held.id + ']");send({cmd:"test_note",key:"fileCardClicked",value:String(!!b&&!b.disabled)});if(b&&!b.disabled)b.click()})()')
+# Bấm thực ở chính popup native, như bài xin quyền R2; không mô phỏng click bằng JS.
+. (Join-Path $PSScriptRoot "win-card-click.ps1")
+$point = Get-DwCardButtonPoint ('#cards [data-dl=discard][data-id="' + $held.id + '"]')
+if ($point) {
+  [S]::SetCursorPos($point[0], $point[1]) | Out-Null
+  Start-Sleep -Milliseconds 150
+  [S]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [S]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+$hit = Test-DwCardButtonHit
 $st = Until { param($s) @($s.file_cards).Count -eq 0 }
-Check "bỏ đúng file từ thẻ gốc" ($st.test_notes.fileCardClicked -eq "true" -and @($st.file_cards).Count -eq 0)
+Check "bỏ đúng file từ thẻ gốc" ($point -and $hit -and @($st.file_cards).Count -eq 0) "nút=$([bool]$point), chuột=$hit, thẻ còn=$(@($st.file_cards).Count)"
 Get-File "cai-dat.exe"; $st = Until { param($s) @($s.file_cards).Count -gt 0 }; $c = @($st.file_cards)[0]
 Check "chương trình thường: hỏi nhẹ" ($c -and -not $c.high) "$($c.why)"
 Cmd ('{"cmd":"download_keep","id":' + $c.id + '}'); Start-Sleep 3

@@ -2641,7 +2641,16 @@ impl Shell {
         v["pip"] = serde_json::json!(self.pip.iter().collect::<Vec<_>>());
         v["video"] = serde_json::json!(self.video.iter().collect::<Vec<_>>());
         v["live_browser"] = serde_json::json!(self.live.iter().map(|(t, w)| (*t, w.browser().map(|b| b.identifier()).unwrap_or(-1))).collect::<Vec<_>>());
-        v["pops"] = serde_json::json!(self.pops.iter().map(|p| { let b = p.ctrl.bounds(); serde_json::json!({"name": p.name, "shown": p.shown, "visible": p.ctrl.is_visible() != 0, "rect": [b.x, b.y, b.width, b.height]}) }).collect::<Vec<_>>());
+        v["pops"] = serde_json::json!(self.pops.iter().map(|p| {
+            let b = p.ctrl.bounds();
+            let screen = View::from(&p.view).bounds_in_screen();
+            serde_json::json!({"name": p.name, "shown": p.shown, "visible": p.ctrl.is_visible() != 0,
+                "rect": [b.x, b.y, b.width, b.height], "screen": [screen.x, screen.y, screen.width, screen.height]})
+        }).collect::<Vec<_>>());
+        if let Some(sidebar) = &self.sidebar {
+            let b = View::from(sidebar).bounds_in_screen();
+            v["sidebar_screen"] = serde_json::json!([b.x, b.y, b.width, b.height]);
+        }
         v["top_inset"] = serde_json::json!(top_inset());
         if let Some(view) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
             let b = View::from(view).bounds_in_screen();
