@@ -7,6 +7,16 @@ PR chỉ chạy phần nhanh (thử Rust, dựng bản, Linux); dấu xanh trên
 Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử không cần Windows. Claude giữ việc cần chạy trên Windows,
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
+## Bàn giao 30/12: Codex làm chính
+
+- Claude dừng sửa mã; Codex tiếp nhận dự án đến khi chủ repo báo lại. Các mục giữ file và hàng đợi bên dưới là lịch sử, không còn chia người giữ trong đợt này.
+- Bản ổn định vẫn là 0.2.220. Đợt chưa đăng đã gộp PR 21–25; nhánh `codex/tiep-nhan` tách đúng từ `shots` tại `469a8a1`, không lấy từ `main` hay `fix-update`.
+- **Việc 1 (đang xác nhận trên Windows):** `fffa8f6` từng đạt 33/34 nhóm Windows. Lượt [52648166878](https://github.com/khanhbtq99/deskway-browser/actions/runs/52648166878) tại `469a8a1` cho dot6 62 đạt/1 sai: lần đầu gõ ở cửa sổ 2. Log giữ cùng ID tài liệu, nhưng IPC nhảy 1 → 0 → 1 đúng nhịp hỏi tiện ích 15 giây. Mọi IPC từ thanh bên cũ trước đây gọi `focus_window`, làm `show_active` xin focus cho trang. Không phải tải lại sidebar.
+- Commit sửa `6d75687`: xử lý IPC thụ động ở cửa sổ nguồn mà không đổi cửa sổ đang dùng; phản hồi gợi ý local/mạng về đúng thanh bên, trạng thái bố cục/popup theo từng cửa sổ. Bài dot6 ép `askExts()` của cửa sổ khác xen giữa chữ gõ thật và kiểm tra đủ `chu`, gợi ý, HWND/ID cửa sổ và ID tài liệu. Không thêm khoảng ngủ để che lỗi. RAM chỉ thêm vài trường trạng thái mỗi cửa sổ, không thêm tiến trình hay bộ hẹn giờ.
+- Đã chạy `cargo test --release --features dox --locked`: 177 + 18 bài qua, gồm kiểm thử phân loại IPC thụ động; `python3 tools/check-i18n.py`: 0 lỗi; `git diff --check`: qua. Chưa có kết quả Windows của commit mới. Tiếp theo: Build trên đúng nhánh với `groups=dot6`, `soft=true`; đọc từng kết quả (không dựa vào dấu xanh soft), sau đó Build mọi nhóm, groups trống và soft=false, báo số nhóm và RAM 6 tab.
+- **Việc 2 (đợi bản mới được phép đăng):** lỗi cuộn trackpad, thu trace qua Cài đặt > Cập nhật > Ghi 3 phút; chỉ xác nhận sửa khi người dùng thử thật. Không chạy trên hồ sơ thật nếu chưa hỏi.
+- Không phát hành/đẩy main hoặc duyệt bản ổn định khi chưa được đồng ý cho đúng bản, không đụng workflow/khóa ký/kho mật khẩu, không xoá nhánh cũ.
+
 ## File đang có người giữ
 - `ui/sidebar.*` (thanh lệnh, menu thanh bên), `src/keys.rs`: Codex (K2, nhánh `codex/k2-thanh-lenh`, từ 29/12).
 - Phần dịch trang (K3, sửa theo nhận xét trên PR #21): Codex, từ 29/12.
