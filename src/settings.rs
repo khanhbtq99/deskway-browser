@@ -126,6 +126,8 @@ pub struct Settings {
     pub download_ask: bool,
     /// Tên miền người dùng chọn "Không cảnh báo trang này nữa".
     pub safe_sites: Vec<String>,
+    /// Gợi ý lần đầu đã thấy: 1 chia, 2 xem nhanh, 4 mặt bàn.
+    pub feature_hints_seen: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -198,6 +200,7 @@ impl Default for Settings {
             download_dir: None,
             download_ask: false,
             safe_sites: vec![],
+            feature_hints_seen: 0,
         }
     }
 }
@@ -237,7 +240,7 @@ impl Settings {
         let mut cur = serde_json::to_value(&*self).unwrap_or_default();
         if let (Some(obj), Some(p)) = (cur.as_object_mut(), v.as_object()) {
             for (k, val) in p {
-                if obj.contains_key(k) {
+                if obj.contains_key(k) && k != "feature_hints_seen" {
                     obj.insert(k.clone(), val.clone());
                 }
             }
@@ -451,6 +454,18 @@ mod tests {
         assert_eq!(mode(&s), (false, true));
         s.patch(&serde_json::json!({"compact": false, "sidebar_icons": false}));
         assert_eq!(mode(&s), (false, false));
+    }
+
+    #[test]
+    fn feature_hints_default_and_old_patch_do_not_reset_seen_state() {
+        let mut s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.feature_hints_seen, 0);
+        s.feature_hints_seen = 3;
+        s.patch(&serde_json::json!({"feature_hints_seen":0,"theme":"dark"}));
+        assert_eq!(s.feature_hints_seen, 3);
+        assert_eq!(s.theme, "dark");
+        let restored: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        assert_eq!(restored.feature_hints_seen, 3);
     }
 
     #[test]

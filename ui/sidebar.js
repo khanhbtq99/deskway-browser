@@ -141,7 +141,7 @@ window.__dw = {
   },
   deskThumb(tab, img) { THUMBS[tab] = img || ""; deskSetThumb(tab); },
   toggleDesk() { toggleDesk(); },
-  windowActive(on) { document.body.classList.toggle("inactive", !on); if (!on) closeSidebarMenu(); },
+  windowActive(on) { document.body.classList.toggle("inactive", !on); if (!on) closeSidebarMenu(); syncFeatureHint(); },
   copy(text) {
     const ta = document.createElement("textarea");
     ta.value = text; document.body.append(ta); ta.select();
@@ -451,15 +451,50 @@ const deskWant = new Set();
 // Ảnh từ Deskway là JPEG dạng base64 (bắt đầu bằng "/9j/"); bản xem trước ngoài ứng dụng dùng đường dẫn ảnh thường.
 const imgSrc = (d) => !d ? "" : d.startsWith("data:") ? d : d.startsWith("/9j/") ? "data:image/jpeg;base64," + d : d;
 function sbw() { return folded() ? 0 : ((S && S.settings && S.settings.sidebar_width) || 264); }
+// Gợi ý nhỏ nằm trong luồng bố cục, không phủ trang web hoặc lấy focus.
+let hintLocalSeen = 0, hintScope = "", hintShowing = "";
+function syncFeatureHint() {
+  const body = document.body;
+  const valid = S?.space && S.space.profile !== "private" && !body.classList.contains("inactive");
+  const compact = ["compact", "icons", "centerbar", "mem-open"].some(c => body.classList.contains(c));
+  const kind = !valid ? "" : deskOpen ? (deskMode === "space" ? "desk" : "") :
+    compact ? "" : S.peek ? "peek" : (S.split || []).length > 1 ? "split" : "";
+  const scope = kind ? S.space.id + ":" + kind : "";
+  if (scope !== hintScope) { hintScope = scope; hintShowing = ""; }
+  const bit = { split: 1, peek: 2, desk: 4 }[kind] || 0;
+  const anchor = kind === "desk" ? $("#desk .dscroll") : $("#cards");
+  let el = document.getElementById("feature-hint");
+  if (!kind || !anchor || (!hintShowing && ((hintLocalSeen | (S.settings.feature_hints_seen || 0)) & bit))) {
+    if (el) el.remove();
+    return;
+  }
+  if (el && el.dataset.hint === kind && el.isConnected) return;
+  if (el) el.remove();
+  const text = kind === "split" ? T("Kéo vạch chia để chỉnh độ rộng. Chọn nút thu về trên trang để trở lại một tab.") :
+    kind === "peek" ? T("Dùng nút mở thành tab nếu muốn giữ trang xem nhanh. Esc để đóng.") :
+    T("Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn");
+  el = document.createElement("div");
+  el.id = "feature-hint";
+  el.className = "feature-hint";
+  el.dataset.hint = kind;
+  el.innerHTML = `<span role="status">${esc(text)}</span><button type="button" class="btn" data-act="hint-close" data-sb-key="hint-close" aria-label="${T("Đóng gợi ý")}">${T("Đóng")}</button>`;
+  if (kind === "desk") anchor.before(el); else anchor.after(el);
+  hintShowing = kind;
+  if (!(hintLocalSeen & bit)) {
+    hintLocalSeen |= bit;
+    send({ cmd: "feature_hint_seen", feature: kind });
+  }
+}
+function closeFeatureHint() {
+  hintShowing = "";
+  document.getElementById("feature-hint")?.remove();
+}
 function toggleDesk() { deskOpen ? closeDesk() : openDesk(); }
-let deskHintGone = false, deskHintTimer = 0;
 function openDesk() {
   if (!S || deskOpen) return;
   window.__dw.closeTabSearch?.(false);
   closeMemPop();
   deskOpen = true;
-  deskHintGone = false; clearTimeout(deskHintTimer);
-  deskHintTimer = setTimeout(() => { deskHintGone = true; const h = $("#desk .dhint"); if (h) h.classList.add("gone"); }, 6000);
   document.body.classList.add("desk");
   send({ cmd: "desk", on: true });
   popsForDesk();
@@ -481,6 +516,7 @@ function closeDesk(go) {
     const g = $("#desk-grow"); if (g) g.remove();
     send({ cmd: "desk", on: false });
     popsForDesk();
+    syncFeatureHint();
   };
   const sh = go != null && document.querySelector(`.dsheet[data-desk-tab="${go}"] .th`);
   if (!sh || matchMedia("(prefers-reduced-motion: reduce)").matches) return finish();
@@ -527,7 +563,7 @@ function renderDesk() {
   let el = $("#desk");
   if (!el) { el = document.createElement("div"); el.id = "desk"; document.body.appendChild(el); }
   document.body.style.setProperty("--sbw", sbw() + "px");
-  if (deskMode === "all") return renderOverview(el);
+  if (deskMode === "all") { renderOverview(el); syncFeatureHint(); return; }
   const loose = S.space.items.filter((it) => it.kind === "tab").map((it) => it.tab);
   const isl = S.space.items.filter((it) => it.kind === "island");
   const tops = isl.filter((i) => !i.parent);
@@ -555,8 +591,9 @@ function renderDesk() {
         <button class="dnew" data-desk-new="1">${ICON.plus || "+"}<span>${T("Tab mới")}</span></button></div>
       ${tops.map(zone).join("")}
     </div>
-    <div class="dhint${deskHintGone ? " gone" : ""}">${T("Bấm một tờ để mở · Kéo tờ vào đảo để xếp lại · Ctrl+Shift+E bật tắt mặt bàn")}</div>`;
+    `;
   el.querySelector(".dscroll").scrollTop = scroll;
+  syncFeatureHint();
 }
 // Thanh bên vẽ lại cả danh sách mỗi khi có tin mới (tab vừa dậy vì rê chuột, trang bắt đầu tải). Nếu lần vẽ đó
 // rơi vào giữa lúc nhấn và nhả chuột thì phần tử lúc nhấn đã bị thay, trình duyệt gửi cú bấm cho khung cha và cú bấm
@@ -845,7 +882,7 @@ function render() {
   ).join("") + `<button class="sp add" data-act="space-add" data-sb-key="space-add" aria-label="${T("Thêm không gian")}" title="${T("Thêm không gian")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
-  if (deskOpen) renderDesk();
+  if (deskOpen) renderDesk(); else syncFeatureHint();
   sidebarFocusRestore(keyboardFocus);
 }
 
@@ -1544,6 +1581,7 @@ document.addEventListener("dblclick", (e) => {
 
 function doAct(a, el) {
   switch (a) {
+    case "hint-close": return closeFeatureHint();
     case "win-close": return send({ cmd: "window", action: "close" });
     case "win-min": return send({ cmd: "window", action: "minimize" });
     case "win-max": return send({ cmd: "window", action: "maximize" });

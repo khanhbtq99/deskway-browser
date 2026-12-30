@@ -120,6 +120,7 @@ pub enum Command {
     SpacePrivate,
     SiteAdblock { on: bool },
     Settings { patch: Value },
+    FeatureHintSeen { feature: String },
     Window { action: String },
     Suggest { q: String },
     DevTools,

@@ -763,7 +763,10 @@ window.deskwayEnglish = {
   "Ý tưởng": "Idea",
   "Thí nghiệm": "Lab",
   "Trái tim": "Heart",
-  "Thư mục": "Folder"
+  "Thư mục": "Folder",
+  "Kéo vạch chia để chỉnh độ rộng. Chọn nút thu về trên trang để trở lại một tab.": "Drag the divider to resize. Use the return button on a page to go back to one tab.",
+  "Dùng nút mở thành tab nếu muốn giữ trang xem nhanh. Esc để đóng.": "Open the preview as a tab to keep it. Press Esc to close.",
+  "Đóng gợi ý": "Dismiss tip"
 };
 
 // Trang lỗi dùng riêng phần này.

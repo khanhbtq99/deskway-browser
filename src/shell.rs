@@ -1521,6 +1521,19 @@ impl Shell {
 
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
+        // Gợi ý được vẽ tự động: không lấy focus hoặc áp lại toàn bộ cài đặt.
+        if let Command::FeatureHintSeen { feature } = &cmd {
+            if self.win_of_sidebar(browser) == Some(self.cur_win) && self.session.current().profile != "private" {
+                let bit = match feature.as_str() { "split" => 1, "peek" => 2, "desk" => 4, _ => 0 };
+                if bit != 0 && self.settings.feature_hints_seen & bit == 0 {
+                    self.settings.feature_hints_seen |= bit;
+                    crate::set_settings_global(self.settings.clone());
+                    self.schedule_save();
+                    self.schedule_push();
+                }
+            }
+            return;
+        }
         // Hộp chọn thư mục thuộc đúng trang Cài đặt gửi lệnh, kể cả ở cửa sổ khác/đang chia màn hình.
         if matches!(&cmd, Command::DownloadChooseDirectory) {
             // Ra khỏi callback cầu nối JS trước khi mở hộp native. Chỉ dùng đúng browser
@@ -5741,6 +5754,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.schedule_push();
             }
+            Command::FeatureHintSeen { .. } => {}, // Chỉ nhận từ đúng sidebar trong handle_from.
             Command::Settings { patch } => {
                 let before = self.settings.clone();
                 self.settings.patch(&patch);

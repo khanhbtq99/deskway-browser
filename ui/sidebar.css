@@ -1082,3 +1082,10 @@ body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
 .island-toggle:focus-visible { outline-offset: -1px; }
 
 #bar-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 5px; }
+
+/* Mẹo dùng lần đầu: nằm trong dòng bố cục, không đè lên nội dung. */
+.feature-hint { display:flex; align-items:center; gap:8px; flex:none; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--raised); color:var(--fg); font-size:12px; line-height:1.4; }
+.feature-hint span { min-width:0; flex:1; overflow-wrap:anywhere; }
+.feature-hint button { flex:none; }
+#desk .feature-hint { margin:0 24px 8px; }
+body.compact #app .feature-hint, body.icons #app .feature-hint, body.centerbar #app .feature-hint { display:none; }
