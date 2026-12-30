@@ -348,18 +348,23 @@ const ICON_STRIP: i32 = 60;
 /// Số tab tối đa trong một thư mục sống.
 const FEED_CAP: usize = 12;
 
-/// Bố cục khung nội dung: thẻ trang cách mép cửa sổ 8 px, phía giáp thanh bên không chừa.
-fn content_box(horizontal: bool, right: bool) -> BoxLayoutSettings {
+/// Một BoxLayout duy nhất cho khung nội dung. Lề động nằm ở chính Panel, không tạo lại layout.
+fn content_box(horizontal: bool) -> BoxLayoutSettings {
     BoxLayoutSettings {
         horizontal: horizontal as i32,
-        inside_border_insets: if right {
-            Insets { top: CARD_GAP, left: CARD_GAP, bottom: CARD_GAP, right: 0 }
-        } else {
-            Insets { top: CARD_GAP, left: 0, bottom: CARD_GAP, right: CARD_GAP }
-        },
         between_child_spacing: CARD_GAP,
         cross_axis_alignment: AxisAlignment::STRETCH,
         ..Default::default()
+    }
+}
+
+/// Cùng lề với pane_rects và reserved_pane_rects, kể cả thanh địa chỉ và bảng ghim.
+fn content_insets(top: i32, right: bool, reserve: i32) -> Insets {
+    Insets {
+        top,
+        bottom: CARD_GAP,
+        left: if right { CARD_GAP + reserve } else { 0 },
+        right: if right { 0 } else { CARD_GAP + reserve },
     }
 }
 
@@ -1317,7 +1322,8 @@ impl Shell {
             ct.set_background_color(0xFF1E1E22);
             sl.set_background_color(0xFF1E1E22);
             // Như Zen: trang web nằm trong một thẻ cách mép cửa sổ 8 px, nền xung quanh cùng màu thanh bên.
-            self.content_layout = ct.set_to_box_layout(Some(&content_box(true, self.settings.sidebar_right)));
+            ct.set_insets(Some(&content_insets(CARD_GAP, self.settings.sidebar_right, 0)));
+            self.content_layout = ct.set_to_box_layout(Some(&content_box(true)));
         }
         window.set_background_color(0xFF1E1E22);
         window.set_title(Some(&cs("Deskway")));
@@ -2218,6 +2224,7 @@ impl Shell {
     /// Xếp các ô chia màn hình: cột hay hàng dùng bố cục hộp của khung nội dung, lưới thì đặt vị trí tay.
     fn layout_split(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
+        self.sync_content_insets(&ct);
         ct.layout();
         // Bố cục hộp có thể còn một lượt xếp lại đang chờ (vì vừa đổi tab hiện); lượt đó cũng gọi regrid
         // qua ContentDelegate::on_layout_changed, hẹn thêm cho chắc.
@@ -2427,6 +2434,13 @@ impl Shell {
                     for line in new[..end].lines().map(str::trim).filter(|l| !l.is_empty()) {
                         if line == "probe" {
                             self.test_probe(&dir);
+                        } else if line == "relayout" {
+                            // Chỉ SELFTEST: yêu cầu CEF xếp lại khi kích thước cửa sổ không đổi.
+                            if let Some(w) = &self.window {
+                                w.invalidate_layout();
+                                w.layout();
+                            }
+                            self.regrid();
                         } else if let Some(rest) = line.strip_prefix("uiw:") {
                             // Chỉ ở SELFTEST: quan sát/gửi IPC nền từ đúng thanh bên, không đổi cửa sổ.
                             if let Some((win, js)) = rest.split_once(':') {
@@ -2518,6 +2532,12 @@ impl Shell {
         if let Some(view) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
             let b = View::from(view).bounds_in_screen();
             v["active_view"] = serde_json::json!([b.x, b.y, b.width, b.height]);
+            let local = View::from(view).bounds();
+            v["active_view_local"] = serde_json::json!([local.x, local.y, local.width, local.height]);
+        }
+        if let Some(ct) = &self.content {
+            let b = ct.bounds();
+            v["content_size"] = serde_json::json!([b.width, b.height]);
         }
         v["thumb_files"] = serde_json::json!(std::fs::read_dir(profile().join("thumbs")).map(|r| r.count()).unwrap_or(0));
         v["mem_total"] = serde_json::json!(self.mem.values().map(|(p, m)| (*p, *m)).collect::<HashMap<i32, u32>>().values().sum::<u32>());
@@ -2624,18 +2644,31 @@ impl Shell {
         }
     }
 
+    /// Đồng bộ lề của CEF với hình học của Deskway. Đừng đổi border nếu không đổi lề.
+    fn sync_content_insets(&self, ct: &Panel) {
+        let want = content_insets(top_inset(), self.settings.sidebar_right, self.panel_reserve());
+        let old = ct.insets();
+        if (old.top, old.left, old.bottom, old.right) != (want.top, want.left, want.bottom, want.right) {
+            ct.set_insets(Some(&want));
+        }
+    }
+
     /// Đặt vị trí các trang đang hiện trong khung nội dung: một trang, cột, hàng hay lưới.
-    /// Tự đặt thay vì đổi bố cục hộp (dựng lại bố cục hộp làm Chromium báo lỗi thêm observer hai lần).
+    /// Một trang để BoxLayout làm chủ; chia màn hình vẫn cần tự đặt các ô.
+    /// Không dựng lại bố cục hộp (Chromium từng báo lỗi thêm observer hai lần).
     fn place_panes(&mut self, visible: &[TabId]) {
         let Some(ct) = self.content.clone() else { return };
         let b = ct.bounds();
         if self.settings.look == "calm" { self.layout_panel(); }
+        self.sync_content_insets(&ct);
         if b.width <= 0 || b.height <= 0 || visible.is_empty() {
             self.pane_buttons_layout(&[]);
             return;
         }
         let rects = self.page_rects(visible, b.width, b.height);
-        for (t, r) in visible.iter().zip(rects.iter()) {
+        // Với một trang đang hiện, CEF đã biết đúng lề và flex=1; không đặt bounds thủ công.
+        // Mỗi lần thay kích thước HWND làm DirectManipulation dừng cử chỉ đang cuộn.
+        for (t, r) in visible.iter().zip(rects.iter()).filter(|_| visible.len() > 1) {
             if let Some(view) = self.live.get(t) {
                 let v = View::from(view);
                 let cur = v.bounds();
@@ -4682,7 +4715,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     // ---------------- Bảng web (Opera sidebar messengers) ----------------
 
     fn calm_panel_geometry(&self) -> Option<(Rect, i32)> {
-        if self.settings.look != "calm" || self.cur_win != 0 || self.temp_ctx {
+        if self.settings.look != "calm" || self.cur_win != 0 {
             return None;
         }
         let (Some(i), Some(w), Some(ct)) = (self.panel_open, &self.window, &self.content) else { return None };
@@ -7072,6 +7105,19 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn single_page_content_insets_match_manual_geometry() {
+        use super::{content_insets, CARD_GAP, TOP_BAR_H};
+        for top in [CARD_GAP, TOP_BAR_H] {
+            for reserve in [0, 420] {
+                let l = content_insets(top, false, reserve);
+                let r = content_insets(top, true, reserve);
+                assert_eq!((l.top, l.left, l.bottom, l.right), (top, 0, CARD_GAP, CARD_GAP + reserve));
+                assert_eq!((r.top, r.left, r.bottom, r.right), (top, CARD_GAP + reserve, CARD_GAP, 0));
+            }
+        }
+    }
+
     #[test]
     fn sidebar_background_messages_do_not_activate_windows() {
         use super::{Command, Shell};
