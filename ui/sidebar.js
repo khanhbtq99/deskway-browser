@@ -26,6 +26,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // Dấu "đang ngủ": Frost dùng bông tuyết, Calm Workspace dùng mặt trăng.
 const sleepIcon = () => (calm() ? ICON.moon : ICON.snow);
 const COLORS = ["violet", "blue", "cyan", "green", "yellow", "orange", "red", "pink"];
+const COLOR_NAME = { violet: T("Tím"), blue: T("Xanh lam"), cyan: T("Xanh ngọc"), green: T("Xanh lá"), yellow: T("Vàng"), orange: T("Cam"), red: T("Đỏ"), pink: T("Hồng") };
 const ICON = {
   sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4z"/><path d="m16 10 4 4m0-4-4 4"/></svg>',
@@ -57,6 +58,7 @@ const SPACE_ICONS = {
 };
 const EMOJI_ICON = { "🏠": "home", "💼": "work", "📚": "book", "🎮": "game", "🎵": "music", "🛒": "shop", "✈️": "travel", "💡": "idea", "🧪": "lab", "❤️": "heart" };
 const ICONS = Object.keys(SPACE_ICONS).filter((k) => k !== "private");
+const SPACE_ICON_NAME = { home: T("Nhà"), work: T("Công việc"), book: T("Sách"), game: T("Trò chơi"), music: T("Âm nhạc"), shop: T("Mua sắm"), travel: T("Du lịch"), idea: T("Ý tưởng"), lab: T("Thí nghiệm"), heart: T("Trái tim"), folder: T("Thư mục") };
 function spaceIcon(sp) {
   const key = SPACE_ICONS[sp.icon] ? sp.icon : EMOJI_ICON[sp.icon];
   if (key) return `<svg viewBox="0 0 24 24">${SPACE_ICONS[key]}</svg>`;
@@ -235,6 +237,39 @@ function fav(t, size = 16) {
 const isBlank = (t) => !t.url || /newtab\.html/.test(t.url);
 const tabName = (t) => t.label || (isBlank(t) ? T("Trang bắt đầu") : t.title || hostOf(t.url) || t.url);
 
+// Khi cập nhật trạng thái từ Rust, danh sách được dựng lại. Chỉ giữ focus đã nhận bằng bàn phím,
+// không xin focus từ trang khác hay lấy nét khỏi một ô đang nhập.
+function sidebarFocus(root = document) {
+  const doc = root.ownerDocument || root;
+  const el = doc.activeElement;
+  if (!el || !root.contains(el) || !el.dataset.sbKey || !el.matches(":focus-visible") || !doc.hasFocus()) return null;
+  return { doc, el, key: el.dataset.sbKey, tab: el.closest("[data-tab]")?.dataset.tab };
+}
+function sidebarFocusRestore(state) {
+  if (!state || state.el.isConnected || !state.doc.hasFocus() || state.doc.activeElement !== state.doc.body) return;
+  const find = (key) => state.doc.querySelector(`[data-sb-key="${CSS.escape(key)}"]`);
+  const focus = (el) => {
+    if (!el || el.disabled || !el.getClientRects().length) return false;
+    el.focus({ preventScroll: true });
+    return state.doc.activeElement === el;
+  };
+  if (focus(find(state.key))) return;
+  // Nút đóng chỉ hiện khi hàng đang có focus. Giữ đúng hàng trước rồi mới trả về nút.
+  if (state.tab && focus(find("tab:" + state.tab))) {
+    focus(find(state.key));
+    return;
+  }
+  if (state.tab && (focus(find("tab:" + S.active)) || focus(state.doc.querySelector(".new-tab")))) return;
+  if (state.key.startsWith("island-add:") && focus(find(state.key.replace("island-add:", "island:")))) {
+    focus(find(state.key));
+    return;
+  }
+  if (state.key.startsWith("space:")) focus(state.doc.querySelector(".sp.active"));
+}
+// Các tab đang mở dùng nút riêng, để nút đóng/tắt tiếng không nằm *trong* một nút khác.
+function tabA11yName(t) {
+  return esc(tabName(t) + (t.sleeping ? " · " + T("Đang ngủ") : "") + (t.shared ? T(" · mọi không gian") : ""));
+}
 function tabRow(t, ctx) {
   if (!t) return "";
   const active = S.active === t.id;
@@ -244,11 +279,12 @@ function tabRow(t, ctx) {
   const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
   const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw"].filter(Boolean).join(" ");
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
+    <button type="button" class="tab-main" data-sb-key="tab:${t.id}" aria-label="${tabA11yName(t)}" aria-current="${active ? "page" : "false"}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
-    <span class="title">${esc(tabName(t))}</span>
-    ${t.muted ? `<span class="snd" data-mute="${t.id}" title="${T("Đã tắt tiếng, bấm để bật")}">${ICON.muted}</span>` : t.audible ? `<span class="snd" data-mute="${t.id}" title="${T("Đang phát âm thanh, bấm để tắt tiếng")}">${ICON.sound}</span>` : ""}
+    <span class="title">${esc(tabName(t))}</span></button>
+    ${t.muted ? `<button type="button" class="snd" data-mute="${t.id}" data-sb-key="mute:${t.id}" aria-label="${T("Bật tiếng tab")}: ${esc(tabName(t))}" title="${T("Đã tắt tiếng, bấm để bật")}">${ICON.muted}</button>` : t.audible ? `<button type="button" class="snd" data-mute="${t.id}" data-sb-key="mute:${t.id}" aria-label="${T("Tắt tiếng tab")}: ${esc(tabName(t))}" title="${T("Đang phát âm thanh, bấm để tắt tiếng")}">${ICON.sound}</button>` : ""}
     ${t.sleeping ? `<span class="zz ice" title="${T("Đang ngủ, không giữ RAM. Bấm vào là mở lại")}">${sleepIcon()}</span>` : temp ? `<i class="tdot" title="${esc(tempText(t, temp))}"></i>` : ""}
-    <button class="x" data-close="${t.id}" title="${T("Đóng (Ctrl+W)")}">${ICON.close}</button>
+    <button type="button" class="x" data-close="${t.id}" data-sb-key="close:${t.id}" aria-label="${T("Đóng tab")}: ${esc(tabName(t))}" title="${T("Đóng (Ctrl+W)")}">${ICON.close}</button>
   </div>`;
 }
 
@@ -339,6 +375,7 @@ function renderMem() {
     el.innerHTML = `<span class="ml">${T("RAM của tab")} <b class="num">${approx ? "≈ " : ""}${MEM.total || 0} MB</b>${zz ? T(" · {n} tab ngủ", { n: zz }) : ""}</span>${ICON.chev}`;
     el.classList.remove("has-saved");
     el.title = T("RAM các tab đang giữ{detail}. Bấm để xem từng tab", { detail: saved ? T(". {count} tab đang ngủ ở không gian này trước đó giữ khoảng {mb} MB", { count: asleep, mb: saved }) : "" });
+    el.setAttribute("aria-label", el.title);
     if ($("#mempop")) renderMemPop();
     if (deskOpen) renderDesk();
     return;
@@ -348,6 +385,7 @@ function renderMem() {
     <div class="mbar">${seg}${other ? `<i class="seg-other" style="flex:${other}" title="${T("Tab ở không gian và cửa sổ khác")}"></i>` : ""}${saved ? `<i class="seg-saved" style="flex:${saved}"></i>` : ""}</div>`;
   el.classList.toggle("has-saved", !!saved);
   el.title = T("Bấm để xem từng tab giữ bao nhiêu RAM");
+  el.setAttribute("aria-label", el.title);
   if ($("#mempop")) renderMemPop();
   if (deskOpen) renderDesk();
 }
@@ -363,7 +401,7 @@ function renderMemPop() {
     const temp = tempOf(t);
     const right = t.sleeping ? `<span class="mp-ice" title="${T("Đang ngủ")}">${sleepIcon()}</span>`
       : front(t.id) ? `<span class="mp-on" title="${T("Tab đang mở")}">${ICON.eye || "●"}</span>`
-      : `<button class="mp-sleep" data-sleep="${t.id}" title="${T("Cho tab này ngủ, trả RAM cho máy")}">${sleepIcon()}</button>`;
+      : `<button class="mp-sleep" data-sleep="${t.id}" aria-label="${T("Cho tab này ngủ, trả RAM cho máy")}: ${esc(tabName(t))}" title="${T("Cho tab này ngủ, trả RAM cho máy")}">${sleepIcon()}</button>`;
     return `<div class="mp-row t-${temp}"><span class="fav">${fav(t)}</span><span class="mp-t">${esc(tabName(t))}<small>${esc(t.sleeping ? (t.savedMb ? T("đỡ {mb} MB", { mb: t.savedMb }) : T("không giữ RAM")) : agoText(t))}</small></span>
       <b class="num">${t.sleeping ? "0 MB" : (memText(t.id) || T("đang đọc"))}</b>${right}</div>`;
   };
@@ -656,6 +694,7 @@ function flashSidebar(ms) {
 
 function render() {
   if (!S) return;
+  const keyboardFocus = sidebarFocus();
   pendingRender = false;
   const st = S.settings || {};
   // Khung xem nhanh che trang: thẻ nổi của trang tạm ẩn.
@@ -699,13 +738,19 @@ function render() {
   splitDivSync();
   panelHeaderSync();
   const cb2 = $('.foot [data-act="compact"]');
-  if (cb2) cb2.title = S.splitFold ? T("Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)") : T("Thu gọn thanh bên (Ctrl+Shift+S)");
+  if (cb2) {
+    cb2.title = S.splitFold ? T("Giữ thanh bên mở khi chia màn hình (Ctrl+Shift+S)") : T("Thu gọn thanh bên (Ctrl+Shift+S)");
+    cb2.setAttribute("aria-label", cb2.title);
+  }
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
   $("#btn-fwd").disabled = !S.canForward;
   $("#btn-reload").innerHTML = S.loading ? ICON.close : ICON.reload;
   $("#btn-reload").dataset.act = S.loading ? "stop" : "reload";
+  $("#btn-reload").title = S.loading ? T("Dừng") : T("Tải lại (Ctrl+R)");
+  $("#btn-reload").setAttribute("aria-label", $("#btn-reload").title);
+  $("#bar-ico").setAttribute("tabindex", document.body.classList.contains("icons") ? "0" : "-1");
 
   if (!barMode) {
     const host = prettyUrl(S.activeUrl);
@@ -724,15 +769,17 @@ function render() {
   shield.title = ab.siteAllowed
     ? T("Đã tắt chặn quảng cáo trên {site}. Bấm để bật lại.", { site: ab.site })
     : T("Đã chặn {page} quảng cáo/theo dõi trên trang này (tổng {total}). Bấm để tắt trên {site}.", { page: ab.page || 0, total: ab.total || 0, site: ab.site || T("trang này") });
+  shield.setAttribute("aria-label", shield.title);
+  shield.tabIndex = barMode === "find" ? -1 : 0;
 
   // Trang ghim và bảng web (Zalo, Messenger...) chung một lưới ô to ở đầu thanh bên, như Zen.
   const panelTiles = (st.panels || []).map((p, i) => {
     let host = ""; try { host = new URL(p.url).host; } catch (e) {}
     const icon = favFor(p.url) || (host ? `https://${host}/favicon.ico` : "");
-    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" title="${T("{name} (bảng bên cạnh)", { name: esc(p.name) })}">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
+    return `<button class="pn ${S.panel === i ? "active" : ""}" data-panel="${i}" data-sb-key="panel:${esc(p.url)}:${esc(p.name)}" aria-pressed="${S.panel === i}" aria-label="${T("{name} (bảng bên cạnh)", { name: esc(p.name) })}" title="${T("{name} (bảng bên cạnh)", { name: esc(p.name) })}">${fav({ title: p.name, favicon: icon }, 20)}</button>`;
   }).join("");
   $("#pinned").innerHTML = S.space.pinned.map((t) =>
-    `<div class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" aria-label="${esc(t.title)}${t.shared ? T(" · mọi không gian") : ""}">${fav(t, 20)}</div>`
+    `<button type="button" class="pin ${S.active === t.id ? "active" : ""} ${t.sleeping ? "sleeping" : ""} ${t.shared ? "shared" : ""}" draggable="true" data-tab="${t.id}" data-ctx="pinned" data-shared="${t.shared ? 1 : ""}" data-sb-key="tab:${t.id}" aria-label="${tabA11yName(t)}" aria-current="${S.active === t.id ? "page" : "false"}">${fav(t, 20)}</button>`
   ).join("") + panelTiles;
   $("#panels").innerHTML = "";
 
@@ -755,6 +802,7 @@ function render() {
   const clr = $(".clear-btn");
   clr.hidden = !loose.length || (loose.length === 1 && isBlank(loose[0]));
   clr.title = T("Đóng {count} tab lẻ của không gian này. Tab ghim và đảo tab giữ nguyên, hoàn tác được.", { count: loose.length });
+  clr.setAttribute("aria-label", clr.title);
   $("#space-ico").innerHTML = spaceIcon(S.space);
   // Calm Workspace để tên không gian ở hàng dưới cùng; dòng đầu danh sách chỉ hiện khi có điều cần nói (riêng tư, đăng nhập riêng).
   $(".space-head").classList.toggle("plain", !S.space.profile);
@@ -767,13 +815,15 @@ function render() {
   const islandHtml = (it) => {
     const kids = S.space.items.filter((c) => isChild(c) && c.parent === it.id);
     const n = it.tabs.length + kids.reduce((a, c) => a + c.tabs.length, 0);
-    const head = renaming === it.id
-      ? `<input id="rename" value="${esc(it.name)}" maxlength="40">`
+    const editing = renaming === it.id;
+    const head = editing
+      ? `<input id="rename" aria-label="${T("Đổi tên đảo")}" value="${esc(it.name)}" maxlength="40">`
       : `<span class="name">${esc(it.name)}</span>`;
+    const toggle = editing ? "div" : "button";
     return `<section class="island ${it.collapsed ? "collapsed" : ""}" data-color="${esc(it.color)}" data-island="${it.id}">
       <div class="island-head" data-island-head="${it.id}">
-        <span class="dot"></span>${head}${it.feed ? `<span class="feed" title="${T("Thư mục sống: {feed}", { feed: esc(it.feed) })}"><svg viewBox="0 0 24 24"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.5"/></svg></span>` : ""}<span class="count">${n}</span>
-        <button class="isl-add" data-island-add="${it.id}" title="${T("Thêm tab vào đảo này")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
+        <${toggle} class="island-toggle" ${editing ? "" : `type="button" data-sb-key="island:${it.id}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed ? T("Mở rộng đảo") : T("Thu gọn đảo")}: ${esc(it.name)}"`}><span class="dot"></span>${head}${it.feed ? `<span class="feed" title="${T("Thư mục sống: {feed}", { feed: esc(it.feed) })}"><svg viewBox="0 0 24 24"><path d="M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8"/><circle cx="6" cy="18" r="1.5"/></svg></span>` : ""}<span class="count">${n}</span></${toggle}>
+        <button type="button" class="isl-add" data-island-add="${it.id}" data-sb-key="island-add:${it.id}" aria-label="${T("Thêm tab vào đảo này")}: ${esc(it.name)}" title="${T("Thêm tab vào đảo này")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>
         ${ICON.chev}
       </div>
       <div class="tabs">${it.tabs.map((t) => tabRow(t, "island:" + it.id)).join("")}</div>
@@ -791,11 +841,12 @@ function render() {
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
-    `<button class="sp ${sp.id === S.space.id ? "active" : ""} ${sp.locked ? "locked" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" title="${T("{name}{locked} (Alt+số)", { name: esc(sp.name), locked: sp.locked ? T(" (khoá bằng Windows Hello)") : "" })}">${spaceIcon(sp)}${calm() && sp.id === S.space.id ? `<span class="spn">${esc(sp.name)}</span>` : ""}</button>`
-  ).join("") + `<button class="sp add" data-act="space-add" title="${T("Thêm không gian")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
+    `<button class="sp ${sp.id === S.space.id ? "active" : ""} ${sp.locked ? "locked" : ""}" data-color="${esc(sp.color)}" data-space="${sp.id}" data-sb-key="space:${sp.id}" aria-current="${sp.id === S.space.id ? "true" : "false"}" aria-label="${T("{name}{locked} (Alt+số)", { name: esc(sp.name), locked: sp.locked ? T(" (khoá bằng Windows Hello)") : "" })}" title="${T("{name}{locked} (Alt+số)", { name: esc(sp.name), locked: sp.locked ? T(" (khoá bằng Windows Hello)") : "" })}">${spaceIcon(sp)}${calm() && sp.id === S.space.id ? `<span class="spn">${esc(sp.name)}</span>` : ""}</button>`
+  ).join("") + `<button class="sp add" data-act="space-add" data-sb-key="space-add" aria-label="${T("Thêm không gian")}" title="${T("Thêm không gian")}"><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></button>`;
 
   if (!$("#panel").hidden) (panelMode === "downloads" ? renderDownloads() : renderSettings());
   if (deskOpen) renderDesk();
+  sidebarFocusRestore(keyboardFocus);
 }
 
 // Calm Workspace: mỗi thẻ có một biểu tượng nét mảnh ở bên trái, nói thẻ thuộc loại gì.
@@ -893,10 +944,12 @@ function prettyUrl(u) {
 
 function renderExts() {
   const el = $("#exts");
+  const keyboardFocus = sidebarFocus(el);
   // Thanh chỉ hiện tiện ích đang bật và được ghim (như Chrome); mọi tiện ích khác nằm trong menu của nút mảnh ghép.
   const shown = extList.filter((e) => e.enabled !== false && e.pinned);
-  el.innerHTML = shown.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
-    + (extList.length ? `<button class="ext more" data-ext-manage title="${T("Tiện ích")}"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+  el.innerHTML = shown.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" data-sb-key="ext:${esc(e.id)}" aria-label="${esc(e.name)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
+    + (extList.length ? `<button class="ext more" data-ext-manage data-sb-key="ext-manage" aria-label="${T("Tiện ích")}" title="${T("Tiện ích")}"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
+  sidebarFocusRestore(keyboardFocus);
 }
 // Menu của nút mảnh ghép: tiện ích đang bật (bấm để mở, ghim hay bỏ ghim), tiện ích đang tắt (mở trang để bật).
 function extMenuHtml() {
@@ -905,7 +958,7 @@ function extMenuHtml() {
   const on = extList.filter((e) => e.enabled !== false), off = extList.filter((e) => e.enabled === false);
   return [
     on.length ? `<div class="mhead">${T("Đang bật")}</div>` : "",
-    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button></div>`),
+    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" aria-label="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}: ${esc(e.name)}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button></div>`),
     off.length ? `<div class="mhead">${T("Đang tắt")}</div>` : "",
     ...off.map((e) => `<div class="exrow off"><button class="exmain" data-m="extpage:${esc(e.id)}" title="${T("Mở trang tiện ích để bật")}">${icon(e)}<span>${esc(e.name)}</span></button></div>`),
     "<hr>",
@@ -1307,6 +1360,12 @@ $("#bar").addEventListener("mousedown", (e) => {
   if (e.target.id === "shield" || e.target.closest("#zoom")) return;
   if (!barMode) { e.preventDefault(); openBar("go"); }
 });
+$("#bar-host").addEventListener("click", (e) => {
+  if (e.detail === 0 && !barMode) openBar("go");
+});
+$("#bar-ico").addEventListener("click", (e) => {
+  if (e.detail === 0 && !barMode) openBar("go");
+});
 $("#bar-input").addEventListener("input", () => {
   const q = $("#bar-input").value;
   if (barMode === "find") { lastFind = q; send({ cmd: "find", text: q, forward: true, next: false }); return; }
@@ -1346,14 +1405,15 @@ const zoomUi = { until: 0, hover: false, t: 0, html: "" };
 function renderZoom() {
   const el = $("#zoom"); if (!el || !S) return;
   const z = S.zoom;
-  const open = !!z && (zoomUi.hover || zoomUi.until > Date.now());
+  const keyboardFocus = sidebarFocus(el);
+  const open = !!z && (zoomUi.hover || zoomUi.until > Date.now() || !!keyboardFocus);
   if (!z || (z === 100 && !open)) { el.hidden = true; zoomUi.html = ""; return; }
   el.hidden = false;
   el.classList.toggle("open", open);
   const html = open
-    ? `<button class="zb" data-zoom="-1" title="${T("Thu nhỏ (Ctrl+-)")}" aria-label="${T("Thu nhỏ (Ctrl+-)")}">−</button><span class="zp">${z}%</span><button class="zb" data-zoom="1" title="${T("Phóng to (Ctrl+=)")}" aria-label="${T("Phóng to (Ctrl+=)")}">+</button><button class="zr" data-zoom="0" title="${T("Về cỡ gốc (Ctrl+0)")}" ${z === 100 ? "disabled" : ""}>${T("Về 100%")}</button>`
-    : `<span class="zp">${z}%</span>`;
-  if (html !== zoomUi.html) { el.innerHTML = html; zoomUi.html = html; }
+    ? `<button class="zb" data-zoom="-1" data-sb-key="zoom:-1" title="${T("Thu nhỏ (Ctrl+-)")}" aria-label="${T("Thu nhỏ (Ctrl+-)")}">−</button><span class="zp">${z}%</span><button class="zb" data-zoom="1" data-sb-key="zoom:1" title="${T("Phóng to (Ctrl+=)")}" aria-label="${T("Phóng to (Ctrl+=)")}">+</button><button class="zr" data-zoom="0" data-sb-key="zoom:0" aria-label="${T("Về cỡ gốc (Ctrl+0)")}" title="${T("Về cỡ gốc (Ctrl+0)")}" ${z === 100 ? "disabled" : ""}>${T("Về 100%")}</button>`
+    : `<button type="button" class="zp" aria-label="${T("Trang đang phóng {zoom}%. Bấm để chỉnh hoặc về 100%.", { zoom: z })}">${z}%</button>`;
+  if (html !== zoomUi.html) { el.innerHTML = html; zoomUi.html = html; sidebarFocusRestore(keyboardFocus); }
   el.title = open ? "" : T("Trang đang phóng {zoom}%. Bấm để chỉnh hoặc về 100%.", { zoom: z });
 }
 function zoomKeepOpen(ms) {
@@ -1373,7 +1433,9 @@ $("#zoom").addEventListener("click", (e) => {
   const b = e.target.closest("[data-zoom]");
   if (b) { if (!b.disabled) send({ cmd: "zoom", dir: +b.dataset.zoom }); zoomKeepOpen(3000); return; }
   zoomKeepOpen(4000);
+  if (e.detail === 0) $("#zoom").querySelector("button")?.focus({ preventScroll: true });
 });
+$("#zoom").addEventListener("focusout", () => setTimeout(renderZoom, 0));
 $("#zoom").addEventListener("mouseenter", () => { zoomUi.hover = true; });
 $("#zoom").addEventListener("mouseleave", () => { zoomUi.hover = false; zoomKeepOpen(1200); });
 
@@ -1537,9 +1599,41 @@ function finishRename(save) {
 
 const menu = $("#menu");
 // Menu tab có các trang con ngay trong cùng khung: không mở lớp nổi mới, không tràn khỏi thanh bên.
-let tabMenu = null, menuOpenSerial = 0;
+let tabMenu = null, menuOpenSerial = 0, keyboardMenuAnchor = null;
+document.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || !e.target.closest || e.target.closest("input, textarea, select, [contenteditable=true]")) return;
+  if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+    const target = e.target.closest("[data-sb-key], .brand-mark, #bar-host");
+    if (!target) return;
+    e.preventDefault();
+    const r = target.getBoundingClientRect();
+    const ev = new target.ownerDocument.defaultView.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom });
+    ev.dwKeyboard = true;
+    target.dispatchEvent(ev);
+    return;
+  }
+  // Tab/đảo có thể bị thay DOM giữa lúc nhấn và nhả phím Space (như cú bấm chuột).
+  // Kích hoạt một lần ở keydown, không để trình duyệt phát thêm click vào lần nhả.
+  // Các điều khiển role=button không phải nút thật cũng dùng cách này.
+  if ((e.key === "Enter" || e.key === " ") && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+      e.target.matches('button[data-sb-key], [role="button"]:not(button)')) {
+    e.preventDefault();
+    if (!e.repeat && !e.target.disabled) e.target.dispatchEvent(new e.target.ownerDocument.defaultView.MouseEvent("click", { bubbles: true, cancelable: true }));
+  }
+});
+function restoreMenuAnchor() {
+  const anchor = keyboardMenuAnchor;
+  keyboardMenuAnchor = null;
+  if (!anchor) return;
+  const el = anchor.el.isConnected ? anchor.el :
+    (anchor.key ? anchor.doc.querySelector(`[data-sb-key="${CSS.escape(anchor.key)}"]`) : null);
+  if (el && el.getClientRects().length) el.focus({ preventScroll: true });
+  else if (anchor.key && /^(close|mute):/.test(anchor.key)) {
+    anchor.doc.querySelector(`[data-sb-key="${CSS.escape(anchor.key.replace(/^(close|mute):/, "tab:"))}"]`)?.focus({ preventScroll: true });
+  }
+}
 function tabMenuLink(page, label, arrow = "") {
-  return `<button type="button" data-tab-menu-page="${page}" title="${esc(label)}"><span>${esc(label)}</span>${arrow ? `<span class="tm-arrow" aria-hidden="true">${arrow}</span>` : ""}</button>`;
+  return `<button type="button" data-tab-menu-page="${page}" aria-label="${esc(label)}" title="${esc(label)}"><span>${esc(label)}</span>${arrow ? `<span class="tm-arrow" aria-hidden="true">${arrow}</span>` : ""}</button>`;
 }
 function placeTabMenu() {
   if (!tabMenu) return;
@@ -1588,6 +1682,7 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   closeSidebarMenu();
+  restoreMenuAnchor();
 }, true);
 // Khi cửa sổ con menu nhận bàn phím, blur thanh bên không phải bấm ra ngoài.
 // Chờ focus chuyển xong, kiểm tra menu hiện tại (không đụng menu vừa mở lại).
@@ -1605,6 +1700,7 @@ new MutationObserver(() => {
 }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  keyboardMenuAnchor = e.dwKeyboard ? { el: e.target, doc: e.target.ownerDocument, key: e.target.dataset.sbKey } : null;
   tabMenu = null;
   delete menu.dataset.tabMenu;
   const tabEl = e.target.closest("[data-tab]");
@@ -1679,7 +1775,7 @@ document.addEventListener("contextmenu", (e) => {
       item(`isladd:${id}`, T("Thêm tab vào đảo")),
       item(`collapse:${id}:${!isl.collapsed}`, isl.collapsed ? T("Mở rộng đảo") : T("Thu gọn đảo")),
       item(`rename:${id}`, T("Đổi tên đảo")),
-      `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="color:${id}:${c}" title="${c}"></span>`).join("")}</div>`,
+      `<div class="swatches">${COLORS.map((c) => `<span role="button" tabindex="0" data-color="${c}" data-m="color:${id}:${c}" aria-label="${COLOR_NAME[c]}" title="${COLOR_NAME[c]}"></span>`).join("")}</div>`,
       "<hr>",
       item(`islfeed:${id}`, isl.feed ? T("Thôi theo dõi nguồn tin") : T("Thư mục sống: theo dõi nguồn tin RSS…")),
       item(`islsleep:${id}`, T("Cho cả đảo ngủ")),
@@ -1703,8 +1799,8 @@ document.addEventListener("contextmenu", (e) => {
     html = [
       item(`spswitch:${id}`, T("Chuyển sang không gian này"), T("Alt+số")),
       item(`sprename:${id}`, T("Đổi tên không gian")),
-      `<div class="swatches">${COLORS.map((c) => `<span data-color="${c}" data-m="spcolor:${id}:${c}"></span>`).join("")}</div>`,
-      `<div class="swatches icons">${ICONS.map((c) => `<span data-m="spicon:${id}:${c}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
+      `<div class="swatches">${COLORS.map((c) => `<span role="button" tabindex="0" data-color="${c}" data-m="spcolor:${id}:${c}" aria-label="${COLOR_NAME[c]}" title="${COLOR_NAME[c]}"></span>`).join("")}</div>`,
+      `<div class="swatches icons">${ICONS.map((c) => `<span role="button" tabindex="0" data-m="spicon:${id}:${c}" aria-label="${SPACE_ICON_NAME[c]}" title="${SPACE_ICON_NAME[c]}"><svg viewBox="0 0 24 24">${SPACE_ICONS[c]}</svg></span>`).join("")}</div>`,
       item(`spemoji:${id}`, T("Dùng emoji làm biểu tượng…")),
       id !== S.space.id ? item(`spmoveall:${id}`, T("Chuyển mọi tab đang xem sang đây")) : "",
       id !== S.space.id ? item(`spwindow:${id}`, T("Mở trong cửa sổ mới")) : "",
@@ -1750,7 +1846,7 @@ document.addEventListener("contextmenu", (e) => {
   menu.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + "px";
 });
 function item(m, label, key = "", cls = "") {
-  return `<button class="${cls}" data-m="${m}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
+  return `<button class="${cls}" data-m="${m}" aria-label="${esc(label)}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
 }
 function allTabs() {
   const out = [];
@@ -2277,7 +2373,7 @@ function showUndo(n) {
   undoBar.n = n;
   el.hidden = !n;
   if (!n) return;
-  el.innerHTML = `<span>${T("Đã đóng {count} tab", { count: n })}</span><button data-act="clear-undo" title="${T("Đưa các tab về chỗ cũ (Ctrl+Shift+T)")}">${T("Hoàn tác")}</button>`;
+  el.innerHTML = `<span>${T("Đã đóng {count} tab", { count: n })}</span><button data-act="clear-undo" aria-label="${T("Đưa các tab về chỗ cũ (Ctrl+Shift+T)")}" title="${T("Đưa các tab về chỗ cũ (Ctrl+Shift+T)")}">${T("Hoàn tác")}</button>`;
   // Thanh bên đang thu gọn (dọn bằng phím tắt): cho hiện ra một lúc để thấy nút Hoàn tác.
   if (folded() && !hover && !barMode) flashSidebar(6000);
   undoBar.t = setTimeout(undoGone, 10000);
@@ -2882,6 +2978,12 @@ document.addEventListener("dragend", () => { ovDrag = null; document.querySelect
   const bm = document.querySelector(".brand-mark");
   if (bm) {
     bm.style.cursor = "pointer";
-    bm.addEventListener("click", (e) => { e.stopPropagation(); bm.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY })); });
+    bm.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const r = bm.getBoundingClientRect();
+      const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: e.detail ? e.clientX : r.left, clientY: e.detail ? e.clientY : r.bottom });
+      ev.dwKeyboard = e.detail === 0;
+      bm.dispatchEvent(ev);
+    });
   }
 }

@@ -13,7 +13,7 @@
 <div id="app" class="app">
   <header class="top" id="top">
     <div class="nav">
-      <img class="brand-mark" src="icon-64.png" width="24" height="24" alt="Deskway" title="Deskway">
+      <img class="brand-mark" role="button" tabindex="0" src="icon-64.png" width="24" height="24" alt="Deskway" title="Deskway">
       <button class="ico" data-act="back" id="btn-back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
       <button class="ico" data-act="forward" id="btn-fwd"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
       <button class="ico" data-act="reload" id="btn-reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8.7"/><path d="M20 3.5v5.2h-5.2"/></svg></button>
@@ -27,11 +27,11 @@
 
   <div class="bar-wrap">
     <div class="bar" id="bar">
-      <svg class="bar-ico" viewBox="0 0 24 24" id="bar-ico"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <span class="bar-host" id="bar-host"></span>
+      <svg class="bar-ico" role="button" tabindex="-1" viewBox="0 0 24 24" id="bar-ico"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <button class="bar-host" id="bar-host" type="button"></button>
       <input id="bar-input" spellcheck="false" autocomplete="off">
       <span class="zoom" id="zoom" hidden></span>
-      <span class="shield" id="shield"></span>
+      <button class="shield" id="shield" type="button"></button>
     </div>
     <div class="suggest" id="suggest" hidden></div>
   </div>
@@ -83,6 +83,7 @@
 <div class="toast" id="toast" hidden></div>
 <script>
   for (const [selector, attr, label] of [
+    [".brand-mark", "aria-label", T("Menu chính")],
     ["#btn-back", "title", T("Lùi (Alt+←)")],
     ["#btn-fwd", "title", T("Tiến (Alt+→)")],
     ["#btn-reload", "title", T("Tải lại (Ctrl+R)")],
@@ -90,6 +91,9 @@
     ["[data-act=\"win-max\"]", "title", T("Phóng to")],
     ["[data-act=\"win-close\"]", "title", T("Đóng")],
     ["#bar", "title", T("Gõ địa chỉ hoặc tìm kiếm (Ctrl+L)")],
+    ["#bar-host", "aria-label", T("Gõ địa chỉ hoặc tìm kiếm (Ctrl+L)")],
+    ["#bar-ico", "aria-label", T("Gõ địa chỉ hoặc tìm kiếm (Ctrl+L)")],
+    ["#bar-input", "aria-label", T("Tìm hoặc nhập địa chỉ")],
     ["#bar-input", "placeholder", T("Tìm hoặc nhập địa chỉ")],
     ["#shield", "title", T("Quảng cáo đã chặn trên trang này")],
     ["[data-act=\"island-new\"]", "title", T("Gom tab đang mở vào đảo mới")],
@@ -100,7 +104,11 @@
     ["[data-act=\"compact\"]", "title", T("Thu gọn thanh bên (Ctrl+Shift+S)")],
     ["#resizer", "title", T("Kéo để chỉnh độ rộng thanh bên, bấm đúp để về mặc định")],
     ["[data-act=\"settings-close\"]", "title", T("Đóng")],
-  ]) document.querySelector(selector).setAttribute(attr, label);
+  ]) {
+    const el = document.querySelector(selector);
+    el.setAttribute(attr, label);
+    if (attr === "title" && el.matches('button, [role="button"]')) el.setAttribute("aria-label", label);
+  }
   document.querySelector(".clear-btn").textContent = T("Dọn");
   document.querySelector(".new-tab span").textContent = T("Tab mới");
   document.querySelector("#panel-head-title").textContent = T("Cài đặt");

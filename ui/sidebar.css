@@ -1063,3 +1063,22 @@ body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
 @media (max-height: 600px) {
   .menu[data-tab-menu] button { height: 28px; }
 }
+
+
+/* Điều khiển thanh bên bằng bàn phím: đích riêng cho tên tab/đảo và các nút phụ.
+   Vòng sáng nằm trong khung, không bị cắt ở mép danh sách cuộn hoặc cột biểu tượng. */
+.tab-main, .island-toggle {
+  display: flex; align-items: center; gap: 8px; text-align: left;
+  flex: 1; min-width: 0; height: 100%; border-radius: 6px;
+}
+.icons .tab-main, .icons .island-toggle { justify-content: center; }
+.bar-host { text-align: left; height: 100%; border-radius: 5px; }
+.tab:focus-within .x, .island-head:focus-within .isl-add { display: grid; }
+.tab:focus-within .zz, .tab:focus-within .tdot, .island-head:focus-within .count { display: none; }
+.icons .island-head:focus-within .isl-add { display: none; }
+:is(.tab-main, .island-toggle, .pin, .pn, .sp, .bar-host, .brand-mark, .bar-ico, .mem, .shield, .swatches [role="button"]):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+.island-toggle:focus-visible { outline-offset: -1px; }
+
+#bar-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 5px; }

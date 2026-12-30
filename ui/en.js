@@ -744,7 +744,26 @@ window.deskwayEnglish = {
   "Ghi 3 phút": "Record 3 minutes",
   "Ghi lỗi cuộn trackpad": "Record trackpad scrolling",
   "Cả Deskway (giao diện, đồ hoạ, mạng và mọi tab): {mb} MB, gần với số Task Manager hiện.": "All of Deskway (interface, graphics, network and every tab): {mb} MB, close to what Task Manager shows.",
-  "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space."
+  "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space.",
+  "Menu chính": "Main menu",
+  "Tím": "Purple",
+  "Xanh lam": "Blue",
+  "Xanh ngọc": "Cyan",
+  "Xanh lá": "Green",
+  "Vàng": "Yellow",
+  "Cam": "Orange",
+  "Đỏ": "Red",
+  "Hồng": "Pink",
+  "Nhà": "Home",
+  "Sách": "Book",
+  "Trò chơi": "Games",
+  "Âm nhạc": "Music",
+  "Mua sắm": "Shopping",
+  "Du lịch": "Travel",
+  "Ý tưởng": "Idea",
+  "Thí nghiệm": "Lab",
+  "Trái tim": "Heart",
+  "Thư mục": "Folder"
 };
 
 // Trang lỗi dùng riêng phần này.
