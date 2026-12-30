@@ -100,8 +100,80 @@ if ($show.Count -gt 0) { $s = $show | Sort-Object; Write-Host "ĐÁNH-THỨC-ĐO
 function Med($xs) { $a = @($xs | Where-Object { $_ -ne $null } | Sort-Object); if (-not $a.Count) { return "-" }; $a[[int]($a.Count / 2)] }
 $ngu = $res | Where-Object kind -eq "ngu"; $thuc = $res | Where-Object kind -eq "thuc"
 Write-Host "ĐÁNH-THỨC tổng: tab ngủ, hình đứng yên sau (trung vị) $(Med ($ngu | % settle)) ms, tải xong $(Med ($ngu | % load)) ms, bắt đầu tải $(Med ($ngu | % start)) ms, trắng nhiều nhất $(Med ($ngu | % white)); tab thức, hình đứng yên sau $(Med ($thuc | % settle)) ms"
+# Kiểm tra ảnh phủ bằng chính màn hình, không chỉ dựa vào log. Trang đỏ có ảnh nhỏ thật trên
+# đĩa; ngủ xong nội dung đổi thành xanh, dựng DOM chậm để thấy rõ ảnh đỏ cũ nếu còn bị phủ.
+# Cả tab đang xem trước khi đánh thức cũng màu xanh, nên không nhầm với ảnh của tab vừa rời.
+function ColorAt($r) {
+  $bmp = New-Object System.Drawing.Bitmap 1, 1
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  try {
+    $g.CopyFromScreen([int]($r[0]+$r[2]/2), [int]($r[1]+$r[3]/4), 0, 0, $bmp.Size)
+    $c = $bmp.GetPixel(0,0)
+    if ($c.R -gt 200 -and $c.G -lt 60 -and $c.B -lt 60) { return "red" }
+    if ($c.B -gt 200 -and $c.R -lt 60 -and $c.G -lt 60) { return "blue" }
+    return "other"
+  } finally { $g.Dispose(); $bmp.Dispose() }
+}
+function WaitTitle($title) {
+  $deadline = [DateTime]::UtcNow.AddSeconds(20)
+  do {
+    $s = Probe
+    $row = Tabs $s | Where-Object { $_.id -eq $s.active } | Select-Object -First 1
+    if ($row.title -eq $title -and $s.active_view) { return $s }
+  } while ([DateTime]::UtcNow -lt $deadline)
+  return $null
+}
+$bad = 0
+$redPage = Join-Path $tmp "wake-old.html"
+$bluePage = Join-Path $tmp "wake-other.html"
+'<!doctype html><title>wake-old-red</title><style>body{margin:0;background:red;min-height:100vh}</style>' | Set-Content -Encoding utf8 $redPage
+'<!doctype html><title>wake-other-blue</title><style>body{margin:0;background:blue;min-height:100vh}</style>' | Set-Content -Encoding utf8 $bluePage
+Cmd (@{cmd='new';url=([Uri]::new($redPage)).AbsoluteUri} | ConvertTo-Json -Compress)
+$red = WaitTitle "wake-old-red"
+$thumb = if ($red) { Join-Path $env:DESKWAY_PROFILE ("thumbs\"+$red.active+".b64") } else { "" }
+$deadline = [DateTime]::UtcNow.AddSeconds(20)
+while ($red -and -not (Test-Path $thumb) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 200 }
+if ($red -and (Test-Path $thumb)) {
+  # Xác nhận ảnh nhỏ chứa đúng màu cũ, tránh bài thử đạt nhờ không chụp được ảnh.
+  $img = $null; $stream = $null; $thumbRed = $false
+  try {
+    $stream = [IO.MemoryStream]::new([Convert]::FromBase64String((Get-Content $thumb -Raw).Trim()))
+    $img = [Drawing.Bitmap]::new($stream)
+    $c = $img.GetPixel([int]($img.Width/2),[int]($img.Height/4))
+    $thumbRed = $c.R -gt 200 -and $c.G -lt 60 -and $c.B -lt 60
+  } catch {} finally { if ($img) { $img.Dispose() }; if ($stream) { $stream.Dispose() } }
+  Cmd (@{cmd='new';url=([Uri]::new($bluePage)).AbsoluteUri} | ConvertTo-Json -Compress)
+  $blue = WaitTitle "wake-other-blue"
+  if ($thumbRed -and $blue) {
+    Cmd (@{cmd='sleep';tab=$red.active} | ConvertTo-Json -Compress)
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do {
+      $s = Probe
+      $row = Tabs $s | Where-Object { $_.id -eq $red.active } | Select-Object -First 1
+      if ($row.sleeping -and -not (@($s.test.live) -contains $red.active)) { break }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    Front
+    $r = $s.active_view
+    if ($row.sleeping -and -not (@($s.test.live) -contains $red.active) -and $r -and (ColorAt $r) -eq "blue") {
+      # Hiện trang mới thật; dựng DOM chậm khoảng 1.5s để thử cả khoảng chờ ảnh phủ.
+      '<!doctype html><title>wake-new-blue</title><style>body{margin:0;background:blue;min-height:100vh}</style><script>const end=performance.now()+1500;while(performance.now()<end){}</script>' | Set-Content -Encoding utf8 $redPage
+      Add-Content -Path (Join-Path $out "cmds.jsonl") -Value (@{cmd='activate';tab=$red.active} | ConvertTo-Json -Compress) -Encoding utf8
+      $sw=[Diagnostics.Stopwatch]::StartNew(); $reds=0; $blues=0
+      while ($sw.ElapsedMilliseconds -lt 4500) {
+        $color=ColorAt $r
+        if ($color -eq "red") { $reds++ }; if ($color -eq "blue") { $blues++ }
+        Start-Sleep -Milliseconds 20
+      }
+      $new=WaitTitle "wake-new-blue"
+      if ($reds -eq 0 -and $blues -gt 0 -and $new -and $new.active -eq $red.active -and (ColorAt $new.active_view) -eq "blue") {
+        Write-Host "ĐÁNH-THỨC UX OK: ảnh cũ đỏ không xuất hiện; trang mới xanh, $blues mẫu xanh"
+      } else { $bad++; Write-Host "ĐÁNH-THỨC UX SAI: $reds mẫu đỏ, $blues mẫu xanh; trang mới=$($new.active)" }
+    } else { $bad++; Write-Host "ĐÁNH-THỨC UX SAI: không xác nhận được tab ngủ và trang xanh trước khi đánh thức" }
+  } else { $bad++; Write-Host "ĐÁNH-THỨC UX SAI: không có ảnh đỏ hoặc trang xanh" }
+} else { $bad++; Write-Host "ĐÁNH-THỨC UX SAI: không có ảnh nhỏ của trang đỏ" }
 Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1
 $log = Get-Content (Join-Path $out "stderr.txt") -ErrorAction SilentlyContinue
 Write-Host "ĐÁNH-THỨC-ĐO ảnh phủ: phủ $(@($log | Select-String 'deskway-cover\] phủ').Count) lần, gỡ $(@($log | Select-String 'deskway-cover\] gỡ').Count) lần"
+if ($bad) { Write-Host "::error::Ảnh phủ khi đánh thức tab: $bad lỗi"; exit 1 }
 exit 0

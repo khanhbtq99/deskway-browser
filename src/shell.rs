@@ -896,9 +896,6 @@ pub struct Shell {
     scroll_mem: HashMap<TabId, (String, i32)>,
     /// Tab vừa dậy từ giấc ngủ, chưa dựng xong nội dung (chờ DOMContentLoaded).
     woke: HashSet<TabId>,
-    /// Ảnh chụp cũ phủ lên khung trang trong lúc tab ngủ đang dậy, và lượt (để hẹn giờ gỡ đúng ảnh).
-    wake_cover: Option<(OverlayController, TabId)>,
-    cover_gen: u32,
     hello_busy: bool,
     /// Tab có video đang phát ở khung chính: chỉ những tab này mới thử cho video nổi khi rời tab.
     video: std::collections::HashSet<TabId>,
@@ -1175,8 +1172,6 @@ pub fn start() {
         test_cmd_off: 0,
         scroll_mem: HashMap::new(),
         woke: HashSet::new(),
-        wake_cover: None,
-        cover_gen: 0,
         hello_busy: false,
         video: Default::default(),
         mru_cycle: None,
@@ -3168,9 +3163,6 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
     /// Thứ tự an toàn của CEF: ẩn view, đóng trình duyệt, đợi on_before_close rồi mới gỡ view.
     fn put_to_sleep(&mut self, tab: TabId) {
         self.woke.remove(&tab);
-        if self.wake_cover.as_ref().map(|(_, t)| *t == tab).unwrap_or(false) {
-            self.wake_cover_drop();
-        }
         if self.detached.contains_key(&tab) {
             self.reattach(tab);
         }
@@ -3257,105 +3249,10 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
     }
 
-    /// Đổi tab: tab đang mở trước mặt vừa dậy từ giấc ngủ mà chưa dựng xong thì phủ ảnh chụp cũ của nó lên khung trang
-    /// (tới DOMContentLoaded, trang lỗi, cú bấm, hoặc tối đa 3 giây), thay vì để thấy trang trắng rồi nội dung nhảy dần.
-    /// Chỉ khi một trang chiếm cả khung. Tab riêng tư chỉ có ảnh trong bộ nhớ, như ảnh mặt bàn.
-    fn wake_cover_update(&mut self, visible: &[TabId]) {
-        if let Some((_, t)) = &self.wake_cover {
-            if !visible.contains(t) || visible.len() != 1 {
-                self.wake_cover_drop();
-            }
-        }
-        if visible.len() != 1 || self.wake_cover.is_some() || self.temp_ctx || self.desk || self.peek {
-            return;
-        }
-        let tab = visible[0];
-        if !self.woke.contains(&tab) || !self.live.contains_key(&tab) {
-            return;
-        }
-        let Some(w) = self.window.clone() else { return };
-        if w.is_fullscreen() != 0 {
-            return;
-        }
-        let data = match self.thumbs.get(&tab) {
-            Some(d) => d.clone(),
-            None if self.session.profile_of(tab) != "private" => match std::fs::read_to_string(profile().join("thumbs").join(format!("{tab}.b64"))) {
-                Ok(d) => d,
-                Err(_) => return,
-            },
-            None => return,
-        };
-        use base64::Engine;
-        let b64 = data.split_once(',').map(|(_, x)| x).unwrap_or(&data);
-        let Ok(jpeg) = base64::engine::general_purpose::STANDARD.decode(b64.trim()) else { return };
-        let Ok(reader) = image::ImageReader::new(std::io::Cursor::new(&jpeg)).with_guessed_format() else { return };
-        let Ok((jw, jh)) = reader.into_dimensions() else { return };
-        let Some(ct) = self.content.clone() else { return };
-        let cb = ct.bounds();
-        if cb.width < 50 || cb.height < 50 || jw < 50 {
-            return;
-        }
-        let o = Self::view_origin_in_window(&w, &View::from(&ct));
-        // Nút đặt ảnh giữa theo chiều dọc: cho lớp phủ cao đúng bằng ảnh (theo bề ngang khung) để ảnh nằm sát mép trên.
-        let img_h = ((jh as f64) * (cb.width as f64) / (jw as f64)).round() as i32;
-        let rect = Rect { x: o.x, y: o.y, width: cb.width, height: img_h.clamp(1, cb.height) };
-        let Some(btn) = label_button_create(Some(&mut handlers::WakeCoverButton::new()), Some(&cs(""))) else { return };
-        if let Some(img) = image_create() {
-            // Ảnh chụp theo điểm ảnh thật của màn hình: tỉ lệ = rộng ảnh / rộng khung, để ảnh vừa khít bề ngang.
-            img.add_jpeg(jw as f32 / cb.width as f32, Some(&jpeg));
-            let mut img = Some(img);
-            for st in [ButtonState::NORMAL, ButtonState::HOVERED, ButtonState::PRESSED, ButtonState::DISABLED] {
-                btn.set_image(st, img.as_mut());
-            }
-        }
-        btn.set_horizontal_alignment(HorizontalAlignment::LEFT);
-        btn.set_insets(Some(&Insets { top: 0, left: 0, bottom: 0, right: 0 }));
-        btn.set_minimum_size(Some(&Size { width: rect.width, height: rect.height }));
-        btn.set_maximum_size(Some(&Size { width: rect.width, height: rect.height }));
-        btn.set_ink_drop_enabled(0);
-        btn.set_focusable(0);
-        btn.set_background_color(0xFF000000 | (self.chrome_rgb & 0xFFFFFF));
-        let mut bv = View::from(&btn);
-        let Some(oc) = w.add_overlay_view(Some(&mut bv), DockingMode::CUSTOM, 0) else { return };
-        oc.set_bounds(Some(&rect));
-        oc.set_visible(1);
-        self.wake_cover = Some((oc, tab));
-        self.cover_gen += 1;
-        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-            eprintln!("[deskway-cover] phủ ảnh cũ lên tab {tab}");
-        }
-        self.wake_cover_drop_later(tab, 3000);
-    }
-
-    fn wake_cover_drop_later(&mut self, tab: TabId, ms: i64) {
-        if !self.wake_cover.as_ref().map(|(_, t)| *t == tab).unwrap_or(false) {
-            return;
-        }
-        let g = self.cover_gen;
-        post_ui_delayed(ms.max(1), move || defer(move |sh| {
-            if sh.cover_gen == g && sh.wake_cover.as_ref().map(|(_, t)| *t == tab).unwrap_or(false) {
-                sh.wake_cover_drop();
-            }
-        }));
-    }
-
-    pub fn wake_cover_drop(&mut self) {
-        if let Some((oc, tab)) = self.wake_cover.take() {
-            self.cover_gen += 1;
-            oc.set_visible(0);
-            oc.destroy();
-            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
-                eprintln!("[deskway-cover] gỡ ảnh phủ tab {tab}");
-            }
-        }
-    }
-
-    pub fn wake_cover_drop_browser(&mut self, browser_id: i32) {
+    /// Trang lỗi khi tab ngủ vừa dậy: không cuộn lại theo ảnh/trạng thái của trang cũ.
+    pub fn wake_failed(&mut self, browser_id: i32) {
         if let Some(tab) = self.tab_of(browser_id) {
             self.woke.remove(&tab);
-            if self.wake_cover.as_ref().map(|(_, t)| *t == tab).unwrap_or(false) {
-                self.wake_cover_drop();
-            }
         }
     }
 
@@ -3432,7 +3329,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 }
             }
         }
-        self.wake_cover_update(&visible);
+        // Hiện BrowserView thật ngay; ảnh thu nhỏ chỉ dùng cho mặt bàn/xem trước tab ghim.
+        // Không phủ ảnh cũ lên trang đang tải: ảnh 480 px bị mờ và nút phủ nuốt cú bấm đầu tiên.
         let now = std::time::Instant::now();
         let others = self.others_visible();
         for id in self.live.keys() {
@@ -4115,7 +4013,6 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             if self.woke.remove(&tab) {
                 self.restore_scroll(tab);
             }
-            self.wake_cover_drop_later(tab, 0);
             self.mark_loaded(tab);
         }
     }
@@ -4126,8 +4023,6 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let Some(tab) = self.tab_of(browser_id) else { return };
         if self.woke.remove(&tab) {
             self.restore_scroll(tab);
-            // Cho trang một nhịp vẽ khung đầu rồi mới gỡ ảnh phủ.
-            self.wake_cover_drop_later(tab, 150);
         }
         // Trang mới dựng xong: khung dưới thanh lệnh (nếu đang mở) đã mất theo trang cũ, vẽ lại.
         self.halo_done.borrow_mut().remove(&tab);

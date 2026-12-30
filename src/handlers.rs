@@ -1464,9 +1464,9 @@ wrap_load_handler! {
         ) {
             let (Some(b), Some(f)) = (browser, frame) else { return };
             if f.is_main() == 0 { return; }
-            // Trang lỗi: bỏ ảnh phủ của tab vừa dậy (nếu có) để thấy trang lỗi.
+            // Trang lỗi: không phục hồi vị trí cuộn của trang cũ.
             let bid = b.identifier();
-            defer(move |sh| sh.wake_cover_drop_browser(bid));
+            defer(move |sh| sh.wake_failed(bid));
             let kind = match error_code {
                 Errorcode::ABORTED | Errorcode::BLOCKED_BY_CLIENT => return,
                 Errorcode::INTERNET_DISCONNECTED => "offline",
@@ -2083,20 +2083,6 @@ wrap_button_delegate! {
 
     impl ButtonDelegate {
         fn on_button_pressed(&self, _button: Option<&mut Button>) {}
-    }
-}
-
-// Ảnh phủ khung trang lúc tab ngủ đang dậy: bấm vào là bỏ ảnh ngay.
-wrap_button_delegate! {
-    pub struct WakeCoverButton {}
-
-    impl ViewDelegate {}
-
-    impl ButtonDelegate {
-        fn on_button_pressed(&self, _button: Option<&mut Button>) {
-            // Như GlanceButton: không gỡ nút ngay trong lúc nó đang xử lý cú bấm.
-            crate::tasks::post_ui_delayed(30, || crate::shell::defer(|sh| sh.wake_cover_drop()));
-        }
     }
 }
 
