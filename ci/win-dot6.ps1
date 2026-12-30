@@ -90,16 +90,16 @@ function Pt($x, $y) { $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | 
 function MoveTo($x, $y) { $p2 = Pt $x $y; [Q]::SetCursorPos($p2[0] - 6, $p2[1]) | Out-Null; Start-Sleep -Milliseconds 60; [Q]::SetCursorPos($p2[0], $p2[1]) | Out-Null; Start-Sleep -Milliseconds 400 }
 function ClickAt($x, $y) { MoveTo $x $y; Down; Start-Sleep -Milliseconds 60; Up; Start-Sleep -Milliseconds 700 }
 function Park { MoveTo 120 400 }
-function Key($vk, [switch]$ctrl, [switch]$shift) {
+function Key($vk, [switch]$ctrl, [switch]$shift, [switch]$NoWait) {
   if ($ctrl) { [Q]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero) }; if ($shift) { [Q]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero) }
   [Q]::keybd_event($vk, 0, 0, [UIntPtr]::Zero); [Q]::keybd_event($vk, 0, 2, [UIntPtr]::Zero)
-  if ($shift) { [Q]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }; if ($ctrl) { [Q]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }; Start-Sleep -Milliseconds 700
+  if ($shift) { [Q]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }; if ($ctrl) { [Q]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero) }; if (-not $NoWait) { Start-Sleep -Milliseconds 700 }
 }
 function Tabs($st) { $l = @(); foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $l += $it.tab } else { foreach ($t in $it.tabs) { $l += $t } } }; $l }
 function IdOf($st, $like) { (Tabs $st | Where-Object { $_.url -like $like } | Select-Object -First 1).id }
-function Note($key, $js) {
-  Cmd ('ui:send({cmd:"test_note",key:"' + $key + '",value:""})')
-  Cmd ('ui:(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}send({cmd:"test_note",key:"' + $key + '",value:v})})()')
+function Note($win, $key, $js) {
+  Cmd ('uiw:' + $win + ':send({cmd:"test_note",key:"' + $key + '",value:""})')
+  Cmd ('uiw:' + $win + ':(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}send({cmd:"test_note",key:"' + $key + '",value:v})})()')
   (Probe).test_notes.$key
 }
 function PageClick { $st = Probe; $a = $st.active_view; $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null
@@ -294,32 +294,59 @@ Kill-Dw
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot6-profile-k2"
 Launch "$base/chu.html?1 $base/chu.html?2 $base/links.html"
 Start-Sleep 2
-function BarTry($label) {
+function BarTry($label, [int]$win, [int]$other = -1) {
   [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
-  "  ${label}: cửa sổ trước $(if ([Q]::GetForegroundWindow() -eq $h) { 'đúng' } else { 'khác' })"
-  Key 0x4C -ctrl; Start-Sleep 1
-  "  ${label}: sau Ctrl+L: " + (Note "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())')
-  Cmd 'ui:(()=>{const i=$("#bar-input");window.__blur="";if(i&&!i.__w){i.__w=1;i.addEventListener("blur",()=>{window.__blur+=" blur@"+(Date.now()%100000)+"->"+(document.activeElement&&document.activeElement.id)+"/"+document.hasFocus()})}})()'
-  [System.Windows.Forms.SendKeys]::SendWait("chu"); Start-Sleep 3
-  "  ${label}: lúc gõ: " + (Note "blur" '"bay ra:"+window.__blur+" bây giờ "+(Date.now()%100000)')
+  $fgBefore = [Q]::GetForegroundWindow()
+  "  ${label}: cửa sổ trước $(if ($fgBefore -eq $h) { 'đúng' } else { 'khác' })"
+  Cmd ('uiw:' + $win + ':(()=>{const i=$("#bar-input");window.__blur="";if(i&&!i.__w){i.__w=1;i.addEventListener("blur",()=>{window.__blur+=" blur@"+(Date.now()%100000)+"->"+(document.activeElement&&document.activeElement.id)+"/"+document.hasFocus()})}})()')
+  # Không thêm khoảng ngủ: chỉ quan sát ô lệnh đã nhận bàn phím như người dùng thấy.
+  # Chữ thật được gõ ngay sau tín hiệu này, rồi cố ý xen IPC nền từ cửa sổ còn lại.
+  Key 0x4C -ctrl -NoWait
+  $opened = Note $win "opened" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()'
+  [System.Windows.Forms.SendKeys]::SendWait("c")
+  $mo = Note $win "mo" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()+"|"+$("#bar-input").value+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())'
+  "  ${label}: sau Ctrl+L và chữ đầu: $mo"
+  $curBefore = (Probe).test.cur_win
+  $fgFirst = [Q]::GetForegroundWindow()
+  $first = @(); if ($mo) { $first = $mo.Split("|") }
+  $firstOk = $opened -eq "go|bar-input|true" -and $first.Count -ge 5 -and $first[0] -eq "go" -and $first[1] -eq "bar-input" -and $first[2] -eq "true" -and $first[3] -ceq "c" -and $curBefore -eq $win -and $fgFirst -eq $h
+  Check "${label}: Ctrl+L và gõ ngay chữ đầu" $firstOk "$opened -> $mo, cửa sổ $curBefore, HWND $fgFirst (cần $h)"
+  if ($other -ge 0) {
+    # Gọi đúng hàm mà bộ hẹn giờ của thanh bên kia gọi. Chờ ghi nhận lệnh nền đã
+    # được gửi rồi mới gõ tiếp; không dựa vào việc canh thời điểm của timer 15 giây.
+    $pollKey = "poll" + [guid]::NewGuid().ToString("N")
+    Cmd ('uiw:' + $other + ':askExts();send({cmd:"test_note",key:"' + $pollKey + '",value:"done"})')
+    $bg = Probe
+    $deadline = (Get-Date).AddSeconds(5)
+    while ($bg.test_notes.$pollKey -ne "done" -and (Get-Date) -lt $deadline) { $bg = Probe }
+    $fgAfterPoll = [Q]::GetForegroundWindow()
+    Check "${label}: hỏi tiện ích nền không đổi cửa sổ" ($firstOk -and $bg.test_notes.$pollKey -eq "done" -and $bg.test.cur_win -eq $win -and $fgBefore -eq $h -and $fgAfterPoll -eq $h) "cửa sổ $curBefore -> $($bg.test.cur_win), HWND $fgFirst -> $fgAfterPoll (cần $h), ghi nhận $($bg.test_notes.$pollKey)"
+  }
+  [System.Windows.Forms.SendKeys]::SendWait("hu"); Start-Sleep 3
+  "  ${label}: lúc gõ: " + (Note $win "blur" '"bay ra:"+window.__blur+" bây giờ "+(Date.now()%100000)')
   Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-pop" | Select-Object -Last 3 | ForEach-Object { "  | $_" } }
-  $n = Note "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())})()'
-  Check "${label}: gõ chữ thì có gợi ý" ($n -and [int]($n.Split("|")[0]) -gt 0) "$n"
-  if (-not ($n -and [int]($n.Split("|")[0]) -gt 0)) {
+  $n = Note $win "sug" '(()=>{const s=$("#suggest");return (s&&!s.hidden?s.children.length:0)+"|"+($("#bar-input")||{}).value+"|bay="+JSON.stringify(sugInFlight)+"|cho="+JSON.stringify(sugQueued)+"|q="+JSON.stringify(sugQuery)+"|mode="+barMode+"|doc="+Math.round(performance.timeOrigin%1e7)+"|tuổi="+Math.round(performance.now())})()'
+  $parts = @(); if ($n) { $parts = $n.Split("|") }
+  $num = 0; $hasSug = $parts.Count -ge 2 -and [int]::TryParse($parts[0], [ref]$num) -and $num -gt 0
+  $curAfter = (Probe).test.cur_win; $fgAfter = [Q]::GetForegroundWindow()
+  $keptText = $parts.Count -ge 2 -and $parts[1] -ceq "chu" -and ($parts -contains "mode=go") -and $first.Count -ge 5 -and ($parts -contains $first[4]) -and $curAfter -eq $win -and $fgAfter -eq $h
+  Check "${label}: gõ chữ thì có gợi ý" $hasSug "$n"
+  Check "${label}: thanh lệnh giữ đủ chữ ở đúng cửa sổ" $keptText "$n, cửa sổ $curAfter, HWND $fgAfter (cần $h)"
+  if (-not ($hasSug -and $keptText)) {
     Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-(ui-load|ui-cmd|win|pop|key)" | Select-Object -Last 40 | ForEach-Object { "  | $_" } }
   }
   Key 0x1B; Key 0x1B
 }
 $h1 = $h
-BarTry "cửa sổ 1"
+BarTry "cửa sổ 1" 0
 Key 0x4E -ctrl; Start-Sleep 6
 $wins = [Q]::TopWindows((Pids)); $h2 = $wins | Where-Object { $_ -ne $h1 } | Select-Object -First 1
 Check "Ctrl+N mở cửa sổ thứ hai" ($h2 -ne $null -and (Probe).test.windows -ge 2) "$(@($wins).Count) cửa sổ"
 if ($h2) {
   $h = $h2; [Q]::MoveWindow($h, 80, 60, 1400, 800, $true) | Out-Null
-  BarTry "cửa sổ 2"
-  $h = $h1; BarTry "quay lại cửa sổ 1"
-  $h = $h2; BarTry "lại cửa sổ 2"
+  BarTry "cửa sổ 2" 1 0
+  $h = $h1; BarTry "quay lại cửa sổ 1" 0 1
+  $h = $h2; BarTry "lại cửa sổ 2" 1 0
   $h = $h1
 }
 Check "Deskway còn chạy sau thanh lệnh" (Alive) ""
