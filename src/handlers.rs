@@ -1035,7 +1035,14 @@ pub fn continue_download(id: u32, name: &str, cb: &BeforeDownloadCallback) {
         defer(|sh| sh.toast(tr("Không đặt được tên file tải xuống.")));
         return;
     };
+    // Chỉ hồ sơ tự thử: ghi pha gọi CEF, không ghi tên/đường dẫn/URL.
+    let diag = std::env::var_os("DESKWAY_SELFTEST").is_some();
+    if diag {
+        eprintln!("[deskway-download-test] id={id} continue ask={} ms={}", st.download_ask,
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis());
+    }
     cb.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), i32::from(st.download_ask));
+    if diag { eprintln!("[deskway-download-test] id={id} returned"); }
 }
 
 wrap_run_file_dialog_callback! {
@@ -1272,6 +1279,10 @@ wrap_download_handler! {
             let done = d.is_complete() != 0;
             let canceled = d.is_canceled() != 0 || d.interrupt_reason() == DownloadInterruptReason::USER_CANCELED;
             let failed = !done && !canceled && d.is_interrupted() != 0;
+            if (done || canceled || failed) && std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-download-test] id={} done={done} canceled={canceled} failed={failed} path={} ms={}",
+                    d.id(), !path.is_empty(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis());
+            }
             let finished_path = download_names().lock().unwrap().update(
                 d.id(), Path::new(&path), done || canceled || failed);
             if failed {

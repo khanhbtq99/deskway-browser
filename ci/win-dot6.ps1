@@ -21,6 +21,23 @@ public static class Q {
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  // Chỉ metadata HWND của app thử và hộp thoại Windows; không lấy nội dung hay tiêu đề.
+  public static string[] DialogWindows(uint[] pids) {
+    var l = new List<string>();
+    EnumWindows((h, x) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      var sb = new StringBuilder(64); GetClassName(h, sb, 64);
+      if (Array.IndexOf(pids, pid) < 0 && sb.ToString() != "#32770") return true;
+      IntPtr owner = GetWindow(h, 4); // GW_OWNER
+      uint opid = 0; if (owner != IntPtr.Zero) GetWindowThreadProcessId(owner, out opid);
+      RECT r; GetWindowRect(h, out r);
+      l.Add(sb.ToString() + " hwnd=" + h + " pid=" + pid + " owner=" + owner + " ownerPid=" + opid + " visible=" + IsWindowVisible(h) + " enabled=" + IsWindowEnabled(h) + " size=" + (r.R-r.L) + "x" + (r.B-r.T));
+      return true;
+    }, IntPtr.Zero);
+    return l.ToArray();
+  }
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   // Hộp thoại của Windows (Lưu thành, Chọn thư mục) đang hiện, của một trong các tiến trình đã cho.
@@ -218,25 +235,50 @@ $long = Get-ChildItem $dlA | Where-Object { $_.Name -like "t*i-li*" } | Select-O
 "  tệp trong thư mục tải: $((Get-ChildItem $dlA | ForEach-Object { "$($_.Name.Length):$($_.Name.Substring(0, [math]::Min(30, $_.Name.Length))) " }) -join ' | ')"
 Check "tên quá dài được cắt, còn đuôi .txt" ($long -and $long.Name.Length -le 150 -and $long.Name.EndsWith(".txt")) "$(if ($long) { "$($long.Name.Length) ký tự: $($long.Name.Substring(0, [math]::Min(40, $long.Name.Length)))…" } else { 'không có tệp' })"
 Cmd '{"cmd":"settings","patch":{"download_ask":true}}'; Start-Sleep 2
+Check "cài đặt hỏi mỗi lần đã bật" ((Probe).settings.download_ask -eq $true) ""
 Cmd '{"cmd":"reload"}'; Start-Sleep 3
+$saveClock = [Diagnostics.Stopwatch]::StartNew()
+"  SAVE trigger ms=$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())"
 Cmd 'page:document.getElementById("short").click()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
-Check "hỏi mỗi lần: hiện hộp Lưu thành" ($dlg -ne [IntPtr]::Zero) ""
-if ($dlg -eq [IntPtr]::Zero) { "  cửa sổ của Deskway: " + ([Q]::Windows((Pids)) -join " | "); "  tải: " + ((Probe).dl | ConvertTo-Json -Compress -Depth 3) }
+Check "hỏi mỗi lần: hiện hộp Lưu thành" ($dlg -ne [IntPtr]::Zero) "ms=$($saveClock.ElapsedMilliseconds) hwnd=$dlg"
+if ($dlg -eq [IntPtr]::Zero) {
+  "  SAVE deadline: " + ([Q]::DialogWindows((Pids)) -join " | "); "  tải: " + ((Probe).dl | ConvertTo-Json -Compress -Depth 3)
+}
 if ($dlg -ne [IntPtr]::Zero) {
   [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait("^a"); Start-Sleep -Milliseconds 300
   [System.Windows.Forms.SendKeys]::SendWait((Join-Path $dlB "chon.txt")); Start-Sleep -Milliseconds 300
   [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 5
 }
-Check "chọn chỗ lưu trong hộp: tệp ở đúng chỗ" (Test-Path (Join-Path $dlB "chon.txt")) "$((Get-ChildItem $dlB).Name -join ', ')"
+$saveOk = Test-Path (Join-Path $dlB "chon.txt")
+Check "chọn chỗ lưu trong hộp: tệp ở đúng chỗ" $saveOk "$((Get-ChildItem $dlB).Name -join ', ')"
+if (-not $saveOk) {
+  # Chỉ thu thập bằng chứng SAU khi đã đánh sai, không cộng đạt nếu hộp đến muộn.
+  # Dọn đúng hộp muộn trước khi thử lượt Huỷ khác để không nhận nhầm hộp của lượt trước.
+  $late = [IntPtr]::Zero
+  for ($i = 0; $i -lt 15 -and $late -eq [IntPtr]::Zero; $i++) {
+    $late = [Q]::FindDialog((Pids)); if ($late -eq [IntPtr]::Zero) { Start-Sleep 1 }
+  }
+  "  SAVE late ms=$($saveClock.ElapsedMilliseconds) hwnd=$late windows=" + ([Q]::DialogWindows((Pids)) -join " | ")
+  if ($late -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($late) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 4 }
+  "  SAVE sau chẩn đoán: " + ((Probe).dl | ConvertTo-Json -Compress -Depth 3)
+}
 [Q]::SetForegroundWindow($h) | Out-Null
 $nA = @(Get-ChildItem $dlA).Count; $nB = @(Get-ChildItem $dlB).Count
 Cmd '{"cmd":"reload"}'; Start-Sleep 3
-Cmd 'page:document.getElementById("short").click()'
+# URL và tên riêng phân biệt lượt Huỷ với lượt Lưu thành, kể cả khi hộp trước mở muộn.
+Cmd 'page:(()=>{const a=document.getElementById("short");a.href="chu.html?cancel-download";a.download="cancel.txt";a.click()})()'
 $dlg = [IntPtr]::Zero; for ($i = 0; $i -lt 20 -and $dlg -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 500; $dlg = [Q]::FindDialog((Pids)) }
+$cancelItem = (Probe).dl | Where-Object { $_.url -like "*?cancel-download" } | Select-Object -First 1
 if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 4 }
+$cancelAfter = (Probe).dl | Where-Object { $_.url -like "*?cancel-download" } | Select-Object -First 1
+$log = Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1
+# Shell xoá dòng cancelled chưa có đường dẫn. Dùng ID đã thấy trước ESC, không nhận nhầm lượt trước.
+$cancelLogged = $false
+if ($cancelItem -and $log) { $cancelLogged = [bool](Select-String -LiteralPath $log.FullName -SimpleMatch "[deskway-download-test] id=$($cancelItem.id) done=false canceled=true" | Select-Object -First 1) }
 Check "bấm Huỷ: không có tệp mới" ($dlg -ne [IntPtr]::Zero -and @(Get-ChildItem $dlA).Count -eq $nA -and @(Get-ChildItem $dlB).Count -eq $nB) ""
+Check "bấm Huỷ: đúng lượt tải đã bị huỷ" ($cancelItem -and $cancelLogged -and -not $cancelAfter) "id=$($cancelItem.id) terminal=$cancelLogged còn dòng=$([bool]$cancelAfter)"
 Check "bấm Huỷ: Deskway còn chạy" (Alive) ""
 [Q]::SetForegroundWindow($h) | Out-Null
 Cmd '{"cmd":"open_settings"}'; Start-Sleep 4
@@ -254,6 +296,7 @@ if ($dlg -ne [IntPtr]::Zero) { [Q]::SetForegroundWindow($dlg) | Out-Null; Start-
 $st = Probe
 Check "Huỷ chọn thư mục: giữ thư mục cũ" ("$($st.settings.download_dir)" -eq $dlA) "$($st.settings.download_dir)"
 Check "Deskway còn chạy sau phần tải" (Alive) ""
+Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-download-test|file_dialog_manager|select_file_dialog" | ForEach-Object { "  | $_" } }
 Kill-Dw
 
 # ================= 3. M5 =================
