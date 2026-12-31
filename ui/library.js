@@ -91,15 +91,15 @@ function clearView() {
   const ranges = [[1, T("1 giờ qua")], [24, T("24 giờ qua")], [168, T("7 ngày qua")], [0, T("Mọi lúc")]];
   const any = clearOpt.history || clearOpt.cookies || clearOpt.cache || clearOpt.site_data;
   return `<div class="card">
-    <div class="row"><div class="txt"><b>${T("Khoảng thời gian")}</b><small>${T("Áp cho lịch sử. Cookie, bộ nhớ đệm và dữ liệu trang luôn xoá hết.")}</small></div>
+    <div class="row"><div class="txt"><b>${T("Khoảng thời gian")}</b><small>${T("Áp cho lịch sử. Cookie, bộ nhớ đệm và dữ liệu trang xoá ở mọi không gian khi mở lại Deskway.")}</small></div>
       <div class="seg">${ranges.map(([v, l]) => `<button class="${clearOpt.hours === v ? "on" : ""}" data-hours="${v}">${l}</button>`).join("")}</div></div>
     ${box("history", T("Lịch sử duyệt web"), T("Các trang đã mở và tab vừa đóng"))}
-    ${box("cache", T("Ảnh và file trong bộ nhớ đệm"), T("Trang có thể tải chậm hơn một chút ở lần mở sau"))}
-    ${box("cookies", T("Cookie"), T("Bạn sẽ bị đăng xuất khỏi hầu hết các trang"))}
+    ${box("cache", T("Ảnh và file trong bộ nhớ đệm"), T("Xoá khi mở lại Deskway. Trang có thể tải chậm hơn một chút"))}
+    ${box("cookies", T("Cookie"), T("Xoá khi mở lại Deskway. Bạn sẽ bị đăng xuất khỏi hầu hết các trang"))}
     ${box("site_data", T("Dữ liệu trang lưu trên máy"), T("Bộ nhớ của trang, dữ liệu ngoại tuyến. Xoá khi mở lại Deskway"))}
   </div>
   <div class="actions">${confirmClear
-    ? `<span class="warn">${clearOpt.cookies ? T("Xoá cookie sẽ đăng xuất bạn khỏi các trang. Không hoàn tác được.") : T("Không hoàn tác được.")}</span><button class="btn quiet" data-clear="cancel">${T("Thôi")}</button><button class="btn primary" data-clear="go">${T("Xoá")}</button>`
+    ? `<span class="warn">${clearOpt.cookies ? T("Xoá cookie sẽ đăng xuất bạn ở mọi không gian khi mở lại Deskway. Không hoàn tác được.") : (clearOpt.cache || clearOpt.site_data) ? T("Dữ liệu đã chọn sẽ bị xoá ở mọi không gian khi mở lại Deskway. Không hoàn tác được.") : T("Không hoàn tác được.")}</span><button class="btn quiet" data-clear="cancel">${T("Thôi")}</button><button class="btn primary" data-clear="go">${T("Xoá")}</button>`
     : `<button class="btn primary" data-clear="ask" ${any ? "" : "disabled"}>${T("Xoá dữ liệu")}</button>`}</div>`;
 }
 
@@ -169,7 +169,7 @@ function demo(cmd) {
     const items = [["Deskmark", "https://deskmark.cv/", ""], [T("Dịch vụ công quốc gia"), "https://dichvucong.gov.vn/", "Speed Dial"], ["Zalo Web", "https://chat.zalo.me/", "Speed Dial"], ["GitHub", "https://github.com/", T("Thanh dấu trang")]].map(([title, url, folder]) => ({ title, url, folder }));
     return __dw.library({ kind: "bookmarks", items, total: items.length });
   }
-  if (cmd.cmd === "clear_data") return toast(T("Đã xoá lịch sử, bộ nhớ đệm"));
+  if (cmd.cmd === "clear_data") return toast(T("Đã nhận yêu cầu xoá dữ liệu duyệt"));
 }
 if (!native) { S = { settings: { theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost" }, update: { version: "0.1.32" } }; __dw.update(S); }
 go(sec);

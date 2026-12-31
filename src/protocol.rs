@@ -104,7 +104,7 @@ pub enum Command {
     Unzap { host: String },
     /// Bảng thông tin trang: quên quyền đã nhớ của một origin, xoá cookie của trang.
     SitePermForget { origin: String },
-    SiteClearCookies { url: String },
+    SiteClearCookies { tab: TabId, url: String, profile: String },
     /// Boost cho một trang; `boost` trống là bỏ.
     Boost { host: String, #[serde(default)] boost: Option<crate::settings::Boost> },
     ReopenClosed,
@@ -418,6 +418,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
                   "items": items},
         "active": active,
         "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
+        "activeProfile": active.map(|t| s.profile_of(t)).unwrap_or_default(),
         "bookmarked": at.map(|t| s.is_bookmarked(&t.url)).unwrap_or(false),
         "canBack": at.map(|t| t.can_back).unwrap_or(false),
         "canForward": at.map(|t| t.can_forward).unwrap_or(false),

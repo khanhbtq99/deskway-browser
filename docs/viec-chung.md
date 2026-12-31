@@ -47,6 +47,16 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 - 31/12 lúc 07:32 xác minh [0.2.249](https://github.com/khanhbtq99/deskway-releases/releases/tag/v0.2.249) đã công khai ở cả repo nguồn và repo phát hành, đều là prerelease; tag nguồn trỏ đúng `ae1f3a4`; đủ setup, zip, manifest và chữ ký ở repo phát hành. Manifest kênh Thử version 0.2.249, base_url bản v0.2.249; manifest và chữ ký kênh Thử trùng từng byte với asset theo phiên bản. Kênh ổn định vẫn 0.2.220. Đã báo chủ repo tải bản thử trong app và thử trackpad thật trên từng ô ở chế độ chia 2–4 trang; chưa kết luận trackpad vật lý khi chia cho đến khi chủ repo xác nhận.
 - Không phát hành/đẩy main hoặc duyệt bản ổn định khi chưa được đồng ý cho đúng bản, không đụng workflow/khóa ký/kho mật khẩu, không xoá nhánh cũ.
 
+
+## Đợt 31/12: cách ly hồ sơ và ô địa chỉ
+
+- Bắt đầu từ `codex/tiep-nhan` tại `18670ff` (mã app 0.2.249). Đã gộp bốn phần sửa được chủ repo duyệt, không phát hành.
+- Glance giữ RequestContext thật của browser nguồn, kể cả tab ghim dùng chung, hai cửa sổ, chia màn hình và riêng tư. Trang nội bộ dùng hồ sơ logic; chờ CEF báo sẵn sàng, không rơi về hồ sơ mặc định. Chặn chuyển khung xem sang hồ sơ khác, kiểm tra nguồn và mã lượt thao tác native. Thêm các ca KIỂM-21d–g với cookie loopback.
+- Xoá cookie trang: kiểm tra tab, cửa sổ, origin, hồ sơ và context đang sống; dùng CookieManager của đúng browser, báo kết quả sau callback (giữ ngữ nghĩa CEF xoá host-cookie cũ). Xoá toàn bộ cookie/cache/dữ liệu trang: ghi dấu chờ riêng cho từng mục, dọn các đường dẫn cố định ở Default và Space-* trước CEF khởi động sau; không xoá mật khẩu, lịch sử, dấu trang ngoài mục đã chọn. Không đi theo symlink/junction; nếu lỗi giữ dấu chờ. Khoá hồ sơ ngăn lần mở thứ hai xoá file đang dùng. Thêm 4 bài Rust về phạm vi, lỗi, link và khoá; KIỂM-29 với hồ sơ CI tạm, gồm hồ sơ chưa mở.
+- Thẻ xin quyền: ràng buộc mã yêu cầu, browser, cửa sổ, tab, origin, frame media và context thật; chỉ nhận trả lời từ thanh bên/cửa sổ nguồn còn hiển thị, huỷ thẻ khi điều hướng hoặc browser mất; riêng tư không lấy/ghi quyền ứng dụng đã nhớ trên đĩa. Giới hạn 32 yêu cầu chờ. Thêm ca R2 UI lệnh đến muộn qua tab/cửa sổ, reload, chia, riêng tư và chuột thật camera/micro dùng thiết bị mô phỏng, không tự cấp quyền.
+- Ctrl+T: bỏ vòng viền chữ nhật bên trong ô nhập, giữ một vòng focus bo cả thanh. Thêm tám ca dot6 hai theme, sáng/tối và hai vị trí thanh địa chỉ. Không thêm renderer, hẹn giờ thường trực hay thư viện; chỉ thêm metadata nhỏ theo Glance/thẻ quyền và một handle khoá hồ sơ.
+- Đã qua `cargo check --locked --features dox`, `node --check` trên JS đã sửa, i18n 0 lỗi, `git diff --check`, parser PowerShell 0 lỗi trên ba bài thử đã sửa. Bốn test xoá dữ liệu độc lập qua; đang chạy Rust release và chuẩn bị Build đầy đủ 28 nhóm Windows + 6 nhóm nền trên bản tích hợp. Chưa thử Windows/đo RAM đợt này; chưa được duyệt phát hành. Trackpad vật lý khi chia màn hình vẫn chờ chủ repo xác nhận.
+
 ## File đang có người giữ
 - `ui/sidebar.*` (thanh lệnh, menu thanh bên), `src/keys.rs`: Codex (K2, nhánh `codex/k2-thanh-lenh`, từ 29/12).
 - Phần dịch trang (K3, sửa theo nhận xét trên PR #21): Codex, từ 29/12.

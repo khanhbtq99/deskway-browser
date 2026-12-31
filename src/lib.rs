@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod app;
 pub mod blocker;
+mod browsing_data;
 mod cold;
 pub mod default_browser;
 pub mod feed;
@@ -221,12 +222,18 @@ pub fn run(sandbox_info: *mut u8) {
     safety::start(profile.clone());
 
     let user_data = profile.join("User Data");
-    // Người dùng đã chọn xoá dữ liệu trang ở trang Thư viện: xoá trước khi Chromium mở các file này.
-    if profile.join("clear-site-data").exists() {
-        for d in ["Local Storage", "IndexedDB", "Service Worker", "Session Storage", "File System", "WebStorage", "blob_storage", "shared_proto_db"] {
-            let _ = std::fs::remove_dir_all(user_data.join("Default").join(d));
+    let data_guard = match browsing_data::StartupGuard::acquire(&profile) {
+        Ok(g) => Some(g),
+        Err(e) => {
+            eprintln!("[deskway-clear] khoá hồ sơ: {:?}", e.kind());
+            if e.kind() == std::io::ErrorKind::WouldBlock { return; }
+            // Nếu không thể khoá hồ sơ thì không xoá gì; vẫn mở app như trước.
+            browsing_data::mark_skipped(&profile);
+            None
         }
-        let _ = std::fs::remove_file(profile.join("clear-site-data"));
+    };
+    if data_guard.as_ref().is_some_and(|g| g.can_clear()) {
+        browsing_data::apply_pending(&profile);
     }
     let settings = Settings {
         // Sandbox Chromium: bật khi chạy qua bootstrap.exe (có sandbox_info); bản chạy thẳng file exe (Linux, thử) thì tắt.
@@ -249,6 +256,10 @@ pub fn run(sandbox_info: *mut u8) {
         instance::rescue_if_stuck(exe_path.as_deref());
         return;
     }
+    if data_guard.as_ref().is_some_and(|g| !g.can_clear()) {
+        browsing_data::mark_skipped(&profile);
+    }
+    let _data_use_lock = data_guard.and_then(|g| g.initialized());
     trace_input::start(&profile);
     run_message_loop();
     // Tắt CEF có thể kẹt (còn trình duyệt chưa đóng): quá 8 giây thì thôi chờ, vẫn cập nhật và thoát.

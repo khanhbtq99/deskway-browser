@@ -766,7 +766,14 @@ window.deskwayEnglish = {
   "Thư mục": "Folder",
   "Kéo vạch chia để chỉnh độ rộng. Chọn nút thu về trên trang để trở lại một tab.": "Drag the divider to resize. Use the return button on a page to go back to one tab.",
   "Dùng nút mở thành tab nếu muốn giữ trang xem nhanh. Esc để đóng.": "Open the preview as a tab to keep it. Press Esc to close.",
-  "Đóng gợi ý": "Dismiss tip"
+  "Đóng gợi ý": "Dismiss tip",
+  "Xoá cookie của {host} trong hồ sơ đang dùng? Bạn có thể bị đăng xuất khỏi trang này.": "Clear cookies for {host} in the current profile? You may be signed out of this site.",
+  "Áp cho lịch sử. Cookie, bộ nhớ đệm và dữ liệu trang xoá ở mọi không gian khi mở lại Deskway.": "Applies to history. Cookies, cache and site data are cleared in all spaces on restart.",
+  "Xoá khi mở lại Deskway. Trang có thể tải chậm hơn một chút": "Cleared on restart. Pages may load a little more slowly",
+  "Xoá khi mở lại Deskway. Bạn sẽ bị đăng xuất khỏi hầu hết các trang": "Cleared on restart. You will be signed out of most sites",
+  "Xoá cookie sẽ đăng xuất bạn ở mọi không gian khi mở lại Deskway. Không hoàn tác được.": "Clearing cookies signs you out in every space on restart. This cannot be undone.",
+  "Dữ liệu đã chọn sẽ bị xoá ở mọi không gian khi mở lại Deskway. Không hoàn tác được.": "Selected data will be cleared in all spaces on restart. This cannot be undone.",
+  "Đã nhận yêu cầu xoá dữ liệu duyệt": "Browsing data deletion requested"
 };
 
 // Trang lỗi dùng riêng phần này.

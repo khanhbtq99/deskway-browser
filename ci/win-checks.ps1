@@ -386,6 +386,88 @@ if (-not $p.HasExited) {
   if (-not $st.peek_open) { Cmd ('{"cmd":"close","tab":' + $st.active + '}'); Start-Sleep 1 }
 }
 
+# KIỂM-21d: Glance dùng đúng cookie của tab nguồn. Chỉ dùng trang HTTP cục bộ và hồ sơ CI.
+# Đặt cookie khác nhau trong Glance, đọc lại qua Shift+bấm thật và qua tab vừa mở thành tab thường.
+function WaitPeekTitle($want) {
+  for ($try = 0; $try -lt 8; $try++) {
+    $st = Probe
+    if ($st.peek_open -and $st.peek_title -eq $want) { return $true }
+  }
+  return $false
+}
+function CookieGlanceClick {
+  Front
+  $av = (Probe).active_view
+  if ($av) {
+    [W]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero)
+    try { Click ([int]$av[0] + 46) ([int]$av[1] + 78) } finally { [W]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero) }
+  }
+}
+if (-not $p.HasExited) {
+  $beforeGlance = Probe
+  $spaceBeforeGlance = $beforeGlance.test.active_space
+  $tabBeforeGlance = $beforeGlance.active
+  Cmd '{"cmd":"unsplit"}'
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html?set=glance-main"}'); Start-Sleep 3
+  $tabMainGlance = (Probe).active
+  Cmd ('{"cmd":"space_switch","space":' + $sp1 + '}')
+  Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html?set=glance-own"}'); Start-Sleep 4
+  $tabOwnGlance = (Probe).active
+  CookieGlanceClick
+  Expect "21d Shift+bấm trong không gian riêng thấy đúng cookie" (WaitPeekTitle "cookie:dw=glance-own")
+  Cmd '{"cmd":"peek_close"}'
+  Cmd ('{"cmd":"glance","url":"' + $base + '/cookie.html?set=glance-own-new"}')
+  Expect "21e Glance đặt được cookie hồ sơ riêng" (WaitPeekTitle "dat cookie")
+  Cmd '{"cmd":"peek_close"}'
+  CookieGlanceClick
+  Expect "21e Glance đọc được cookie mới của hồ sơ riêng" (WaitPeekTitle "cookie:dw=glance-own-new")
+  Cmd '{"cmd":"peek_to_tab"}'; Start-Sleep 3
+  $stG = Probe
+  $tabG = TabsOf $stG | Where-Object { $_.id -eq $stG.active } | Select-Object -First 1
+  Expect "21e mở Glance thành tab vẫn ở hồ sơ riêng" ($stG.test.active_space -eq $sp1 -and -not $stG.peek_open -and $tabG.title -eq "cookie:dw=glance-own-new")
+  if ($stG.active -ne $tabOwnGlance) { Cmd ('{"cmd":"close","tab":' + $stG.active + '}') }
+  # Essentials dùng hồ sơ chung ngay cả khi tab đang hiện trong không gian đăng nhập riêng.
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMainGlance + '}')
+  Cmd ('{"cmd":"share","tab":' + $tabMainGlance + ',"on":true}')
+  Cmd ('{"cmd":"space_switch","space":' + $sp1 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMainGlance + '}')
+  CookieGlanceClick
+  Expect "21e Glance từ ghim dùng chung giữ cookie chính" (WaitPeekTitle "cookie:dw=glance-main")
+  Cmd '{"cmd":"peek_to_tab"}'
+  $stG = Probe
+  Expect "21e không mở Glance thành tab ở hồ sơ khác" ($stG.peek_open -and $stG.test.active_space -eq $sp1 -and $stG.active -eq $tabMainGlance)
+  Cmd '{"cmd":"peek_close"}'
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMainGlance + '}')
+  Cmd ('{"cmd":"share","tab":' + $tabMainGlance + ',"on":false}')
+  Cmd ('{"cmd":"space_switch","space":' + $sp1 + '}')
+  Cmd ('{"cmd":"close","tab":' + $tabOwnGlance + '}')
+  Cmd '{"cmd":"space_private"}'
+  $spGPrivate = (Probe).test.active_space
+  Cmd ('{"cmd":"new","url":"' + $base + '/cookie.html"}'); Start-Sleep 4
+  CookieGlanceClick
+  Expect "21f Shift+bấm riêng tư không thấy cookie hồ sơ chính/hồ sơ riêng" (WaitPeekTitle "cookie:trong")
+  Cmd '{"cmd":"peek_close"}'
+  Cmd ('{"cmd":"glance","url":"' + $base + '/cookie.html?set=glance-private"}')
+  Expect "21f Glance riêng tư đặt được cookie" (WaitPeekTitle "dat cookie")
+  Cmd '{"cmd":"peek_close"}'
+  CookieGlanceClick
+  Expect "21f Glance riêng tư đọc đúng cookie riêng tư" (WaitPeekTitle "cookie:dw=glance-private")
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Expect "21f đổi không gian phải đóng Glance riêng tư" (-not (Probe).peek_open)
+  Cmd ('{"cmd":"space_remove","space":' + $spGPrivate + '}')
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMainGlance + '}'); Start-Sleep 2
+  CookieGlanceClick
+  Expect "21g Glance riêng không sửa cookie hồ sơ chính" (WaitPeekTitle "cookie:dw=glance-main")
+  Cmd '{"cmd":"peek_close"}'
+  Cmd ('{"cmd":"close","tab":' + $tabMainGlance + '}')
+  Cmd ('{"cmd":"space_switch","space":' + $spaceBeforeGlance + '}')
+  if ($tabBeforeGlance) { Cmd ('{"cmd":"activate","tab":' + $tabBeforeGlance + '}') }
+}
+
 # KIỂM-22: chuột thật trên thanh bên: không gian, đảo, mặt bàn, bảng RAM, Boost, menu chuột phải.
 if (-not $p.HasExited) {
   $st = Probe; $sp0 = $st.space.id
@@ -806,6 +888,123 @@ if (-not $p.HasExited -and $spB) {
   "KIỂM-27 nhật ký: $((Select-String -Path (Join-Path $out 'stderr-mo-lai.txt') -Pattern 'deskway-space' -ErrorAction SilentlyContinue | Select-Object -Last 4 | ForEach-Object { $_.Line }) -join ' / ')"
   Expect "27 sau khi mở lại, tab ở không gian đăng nhập riêng có trang và còn cookie riêng" ($tc.title -like "*cookie:dw=b")
   Shot "kiem-27-mo-lai-dang-nhap-rieng.jpg"
+}
+
+# KIỂM-29: chỉ xoá cookie đúng hồ sơ của tab đã xác nhận, rồi xoá toàn bộ dữ liệu ở lần mở lại.
+# Tất cả cookie/tệp ở đây thuộc hồ sơ CI tạm và trang HTTP loopback, không phải hồ sơ người dùng.
+function CookieTitle($want) {
+  $actual = ""
+  for ($i = 0; $i -lt 10; $i++) {
+    $state = Probe
+    $actual = (TabsOf $state | Where-Object { "$($_.id)" -eq "$($state.active)" } | Select-Object -First 1).title
+    if ($actual -eq $want) { break }
+    Start-Sleep 1
+  }
+  return $actual
+}
+function CookieClearCmd($state, $prof) {
+  Cmd (@{cmd="site_clear_cookies";tab=$state.active;url=$state.activeUrl;profile=$prof} | ConvertTo-Json -Compress)
+}
+$cookieUrl = "$base/cookie.html"
+if (-not $p.HasExited -and $spB -and $tabB) {
+  # Đặt hai cookie khác nhau, cùng địa chỉ, cả hai phải còn trước thao tác xoá.
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"new","url":"' + $cookieUrl + '?set=main"}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29a cookie chung đã đặt" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  $tabMain = (Probe).active
+  Cmd ('{"cmd":"space_switch","space":' + $spB + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=own"}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29a cookie riêng đã đặt" ((CookieTitle "cookie:dw=own") -eq "cookie:dw=own")
+  $ownState = Probe
+  CookieClearCmd $ownState "" # Dấu xác nhận cũ từ hồ sơ chung: không được xoá.
+  Cmd '{"cmd":"reload"}'
+  Expect "29b bỏ lệnh xoá tới muộn khác hồ sơ" ((CookieTitle "cookie:dw=own") -eq "cookie:dw=own")
+  CookieClearCmd (Probe) $ownState.activeProfile
+  Cmd '{"cmd":"reload"}'
+  Expect "29c xoá cookie đúng hồ sơ riêng" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
+  Cmd '{"cmd":"reload"}'
+  Expect "29c hồ sơ chung không bị đăng xuất" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+
+  # Không gian riêng tư: cookie ở RAM cũng xoá đúng context, không đụng hồ sơ chung.
+  Cmd '{"cmd":"space_private"}'
+  $spPrivate = (Probe).space.id
+  Cmd ('{"cmd":"new","url":"' + $cookieUrl + '?set=private"}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29d cookie riêng tư đã đặt" ((CookieTitle "cookie:dw=private") -eq "cookie:dw=private")
+  CookieClearCmd (Probe) "private"
+  Cmd '{"cmd":"reload"}'
+  Expect "29d xoá cookie trong ngữ cảnh riêng tư" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Cmd ('{"cmd":"space_remove","space":' + $spPrivate + '}')
+  Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
+  Cmd '{"cmd":"reload"}'
+  Expect "29d cookie chung vẫn còn" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+
+  # Ghim dùng chung thật sự dùng context chung, kể cả đang ở không gian đăng nhập riêng.
+  Cmd ('{"cmd":"share","tab":' + $tabMain + ',"on":true}')
+  Cmd ('{"cmd":"space_switch","space":' + $spB + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=own2"}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29e cookie riêng đã đặt lại" ((CookieTitle "cookie:dw=own2") -eq "cookie:dw=own2")
+  Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
+  Cmd '{"cmd":"reload"}'
+  Expect "29e tab ghim dùng chung thấy cookie chung" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  $sharedState = Probe
+  Expect "29e tab ghim ở không gian riêng vẫn báo hồ sơ chung" ($sharedState.activeProfile -eq "")
+  CookieClearCmd $sharedState ""
+  Cmd '{"cmd":"reload"}'
+  Expect "29e xoá cookie của tab ghim dùng chung" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
+  Cmd '{"cmd":"reload"}'
+  Expect "29e đăng nhập riêng không bị xoá" ((CookieTitle "cookie:dw=own2") -eq "cookie:dw=own2")
+  # Tạo lại cookie chung để kiểm thật cả hai hồ sơ khi xoá tất cả.
+  Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=main2"}'); Start-Sleep 2
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29f cookie chung đã đặt lại" ((CookieTitle "cookie:dw=main2") -eq "cookie:dw=main2")
+  Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
+  Cmd 'page:localStorage.setItem("dwClearFixture","own-data");document.title="storage:"+localStorage.getItem("dwClearFixture")'
+  Expect "29f dữ liệu trang riêng đã đặt" ((CookieTitle "storage:own-data") -eq "storage:own-data")
+
+  # Hồ sơ trên đĩa không mở trong lượt này; dùng tệp mô phỏng ở đúng đường dẫn CEF.
+  $dummy = Join-Path $env:DESKWAY_PROFILE 'User Data\Space-cookie-fixture'
+  foreach ($file in @('Network\Cookies','Network\Cookies-wal','Cache\fixture','Local Storage\fixture','Login Data','History','Preferences')) {
+    $fp = Join-Path $dummy $file
+    New-Item -ItemType Directory -Force (Split-Path $fp) | Out-Null
+    Set-Content -LiteralPath $fp -Value 'fixture' -Encoding utf8
+  }
+  Cmd '{"cmd":"clear_data","history":false,"cookies":true,"cache":true,"site_data":true}'
+  $markers = @("clear-cookies","clear-cache","clear-site-data")
+  $pendingMarkers = @($markers | Where-Object { Test-Path (Join-Path $env:DESKWAY_PROFILE $_) })
+  Expect "29f ba dấu chờ được ghi, chưa xoá khi đang chạy" ($pendingMarkers.Count -eq 3 -and (Test-Path (Join-Path $dummy 'Network\Cookies')))
+  Cmd '{"cmd":"quit"}'
+  $gone = $p.WaitForExit(25000)
+  Expect "29f thoát trước khi xoá dữ liệu" $gone
+  if (-not $gone) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 3 }
+  Get-Process deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  Remove-Item (Join-Path $out "cmds.jsonl") -ErrorAction SilentlyContinue
+  $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr-sau-xoa.txt")
+  Start-Sleep 20; $p.Refresh(); $h = $p.MainWindowHandle
+  $remaining = @($markers | Where-Object { Test-Path (Join-Path $env:DESKWAY_PROFILE $_) })
+  $remainingData = @(@('Network\Cookies','Network\Cookies-wal','Cache','Local Storage') | Where-Object { Test-Path (Join-Path $dummy $_) })
+  $kept = @(@('Login Data','History','Preferences') | Where-Object { Test-Path (Join-Path $dummy $_) })
+  Expect "29g mở lại xoá đúng dữ liệu của hồ sơ chưa mở" ($remaining.Count -eq 0 -and $remainingData.Count -eq 0 -and $kept.Count -eq 3)
+  Front
+  Cmd ('{"cmd":"space_switch","space":' + $spB + '}')
+  Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29g cookie thật của hồ sơ riêng không còn" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Cmd 'page:document.title="storage:"+localStorage.getItem("dwClearFixture")'
+  Expect "29g localStorage thật của hồ sơ riêng không còn" ((CookieTitle "storage:null") -eq "storage:null")
+  Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
+  Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
+  Expect "29g cookie thật của hồ sơ chung không còn" ((CookieTitle "cookie:trong") -eq "cookie:trong")
 }
 
 "KIỂM-CHUỘT tổng: $dead lần tắt ngang"

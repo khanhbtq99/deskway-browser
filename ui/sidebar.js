@@ -741,7 +741,7 @@ function render() {
   if (topOn) requestAnimationFrame(topDragSync);
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
-  if ($("#siteinfo") && S.adblock && !S.adblock.site) closeSiteInfo();
+  if ($("#siteinfo") && (!siteInfoTarget || S.active !== siteInfoTarget.tab || S.activeUrl !== siteInfoTarget.url || (S.activeProfile || "") !== siteInfoTarget.profile || !S.adblock || !S.adblock.site)) closeSiteInfo();
   // Mod giao diện: CSS riêng của người dùng cho thanh bên.
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
@@ -892,6 +892,8 @@ const cardIcon = (k) => `<span class="ci"><svg viewBox="0 0 24 24">${k === " fil
 function renderCards() {
   let h = "";
   for (const p of S.prompts || []) {
+    // Khi Glance mở, chỉ hỏi quyền từ đúng khung Glance; các thẻ trang nền đợi đóng khung.
+    if (S.peek && !p.peek) continue;
     if (p.kind === "file") { h += fileCard(p); continue; }
     if (p.kind === "translate") {
       h += `<div class="card perm"><div class="t">${esc(p.text)}</div>
@@ -1485,9 +1487,11 @@ $("#shield").addEventListener("click", () => {
 });
 const PERM_NAMES = [[4, "camera"], [4096, T("micro")], [256, T("vị trí")], [32768, T("thông báo")], [16, T("bộ nhớ tạm")], [16384, T("tải nhiều file")], [128, T("phông chữ máy")], [8192, T("thiết bị MIDI")], [8388608, T("quản lý cửa sổ")], [16777216, T("đọc ghi file")], [65536, T("khoá bàn phím")], [131072, T("khoá chuột")], [67108864, T("mạng nội bộ")], [268435456, T("cảm biến")]];
 function permText(bits) { const n = PERM_NAMES.filter(([b]) => bits & b).map(([, x]) => x); return n.length ? n.join(", ") : T("quyền khác"); }
-function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); }
+let siteInfoTarget = null;
+function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); siteInfoTarget = null; }
 function renderSiteInfo() {
   const url = S.activeUrl || "", host = S.adblock.site, st = S.settings;
+  siteInfoTarget = { tab: S.active, url, host, profile: S.activeProfile || "" };
   const secure = url.startsWith("https://");
   const perms = Object.entries(st.site_permissions || {}).filter(([o]) => hostOf(o) === host.replace(/^www\./, ""));
   const zapped = (st.zapped || {})[host.replace(/^www\./, "")] || [];
@@ -1512,7 +1516,12 @@ document.addEventListener("click", (e) => {
     case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? T("Đã bật lại chặn quảng cáo trên {host}", { host: host }) : T("Đã tắt chặn quảng cáo trên {host}", { host: host })); return closeSiteInfo();
     case "unzap": send({ cmd: "unzap", host: host.replace(/^www\./, "") }); return closeSiteInfo();
     case "boost": closeSiteInfo(); return openBoost(S.activeUrl);
-    case "cookies": if (!confirm(T("Xoá cookie của {host}? Bạn có thể bị đăng xuất khỏi trang này.", { host }))) return; send({ cmd: "site_clear_cookies", url: S.activeUrl }); return closeSiteInfo();
+    case "cookies": {
+      const target = siteInfoTarget;
+      if (!target || !confirm(T("Xoá cookie của {host} trong hồ sơ đang dùng? Bạn có thể bị đăng xuất khỏi trang này.", { host: target.host }))) return;
+      send({ cmd: "site_clear_cookies", tab: target.tab, url: target.url, profile: target.profile });
+      return closeSiteInfo();
+    }
     case "close": return closeSiteInfo();
   }
 });
@@ -2777,7 +2786,8 @@ function popFit(name, el) {
   // Menu nổi đang mở (ví dụ menu tiện ích ở thanh trên): tạm ẩn thẻ xin quyền và Boost để menu không che, cắt chúng;
   // menu đóng thì hiện lại.
   const menuUp = name !== "dw-menu" && POPS["dw-menu"] && POPS["dw-menu"].shown;
-  if (deskOpen || (S && S.peek) || document.body.classList.contains("centerbar") || menuUp) { if (p.shown) popShow(name, null); return; }
+  const peekCard = name === "dw-perm" && S && S.prompts && S.prompts.some(p => p.peek);
+  if (deskOpen || (S && S.peek && !peekCard) || document.body.classList.contains("centerbar") || menuUp) { if (p.shown) popShow(name, null); return; }
   if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h < 8) { if (p.shown) popShow(name, null); return; }

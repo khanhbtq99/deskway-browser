@@ -417,10 +417,10 @@ wrap_client! {
                         let mut last = LAST_GLANCE.get_or_init(|| Mutex::new(HashMap::new())).lock().unwrap();
                         if glance_allowed(last.get(&id).copied(), now) {
                             last.insert(id, now);
-                            defer(move |sh| sh.open_peek(url));
+                            defer(move |sh| sh.open_peek_from(id, url));
                         }
                     }
-                    PageMsg::GlanceOut => defer(|sh| sh.on_glance_out()),
+                    PageMsg::GlanceOut => defer(move |sh| sh.on_glance_out(id)),
                     PageMsg::LoginSave { u, p } => {
                         // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
                         if crate::vault::can_fill(&main_url) {
@@ -1249,15 +1249,17 @@ wrap_permission_handler! {
         fn on_request_media_access_permission(
             &self,
             browser: Option<&mut Browser>,
-            _frame: Option<&mut Frame>,
+            frame: Option<&mut Frame>,
             requesting_origin: Option<&CefString>,
             requested_permissions: u32,
             callback: Option<&mut MediaAccessCallback>,
         ) -> ::std::os::raw::c_int {
             let Some(cb) = callback.cloned() else { return 0 };
             let origin = opt(requesting_origin);
+            let Some(frame) = frame else { cb.cancel(); return 1 };
+            let (frame_id, frame_url) = (s(&frame.identifier()), s(&frame.url()));
             let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
-            defer(move |sh| sh.ask_media(bid, origin, requested_permissions, cb));
+            defer(move |sh| sh.ask_media(bid, frame_id, frame_url, origin, requested_permissions, cb));
             1
         }
 
@@ -1276,8 +1278,10 @@ wrap_permission_handler! {
             1
         }
 
-        fn on_dismiss_permission_prompt(&self, _browser: Option<&mut Browser>, prompt_id: u64, _result: PermissionRequestResult) {
-            defer(move |sh| sh.dismiss_prompt(prompt_id));
+        fn on_dismiss_permission_prompt(&self, browser: Option<&mut Browser>, prompt_id: u64, _result: PermissionRequestResult) {
+            let Some(browser) = browser else { return };
+            let id = browser.identifier();
+            defer(move |sh| sh.dismiss_prompt(id, prompt_id));
         }
     }
 }
@@ -1406,7 +1410,7 @@ wrap_life_span_handler! {
             }
             if target_disposition == WindowOpenDisposition::NEW_WINDOW {
                 // Shift+bấm: xem nhanh trong khung nổi (Peek của Arc, Glance của Zen).
-                defer(move |sh| sh.open_peek(url));
+                defer(move |sh| sh.open_peek_from(opener, url));
                 return 1;
             }
             let background = target_disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
@@ -1581,8 +1585,12 @@ wrap_load_handler! {
             let (Some(b), Some(f)) = (browser, frame) else { return };
             // Script trên trang (âm thanh, đăng nhập, xem nhanh, DOMContentLoaded, ẩn quảng cáo,
             // ẩn phần tử) đã chạy từ on_context_created với hàm native trong closure (xem app.rs).
-            if f.is_main() == 0 { return; }
             let bid = b.identifier();
+            if f.is_main() == 0 {
+                let id = s(&f.identifier());
+                defer(move |sh| sh.on_permission_frame_load(bid, id));
+                return;
+            }
             defer(move |sh| { sh.on_media_reset(bid); sh.on_live(bid, false); sh.on_main_load_start(bid); });
             reset_blocked(b.identifier());
             let url = s(&f.url());
@@ -1717,7 +1725,7 @@ wrap_request_handler! {
             let url = opt(target_url);
             let opener = browser.map(|b| b.identifier()).unwrap_or(-1);
             if target_disposition == WindowOpenDisposition::NEW_WINDOW {
-                defer(move |sh| sh.open_peek(url));
+                defer(move |sh| sh.open_peek_from(opener, url));
                 return 1;
             }
             let background = target_disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB;
@@ -2098,6 +2106,7 @@ wrap_button_delegate! {
 wrap_button_delegate! {
     pub struct GlanceButton {
         action: i32,
+        generation: u64,
     }
 
     impl ViewDelegate {}
@@ -2108,7 +2117,8 @@ wrap_button_delegate! {
             // Chromium còn dùng nút sau khi hàm này trả về (hiệu ứng bấm) nên cả Deskway tắt ngang (lỗi 0.2.69).
             // Đẩy việc sang lượt sau của vòng sự kiện.
             let a = self.action;
-            crate::tasks::post_ui_delayed(30, move || crate::shell::defer(move |sh| sh.glance_action(a)));
+            let generation = self.generation;
+            crate::tasks::post_ui_delayed(30, move || crate::shell::defer(move |sh| sh.glance_action(a, generation)));
         }
     }
 }

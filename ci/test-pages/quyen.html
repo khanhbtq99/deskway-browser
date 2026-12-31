@@ -4,6 +4,18 @@
 <script>
 const kind=location.search.slice(1)||"geolocation";
 const show=()=>navigator.permissions.query({name:kind}).then(p=>{document.title=kind+"="+p.state;});
-setInterval(show,300);show();
-b.onclick=()=>{ if(kind==="notifications")Notification.requestPermission(); else navigator.geolocation.getCurrentPosition(()=>{},()=>{}); };
+if(kind==="media"){
+  document.title="media=prompt";
+  b.onclick=async()=>{
+    document.title="media=pending";
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});
+      stream.getTracks().forEach(t=>t.stop());
+      document.title="media=granted";
+    }catch(e){document.title="media=denied";}
+  };
+}else{
+  setInterval(show,300);show();
+  b.onclick=()=>{ if(kind==="notifications")Notification.requestPermission(); else navigator.geolocation.getCurrentPosition(()=>{},()=>{}); };
+}
 </script>

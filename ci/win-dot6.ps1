@@ -338,6 +338,25 @@ function BarTry($label, [int]$win, [int]$other = -1) {
   Key 0x1B; Key 0x1B
 }
 $h1 = $h
+$beforeRing = (Probe).settings
+# Ctrl+T mở đúng ô nhập thật. Dùng CSS đã nhúng trong Deskway để kiểm tra
+# một vòng focus ở cả thanh (không thêm vòng xanh bên trong ô nhập).
+foreach ($look in @("frost", "calm")) {
+  foreach ($theme in @("light", "dark")) {
+    foreach ($top in @($false, $true)) {
+      $patch = @{cmd="settings"; patch=@{look=$look; theme=$theme; bar_top=$top; compact=$false}} | ConvertTo-Json -Depth 4 -Compress
+      Cmd $patch; Start-Sleep 2
+      [Q]::SetForegroundWindow($h) | Out-Null
+      Key 0x54 -ctrl
+      $ring = Note 0 "new_tab_ring" '(()=>{const i=$("#bar-input"),b=$("#bar"),cs=getComputedStyle(i),bs=getComputedStyle(b);return [barMode,document.activeElement===i,i.matches(":focus-visible"),document.documentElement.dataset.look,document.documentElement.dataset.theme,document.body.classList.contains("centerbar"),cs.outlineStyle,bs.outlineStyle,bs.outlineWidth,bs.boxShadow].join("|")})()'
+      $center = "$top".ToLowerInvariant()
+      Check "Ctrl+T: một vòng focus $look/$theme/top=$top" ($ring -eq "new|true|true|$look|$theme|$center|none|solid|2px|none") "$ring"
+      Key 0x1B; Key 0x1B
+    }
+  }
+}
+# Trả về bố cục trước phần thử nhập chữ ở hai cửa sổ.
+Cmd (@{cmd="settings"; patch=@{look=$beforeRing.look; theme=$beforeRing.theme; bar_top=$beforeRing.bar_top; compact=$beforeRing.compact}} | ConvertTo-Json -Depth 4 -Compress); Start-Sleep 2
 BarTry "cửa sổ 1" 0
 Key 0x4E -ctrl; Start-Sleep 6
 $wins = [Q]::TopWindows((Pids)); $h2 = $wins | Where-Object { $_ -ne $h1 } | Select-Object -First 1

@@ -40,6 +40,7 @@ fn english_text(key: &str) -> &str {
         "lỗi bất ngờ khi tải bản mới" => "unexpected error while downloading an update",
         "Đóng (Esc)" => "Close (Esc)",
         "Mở thành tab (Ctrl+O)" => "Open as tab (Ctrl+O)",
+        "Không thể mở thành tab ở không gian dùng đăng nhập khác" => "Cannot open as a tab in a space with another sign-in profile",
         "Chia đôi với tab đang xem" => "Split with current tab",
         "Đảo con" => "Nested tab group",
         "Riêng tư" => "Private",
@@ -225,6 +226,13 @@ fn english_text(key: &str) -> &str {
         "Đã lưu ảnh: {name}" => "Saved screenshot: {name}",
         "Đang ghi trong 3 phút. Cuộn trackpad như lúc bị lỗi, xong thì bấm Mở thư mục" => "Recording for 3 minutes. Scroll with the trackpad the way it fails, then press Open folder",
         "Không ghi được tệp: {reason}" => "Couldn't write the file: {reason}",
+        "Không xoá được cookie của trang này" => "Could not clear cookies for this site",
+        "Đã xoá {n} cookie của trang trong hồ sơ đang dùng. Tải lại trang nếu cần" => "{n} cookies for this site cleared in the current profile. Reload if needed",
+        "Đã xoá lịch sử" => "History cleared",
+        "dữ liệu trang" => "site data",
+        "Sẽ xoá {items} ở mọi không gian khi mở lại Deskway" => "{items} will be cleared in every space on restart",
+        "Không đặt được lịch xoá {items}" => "Could not schedule deletion of {items}",
+        "Chưa xoá hết dữ liệu duyệt. Deskway sẽ thử lại khi mở lại" => "Some browsing data could not be cleared. Deskway will retry on restart",
         _ => key,
     }
 }

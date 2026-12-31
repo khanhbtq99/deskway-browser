@@ -67,6 +67,10 @@ function IdOf($st, $like) { (Tabs $st | Where-Object { $_.url -like $like } | Se
 function Shape($st) { ($st.space.items | ForEach-Object { if ($_.kind -eq "tab") { "$($_.tab.id)" } else { "[" + (($_.tabs | ForEach-Object { $_.id }) -join " ") + "]" } }) -join " " }
 function TitleOf($st, $like) { (Tabs $st | Where-Object { $_.url -like $like } | Select-Object -First 1).title }
 function Card { (@((Probe).pops | Where-Object { $_.name -eq "dw-perm" -and $_.visible }).Count -gt 0) }
+function PermissionId {
+  Cmd 'ui:send({cmd:"test_note",key:"permission_id",value:String((S.prompts||[]).find(p=>p.perms)?.id||"")})'
+  (Probe).test_notes.permission_id
+}
 function PageClick { $st = Probe; $a = $st.active_view; $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null
   [Q]::SetForegroundWindow($h) | Out-Null
   $x = [int](($a[0] + $a[2] * 0.5) * $scale); $y = [int](($a[1] + $a[3] * 0.8) * $scale)
@@ -89,7 +93,9 @@ foreach ($run in @(
   "===== $tag ====="
   $out = Join-Path $env:RUNNER_TEMP "r2ui-$tag"; New-Item -ItemType Directory -Force $out | Out-Null
   $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "r2ui-profile-$tag"
-  if ($scale -ne 1.0) { $env:DESKWAY_CHROMIUM_FLAGS = "--force-device-scale-factor=$scale" } else { Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue }
+  # Thiết bị camera/micro giả trong CI, không dùng cờ tự cấp quyền (vẫn phải bấm thẻ thật).
+  $env:DESKWAY_CHROMIUM_FLAGS = "--use-fake-device-for-media-stream"
+  if ($scale -ne 1.0) { $env:DESKWAY_CHROMIUM_FLAGS += " --force-device-scale-factor=$scale" }
   Launch "$base/chu.html?1 $base/chu.html?2 $base/chu.html?3 $base/chu.html?4 $base/chu.html?5 $base/quyen.html?geolocation"
   Cmd ('{"cmd":"settings","patch":' + $run.patch + '}'); Start-Sleep 2
   $st = Probe
@@ -105,7 +111,51 @@ foreach ($run in @(
   Check "nút × đóng thẻ" (-not (Card)) ""
   $t = TitleOf (Probe) "*geolocation"; Check "bấm × thì trang vẫn được hỏi lại" ($t -eq "geolocation=prompt") $t
   PageClick; Check "lần sau trang hỏi lại" (Card) ""
-  ClickSel ".card.perm .x"
+  $permId = PermissionId; Check "có mã thẻ quyền thật" ([bool]$permId) "$permId"
+  # Mô phỏng IPC cú bấm đến muộn: gửi từ chính thanh bên sau khi đổi tab.
+  $otherTab = IdOf (Probe) "*chu.html?1"
+  Cmd ('{"cmd":"activate","tab":' + $otherTab + '}'); Start-Sleep 1
+  Check "đổi tab: thẻ quyền không hiện ở tab khác" (-not (Card)) ""
+  if ($permId) {
+    Cmd ('ui:send({cmd:"permission",id:' + $permId + ',allow:true,remember:true})')
+    $st = Probe
+    Check "cú bấm quyền cũ khác tab không cấp quyền" ((TitleOf $st "*geolocation") -eq "geolocation=prompt" -and @($st.settings.site_permissions.PSObject.Properties).Count -eq 0) ""
+  }
+  Cmd ('{"cmd":"activate","tab":' + $geo + '}'); Start-Sleep 1
+  if (-not (Card)) { PageClick }
+  Check "tab nguồn vẫn xin quyền" (Card) ""
+  $permId = PermissionId
+  # Cú bấm trễ từ cửa sổ cũ không được tự kích hoạt cửa sổ đó hay đổi quyền.
+  Cmd '{"cmd":"new_window"}'; Start-Sleep 5
+  $st = Probe
+  $permissionWin = $st.test.cur_win
+  Check "có cửa sổ thứ hai để thử thẻ quyền" ($st.test.windows -eq 2 -and $permissionWin -ne 0) "$permissionWin"
+  if ($permId -and $permissionWin -ne 0) {
+    Cmd ('uiw:0:send({cmd:"permission",id:' + $permId + ',allow:true,remember:true})')
+    $st = Probe
+    Check "IPC quyền cũ không đổi cửa sổ, không lưu quyền" ($st.test.cur_win -eq $permissionWin -and @($st.settings.site_permissions.PSObject.Properties).Count -eq 0) "$($st.test.cur_win)"
+  }
+  if ($permissionWin -ne 0) { Cmd ('{"cmd":"close_window","win":' + $permissionWin + '}'); Start-Sleep 3 }
+  Cmd '{"cmd":"focus_window","win":0}'; [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 2
+  $st = Probe
+  Check "về tab nguồn chưa bị cấp quyền bởi IPC cũ" ((TitleOf $st "*geolocation") -eq "geolocation=prompt") ""
+  if (-not (Card)) { PageClick }
+  # Chia 2 ô: vẫn cho bấm thẻ của tab đang hiện nhưng không được chọn.
+  Cmd ('{"cmd":"split","tab":' + $otherTab + '}'); Start-Sleep 2
+  Cmd ('{"cmd":"activate","tab":' + $otherTab + '}'); Start-Sleep 1
+  Check "thẻ quyền của ô bên cạnh vẫn hiện khi chia" (Card) ""
+  ClickSel ".card.perm .x"; Check "bấm thật đóng thẻ quyền trong chia" (-not (Card)) ""
+  Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
+  Cmd ('{"cmd":"activate","tab":' + $geo + '}'); Start-Sleep 1
+  PageClick; Check "xin quyền lại trước khi tải lại trang" (Card) ""
+  $permId = PermissionId
+  Cmd '{"cmd":"reload"}'; Start-Sleep 3
+  Check "tải lại trang cũ: thẻ quyền cũ biến mất" (-not (Card)) ""
+  if ($permId) {
+    Cmd ('ui:send({cmd:"permission",id:' + $permId + ',allow:true,remember:true})')
+    $st = Probe
+    Check "cú bấm quyền cũ sau reload không cấp quyền" ((TitleOf $st "*geolocation") -eq "geolocation=prompt" -and @($st.settings.site_permissions.PSObject.Properties).Count -eq 0) ""
+  }
   Cmd ('{"cmd":"close","tab":' + $geo + '}'); Start-Sleep 1
   # "Lần này": thử bằng quyền thông báo ở một địa chỉ khác (localhost). Vị trí thì Chromium còn hỏi thêm Windows, máy ảo không có.
   $lo = "http://localhost:8791/quyen.html?notifications"
@@ -131,7 +181,39 @@ foreach ($run in @(
   $nt = IdOf (Probe) "*notifications"; Cmd ('{"cmd":"close","tab":' + $nt + '}'); Start-Sleep 1
   Cmd ('{"cmd":"new","url":"' + $base + '/quyen.html?notifications"}'); Start-Sleep 3
   $t = TitleOf (Probe) "*notifications"; Check "luôn cho phép: mở lại vẫn còn" ($t -eq "notifications=granted") $t
+  # Không gian riêng tư dùng context khác: quyền mới không được ghi vào cấu hình.
+  # Dùng vị trí; Chromium có thể chặn thông báo riêng tư ngay từ đầu.
+  $st = Probe; $permissionSpace = $st.test.active_space
+  $rememberedBefore = ($st.settings.site_permissions | ConvertTo-Json -Compress)
+  Cmd '{"cmd":"space_private"}'; Start-Sleep 3
+  $privateSpace = (Probe).test.active_space
+  Cmd ('{"cmd":"new","url":"' + $base + '/quyen.html?geolocation"}'); Start-Sleep 3
+  $t = TitleOf (Probe) "*geolocation"; Check "vị trí riêng tư chưa cấp quyền" ($t -eq "geolocation=prompt") $t
+  PageClick; Check "riêng tư hiện thẻ quyền riêng" (Card) ""
+  ClickSel '.card.perm [data-allow="0"][data-remember="1"]'; Start-Sleep 1
+  $st = Probe; $t = TitleOf $st "*geolocation"
+  Check "chặn riêng tư không đổi quyền ngoài" ($t -eq "geolocation=denied" -and ($st.settings.site_permissions | ConvertTo-Json -Compress) -eq $rememberedBefore) $t
+  Cmd ('{"cmd":"space_remove","space":' + $privateSpace + '}'); Start-Sleep 2
+  Cmd ('{"cmd":"space_switch","space":' + $permissionSpace + '}'); Start-Sleep 2
+  $t = TitleOf (Probe) "*notifications"; Check "ngoài riêng tư quyền cũ vẫn còn" ($t -eq "notifications=granted") $t
   foreach ($x in @("*notifications", "*geolocation")) { $id = IdOf (Probe) $x; if ($id) { Cmd ('{"cmd":"close","tab":' + $id + '}') } }
+
+  # Đường MediaAccessCallback khác quyền vị trí/thông báo: thiết bị giả, xin camera+micro thật.
+  Cmd ('{"cmd":"new","url":"' + $base + '/quyen.html?media"}'); Start-Sleep 3
+  $media = IdOf (Probe) "*quyen.html?media"
+  PageClick; Check "camera/micro hiện thẻ quyền" (Card) ""
+  $permId = PermissionId; Check "camera/micro có mã thẻ thật" ([bool]$permId) "$permId"
+  $rememberedBefore = ((Probe).settings.site_permissions | ConvertTo-Json -Compress)
+  Cmd ('{"cmd":"activate","tab":' + $otherTab + '}'); Start-Sleep 1
+  if ($permId) { Cmd ('ui:send({cmd:"permission",id:' + $permId + ',allow:true,remember:true})') }
+  $st = Probe; $t = TitleOf $st "*quyen.html?media"
+  Check "cú bấm camera/micro cũ không cấp hoặc lưu quyền" ($t -ne "media=granted" -and ($st.settings.site_permissions | ConvertTo-Json -Compress) -eq $rememberedBefore) $t
+  Cmd ('{"cmd":"activate","tab":' + $media + '}'); Start-Sleep 1
+  if (-not (Card)) { PageClick }
+  Check "về tab camera/micro: thẻ hiện" (Card) ""
+  ClickSel '.card.perm [data-allow="1"][data-remember="0"]'; Start-Sleep 2
+  $t = TitleOf (Probe) "*quyen.html?media"; Check "bấm thật cấp camera/micro một lần" ($t -eq "media=granted") $t
+  Cmd ('{"cmd":"close","tab":' + $media + '}'); Start-Sleep 1
 
   # --- Dọn và hoàn tác ---
   $st = Probe; $i2 = IdOf $st "*chu.html?2"; $i3 = IdOf $st "*chu.html?3"; $i4 = IdOf $st "*chu.html?4"; $i1 = IdOf $st "*chu.html?1"; $i5 = IdOf $st "*chu.html?5"
