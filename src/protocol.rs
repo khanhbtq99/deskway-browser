@@ -256,6 +256,8 @@ pub enum Command {
     Quit,
     /// Cửa sổ con vừa mở: trả bàn phím về thanh bên (đang gõ ở đó) hay về trang.
     PopFocusBack { #[serde(default)] sidebar: bool },
+    /// Thanh lệnh thực sự mở/đóng sau khi ô nhập đã đặt đúng document.
+    BarEditing { on: bool },
     /// Dữ liệu cho trang tab mới (ô ghim, tab gần đây, sáng tối), do thanh bên gửi khi đổi.
     NewtabData { data: String },
     /// Chỉ khi chạy thử: thanh bên ghi lại một giá trị (vị trí một nút...) để bài thử bấm chuột thật.

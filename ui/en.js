@@ -742,6 +742,8 @@ window.deskwayEnglish = {
   "Ghi cách Windows gửi thao tác chuột, bánh xe và trackpad trong 3 phút để tìm lỗi cuộn. Không ghi địa chỉ trang, tiêu đề hay phím gõ": "Records how Windows delivers mouse, wheel and trackpad input for 3 minutes to find scrolling bugs. No page addresses, titles or keystrokes",
   "Dừng": "Stop",
   "Ghi 3 phút": "Record 3 minutes",
+  "Vuốt hai ngón để chuyển trang": "Two-finger swipe navigation",
+  "Vuốt ngang ở vùng trang không cuộn ngang để quay lại hoặc tiến tới": "Swipe horizontally in a non-scrolling area to go back or forward",
   "Ghi lỗi cuộn trackpad": "Record trackpad scrolling",
   "Cả Deskway (giao diện, đồ hoạ, mạng và mọi tab): {mb} MB, gần với số Task Manager hiện.": "All of Deskway (interface, graphics, network and every tab): {mb} MB, close to what Task Manager shows.",
   "Mô hình được lưu trong hồ sơ, kể cả khi dịch ở không gian riêng tư.": "Models are saved in the profile, including when translating in a private space.",

@@ -1097,9 +1097,10 @@ function openBar(mode) {
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
   input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
-  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); if (native) send({ cmd: "bar_editing", on: true }); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
   input.focus();
   input.select();
+  if (native) send({ cmd: "bar_editing", on: true });
   resetSuggestions(input.value.trim());
 }
 
@@ -1110,6 +1111,7 @@ function closeBar(redraw = true) {
   if (barMode === "find") { send({ cmd: "find_stop" }); }
   const wasCompact = folded() && !topOn;
   barMode = null;
+  if (native) send({ cmd: "bar_editing", on: false });
   resetSuggestions(null);
   $("#bar-input").placeholder = T("Tìm kiếm hoặc nhập địa chỉ");
   $("#bar").classList.remove("focus");

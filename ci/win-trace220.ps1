@@ -411,6 +411,50 @@ if ($splitIds.Count -eq 4 -and @($splitIds | Select-Object -Unique).Count -eq 4)
 }
 Cmd '{"cmd":"unsplit"}'
 
+# 7. Lịch sử vuốt ngang: tài liệu HTTP thật trong renderer, nhịp wheel pixel qua CEF.
+# Không có trackpad vật lý trên runner: phần này kiểm đường nhận sự kiện trusted,
+# lịch sử, vùng cuộn ngang, thao tác giả từ JS, cài đặt tắt; không tuyên bố thử phần cứng.
+node ci/test-history-swipe.js
+Check "vuốt ngang: các ca quyết định cử chỉ" ($LASTEXITCODE -eq 0) ""
+$swipeServer = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @("-m","http.server","8789","--bind","127.0.0.1","--directory",(Resolve-Path ci/test-pages).Path)
+try {
+  $swipeBase = "http://127.0.0.1:8789/swipe.html"
+  function WaitSwipeTitle($want) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(10)
+    do { $title = ActiveTitle (FreshProbe); if ($title -eq $want) { return $true } } while ([DateTime]::UtcNow -lt $deadline)
+    "  (tiêu đề thực: $title, cần $want)" | Write-Host
+    return $false
+  }
+  Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_right":false,"history_swipe":true}}'
+  Cmd (@{cmd='new';url="$($swipeBase)?step=1"} | ConvertTo-Json -Compress)
+  Check "vuốt ngang: trang 1 sẵn sàng" (WaitSwipeTitle 'swipe:1') ""
+  Cmd (@{cmd='go';text="$($swipeBase)?step=2"} | ConvertTo-Json -Compress)
+  Check "vuốt ngang: trang 2 sẵn sàng" (WaitSwipeTitle 'swipe:2') ""
+  Cmd 'page:for(let i=0;i<12;i++)document.body.dispatchEvent(new WheelEvent("wheel",{deltaX:-25,bubbles:true}))'; Start-Sleep 1
+  Check "vuốt ngang: wheel giả không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd 'wheel-burst:400,300,0,-24,10'; Start-Sleep 1
+  Check "vuốt ngang: cuộn dọc không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd 'wheel-burst:400,300,-28,0,10'
+  Check "vuốt ngang: nhịp wheel qua CEF quay lại trang 1" (WaitSwipeTitle 'swipe:1') ""
+  Start-Sleep 1
+  Cmd 'wheel-burst:400,300,28,0,10'
+  Check "vuốt ngang: nhịp ngược lại tiến tới trang 2" (WaitSwipeTitle 'swipe:2') ""
+  Start-Sleep 1
+  # Cuộn trái ở đầu một carousel: không được lùi dù nó không còn chỗ cuộn.
+  Cmd 'page:scrollTo(0,0);document.getElementById("strip").scrollLeft=0'
+  Cmd 'wheel-burst:80,60,-28,0,10'; Start-Sleep 1
+  Check "vuốt ngang: vùng cuộn ngang không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd 'page:document.documentElement.style.overscrollBehaviorX="contain"'
+  Cmd 'wheel-burst:400,300,-28,0,10'; Start-Sleep 1
+  Check "vuốt ngang: overscroll contain không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd 'page:document.documentElement.style.overscrollBehaviorX=""'
+  Cmd '{"cmd":"settings","patch":{"history_swipe":false}}'
+  Cmd 'wheel-burst:400,300,-28,0,10'; Start-Sleep 1
+  Check "vuốt ngang: tắt trong Cài đặt thì không lùi" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd '{"cmd":"settings","patch":{"history_swipe":true}}'
+} finally {
+  if ($swipeServer -and -not $swipeServer.HasExited) { Stop-Process -Id $swipeServer.Id -Force -ErrorAction SilentlyContinue }
+}
 Check "bản mới: Deskway còn chạy" (@(Get-Process Deskway -ErrorAction SilentlyContinue).Count -gt 0) ""
 Stop-Dw
 "TRACE tổng: $script:bad sai"

@@ -69,6 +69,8 @@ fn page_bootstrap(main: bool, http: bool) -> String {
         if http {
             part(LIVE_JS);
             part(crate::handlers::SCROLL_JS);
+            // Alloy (khác Chrome) chưa hỗ trợ overscroll để lùi/tiến bằng trackpad.
+            part(include_str!("../assets/history-swipe.js"));
         }
         part(crate::handlers::LOGIN_JS);
         part(crate::handlers::GLANCE_JS);

@@ -206,6 +206,7 @@ struct Pop {
     ctrl: OverlayController,
     regions: Vec<DraggableRegion>,
     shown: bool,
+    focus_requested: bool,
 }
 
 /// Nguồn của Glance: tab thật (hoặc bảng web), cửa sổ và hồ sơ đã mở khung.
@@ -923,6 +924,7 @@ pub struct Shell {
     /// JSON cho trang tab mới, thanh bên gửi sang.
     nt_json: String,
     pop_focus_sidebar: Option<bool>,
+    bar_editing: bool,
     quit_armed: bool,
     top_drag: Vec<(i32, i32)>,
     quit_now: bool,
@@ -939,6 +941,8 @@ pub struct Shell {
     peek_pending: Option<(PeekSource, String)>,
     peek_generation: u64,
     peek_title: String,
+    // Một lần vuốt chỉ lùi/tiến một trang, kể cả quán tính tới tài liệu mới.
+    last_history_swipe: Option<std::time::Instant>,
     /// Lớp nền mờ và cột nút cạnh khung xem nhanh.
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
@@ -1037,6 +1041,7 @@ struct WinCtx {
     chrome_rgb: u32,
     top_drag: Vec<(i32, i32)>,
     pop_focus_sidebar: Option<bool>,
+    bar_editing: bool,
     prev_visible: Vec<TabId>,
     space: SpaceId,
     last_space: SpaceId,
@@ -1244,6 +1249,7 @@ pub fn start() {
         prewoken: HashMap::new(),
         nt_json: String::new(),
         pop_focus_sidebar: None,
+        bar_editing: false,
         quit_armed: false,
         top_drag: vec![],
         quit_now: false,
@@ -1257,6 +1263,7 @@ pub fn start() {
         peek_pending: None,
         peek_generation: 0,
         peek_title: String::new(),
+        last_history_swipe: None,
         peek_extra: Vec::new(),
         pending_login: TabCards::default(),
         pending_gen: TabCards::default(),
@@ -1471,6 +1478,7 @@ impl Shell {
         std::mem::swap(&mut self.chrome_rgb, &mut c.chrome_rgb);
         std::mem::swap(&mut self.top_drag, &mut c.top_drag);
         std::mem::swap(&mut self.pop_focus_sidebar, &mut c.pop_focus_sidebar);
+        std::mem::swap(&mut self.bar_editing, &mut c.bar_editing);
         std::mem::swap(&mut self.pops, &mut c.pops);
         std::mem::swap(&mut self.prev_visible, &mut c.prev_visible);
         std::mem::swap(&mut self.last_space, &mut c.last_space);
@@ -1572,6 +1580,7 @@ impl Shell {
             | Command::TestNote { .. } | Command::NewtabData { .. } | Command::FindStop
             | Command::BarHeight { .. } | Command::ChromeColor { .. } | Command::TopDrag { .. }
             | Command::PopFocusBack { .. } | Command::PopGesture | Command::Pop { .. }
+            | Command::BarEditing { .. }
             | Command::PopClose { .. } | Command::Peek { .. } | Command::Prewake { .. })
     }
 
@@ -1638,6 +1647,10 @@ impl Shell {
         // Không đổi cửa sổ để thực hiện lệnh xoá cookie đến muộn của thanh bên cũ.
         if matches!(&cmd, Command::SiteClearCookies { .. })
             && self.win_of_sidebar(browser) != Some(self.cur_win) {
+            return;
+        }
+        // Chỉ thanh bên của chính cửa sổ được khai báo trạng thái ô lệnh.
+        if matches!(&cmd, Command::BarEditing { .. }) && self.win_of_sidebar(browser).is_none() {
             return;
         }
         if let Some(w) = self.win_of_sidebar(browser) {
@@ -2648,6 +2661,31 @@ impl Shell {
                             if let Some(b) = self.active_browser() {
                                 crate::cold::eval_gesture(&b, js);
                             }
+                        } else if let Some(rest) = line.strip_prefix("wheel-burst:") {
+                            // SELFTEST: nhiều nhịp wheel nhỏ qua đúng API nhập liệu của CEF,
+                            // khác với dispatchEvent giả (isTrusted=false). Không mô phỏng phần cứng.
+                            let values: Vec<i32> = rest.split(',').filter_map(|v| v.parse().ok()).collect();
+                            if let ([x, y, dx, dy, n], Some(b)) = (values.as_slice(), self.active_browser()) {
+                                let (x, y, dx, dy, n) = (*x, *y, *dx, *dy, (*n).clamp(1, 16));
+                                let id = b.identifier();
+                                for i in 0..n {
+                                    post_ui_delayed(30 * i as i64, move || defer(move |sh| {
+                                        if let Some(host) = sh.active_browser().filter(|b| b.identifier() == id).and_then(|b| b.host()) {
+                                            // Blink đảo dấu wheel nội bộ khi tạo DOM WheelEvent.
+                                            // Dùng đơn vị pixel chính xác, không phụ thuộc số dòng cuộn của Windows.
+                                            host.send_wheel_event(Some(&WheelInputEvent {
+                                                x: x as f32, y: y as f32,
+                                                delta_x: -dx as f32, delta_y: -dy as f32,
+                                                delta_units: GestureScrollUnits::PRECISE_PIXEL,
+                                                phase: WheelEventPhase::NONE,
+                                                momentum_phase: WheelEventPhase::NONE,
+                                                acceleration_ratio_x: 1.0, acceleration_ratio_y: 1.0,
+                                                ..Default::default()
+                                            }));
+                                        }
+                                    }));
+                                }
+                            }
                         } else if line == "translate" {
                             // Chỉ trong bài thử: như chọn "Dịch trang sang tiếng Việt" trong menu chuột phải.
                             if let Some(b) = self.active_browser() {
@@ -3427,6 +3465,27 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             self.split.clone()
         } else {
             vec![active]
+        }
+    }
+
+    // Cử chỉ từ đúng browser của ô đang hiện; không điều hướng cửa sổ/tab khác.
+    // Không gọi lệnh Back của vỏ (lệnh đó có thể đóng tab nếu không có lịch sử).
+    pub fn on_history_swipe(&mut self, id: i32, url: String, back: bool) {
+        if !self.settings.history_swipe || self.temp_ctx || self.desk || self.center_bar || self.peek_view.is_some() { return; }
+        if !(url.starts_with("http://") || url.starts_with("https://")) { return; }
+        let Some(tab) = self.tab_of(id) else { return };
+        if !self.card_front().contains(&tab) || self.detached.contains_key(&tab)
+            || !self.live.get(&tab).is_some_and(|v| v.is_visible() != 0) { return; }
+        let Some(b) = self.browser(tab).filter(|b| b.identifier() == id && b.is_valid() != 0) else { return };
+        if !b.main_frame().is_some_and(|f| crate::tasks::s(&f.url()) == url) { return; }
+        let now = std::time::Instant::now();
+        if self.last_history_swipe.is_some_and(|t| now.duration_since(t).as_millis() < 650) { return; }
+        if back && b.can_go_back() != 0 {
+            self.last_history_swipe = Some(now);
+            b.go_back();
+        } else if !back && b.can_go_forward() != 0 {
+            self.last_history_swipe = Some(now);
+            b.go_forward();
         }
     }
 
@@ -5350,10 +5409,22 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     fn focus_bar(&mut self, mode: &str) {
         let js = format!("__dw.focusBar({})", serde_json::to_string(mode).unwrap());
         // Thanh địa chỉ trên trang cũng gõ ở thanh lệnh nổi do thanh bên vẽ, nên bàn phím về thanh bên.
+        self.bar_editing = true;
+        self.focus_sidebar();
+        self.ui_call(&js);
+    }
+
+    // RequestFocus chỉ chọn View trong FocusManager. Sau khi popup trên trang
+    // đóng/mở nhiều lượt, renderer sidebar vẫn có thể mất document.hasFocus
+    // dù FocusManager đã chọn sidebar. Trả cả focus của BrowserHost.
+    fn focus_sidebar(&self) {
+        if self.temp_ctx || !self.window.as_ref().is_some_and(|w| w.is_active() != 0) { return; }
         if let Some(sb) = &self.sidebar {
             sb.request_focus();
+            if let Some(h) = sb.browser().and_then(|b| b.host()) {
+                h.set_focus(1);
+            }
         }
-        self.ui_call(&js);
     }
 
     pub fn close_browser_tab(&mut self, browser: i32) {
@@ -6352,6 +6423,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let Some(i) = self.pops.iter().position(|p| p.name == name) else { return };
                 let was_shown = self.pops[i].shown;
                 self.pops[i].shown = show;
+                self.pops[i].focus_requested = show && focus;
                 if name == "dw-top" {
                     self.layout_top();
                     self.apply_top_inset();
@@ -6387,7 +6459,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     self.pops[i].view.request_focus();
                 } else if show && !was_shown {
                     // Hiện một lớp nổi có thể giành bàn phím: trả về chỗ người dùng đang gõ.
-                    self.focus_back(kb);
+                    self.focus_back(kb || self.bar_editing);
                 }
             }
             Command::TopDrag { gaps } => {
@@ -6400,6 +6472,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::PopFocusBack { sidebar } => {
                 self.pop_focus_sidebar = Some(sidebar);
+            }
+            Command::BarEditing { on } => {
+                self.bar_editing = on;
+                // Document đã đặt lại ô nhập sau khi chuyển giữa popup và sidebar.
+                if on { self.focus_sidebar(); }
             }
             Command::Quit => {
                 eprintln!("[deskway-quit] người dùng chọn Thoát Deskway");
@@ -6983,10 +7060,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.center_bar = on && center && (self.settings.compact || self.icons_only() || self.settings.bar_top);
                 self.apply_sidebar_width();
                 if self.center_bar && !self.temp_ctx {
-                    // Thanh lệnh nổi nhận bàn phím ngay (khi mở từ thanh địa chỉ trên trang, bàn phím đang ở nơi khác).
-                    if let Some(sb) = &self.sidebar {
-                        sb.request_focus();
-                    }
+                    // Thanh lệnh nổi nhận bàn phím ngay cả sau khi đổi bố cục.
+                    self.focus_sidebar();
                 }
             }
         }
@@ -7085,10 +7160,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                     eprintln!("[deskway-pop] gắn {name}");
                 }
-                sh.pops.push(Pop { name: name.clone(), view, ctrl, regions: vec![], shown: false });
+                let popup_id = view.browser().map(|b| b.identifier());
+                sh.pops.push(Pop { name: name.clone(), view, ctrl, regions: vec![], shown: false, focus_requested: false });
                 // Cửa sổ con mới (đang ẩn) giành bàn phím: phím tắt và chữ gõ sẽ mất. Trả lại ngay và thêm
                 // hai lần nữa, vì Chromium có thể đưa bàn phím cho nó lần nữa khi tải xong.
-                let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false) || typing;
+                let editing = sh.bar_editing;
+                let to_sidebar = sh.pop_focus_sidebar.take().unwrap_or(false) || typing || editing;
                 if is_panel_header(&name) {
                     if !sh.temp_ctx {
                         if let Some((view, _)) = sh.panel_open.and_then(|i| sh.panels.get(&i)) { view.request_focus(); }
@@ -7096,8 +7173,24 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                 } else {
                     sh.focus_back(to_sidebar);
-                    for ms in [250, 900] {
-                        post_ui_delayed(ms, move || defer(move |sh| sh.with_win(win, |sh| sh.focus_back(to_sidebar))));
+                    if let Some(popup_id) = popup_id {
+                        for ms in [250, 900] {
+                            post_ui_delayed(ms, move || defer(move |sh| {
+                                sh.with_win(win, |sh| {
+                                    // Chỉ chữa popup đã được tạo ở lượt này nếu chính nó
+                                    // đang giữ focus ngoài ý muốn. Không giành bàn phím từ
+                                    // ô lệnh/trang được người dùng chọn sau đó, hay popup
+                                    // cùng tên vừa mở lại trong lần đổi bố cục khác.
+                                    if sh.temp_ctx || !sh.window.as_ref().is_some_and(|w| w.is_active() != 0) { return; }
+                                    if sh.pops.iter().any(|p| !p.focus_requested
+                                        && p.view.browser().is_some_and(|b| b.identifier() == popup_id)
+                                        && View::from(&p.view).has_focus() != 0)
+                                    {
+                                        sh.focus_back(sh.bar_editing || (!editing && to_sidebar));
+                                    }
+                                });
+                            }));
+                        }
                     }
                 }
                 sh.ui_call(&format!("__dw.popReady && __dw.popReady({})", serde_json::to_string(&name).unwrap_or_default()));
@@ -7109,13 +7202,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         // Kết quả tạo/đổi cỡ popup đến muộn của cửa sổ khác không được giành bàn phím.
         if self.temp_ctx { return; }
         if to_sidebar || self.center_bar || self.desk {
-            if let Some(sb) = &self.sidebar {
-                sb.request_focus();
-            }
+            self.focus_sidebar();
         } else if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
             v.request_focus();
-        } else if let Some(sb) = &self.sidebar {
-            sb.request_focus();
+        } else {
+            self.focus_sidebar();
         }
     }
 
@@ -7494,6 +7585,8 @@ mod tests {
             r#"{"cmd":"test_note","key":"probe","value":"v"}"#,
             r#"{"cmd":"suggest","q":"chu"}"#,
             r#"{"cmd":"bar_height","px":100}"#,
+            r#"{"cmd":"bar_editing","on":true}"#,
+            r#"{"cmd":"bar_editing","on":false}"#,
             r#"{"cmd":"peek","on":false}"#,
             r#"{"cmd":"pop_close","name":"dw-sug"}"#,
             r#"{"cmd":"ready"}"#,

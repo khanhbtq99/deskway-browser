@@ -347,10 +347,13 @@ foreach ($look in @("frost", "calm")) {
       $patch = @{cmd="settings"; patch=@{look=$look; theme=$theme; bar_top=$top; compact=$false}} | ConvertTo-Json -Depth 4 -Compress
       Cmd $patch; Start-Sleep 2
       [Q]::SetForegroundWindow($h) | Out-Null
-      Key 0x54 -ctrl
-      $ring = Note 0 "new_tab_ring" '(()=>{const i=$("#bar-input"),b=$("#bar"),cs=getComputedStyle(i),bs=getComputedStyle(b);return [barMode,document.activeElement===i,i.matches(":focus-visible"),document.documentElement.dataset.look,document.documentElement.dataset.theme,document.body.classList.contains("centerbar"),cs.outlineStyle,bs.outlineStyle,bs.outlineWidth,bs.boxShadow].join("|")})()'
+      Key 0x54 -ctrl -NoWait
+      $ring = Note 0 "new_tab_ring" '(()=>{const i=$("#bar-input"),b=$("#bar"),cs=getComputedStyle(i),bs=getComputedStyle(b);return [barMode,document.activeElement===i,document.hasFocus(),document.documentElement.dataset.look,document.documentElement.dataset.theme,document.body.classList.contains("centerbar"),cs.outlineStyle,bs.outlineStyle,bs.outlineWidth,bs.boxShadow].join("|")})()'
       $center = "$top".ToLowerInvariant()
       Check "Ctrl+T: một vòng focus $look/$theme/top=$top" ($ring -eq "new|true|true|$look|$theme|$center|none|solid|2px|none") "$ring"
+      [System.Windows.Forms.SendKeys]::SendWait("x")
+      $typed = Note 0 "new_tab_typed" 'barMode+"|"+document.activeElement.id+"|"+document.hasFocus()+"|"+$("#bar-input").value'
+      Check "Ctrl+T: gõ ngay chữ đầu $look/$theme/top=$top" ($typed -ceq "new|bar-input|true|x") "$typed"
       Key 0x1B; Key 0x1B
     }
   }

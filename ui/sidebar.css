@@ -1082,9 +1082,10 @@ body.pop[data-pop="dw-div"] { background: var(--bg); height: 100vh; }
 .island-toggle:focus-visible { outline-offset: -1px; }
 
 /* Ô nhập nằm trong thanh địa chỉ: chỉ một vòng focus bo theo cả thanh,
-   không vẽ thêm vòng chữ nhật quanh dòng chữ (cả khi thanh lệnh nổi). */
+   không vẽ thêm vòng chữ nhật quanh dòng chữ (cả khi thanh lệnh nổi).
+   Phím tắt native không luôn đặt :focus-visible cho iframe/trang CEF. */
 #bar-input:focus-visible { outline: none; }
-.bar:has(#bar-input:focus-visible) {
+#bar.focus {
   outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none;
 }
 

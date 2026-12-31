@@ -125,6 +125,7 @@ function rows() {
     right: row(T("Thanh bên bên phải"), T("Đặt thanh bên ở mép phải cửa sổ"), sw("sidebar_right")),
     css: row(T("Tự chỉnh giao diện (CSS)"), T("Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ"), "") +
       `<textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>`,
+    history_swipe: row(T("Vuốt hai ngón để chuyển trang"), T("Vuốt ngang ở vùng trang không cuộn ngang để quay lại hoặc tiến tới"), sw("history_swipe")),
     glance_key: row(T("Phím xem nhanh liên kết"), T("Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được"), seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
     pinned_glance: row(T("Liên kết từ tab ghim mở bằng Glance"), T("Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên"), sw("pinned_glance")),
     little: row(T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ"), T("Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên"), sw("little_window")),
@@ -165,7 +166,7 @@ function memory(r) {
       ${row(T("Số tab chạy cùng lúc"), T("Vượt quá thì tab lâu không dùng nhất ngủ trước. Tab đang phát nhạc không tính"), sel("max_awake", [[3, T("3 tab")], [5, T("5 tab")], [8, T("8 tab")], [12, T("12 tab")], [0, T("Không giới hạn")]]))}
       ${row(T("Tự lưu trữ tab lâu không dùng"), T("Tab đóng lại nhưng tìm lại được ở thanh lệnh. Đang lưu trữ {n} tab", { n: num(S.archived || 0) }), sel("archive_hours", [[0, T("Tắt")], [12, T("12 giờ")], [24, T("1 ngày")], [168, T("7 ngày")], [720, T("30 ngày")]]))}
       ${row(T("Chế độ bộ nhớ"), T("Tiết kiệm thu nhỏ bộ nhớ đệm của Chromium. Cần mở lại Deskway"), sel("memory_mode", [["balanced", T("Cân bằng")], ["saver", T("Tiết kiệm")]]))}
-    </div>${card([r.restore, r.ctrl_tab, r.close_back, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip])}`);
+    </div>${card([r.restore, r.ctrl_tab, r.close_back, r.history_swipe, r.glance_key, r.pinned_glance, r.little, r.fold, r.pip])}`);
 }
 
 function adblock(r) {
@@ -604,7 +605,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { language: document.documentElement.lang, theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
+  S = { settings: { language: document.documentElement.lang, theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, history_swipe: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest", store: new URLSearchParams(location.search).get("store") === "true" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true }, { id: "b", name: "Bitwarden", popup: true }];
   demo({ cmd: "passwords_list" });

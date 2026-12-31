@@ -37,6 +37,7 @@ enum PageMsg {
     NewPw,
     Glance(String),
     GlanceOut,
+    HistorySwipe { back: bool },
     LoginSave { u: String, p: String },
     Login,
     Live(bool),
@@ -79,6 +80,9 @@ fn parse_page_msg(kind: &str, payload: &str, main_frame: bool, glance_key: &str)
             PageMsg::Glance(url.to_string())
         }
         "glance-out" => PageMsg::GlanceOut,
+        "history-swipe" => PageMsg::HistorySwipe { back: match payload {
+            "back" => true, "forward" => false, _ => return None,
+        } },
         "loginsave" => {
             let v: serde_json::Value = serde_json::from_str(payload).ok()?;
             let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
@@ -172,6 +176,14 @@ mod page_msg_tests {
         assert_eq!(parse_page_msg("glance", "ctrl\nhttps://example.com/", true, "alt"), None);
         assert_eq!(parse_page_msg("glance", "alt\nfile:///etc/passwd", true, "alt"), None);
         assert_eq!(parse_page_msg("glance", "alt\nhttps://example.com/", true, "shift"), None);
+    }
+
+    #[test]
+    fn history_swipe_only_main_and_known_direction() {
+        assert_eq!(parse_page_msg("history-swipe", "back", true, "alt"), Some(PageMsg::HistorySwipe { back: true }));
+        assert_eq!(parse_page_msg("history-swipe", "forward", true, "alt"), Some(PageMsg::HistorySwipe { back: false }));
+        assert_eq!(parse_page_msg("history-swipe", "back", false, "alt"), None);
+        assert_eq!(parse_page_msg("history-swipe", "other", true, "alt"), None);
     }
 
     #[test]
@@ -421,6 +433,7 @@ wrap_client! {
                         }
                     }
                     PageMsg::GlanceOut => defer(move |sh| sh.on_glance_out(id)),
+                    PageMsg::HistorySwipe { back } => defer(move |sh| sh.on_history_swipe(id, main_url, back)),
                     PageMsg::LoginSave { u, p } => {
                         // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
                         if crate::vault::can_fill(&main_url) {

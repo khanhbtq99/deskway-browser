@@ -87,6 +87,8 @@ pub struct Settings {
     pub auto_pip: bool,
     /// Phím giữ khi bấm liên kết để xem nhanh: "shift" (luôn có), thêm "alt" hoặc "ctrl" như Zen.
     pub glance_key: String,
+    /// Vuốt ngang bằng hai ngón để lùi/tiến trong lịch sử.
+    pub history_swipe: bool,
     /// Thanh bên nằm bên phải cửa sổ (Zen có tuỳ chọn này).
     pub sidebar_right: bool,
     /// Thanh bên chỉ còn cột biểu tượng 64 px; rê chuột vào thì hiện đầy đủ đè lên trang.
@@ -181,6 +183,7 @@ impl Default for Settings {
             ctrl_tab_recent: false,
             auto_pip: true,
             glance_key: "shift".into(),
+            history_swipe: true,
             sidebar_right: false,
             sidebar_icons: false,
             pinned_glance: true,

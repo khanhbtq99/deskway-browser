@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>swipe-ready</title>
+<style>
+  body { margin:0; min-height:2400px; background:linear-gradient(#fff,#dedede); }
+  #strip { margin:10px; width:260px; height:120px; overflow-x:scroll; overflow-y:hidden; }
+  #strip div { width:1400px; height:100px; background:repeating-linear-gradient(90deg,#9ad 0 100px,#ddd 100px 200px); }
+</style>
+<div id="strip"><div></div></div>
+<h1>History swipe fixture</h1><p>Plain page area below the scrolling strip.</p>
+<script>document.title='swipe:'+new URL(location.href).searchParams.get('step');</script>
