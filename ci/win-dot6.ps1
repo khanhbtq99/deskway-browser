@@ -333,7 +333,7 @@ function BarTry($label, [int]$win, [int]$other = -1) {
   Check "${label}: gõ chữ thì có gợi ý" $hasSug "$n"
   Check "${label}: thanh lệnh giữ đủ chữ ở đúng cửa sổ" $keptText "$n, cửa sổ $curAfter, HWND $fgAfter (cần $h)"
   if (-not ($hasSug -and $keptText)) {
-    Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-(ui-load|ui-cmd|win|pop|key)" | Select-Object -Last 40 | ForEach-Object { "  | $_" } }
+    Get-ChildItem $out -Filter "stderr-*.txt" | Sort-Object LastWriteTime | Select-Object -Last 1 | ForEach-Object { Get-Content $_.FullName | Select-String "deskway-(ui-load|ui-cmd|win|pop|key|bar-focus)" | Select-Object -Last 40 | ForEach-Object { "  | $_" } }
   }
   Key 0x1B; Key 0x1B
 }
@@ -347,6 +347,8 @@ foreach ($look in @("frost", "calm")) {
       $patch = @{cmd="settings"; patch=@{look=$look; theme=$theme; bar_top=$top; compact=$false}} | ConvertTo-Json -Depth 4 -Compress
       Cmd $patch; Start-Sleep 2
       [Q]::SetForegroundWindow($h) | Out-Null
+      $owner = Note 0 "new_tab_owner" 'Boolean(document.getElementById("bar-input")?.ownerDocument===document)'
+      Check "ô nhập luôn ở document gốc $look/$theme/top=$top" ($owner -eq "true") "$owner"
       Key 0x54 -ctrl -NoWait
       $ring = Note 0 "new_tab_ring" '(()=>{const i=$("#bar-input"),b=$("#bar"),cs=getComputedStyle(i),bs=getComputedStyle(b);return [barMode,document.activeElement===i,document.hasFocus(),document.documentElement.dataset.look,document.documentElement.dataset.theme,document.body.classList.contains("centerbar"),cs.outlineStyle,bs.outlineStyle,bs.outlineWidth,bs.boxShadow].join("|")})()'
       $center = "$top".ToLowerInvariant()

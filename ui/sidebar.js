@@ -1057,13 +1057,30 @@ document.documentElement.addEventListener("mouseleave", () => {
 // ---------------- Thanh lệnh ----------------
 
 // Thanh địa chỉ trên trang: gõ ở thanh lệnh nổi giữa cửa sổ (như Zen), vì cửa sổ con của thanh trên
-// không nhận được bàn phím trên Windows. Ô địa chỉ tạm về thanh bên, thanh bên nổi lên giữa; xong thì trả lại.
+// không nhận được bàn phím trên Windows. Khung địa chỉ tạm về thanh bên, thanh bên nổi lên giữa.
+// Giữ input thật luôn thuộc document thanh bên: nếu bị adopt sang document popup rồi về lại,
+// Chromium có thể giữ activeElement đúng nhưng mất focus của WebContents (gõ phím không vào).
+const barInputHome = document.createElement("div");
+barInputHome.hidden = true;
+document.body.appendChild(barInputHome);
+function parkBar(wrap, target) {
+  const input = document.getElementById("bar-input");
+  if (input) barInputHome.appendChild(input);
+  park("bar", wrap);
+  target.appendChild(wrap);
+}
+function unparkBar() {
+  const wrap = $(".bar-wrap");
+  unpark("bar", wrap);
+  const bar = wrap?.querySelector("#bar"), input = document.getElementById("bar-input");
+  if (bar && input && input.parentNode !== bar) bar.insertBefore(input, bar.querySelector("#zoom"));
+}
 function topFloatOn() {
   if (topFloatOn.on) return;
   topFloatOn.on = true;
   if (HOME.sug) unpark("sug", $("#suggest"));
   if (POPS["dw-sug"] && POPS["dw-sug"].shown) popShow("dw-sug", null);
-  unpark("bar", $(".bar-wrap"));
+  unparkBar();
   document.body.classList.add("centerbar");
   send({ cmd: "peek", on: true, center: true });
   popsForDesk();
@@ -1074,15 +1091,15 @@ function topFloatOff() {
   document.body.classList.remove("centerbar");
   send({ cmd: "peek", on: false });
   const p = POPS["dw-top"], wrap = document.querySelector("#app .bar-wrap");
-  if (topOn && p && p.doc && wrap) { park("bar", wrap); p.doc.querySelector(".tb-bar").appendChild(wrap); }
+  if (topOn && p && p.doc && wrap) parkBar(wrap, p.doc.querySelector(".tb-bar"));
 }
 function openBar(mode) {
   closeSidebarMenu();
   clearTimeout(barBlurT);
-  const epoch = ++barEpoch;
+  ++barEpoch;
   window.__dw.closeTabSearch?.(false);
   if (topOn && window.__dwErrs && __dwErrs.length < 10) __dwErrs.push("openBar " + mode);
-  if (topOn) { topFloatOn(); setTimeout(() => { if (barEpoch === epoch && barMode === mode) { $("#bar-input").focus(); if (mode !== "find") $("#bar-input").select(); } }, 80); }
+  if (topOn) topFloatOn();
   barMode = mode;
   if (!topOn) document.body.classList.remove("compact", "icons");
   if (folded() && !topOn) {
@@ -1097,10 +1114,10 @@ function openBar(mode) {
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
   input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
-  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); if (native) send({ cmd: "bar_editing", on: true }); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() }); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
   input.focus();
   input.select();
-  if (native) send({ cmd: "bar_editing", on: true });
+  if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() });
   resetSuggestions(input.value.trim());
 }
 
@@ -2672,7 +2689,9 @@ function applyBarPlace() {
     d.body.innerHTML = `<div class="topbar" id="topbar"><div class="tb-nav"></div><div class="tb-bar"></div><div class="tb-exts"></div><div class="tb-wc"></div></div>`;
     const nav = d.querySelector(".tb-nav");
     for (const id of ["btn-back", "btn-fwd", "btn-reload"]) { const el = document.getElementById(id); park(id, el); nav.appendChild(el); }
-    const wrap = document.querySelector("#app .bar-wrap"); park("bar", wrap); d.querySelector(".tb-bar").appendChild(wrap);
+    const wrap = document.querySelector("#app .bar-wrap");
+    // Nếu vị trí đổi ngay khi ô lệnh đang mở thì giữ input ở chỗ gõ.
+    if (!barMode) parkBar(wrap, d.querySelector(".tb-bar"));
     const ex = document.getElementById("exts"); park("exts", ex); d.querySelector(".tb-exts").appendChild(ex);
     if (!S.settings.sidebar_right) { const wc = document.querySelector("#top .wc"); park("wc", wc); d.querySelector(".tb-wc").appendChild(wc); }
     // Gợi ý không vừa dải 44 px: thả xuống trong một cửa sổ con riêng, ngay dưới ô địa chỉ.
@@ -2681,6 +2700,7 @@ function applyBarPlace() {
     popOpen("dw-menu");
     topOn = true;
     document.body.classList.add("bar-top");
+    if (barMode) topFloatOn();
     try { p.win.addEventListener("resize", () => requestAnimationFrame(topDragSync)); } catch (e) {}
     popSync(p);
     popShow("dw-top", {});
@@ -2688,7 +2708,7 @@ function applyBarPlace() {
     if (barMode) closeBar();
     topFloatOff();
     unpark("btn-back", $("#btn-back")); unpark("btn-fwd", $("#btn-fwd")); unpark("btn-reload", $("#btn-reload"));
-    unpark("bar", $(".bar-wrap")); unpark("exts", $("#exts")); unpark("wc", $(".wc"));
+    unparkBar(); unpark("exts", $("#exts")); unpark("wc", $(".wc"));
     if (HOME.sug) unpark("sug", $("#suggest"));
     for (const n of ["dw-top", "dw-sug"]) { if (POPS[n]) { send({ cmd: "pop_close", name: n }); delete POPS[n]; } }
     topOn = false;

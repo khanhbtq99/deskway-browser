@@ -5414,16 +5414,55 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         self.ui_call(&js);
     }
 
-    // RequestFocus chỉ chọn View trong FocusManager. Sau khi popup trên trang
-    // đóng/mở nhiều lượt, renderer sidebar vẫn có thể mất document.hasFocus
-    // dù FocusManager đã chọn sidebar. Trả cả focus của BrowserHost.
+    fn focus_window_foreground(&self) -> bool {
+        if self.temp_ctx { return false; }
+        let Some(w) = &self.window else { return false };
+        #[cfg(windows)]
+        {
+            // Overlay Views có trạng thái activate riêng; HWND thật mới cho
+            // biết phím đến cửa sổ Deskway này hay ứng dụng/cửa sổ khác.
+            let root = raw_hwnd(w);
+            root != 0 && unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as isize == root }
+        }
+        #[cfg(not(windows))]
+        { w.is_active() != 0 }
+    }
+
+    // RequestFocus và BrowserHost.set_focus đều chọn WebView; đường Host
+    // chạy ngay trên luồng UI, đường View được CEF gửi sang lượt sự kiện sau.
     fn focus_sidebar(&self) {
-        if self.temp_ctx || !self.window.as_ref().is_some_and(|w| w.is_active() != 0) { return; }
+        if !self.focus_window_foreground() { return; }
         if let Some(sb) = &self.sidebar {
             sb.request_focus();
             if let Some(h) = sb.browser().and_then(|b| b.host()) {
                 h.set_focus(1);
             }
+        }
+    }
+
+    fn focus_bar_document(&self, focused: bool) {
+        if !self.focus_window_foreground() {
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-bar-focus] window={} skip foreground=false", self.cur_win);
+            }
+            return;
+        }
+        // CEF Views gọi WebView::RequestFocus ở cả hai API; nếu FocusManager
+        // còn ghi nhận WebView cũ thì gọi lại cùng đích không tạo OnFocus.
+        // Khi document báo mất focus, chuyển focus thật qua trang cùng cửa sổ
+        // rồi về sidebar ngay trong một lượt UI, không chờ hay gõ lại chữ.
+        if !focused {
+            if let Some(t) = self.session.active_tab().filter(|t| {
+                self.view_win.get(t).copied() == Some(self.cur_win) && !self.detached.contains_key(t)
+            }) {
+                if let Some(h) = self.browser(t).and_then(|b| b.host()) {
+                    h.set_focus(1);
+                }
+            }
+        }
+        self.focus_sidebar();
+        if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+            eprintln!("[deskway-bar-focus] window={} document={} handoff={}", self.cur_win, focused, !focused);
         }
     }
 
@@ -6473,10 +6512,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::PopFocusBack { sidebar } => {
                 self.pop_focus_sidebar = Some(sidebar);
             }
-            Command::BarEditing { on } => {
+            Command::BarEditing { on, focused } => {
                 self.bar_editing = on;
                 // Document đã đặt lại ô nhập sau khi chuyển giữa popup và sidebar.
-                if on { self.focus_sidebar(); }
+                if on { self.focus_bar_document(focused); }
             }
             Command::Quit => {
                 eprintln!("[deskway-quit] người dùng chọn Thoát Deskway");
@@ -7155,7 +7194,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 // trước đây cửa sổ con mới tạo lần đầu ở cửa sổ thứ hai làm ô gõ mất focus và thanh lệnh tự đóng.
                 let typing = sh.sidebar.as_ref().is_some_and(|sb| View::from(sb).has_focus() != 0);
                 let mut v = View::from(&view);
-                let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, 1) else { return };
+                // Thanh địa chỉ trên trang chỉ là các nút chuột. Ô nhập luôn
+                // ở sidebar; popup này không được giữ focus native (kể cả
+                // khi vừa tạo hoặc đưa lên trước khi đổi vị trí thanh).
+                let can_activate = (name != "dw-top") as i32;
+                let Some(ctrl) = w.add_overlay_view(Some(&mut v), DockingMode::CUSTOM, can_activate) else { return };
                 ctrl.set_visible(0);
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                     eprintln!("[deskway-pop] gắn {name}");
@@ -7181,7 +7224,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                                     // đang giữ focus ngoài ý muốn. Không giành bàn phím từ
                                     // ô lệnh/trang được người dùng chọn sau đó, hay popup
                                     // cùng tên vừa mở lại trong lần đổi bố cục khác.
-                                    if sh.temp_ctx || !sh.window.as_ref().is_some_and(|w| w.is_active() != 0) { return; }
+                                    if !sh.focus_window_foreground() { return; }
                                     if sh.pops.iter().any(|p| !p.focus_requested
                                         && p.view.browser().is_some_and(|b| b.identifier() == popup_id)
                                         && View::from(&p.view).has_focus() != 0)

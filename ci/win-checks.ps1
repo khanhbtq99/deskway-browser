@@ -388,11 +388,17 @@ if (-not $p.HasExited) {
 
 # KIỂM-21d: Glance dùng đúng cookie của tab nguồn. Chỉ dùng trang HTTP cục bộ và hồ sơ CI.
 # Đặt cookie khác nhau trong Glance, đọc lại qua Shift+bấm thật và qua tab vừa mở thành tab thường.
+# ci/test-extension/content.js thêm đúng tiền tố này ở hồ sơ có tiện ích.
+# Không bỏ bất kỳ phần nào của giá trị cookie trong tiêu đề trang kiểm thử.
+function CookieFixtureTitle($title) {
+  return ([string]$title) -creplace '^\[dw-ext\] ', ''
+}
 function WaitPeekTitle($want) {
   for ($try = 0; $try -lt 8; $try++) {
     $st = Probe
-    if ($st.peek_open -and $st.peek_title -eq $want) { return $true }
+    if ($st.peek_open -and (CookieFixtureTitle $st.peek_title) -ceq $want) { return $true }
   }
+  Write-Host "  Glance title: '$($st.peek_title)', open=$($st.peek_open), expected '$want'"
   return $false
 }
 function CookieGlanceClick {
@@ -425,7 +431,7 @@ if (-not $p.HasExited) {
   Cmd '{"cmd":"peek_to_tab"}'; Start-Sleep 3
   $stG = Probe
   $tabG = TabsOf $stG | Where-Object { $_.id -eq $stG.active } | Select-Object -First 1
-  Expect "21e mở Glance thành tab vẫn ở hồ sơ riêng" ($stG.test.active_space -eq $sp1 -and -not $stG.peek_open -and $tabG.title -eq "cookie:dw=glance-own-new")
+  Expect "21e mở Glance thành tab vẫn ở hồ sơ riêng" ($stG.test.active_space -eq $sp1 -and -not $stG.peek_open -and (CookieFixtureTitle $tabG.title) -ceq "cookie:dw=glance-own-new")
   if ($stG.active -ne $tabOwnGlance) { Cmd ('{"cmd":"close","tab":' + $stG.active + '}') }
   # Essentials dùng hồ sơ chung ngay cả khi tab đang hiện trong không gian đăng nhập riêng.
   Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
@@ -897,9 +903,11 @@ function CookieTitle($want) {
   for ($i = 0; $i -lt 10; $i++) {
     $state = Probe
     $actual = (TabsOf $state | Where-Object { "$($_.id)" -eq "$($state.active)" } | Select-Object -First 1).title
-    if ($actual -eq $want) { break }
+    $actual = CookieFixtureTitle $actual
+    if ($actual -ceq $want) { break }
     Start-Sleep 1
   }
+  if ($actual -cne $want) { Write-Host "  Cookie title: '$actual', expected '$want'" }
   return $actual
 }
 function CookieClearCmd($state, $prof) {
@@ -911,39 +919,39 @@ if (-not $p.HasExited -and $spB -and $tabB) {
   Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
   Cmd ('{"cmd":"new","url":"' + $cookieUrl + '?set=main"}'); Start-Sleep 2
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29a cookie chung đã đặt" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  Expect "29a cookie chung đã đặt" ((CookieTitle "cookie:dw=main") -ceq "cookie:dw=main")
   $tabMain = (Probe).active
   Cmd ('{"cmd":"space_switch","space":' + $spB + '}')
   Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=own"}'); Start-Sleep 2
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29a cookie riêng đã đặt" ((CookieTitle "cookie:dw=own") -eq "cookie:dw=own")
+  Expect "29a cookie riêng đã đặt" ((CookieTitle "cookie:dw=own") -ceq "cookie:dw=own")
   $ownState = Probe
   CookieClearCmd $ownState "" # Dấu xác nhận cũ từ hồ sơ chung: không được xoá.
   Cmd '{"cmd":"reload"}'
-  Expect "29b bỏ lệnh xoá tới muộn khác hồ sơ" ((CookieTitle "cookie:dw=own") -eq "cookie:dw=own")
+  Expect "29b bỏ lệnh xoá tới muộn khác hồ sơ" ((CookieTitle "cookie:dw=own") -ceq "cookie:dw=own")
   CookieClearCmd (Probe) $ownState.activeProfile
   Cmd '{"cmd":"reload"}'
-  Expect "29c xoá cookie đúng hồ sơ riêng" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Expect "29c xoá cookie đúng hồ sơ riêng" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
   Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
   Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
   Cmd '{"cmd":"reload"}'
-  Expect "29c hồ sơ chung không bị đăng xuất" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  Expect "29c hồ sơ chung không bị đăng xuất" ((CookieTitle "cookie:dw=main") -ceq "cookie:dw=main")
 
   # Không gian riêng tư: cookie ở RAM cũng xoá đúng context, không đụng hồ sơ chung.
   Cmd '{"cmd":"space_private"}'
   $spPrivate = (Probe).space.id
   Cmd ('{"cmd":"new","url":"' + $cookieUrl + '?set=private"}'); Start-Sleep 2
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29d cookie riêng tư đã đặt" ((CookieTitle "cookie:dw=private") -eq "cookie:dw=private")
+  Expect "29d cookie riêng tư đã đặt" ((CookieTitle "cookie:dw=private") -ceq "cookie:dw=private")
   CookieClearCmd (Probe) "private"
   Cmd '{"cmd":"reload"}'
-  Expect "29d xoá cookie trong ngữ cảnh riêng tư" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Expect "29d xoá cookie trong ngữ cảnh riêng tư" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
   Cmd ('{"cmd":"space_remove","space":' + $spPrivate + '}')
   Cmd ('{"cmd":"space_switch","space":' + $sp0 + '}')
   Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
   Cmd '{"cmd":"reload"}'
-  Expect "29d cookie chung vẫn còn" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  Expect "29d cookie chung vẫn còn" ((CookieTitle "cookie:dw=main") -ceq "cookie:dw=main")
 
   # Ghim dùng chung thật sự dùng context chung, kể cả đang ở không gian đăng nhập riêng.
   Cmd ('{"cmd":"share","tab":' + $tabMain + ',"on":true}')
@@ -951,26 +959,26 @@ if (-not $p.HasExited -and $spB -and $tabB) {
   Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=own2"}'); Start-Sleep 2
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29e cookie riêng đã đặt lại" ((CookieTitle "cookie:dw=own2") -eq "cookie:dw=own2")
+  Expect "29e cookie riêng đã đặt lại" ((CookieTitle "cookie:dw=own2") -ceq "cookie:dw=own2")
   Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
   Cmd '{"cmd":"reload"}'
-  Expect "29e tab ghim dùng chung thấy cookie chung" ((CookieTitle "cookie:dw=main") -eq "cookie:dw=main")
+  Expect "29e tab ghim dùng chung thấy cookie chung" ((CookieTitle "cookie:dw=main") -ceq "cookie:dw=main")
   $sharedState = Probe
   Expect "29e tab ghim ở không gian riêng vẫn báo hồ sơ chung" ($sharedState.activeProfile -eq "")
   CookieClearCmd $sharedState ""
   Cmd '{"cmd":"reload"}'
-  Expect "29e xoá cookie của tab ghim dùng chung" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Expect "29e xoá cookie của tab ghim dùng chung" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
   Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
   Cmd '{"cmd":"reload"}'
-  Expect "29e đăng nhập riêng không bị xoá" ((CookieTitle "cookie:dw=own2") -eq "cookie:dw=own2")
+  Expect "29e đăng nhập riêng không bị xoá" ((CookieTitle "cookie:dw=own2") -ceq "cookie:dw=own2")
   # Tạo lại cookie chung để kiểm thật cả hai hồ sơ khi xoá tất cả.
   Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '?set=main2"}'); Start-Sleep 2
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29f cookie chung đã đặt lại" ((CookieTitle "cookie:dw=main2") -eq "cookie:dw=main2")
+  Expect "29f cookie chung đã đặt lại" ((CookieTitle "cookie:dw=main2") -ceq "cookie:dw=main2")
   Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
   Cmd 'page:localStorage.setItem("dwClearFixture","own-data");document.title="storage:"+localStorage.getItem("dwClearFixture")'
-  Expect "29f dữ liệu trang riêng đã đặt" ((CookieTitle "storage:own-data") -eq "storage:own-data")
+  Expect "29f dữ liệu trang riêng đã đặt" ((CookieTitle "storage:own-data") -ceq "storage:own-data")
 
   # Hồ sơ trên đĩa không mở trong lượt này; dùng tệp mô phỏng ở đúng đường dẫn CEF.
   $dummy = Join-Path $env:DESKWAY_PROFILE 'User Data\Space-cookie-fixture'
@@ -999,12 +1007,12 @@ if (-not $p.HasExited -and $spB -and $tabB) {
   Cmd ('{"cmd":"space_switch","space":' + $spB + '}')
   Cmd ('{"cmd":"activate","tab":' + $tabB + '}')
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29g cookie thật của hồ sơ riêng không còn" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Expect "29g cookie thật của hồ sơ riêng không còn" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
   Cmd 'page:document.title="storage:"+localStorage.getItem("dwClearFixture")'
-  Expect "29g localStorage thật của hồ sơ riêng không còn" ((CookieTitle "storage:null") -eq "storage:null")
+  Expect "29g localStorage thật của hồ sơ riêng không còn" ((CookieTitle "storage:null") -ceq "storage:null")
   Cmd ('{"cmd":"activate","tab":' + $tabMain + '}')
   Cmd ('{"cmd":"go","text":"' + $cookieUrl + '"}')
-  Expect "29g cookie thật của hồ sơ chung không còn" ((CookieTitle "cookie:trong") -eq "cookie:trong")
+  Expect "29g cookie thật của hồ sơ chung không còn" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
 }
 
 "KIỂM-CHUỘT tổng: $dead lần tắt ngang"
