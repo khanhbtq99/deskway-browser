@@ -434,11 +434,28 @@ try {
   Check "vuốt ngang: wheel giả không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
   Cmd 'wheel-burst:400,300,0,-24,10'; Start-Sleep 1
   Check "vuốt ngang: cuộn dọc không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  # Hai nhịp coalesced kèm nhiễu chéo mô phỏng DirectManipulation; ngưỡng cũ
+  # không nhận vì ít hơn bốn nhịp và không đủ 125px. Phải thực sự lùi trang.
+  Cmd 'page:sessionStorage.removeItem("dw-ci-swipe-indicator")'
+  Cmd '{"cmd":"trace_input_start"}'
+  Cmd 'wheel-burst:400,300,-45,8,2'
+  Check "vuốt ngang: hai nhịp pixel qua CEF quay lại trang 1" (WaitSwipeTitle 'swipe:1') ""
+  Cmd 'page:document.title="indicator:"+sessionStorage.getItem("dw-ci-swipe-indicator")'
+  Check "vuốt ngang: DOM thực đã hiện mũi tên theo cử chỉ" (WaitSwipeTitle 'indicator:1') ""
+  Cmd 'page:document.title="swipe:"+new URL(location.href).searchParams.get("step")'
+  Cmd '{"cmd":"trace_input_stop"}'
+  $swipeTrace = Traces | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $swipeText = if ($swipeTrace) { Get-Content $swipeTrace.FullName -Raw } else { "" }
+  Check "vuốt ngang: trace renderer có tổng cử chỉ, native nhận lùi" ($swipeText -match 'swipe render reason=commit count=2 small=2' -and $swipeText -match 'swipe native back') ""
+  Start-Sleep 1
+  Cmd 'wheel-burst:400,300,28,0,10'
+  Check "vuốt ngang: nhịp ngược lại tiến tới trang 2" (WaitSwipeTitle 'swipe:2') ""
+  Start-Sleep 1
   Cmd 'wheel-burst:400,300,-28,0,10'
   Check "vuốt ngang: nhịp wheel qua CEF quay lại trang 1" (WaitSwipeTitle 'swipe:1') ""
   Start-Sleep 1
   Cmd 'wheel-burst:400,300,28,0,10'
-  Check "vuốt ngang: nhịp ngược lại tiến tới trang 2" (WaitSwipeTitle 'swipe:2') ""
+  Check "vuốt ngang: lặp lại tiến tới trang 2" (WaitSwipeTitle 'swipe:2') ""
   Start-Sleep 1
   # Cuộn trái ở đầu một carousel: không được lùi dù nó không còn chỗ cuộn.
   Cmd 'page:scrollTo(0,0);document.getElementById("strip").scrollLeft=0'
@@ -448,9 +465,13 @@ try {
   Cmd 'wheel-burst:400,300,-28,0,10'; Start-Sleep 1
   Check "vuốt ngang: overscroll contain không lùi trang" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
   Cmd 'page:document.documentElement.style.overscrollBehaviorX=""'
+  Cmd 'page:sessionStorage.removeItem("dw-ci-swipe-indicator")'
   Cmd '{"cmd":"settings","patch":{"history_swipe":false}}'
   Cmd 'wheel-burst:400,300,-28,0,10'; Start-Sleep 1
   Check "vuốt ngang: tắt trong Cài đặt thì không lùi" ((ActiveTitle (FreshProbe)) -eq 'swipe:2') ""
+  Cmd 'page:document.title="disabled-indicator:"+sessionStorage.getItem("dw-ci-swipe-indicator")'
+  Check "vuốt ngang: tắt trong Cài đặt thì không hiện mũi tên" (WaitSwipeTitle 'disabled-indicator:null') ""
+  Cmd 'page:document.title="swipe:"+new URL(location.href).searchParams.get("step")'
   Cmd '{"cmd":"settings","patch":{"history_swipe":true}}'
 } finally {
   if ($swipeServer -and -not $swipeServer.HasExited) { Stop-Process -Id $swipeServer.Id -Force -ErrorAction SilentlyContinue }

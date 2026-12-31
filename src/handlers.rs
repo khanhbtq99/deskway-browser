@@ -27,6 +27,25 @@ pub fn zapping() -> &'static Mutex<std::collections::HashSet<i32>> {
 
 // ---------------- Tin từ script Deskway trên trang (dw-page) ----------------
 
+/// Cập nhật cấu hình cho trang khi tải hay khi người dùng đổi công tắc/ghi trace.
+pub fn send_page_config(f: &Frame) {
+    if f.is_main() == 0 { return; }
+    let url = s(&f.url());
+    let settings = crate::settings_global();
+    let cosm = crate::blocker::enabled()
+        && (url.starts_with("http://") || url.starts_with("https://"))
+        && !crate::blocker::is_allowed_site(&crate::model::host_of(&url))
+        && std::env::var_os("DESKWAY_COSM_OFF").is_none();
+    let cfg = serde_json::json!({ "cosm": cosm as u8, "glance": settings.glance_key,
+        "history_swipe": settings.history_swipe, "swipe_trace": crate::trace_input::on() }).to_string();
+    if let Some(mut msg) = process_message_create(Some(&CefString::from(crate::app::MSG_CONFIG))) {
+        if let Some(a) = msg.argument_list() {
+            a.set_string(0, Some(&CefString::from(cfg.as_str())));
+        }
+        f.send_process_message(ProcessId::RENDERER, Some(&mut msg));
+    }
+}
+
 /// Tin đã đọc và kiểm tra, từ hàm native `send` trong closure của script khởi đầu (xem app.rs).
 /// Trang không gọi được hàm đó, nên tin tới đây là của Deskway, không phải trang giả qua console.
 #[derive(Debug, PartialEq)]
@@ -38,6 +57,7 @@ enum PageMsg {
     Glance(String),
     GlanceOut,
     HistorySwipe { back: bool },
+    HistorySwipeTrace { reason: String, count: i32, small: i32, x: i32, y: i32 },
     LoginSave { u: String, p: String },
     Login,
     Live(bool),
@@ -83,6 +103,17 @@ fn parse_page_msg(kind: &str, payload: &str, main_frame: bool, glance_key: &str)
         "history-swipe" => PageMsg::HistorySwipe { back: match payload {
             "back" => true, "forward" => false, _ => return None,
         } },
+        "history-swipe-trace" => {
+            if payload.len() > 96 { return None; }
+            let mut a = payload.split(',');
+            let reason = a.next()?;
+            if !matches!(reason, "cancel" | "claimed" | "disabled" | "short" | "commit" |
+                "control" | "contain" | "scrollable" | "mode" | "reversed" | "vertical") { return None; }
+            let mut num = || a.next()?.parse::<i32>().ok().filter(|n| (-100_000..=100_000).contains(n));
+            let (count, small, x, y) = (num()?, num()?, num()?, num()?);
+            if a.next().is_some() || small < 0 || count < small || y < 0 { return None; }
+            PageMsg::HistorySwipeTrace { reason: reason.into(), count, small, x, y }
+        },
         "loginsave" => {
             let v: serde_json::Value = serde_json::from_str(payload).ok()?;
             let u = v.get("u").and_then(|x| x.as_str()).unwrap_or("").chars().take(200).collect();
@@ -185,6 +216,18 @@ mod page_msg_tests {
         assert_eq!(parse_page_msg("history-swipe", "back", false, "alt"), None);
         assert_eq!(parse_page_msg("history-swipe", "other", true, "alt"), None);
     }
+    #[test]
+    fn history_swipe_trace_only_bounded_numbers_and_known_reason() {
+        assert_eq!(parse_page_msg("history-swipe-trace", "short,3,2,-48,4", true, "alt"),
+            Some(PageMsg::HistorySwipeTrace { reason:"short".into(), count:3, small:2, x:-48, y:4 }));
+        for bad in ["unknown,3,2,-48,4","commit,1,2,-48,4","commit,3,2,-48,-4",
+            "commit,3,2,100001,4","commit,3,2,-48,4 extra","commit,3,2,-48,4,1",
+            "https://example.com,3,2,-48,4"] {
+            assert_eq!(parse_page_msg("history-swipe-trace", bad, true, "alt"), None);
+        }
+        assert_eq!(parse_page_msg("history-swipe-trace", "commit,3,2,-48,4", false, "alt"), None);
+    }
+
 
     #[test]
     fn glance_toi_da_mot_lan_moi_giay() {
@@ -434,6 +477,12 @@ wrap_client! {
                     }
                     PageMsg::GlanceOut => defer(move |sh| sh.on_glance_out(id)),
                     PageMsg::HistorySwipe { back } => defer(move |sh| sh.on_history_swipe(id, main_url, back)),
+                    PageMsg::HistorySwipeTrace { reason, count, small, x, y } => {
+                        // Chỉ mã lý do và số đo cử chỉ; không log URL hoặc dữ liệu trang.
+                        if crate::trace_input::on() {
+                            crate::trace_input::note(&format!("swipe render reason={reason} count={count} small={small} dx={x} dy={y}"));
+                        }
+                    },
                     PageMsg::LoginSave { u, p } => {
                         // Người dùng vừa gửi ô đăng nhập: hỏi có lưu mật khẩu không. Không ghi ra nhật ký.
                         if crate::vault::can_fill(&main_url) {
@@ -1611,17 +1660,7 @@ wrap_load_handler! {
             // trang không nằm trong danh sách cho phép; DESKWAY_COSM_OFF chỉ để chụp ảnh "trước" khi
             // so sánh trong bài thử), và phím xem nhanh đang đặt (để script không chặn Alt/Ctrl+bấm
             // khi người dùng đặt phím khác).
-            let cosm = crate::blocker::enabled()
-                && (url.starts_with("http://") || url.starts_with("https://"))
-                && !crate::blocker::is_allowed_site(&crate::model::host_of(&url))
-                && std::env::var_os("DESKWAY_COSM_OFF").is_none();
-            let cfg = serde_json::json!({ "cosm": cosm as u8, "glance": crate::settings_global().glance_key }).to_string();
-            if let Some(mut msg) = process_message_create(Some(&CefString::from(crate::app::MSG_CONFIG))) {
-                if let Some(a) = msg.argument_list() {
-                    a.set_string(0, Some(&CefString::from(cfg.as_str())));
-                }
-                f.send_process_message(ProcessId::RENDERER, Some(&mut msg));
-            }
+            send_page_config(f);
             if let Some(css) = crate::blocker::cosmetic_css(&url) {
                 // Dùng adoptedStyleSheets để không vướng chính sách CSP của trang.
                 let js = format!(

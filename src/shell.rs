@@ -3468,25 +3468,40 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
     }
 
+    // Chỉ cập nhật các trang đã có renderer, không tạo thêm tab hay view.
+    fn refresh_page_config(&self) {
+        for v in self.live.values() {
+            if let Some(f) = v.browser().and_then(|b| b.main_frame()) {
+                crate::handlers::send_page_config(&f);
+            }
+        }
+    }
+
     // Cử chỉ từ đúng browser của ô đang hiện; không điều hướng cửa sổ/tab khác.
     // Không gọi lệnh Back của vỏ (lệnh đó có thể đóng tab nếu không có lịch sử).
     pub fn on_history_swipe(&mut self, id: i32, url: String, back: bool) {
-        if !self.settings.history_swipe || self.temp_ctx || self.desk || self.center_bar || self.peek_view.is_some() { return; }
-        if !(url.starts_with("http://") || url.starts_with("https://")) { return; }
-        let Some(tab) = self.tab_of(id) else { return };
+        // Chẩn đoán chỉ ghi mã lý do, không ghi mã tab/địa chỉ/nội dung.
+        let note = |reason: &str| crate::trace_input::note(&format!("swipe native {reason}"));
+        if !self.settings.history_swipe { note("disabled"); return; }
+        if self.temp_ctx || self.desk || self.center_bar || self.peek_view.is_some() { note("ui-blocked"); return; }
+        if !(url.starts_with("http://") || url.starts_with("https://")) { note("scheme"); return; }
+        let Some(tab) = self.tab_of(id) else { note("not-tab"); return; };
         if !self.card_front().contains(&tab) || self.detached.contains_key(&tab)
-            || !self.live.get(&tab).is_some_and(|v| v.is_visible() != 0) { return; }
-        let Some(b) = self.browser(tab).filter(|b| b.identifier() == id && b.is_valid() != 0) else { return };
-        if !b.main_frame().is_some_and(|f| crate::tasks::s(&f.url()) == url) { return; }
+            || !self.live.get(&tab).is_some_and(|v| v.is_visible() != 0) { note("not-visible"); return; }
+        let Some(b) = self.browser(tab).filter(|b| b.identifier() == id && b.is_valid() != 0) else { note("browser"); return; };
+        if !b.main_frame().is_some_and(|f| crate::tasks::s(&f.url()) == url) { note("stale"); return; }
         let now = std::time::Instant::now();
-        if self.last_history_swipe.is_some_and(|t| now.duration_since(t).as_millis() < 650) { return; }
+        // Khóa ngắn để quán tính ở cuối một vuốt không điều hướng lần nữa.
+        if self.last_history_swipe.is_some_and(|t| now.duration_since(t).as_millis() < 650) { note("cooldown"); return; }
         if back && b.can_go_back() != 0 {
             self.last_history_swipe = Some(now);
+            note("back");
             b.go_back();
         } else if !back && b.can_go_forward() != 0 {
             self.last_history_swipe = Some(now);
+            note("forward");
             b.go_forward();
-        }
+        } else { note("no-history"); }
     }
 
     /// Hiện đúng tab đang mở, đánh thức nếu nó đang ngủ.
@@ -6260,6 +6275,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     crate::blocker::load_in_background(profile(), self.settings.lists.clone());
                 }
                 crate::set_settings_global(self.settings.clone());
+                if before.history_swipe != self.settings.history_swipe {
+                    self.refresh_page_config();
+                }
                 self.settings.save(&profile());
                 self.schedule_push();
             }
@@ -7019,12 +7037,16 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 match crate::trace_input::begin(&profile(), "cai dat") {
                     Ok(path) => {
                         self.trace_tree("bat");
+                        self.refresh_page_config();
                         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                             eprintln!("[deskway-trace] {}", path.display());
                         }
                         self.ui_call(&format!("__dw.toast&&__dw.toast({})", serde_json::to_string(tr("Đang ghi trong 3 phút. Cuộn trackpad như lúc bị lỗi, xong thì bấm Mở thư mục")).unwrap_or_default()));
                         // Hết giờ thì báo lại trang Cài đặt.
-                        crate::tasks::post_ui_delayed(181_000, || defer(|sh| sh.schedule_push()));
+                        crate::tasks::post_ui_delayed(181_000, || defer(|sh| {
+                            sh.refresh_page_config();
+                            sh.schedule_push();
+                        }));
                     }
                     Err(e) => {
                         eprintln!("[deskway-trace] loi {e}");
@@ -7035,6 +7057,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::TraceInputStop => {
                 crate::trace_input::stop();
+                self.refresh_page_config();
                 self.schedule_push();
             }
             Command::TraceInputReveal => {

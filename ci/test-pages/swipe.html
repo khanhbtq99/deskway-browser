@@ -6,4 +6,15 @@
 </style>
 <div id="strip"><div></div></div>
 <h1>History swipe fixture</h1><p>Plain page area below the scrolling strip.</p>
-<script>document.title='swipe:'+new URL(location.href).searchParams.get('step');</script>
+<script>
+document.title='swipe:'+new URL(location.href).searchParams.get('step');
+// Chỉ fixture CI: quan sát phản hồi thật trong DOM, kể cả trang đã chuyển đi.
+const key='dw-ci-swipe-indicator';
+new MutationObserver(records=>{
+  for(const r of records) for(const node of r.addedNodes) {
+    if(node.nodeType===1 && node.hasAttribute('data-dw-history-indicator')) {
+      sessionStorage.setItem(key,String(Number(sessionStorage.getItem(key)||0)+1));
+    }
+  }
+}).observe(document.documentElement,{childList:true});
+</script>

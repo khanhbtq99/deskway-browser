@@ -112,10 +112,28 @@ wrap_v8_handler! {
             }
             let Some(ctx) = v8_context_get_current_context() else { return 1 };
             let Some(frame) = ctx.frame() else { return 1 };
-            if kind == "config" {
+            if kind == "config" || kind == "history-swipe-state" {
                 let cfg = PAGE_CONFIG.try_with(|c| c.borrow().get(&s(&frame.identifier())).cloned().unwrap_or_default()).unwrap_or_default();
+                let value = if kind == "config" {
+                    cfg
+                } else {
+                    // CEF cung cấp trạng thái lịch sử cả ở tiến trình render.
+                    // Chỉ dùng cho phản hồi hình ảnh; tiến trình chính vẫn xác thực điều hướng.
+                    let v = serde_json::from_str::<serde_json::Value>(&cfg).unwrap_or_default();
+                    let mut bits = if v.get("history_swipe").and_then(|v| v.as_bool()).unwrap_or(true) { 1 } else { 0 };
+                    if frame.is_main() != 0 {
+                        if let Some(b) = ctx.browser() {
+                            if b.can_go_back() != 0 { bits |= 2; }
+                            if b.can_go_forward() != 0 { bits |= 4; }
+                        }
+                        if v.get("swipe_trace").and_then(|v| v.as_bool()).unwrap_or(false) { bits |= 8; }
+                    } else {
+                        bits = 0;
+                    }
+                    bits.to_string()
+                };
                 if let Some(ret) = retval {
-                    *ret = v8_value_create_string(Some(&CefString::from(cfg.as_str())));
+                    *ret = v8_value_create_string(Some(&CefString::from(value.as_str())));
                 }
                 return 1;
             }
