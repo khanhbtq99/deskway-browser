@@ -155,7 +155,7 @@ window.__dw = {
     $("#shield").className = "shield find-count";
     $("#shield").textContent = count ? `${active}/${count}` : ($("#bar-input").value ? "0" : "");
   },
-  extensions(list) { extList = list; renderExts(); if (!$("#panel").hidden) renderSettings(); },
+  extensions(list) { const changed = JSON.stringify(extList) !== JSON.stringify(list); extList = list; renderExts(); if (changed && $("#menu")?.dataset.extMenu && !$("#menu").hidden) { const m = $("#menu"), scroll = m.querySelector(".exlist")?.scrollTop || 0; m.innerHTML = extMenuHtml(); const l = m.querySelector(".exlist"); if(l) l.scrollTop = scroll; } if (!$("#panel").hidden) renderSettings(); },
   importers(list) { importState.sources = list; importState.scanned = true; if (!$("#panel").hidden) renderSettings(); },
   imported(r) {
     importState.busy = null;
@@ -741,7 +741,7 @@ function render() {
   if (topOn) requestAnimationFrame(topDragSync);
   // Bảng Boost đóng khi sang trang khác.
   if (boostHost && hostOf(S.activeUrl || "") !== boostHost) closeBoost();
-  if ($("#siteinfo") && (!siteInfoTarget || S.active !== siteInfoTarget.tab || S.activeUrl !== siteInfoTarget.url || (S.activeProfile || "") !== siteInfoTarget.profile || !S.adblock || !S.adblock.site)) closeSiteInfo();
+  if ($("#siteinfo") && (!siteInfoTarget || S.active !== siteInfoTarget.tab || S.activeUrl !== siteInfoTarget.url || (S.activeProfile || "") !== siteInfoTarget.profile)) closeSiteInfo();
   // Mod giao diện: CSS riêng của người dùng cho thanh bên.
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
@@ -801,14 +801,16 @@ function render() {
   renderZoom();
   const ab = S.adblock || {};
   const shield = $("#shield");
-  if (!st.adblock) { shield.textContent = ""; }
-  else if (ab.siteAllowed) { shield.textContent = T("tắt"); shield.className = "shield off"; }
+  const webPage = /^https?:/i.test(S.activeUrl || "") && !!ab.site;
+  if (!S.activeUrl) { shield.textContent = ""; shield.className = "shield"; }
+  else if (!webPage) { shield.textContent = ""; shield.className = "shield site-local"; }
+  else if (st.adblock === false || ab.siteAllowed) { shield.textContent = T("tắt"); shield.className = "shield off"; }
   else { shield.textContent = String(ab.page || 0); shield.className = "shield"; }
-  shield.title = ab.siteAllowed
-    ? T("Đã tắt chặn quảng cáo trên {site}. Bấm để bật lại.", { site: ab.site })
-    : T("Đã chặn {page} quảng cáo/theo dõi trên trang này (tổng {total}). Bấm để tắt trên {site}.", { page: ab.page || 0, total: ab.total || 0, site: ab.site || T("trang này") });
+  shield.title = T("Thông tin trang");
   shield.setAttribute("aria-label", shield.title);
-  shield.tabIndex = barMode === "find" ? -1 : 0;
+  shield.setAttribute("aria-haspopup","dialog");
+  shield.setAttribute("aria-expanded",String(!!$("#siteinfo")));
+  shield.tabIndex = barMode === "find" || !S.activeUrl ? -1 : 0;
 
   // Trang ghim và bảng web (Zalo, Messenger...) chung một lưới ô to ở đầu thanh bên, như Zen.
   const panelTiles = (st.panels || []).map((p, i) => {
@@ -987,24 +989,26 @@ function renderExts() {
   const keyboardFocus = sidebarFocus(el);
   // Thanh chỉ hiện tiện ích đang bật và được ghim (như Chrome); mọi tiện ích khác nằm trong menu của nút mảnh ghép.
   const shown = extList.filter((e) => e.enabled !== false && e.pinned);
-  el.innerHTML = shown.map((e) => `<button class="ext" data-ext-popup="${esc(e.id)}" data-sb-key="ext:${esc(e.id)}" aria-label="${esc(e.name)}" title="${esc(e.name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name || "?")[0])}</span>`}</button>`).join("")
+  el.innerHTML = shown.map((e) => { const name = e.name && e.name !== e.id ? e.name : T("Tiện ích chưa rõ tên"); return `<button class="ext" data-ext-popup="${esc(e.id)}" data-sb-key="ext:${esc(e.id)}" aria-label="${esc(name)}" title="${esc(name)}">${e.icon ? `<img src="${esc(e.icon)}" alt="">` : `<span class="fallback">${esc((e.name && e.name !== e.id ? e.name : "?")[0])}</span>`}</button>`; }).join("")
     + (extList.length ? `<button class="ext more" data-ext-manage data-sb-key="ext-manage" aria-label="${T("Tiện ích")}" title="${T("Tiện ích")}"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></button>` : "");
   sidebarFocusRestore(keyboardFocus);
 }
 // Menu của nút mảnh ghép: tiện ích đang bật (bấm để mở, ghim hay bỏ ghim), tiện ích đang tắt (mở trang để bật).
 function extMenuHtml() {
   const pinSvg = (on) => `<svg class="pin${on ? " on" : ""}" viewBox="0 0 24 24"><path d="M14 4l6 6-3 1-3 3 1 4-2 2-4-4-4 4-1-1 4-4-4-4 2-2 4 1 3-3z"/></svg>`;
-  const icon = (e) => e.icon ? `<img class="exi" src="${esc(e.icon)}" alt="">` : `<span class="exi fallback">${esc((e.name || "?")[0])}</span>`;
+  const icon = (e) => e.icon ? `<img class="exi" src="${esc(e.icon)}" alt="">` : `<span class="exi fallback">${esc((e.name && e.name !== e.id ? e.name : "?")[0])}</span>`;
   const on = extList.filter((e) => e.enabled !== false), off = extList.filter((e) => e.enabled === false);
-  return [
-    on.length ? `<div class="mhead">${T("Đang bật")}</div>` : "",
-    ...on.map((e) => `<div class="exrow"><button class="exmain" data-m="extpop:${esc(e.id)}">${icon(e)}<span>${esc(e.name)}</span></button><button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" aria-label="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}: ${esc(e.name)}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button></div>`),
-    off.length ? `<div class="mhead">${T("Đang tắt")}</div>` : "",
-    ...off.map((e) => `<div class="exrow off"><button class="exmain" data-m="extpage:${esc(e.id)}" title="${T("Mở trang tiện ích để bật")}">${icon(e)}<span>${esc(e.name)}</span></button></div>`),
-    "<hr>",
-    item("extmanage", T("Quản lý tiện ích")),
-    item("webstore", T("Cửa hàng Chrome")),
-  ].join("");
+  const row = (e, enabled) => {
+    const name = e.name && e.name !== e.id ? e.name : T("Tiện ích chưa rõ tên");
+    const detail = !enabled ? T("Mở cài đặt để bật") : e.popup ? T("Mở bảng điều khiển") : T("Mở thông tin tiện ích");
+    const action = enabled && e.popup ? "extpop" : "extpage";
+    return `<div class="exrow${enabled ? "" : " off"}"><button class="exmain" data-m="${action}:${esc(e.id)}" title="${esc(name)} · ${esc(e.id)}" aria-label="${esc(name)}: ${esc(detail)}">${icon(e)}<span class="extext"><strong>${esc(name)}</strong><small>${esc(detail)}</small></span>${enabled ? "" : '<span class="exoff">›</span>'}</button>${enabled ? `<button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" aria-pressed="${!!e.pinned}" aria-label="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}: ${esc(name)}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button>` : ""}</div>`;
+  };
+  const section = (title, list, enabled) => list.length ? `<div class="exsection"><div class="mhead"><span><i class="exdot${enabled ? " on" : ""}"></i>${title}</span><b>${list.length}</b></div>${list.map(e => row(e, enabled)).join("")}</div>` : "";
+  return `<header class="popup-head exhead"><div class="popup-mark"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></div><div class="popup-heading"><strong>${T("Tiện ích")}</strong><small>${T("{count} đang bật · {pinned} đã ghim", {count:on.length,pinned:on.filter(e=>e.pinned).length})}</small></div><button class="popup-close" data-m="extclose" aria-label="${T("Đóng")}" title="${T("Đóng")}">${ICON.close}</button></header>
+    <div class="exlist">${section(T("Đang bật"),on,true)}${section(T("Đang tắt"),off,false)}${extList.length ? "" : `<p class="popup-empty">${T("Chưa cài tiện ích nào.")}</p>`}</div>
+    <footer class="exfoot"><button data-m="extmanage"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg><span>${T("Quản lý tiện ích")}</span><i>›</i></button>
+    <button data-m="webstore"><svg viewBox="0 0 24 24"><path d="M4 8h16v12H4zM8 8V6a4 4 0 0 1 8 0v2M8 14h8"/></svg><span>${T("Cửa hàng Chrome")}</span><i>›</i></button></footer>`;
 }
 function askExts() { send({ cmd: "extension_list" }); }
 setInterval(askExts, 15000);
@@ -1020,6 +1024,7 @@ document.addEventListener("click", (e) => {
     const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.right, clientY: r.bottom + 4, view: m.ownerDocument.defaultView });
     // menu canh mép phải theo nút (nút nằm sát mép phải ở thanh trên)
     ev.dwRight = true;
+    ev.dwKeyboard = e.detail === 0;
     m.dispatchEvent(ev);
   }
 });
@@ -1498,50 +1503,67 @@ $("#zoom").addEventListener("focusout", () => setTimeout(renderZoom, 0));
 $("#zoom").addEventListener("mouseenter", () => { zoomUi.hover = true; });
 $("#zoom").addEventListener("mouseleave", () => { zoomUi.hover = false; zoomKeepOpen(1200); });
 
-// Bảng thông tin trang (như Zen): bấm số quảng cáo đã chặn ở thanh lệnh.
+// Bảng thông tin trang: trạng thái kết nối, bảo vệ theo trang, quyền và công cụ.
 $("#shield").addEventListener("click", () => {
-  if (!S || !S.adblock.site) return;
+  if (!S || barMode === "find" || !S.activeUrl) return;
   if ($("#siteinfo")) return closeSiteInfo();
+  closeSidebarMenu(); closeBoost();
   renderSiteInfo();
 });
 const PERM_NAMES = [[4, "camera"], [4096, T("micro")], [256, T("vị trí")], [32768, T("thông báo")], [16, T("bộ nhớ tạm")], [16384, T("tải nhiều file")], [128, T("phông chữ máy")], [8192, T("thiết bị MIDI")], [8388608, T("quản lý cửa sổ")], [16777216, T("đọc ghi file")], [65536, T("khoá bàn phím")], [131072, T("khoá chuột")], [67108864, T("mạng nội bộ")], [268435456, T("cảm biến")]];
 function permText(bits) { const n = PERM_NAMES.filter(([b]) => bits & b).map(([, x]) => x); return n.length ? n.join(", ") : T("quyền khác"); }
 let siteInfoTarget = null;
-function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); siteInfoTarget = null; }
-function renderSiteInfo() {
-  const url = S.activeUrl || "", host = S.adblock.site, st = S.settings;
-  siteInfoTarget = { tab: S.active, url, host, profile: S.activeProfile || "" };
-  const secure = url.startsWith("https://");
-  const perms = Object.entries(st.site_permissions || {}).filter(([o]) => hostOf(o) === host.replace(/^www\./, ""));
-  const zapped = (st.zapped || {})[host.replace(/^www\./, "")] || [];
-  let el = $("#siteinfo");
-  if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; document.querySelector("#app .bar-wrap, #app #pinned").before(el); floatCard(el); }
-  el.innerHTML = `<div class="t">${esc(host)}</div>
-    <div class="d">${secure ? T("Kết nối được mã hoá (https).") : T("Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này.")}</div>
-    <div class="si-row"><span>${T("Quảng cáo đã chặn ở trang")}</span><b>${S.adblock.page || 0}</b></div>
-    <div class="si-row"><span>${T("Chặn quảng cáo ở trang này")}</span><button class="btn" data-si="adblock">${S.adblock.siteAllowed ? T("Bật lại") : T("Tắt")}</button></div>
-    ${perms.map(([o, [a, d]]) => `<div class="si-row"><span>${a ? T("Cho phép") : T("Chặn")}: ${esc(permText(a || d))}</span><button class="btn" data-si-forget="${esc(o)}">${T("Quên")}</button></div>`).join("")}
-    ${zapped.length ? `<div class="si-row"><span>${T("Phần tử đã ẩn: {count}", { count: zapped.length })}</span><button class="btn" data-si="unzap">${T("Hiện lại")}</button></div>` : ""}
-    <div class="row"><button class="btn" data-si="boost">${T("Boost trang")}</button><button class="btn" data-si="cookies">${T("Xoá cookie")}</button><button class="btn" data-si="close">${T("Đóng")}</button></div>`;
+function closeSiteInfo() { const el = $("#siteinfo"); if (el) el.remove(); siteInfoTarget = null; $("#shield")?.setAttribute("aria-expanded","false"); }
+function siteConnection(url, danger) {
+  let u; try { u = new URL(url); } catch { return {kind:"local",host:"",title:T("Trang hiện tại"),detail:T("Không có kết nối web.")}; }
+  const web = u.protocol === "https:" || u.protocol === "http:";
+  const host = web ? u.hostname : "";
+  if (danger && web) return {kind:"warning", host, title:T("Trang có cảnh báo bảo mật"), detail:T("Không nhập thông tin nhạy cảm ở trang này.")};
+  if (u.protocol === "https:") return {kind:"secure", host, title:T("Kết nối HTTPS"), detail:T("Dữ liệu kết nối được mã hoá; không bảo đảm nội dung trang đáng tin.")};
+  if (u.protocol === "http:") return {kind:"warning", host, title:T("Kết nối không mã hoá"), detail:T("Kết nối không mã hoá: đừng nhập mật khẩu hay số thẻ ở trang này.")};
+  if (["deskway:", "chrome:", "chrome-extension:", "about:"].includes(u.protocol)) return {kind:"local",host:"",title:T("Trang nội bộ"),detail:T("Đây không phải kết nối tới một trang web.")};
+  if (u.protocol === "file:") return {kind:"local",host:"",title:T("Tệp trên máy"),detail:T("Tệp cục bộ, không dùng kết nối HTTPS.")};
+  return {kind:"local",host:"",title:T("Trang hiện tại"),detail:T("Không có kết nối web.")};
 }
+function renderSiteInfo() {
+  const url = S.activeUrl || "", st = S.settings || {}, ab = S.adblock || {}, info = siteConnection(url, S.danger);
+  const host = info.host, web = !!host && !!ab.site;
+  siteInfoTarget = { tab: S.active, url, host: ab.site || host, profile: S.activeProfile || "" };
+  const norm = host.replace(/^www\./, "");
+  const perms = web ? Object.entries(st.site_permissions || {}).filter(([o]) => hostOf(o) === norm) : [];
+  const zapped = web ? (st.zapped || {})[norm] || [] : [];
+  const blocking = st.adblock !== false && !ab.siteAllowed;
+  const person = web ? host : prettyUrl(url) || T("Trang hiện tại");
+  const mark = info.kind === "secure" ? ICON.lock : info.kind === "warning" ? '<path d="M12 3 2 21h20L12 3zM12 9v5M12 17h.01"/>' : '<path d="M4 5h16v14H4zM4 9h16"/>';
+  let el = $("#siteinfo");
+  if (!el) { el = document.createElement("div"); el.id = "siteinfo"; el.className = "card siteinfo"; el.setAttribute("role","dialog"); el.setAttribute("aria-label",T("Thông tin trang")); document.querySelector("#app .bar-wrap, #app #pinned").before(el); floatCard(el); }
+  $("#shield")?.setAttribute("aria-expanded","true");
+  el.innerHTML = `<header class="popup-head"><div class="popup-mark ${info.kind}"><svg viewBox="0 0 24 24">${mark}</svg></div><div class="popup-heading"><strong title="${esc(person)}">${esc(person)}</strong><small>${info.title}</small></div><button class="popup-close" data-si="close" title="${T("Đóng")}" aria-label="${T("Đóng")}">${ICON.close}</button></header>
+    <div class="si-connection ${info.kind}">${esc(info.detail)}</div>
+    ${web ? `<section class="si-section si-protect"><div class="si-metric"><div><small>${T("Quảng cáo và theo dõi đã chặn")}</small><strong>${Math.max(0,Number(ab.page)||0)}</strong></div><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-5"/></svg></div><div class="si-row"><div class="si-desc"><strong>${T("Chặn quảng cáo")}</strong><small>${st.adblock === false ? T("Đã tắt trong Cài đặt") : blocking ? T("Đang bảo vệ trang này") : T("Đã tắt cho trang này")}</small></div><button class="si-toggle" role="switch" aria-label="${T("Chặn quảng cáo ở trang này")}" aria-checked="${blocking}" data-si="adblock" ${st.adblock === false ? "disabled" : ""}><i></i></button></div></section>
+    <section class="si-section"><div class="si-label">${T("Quyền của trang")}</div>${perms.length ? perms.map(([o,[a,d]]) => `<div class="si-row"><div class="si-desc" title="${esc(o)}">${a ? `<span>${T("Cho phép")}: ${esc(permText(a))}</span>` : ""}${d ? `<span>${T("Chặn")}: ${esc(permText(d))}</span>` : ""}</div><button class="btn" data-si-forget="${esc(o)}">${T("Quên")}</button></div>`).join("") : `<p class="popup-empty">${T("Chưa lưu quyền riêng cho trang này.")}</p>`}
+    ${zapped.length ? `<div class="si-row"><span>${T("Phần tử đã ẩn: {count}",{count:zapped.length})}</span><button class="btn" data-si="unzap">${T("Hiện lại")}</button></div>` : ""}</section>
+    <footer class="si-actions"><button class="si-action" data-si="boost"><svg viewBox="0 0 24 24"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg><span><strong>${T("Boost trang")}</strong><small>${T("Màu, phông và nền tối")}</small></span><b>›</b></button>
+    <button class="si-action" data-si="cookies"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M8 10h.01M14 8h.01M15 14h.01M10 16h.01"/></svg><span><strong>${T("Xoá cookie")}</strong><small>${T("Chỉ hồ sơ đang dùng")}</small></span><b>›</b></button></footer>` : ""}`;
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#siteinfo")) { e.preventDefault(); e.stopImmediatePropagation(); closeSiteInfo(); $("#shield")?.focus({preventScroll:true}); } }, true);
 document.addEventListener("click", (e) => {
   if (!$("#siteinfo")) return;
+  if (!e.target.closest("#siteinfo, #shield")) { closeSiteInfo(); return; }
   const f = e.target.closest("[data-si-forget]");
-  if (f) { send({ cmd: "site_perm_forget", origin: f.dataset.siForget }); setTimeout(renderSiteInfo, 300); return; }
+  if (f) { const target = siteInfoTarget; send({ cmd: "site_perm_forget", origin: f.dataset.siForget }); setTimeout(() => { if (siteInfoTarget === target && $("#siteinfo")) renderSiteInfo(); }, 300); return; }
   const b = e.target.closest("[data-si]");
-  if (!b) return;
-  const host = S.adblock.site;
+  if (!b || b.disabled) return;
+  const target = siteInfoTarget;
+  if (b.dataset.si === "close") return closeSiteInfo();
+  if (!target || S.active !== target.tab || S.activeUrl !== target.url || (S.activeProfile || "") !== target.profile) return closeSiteInfo();
+  const host = target.host;
   switch (b.dataset.si) {
-    case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? T("Đã bật lại chặn quảng cáo trên {host}", { host: host }) : T("Đã tắt chặn quảng cáo trên {host}", { host: host })); return closeSiteInfo();
+    case "adblock": send({ cmd: "site_adblock", on: !!S.adblock.siteAllowed }); toast(S.adblock.siteAllowed ? T("Đã bật lại chặn quảng cáo trên {host}", { host }) : T("Đã tắt chặn quảng cáo trên {host}", { host })); return closeSiteInfo();
     case "unzap": send({ cmd: "unzap", host: host.replace(/^www\./, "") }); return closeSiteInfo();
-    case "boost": closeSiteInfo(); return openBoost(S.activeUrl);
-    case "cookies": {
-      const target = siteInfoTarget;
-      if (!target || !confirm(T("Xoá cookie của {host} trong hồ sơ đang dùng? Bạn có thể bị đăng xuất khỏi trang này.", { host: target.host }))) return;
-      send({ cmd: "site_clear_cookies", tab: target.tab, url: target.url, profile: target.profile });
-      return closeSiteInfo();
-    }
-    case "close": return closeSiteInfo();
+    case "boost": closeSiteInfo(); return openBoost(target.url);
+    case "cookies":
+      if (confirm(T("Xoá cookie của {host} trong hồ sơ đang dùng? Bạn có thể bị đăng xuất khỏi trang này.", { host }))) { send({ cmd: "site_clear_cookies", tab: target.tab, url: target.url, profile: target.profile }); closeSiteInfo(); }
   }
 });
 
@@ -1763,13 +1785,15 @@ window.addEventListener("blur", () => {
   }, 60);
 });
 new MutationObserver(() => {
-  if (menu.hidden) { tabMenu = null; delete menu.dataset.tabMenu; }
+  if (menu.hidden) { tabMenu = null; delete menu.dataset.tabMenu; delete menu.dataset.extMenu; }
 }).observe(menu, { attributes: true, attributeFilter: ["hidden"] });
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   keyboardMenuAnchor = e.dwKeyboard ? { el: e.target, doc: e.target.ownerDocument, key: e.target.dataset.sbKey } : null;
   tabMenu = null;
   delete menu.dataset.tabMenu;
+  delete menu.dataset.extMenu;
+  menu.style.maxHeight = "";
   const tabEl = e.target.closest("[data-tab]");
   const head = e.target.closest("[data-island-head]");
   const sp = e.target.closest("[data-space]");
@@ -1777,6 +1801,8 @@ document.addEventListener("contextmenu", (e) => {
   const extBtn = e.target.closest("[data-ext-manage]");
   let html = "";
   if (extBtn) {
+    closeSiteInfo();
+    menu.dataset.extMenu = "1";
     html = extMenuHtml();
   } else if (onBar && !tabEl) {
     const top = !!S.settings.bar_top;
@@ -1940,7 +1966,11 @@ menu.addEventListener("click", (e) => {
   if (el.dataset.m.startsWith("extpin:")) {
     const [, a, b] = el.dataset.m.split(":");
     extList = extList.map((x) => x.id === a ? { ...x, pinned: b === "true" } : x);
+    const scroll = menu.querySelector(".exlist")?.scrollTop || 0;
+    const wasFocused = el.matches(":focus");
     renderExts(); menu.innerHTML = extMenuHtml();
+    const list = menu.querySelector(".exlist"); if (list) list.scrollTop = scroll;
+    if (wasFocused) [...menu.querySelectorAll(".expin")].find(x => x.dataset.m.split(":")[1] === a)?.focus({ preventScroll: true });
     return send({ cmd: "ext_pin", id: a, on: b === "true" });
   }
   menu.hidden = true;
@@ -1952,6 +1982,7 @@ menu.addEventListener("click", (e) => {
     case "barcopy": if (S.activeUrl) __dw.copy(S.activeUrl); return;
     case "newwin": return send({ cmd: "new_window" });
     case "quit": return send({ cmd: "quit" });
+    case "extclose": return restoreMenuAnchor();
     case "extpop": return send({ cmd: "extension_popup", id: a });
     case "extpin": extList = extList.map((x) => x.id === a ? { ...x, pinned: b === "true" } : x); renderExts(); return send({ cmd: "ext_pin", id: a, on: b === "true" });
     case "extpage": return send({ cmd: "ext_page", id: a });
@@ -2811,6 +2842,10 @@ function popFit(name, el) {
   const peekCard = name === "dw-perm" && S && S.prompts && S.prompts.some(p => p.peek);
   if (deskOpen || (S && S.peek && !peekCard) || document.body.classList.contains("centerbar") || menuUp) { if (p.shown) popShow(name, null); return; }
   if (!el || !el.isConnected || el.ownerDocument !== p.doc || (el.id === "cards" && !el.childElementCount)) { if (p.shown) popShow(name, null); return; }
+  if (el.id === "siteinfo") {
+    const max = Math.max(80, Math.min(480, (window.innerHeight || 700) - 60)) + "px";
+    if (el.style.maxHeight !== max) el.style.maxHeight = max;
+  }
   const h = Math.ceil(el.getBoundingClientRect().height);
   if (h < 8) { if (p.shown) popShow(name, null); return; }
   popShow(name, cardPlace(Math.min(h, (window.innerHeight || 700) - 60), name));
@@ -2851,6 +2886,7 @@ function menuFloat(e) {
   if (menu.ownerDocument !== p.doc) { park("menu", menu); p.doc.body.appendChild(menu); }
   p.win.onblur = closeSidebarMenu;
   menu.style.left = "0px"; menu.style.top = "0px";
+  menu.style.maxHeight = menu.dataset.extMenu ? Math.max(120, Math.min(480, (window.innerHeight || 700) - 60)) + "px" : "";
   const r = menu.getBoundingClientRect();
   const doc = e.target.ownerDocument;
   const pop = Object.values(POPS).find((x) => x.doc === doc);

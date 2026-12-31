@@ -604,6 +604,36 @@ pub fn extension_states(profile: &Path) -> Option<(std::collections::HashMap<Str
     found.then_some((states, pinned))
 }
 
+/// Manifest Chrome có thể dùng __MSG_key__ thay vì tên thật. Chỉ đọc tệp thông điệp trong
+/// thư mục locale hợp lệ của bản tiện ích; không đi theo đường dẫn từ manifest.
+fn extension_display_name(ver: &Path, manifest: &Value, id: &str) -> String {
+    let valid_locale = |s: &str| !s.is_empty() && s.len() <= 32
+        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    let resolve = |name: &str| -> Option<String> {
+        if name.trim().is_empty() { return None; }
+        if !name.starts_with("__MSG_") { return Some(name.to_string()); }
+        let key = name.strip_prefix("__MSG_")?.strip_suffix("__")?;
+        let default = manifest["default_locale"].as_str().unwrap_or("");
+        for locale in [default, "en", "en_US"] {
+            if !valid_locale(locale) { continue; }
+            let path = ver.join("_locales").join(locale).join("messages.json");
+            let (Ok(root), Ok(path)) = (ver.canonicalize(), path.canonicalize()) else { continue };
+            if !path.starts_with(root) { continue; }
+            if !std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= 1024 * 1024) { continue; }
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
+            let Ok(messages) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { continue };
+            if let Some(message) = messages.as_object().and_then(|m| m.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v["message"].as_str()))
+                .filter(|s| !s.trim().is_empty()) {
+                return Some(message.to_string());
+            }
+        }
+        None
+    };
+    ["name", "short_name"].iter().find_map(|k| manifest[*k].as_str().and_then(&resolve))
+        .unwrap_or_else(|| id.to_string())
+}
+
 /// Tiện ích đã cài trong một hồ sơ Chromium (dùng cho chính Deskway).
 pub fn installed_extensions(profile: &Path) -> Vec<Installed> {
     let mut out = vec![];
@@ -616,10 +646,7 @@ pub fn installed_extensions(profile: &Path) -> Vec<Installed> {
         let Some(ver) = std::fs::read_dir(e.path()).ok().and_then(|v| v.flatten().map(|x| x.path()).max()) else { continue };
         let Ok(m) = std::fs::read_to_string(ver.join("manifest.json")) else { continue };
         let Ok(j) = serde_json::from_str::<Value>(m.trim_start_matches('\u{feff}')) else { continue };
-        let mut name = j["name"].as_str().unwrap_or(&id).to_string();
-        if name.starts_with("__MSG_") {
-            name = j["short_name"].as_str().filter(|s| !s.starts_with("__MSG_")).unwrap_or(&id).to_string();
-        }
+        let name = extension_display_name(&ver, &j, &id);
         let popup = j["action"]["default_popup"]
             .as_str()
             .or(j["browser_action"]["default_popup"].as_str())
@@ -949,6 +976,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn extension_names_resolve_manifest_messages() {
+        let d = tmp("extension-locales");
+        let ver = d.join("Extensions").join("e".repeat(32)).join("1.0");
+        let locale = ver.join("_locales").join("vi");
+        std::fs::create_dir_all(&locale).unwrap();
+        std::fs::write(locale.join("messages.json"), json!({"extNAME":{"message":"Công cụ hữu ích"}}).to_string()).unwrap();
+        let m = json!({"name":"__MSG_extName__","short_name":"Short","default_locale":"vi"});
+        std::fs::write(ver.join("manifest.json"), m.to_string()).unwrap();
+        assert_eq!(installed_extensions(&d)[0].name, "Công cụ hữu ích");
+        assert_eq!(extension_display_name(&ver, &json!({"name":"__MSG_missing__","short_name":"Short","default_locale":"vi"}), "id"), "Short");
+        assert_eq!(extension_display_name(&ver, &json!({"name":"__MSG_extName__","default_locale":"../vi"}), "id"), "id");
+        assert_eq!(extension_display_name(&ver, &json!({"name":"Plain"}), "id"), "Plain");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

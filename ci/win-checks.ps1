@@ -1015,6 +1015,20 @@ if (-not $p.HasExited -and $spB -and $tabB) {
   Expect "29g cookie thật của hồ sơ chung không còn" ((CookieTitle "cookie:trong") -ceq "cookie:trong")
 }
 
+# KIỂM-30: hai bảng nổi, dùng dữ liệu tiện ích giả trong hồ sơ CI; không gọi mở tiện ích thật.
+if (-not $p.HasExited) {
+  Cmd 'ui:send({cmd:"test_note",key:"siteKinds",value:JSON.stringify([siteConnection("deskway://settings",false).kind,siteConnection("chrome://extensions",false).kind,siteConnection("file:///C:/temp/test.txt",false).kind,siteConnection("https://example.org",false).kind,siteConnection("http://example.org",false).kind,siteConnection("https://example.org",true).kind])})'
+  $kinds = (Probe).test_notes.siteKinds | ConvertFrom-Json
+  Expect "30a phân loại nội bộ, tệp, HTTPS, HTTP, cảnh báo" (($kinds -join ",") -eq "local,local,local,secure,warning,warning")
+  Cmd 'ui:(()=>{const old=extList;try{extList=[{id:"a".repeat(32),name:"Long <name>",enabled:true,pinned:true,popup:"index.html"},{id:"b".repeat(32),name:"b".repeat(32),enabled:false,pinned:false}];const el=document.createElement("div");el.innerHTML=extMenuHtml();send({cmd:"test_note",key:"extPanel",value:JSON.stringify({rows:el.querySelectorAll(".exrow").length,active:el.querySelector(".expin").getAttribute("aria-pressed"),escaped:el.textContent.includes("Long <name>")&&!el.querySelector("name"),unknown:!el.textContent.includes("b".repeat(32)),disabled:!!el.querySelector(".exrow.off [data-m^=extpage]"),manage:!!el.querySelector("[data-m=extmanage]"),store:!!el.querySelector("[data-m=webstore]")})})}finally{extList=old}})()'
+  $ep = (Probe).test_notes.extPanel | ConvertFrom-Json
+  Expect "30b menu tiện ích có trạng thái, tên an toàn, ghim, quản lý và cửa hàng" ($ep.rows -eq 2 -and $ep.active -eq "true" -and $ep.escaped -and $ep.unknown -and $ep.disabled -and $ep.manage -and $ep.store)
+  Cmd '{"cmd":"open_settings"}'; Start-Sleep 2
+  Cmd 'ui:(()=>{closeSiteInfo();renderSiteInfo();const el=$("#siteinfo");send({cmd:"test_note",key:"internalPanel",value:JSON.stringify({local:!!el.querySelector(".popup-mark.local"),noWeb:!el.querySelector("[data-si=cookies], [data-si=adblock], [data-si=boost]"),close:!!el.querySelector("[data-si=close]")})});closeSiteInfo()})()'
+  $si = (Probe).test_notes.internalPanel | ConvertFrom-Json
+  Expect "30c bảng Cài đặt không cảnh báo HTTP, không có công cụ trang web" ($si.local -and $si.noWeb -and $si.close)
+}
+
 "KIỂM-CHUỘT tổng: $dead lần tắt ngang"
 "KIỂM tổng: $($script:sai) phép thử SAI (bài sẽ hỏng ở cuối win-ui.ps1 nếu khác 0)"
 if ($dead -gt 0 -or $p.HasExited) { Write-Host "::error::Deskway tắt ngang khi bấm chuột thật (KIỂM-21/22)"; exit 1 }
