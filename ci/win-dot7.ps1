@@ -283,6 +283,55 @@ if ($pt) {
 Check "Deskway còn chạy" (Alive) ""
 Kill-Dw
 
+# ================= 4. Cài đặt: trùng phím tắt, Huỷ hay Esc rồi Esc lần nữa là thôi bắt phím =================
+"===== Cài đặt: phím tắt trùng ====="
+$env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot7-profile-d"
+Launch "deskway://settings"
+function PT($js) {
+  Cmd ('page:document.title="NOTE:"+String(' + $js + ')'); Start-Sleep 0.8
+  $t = "$((Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).title)"
+  $i = $t.IndexOf("NOTE:"); if ($i -lt 0) { return $null }; $t.Substring($i + 5)
+}
+function PageAt($js) {
+  $r0 = PT $js; if (-not $r0) { return $null }
+  $a = $r0 | ConvertFrom-Json; $av = (Probe).active_view; $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null
+  , @([int]($r.L + ($av[0] + $a[0]) * $scale), [int]($r.T + ($av[1] + $a[1]) * $scale))
+}
+function ClickPage($js) {
+  $pt = PageAt $js; if (-not $pt) { return $false }
+  [Q]::SetCursorPos($pt[0], $pt[1]) | Out-Null; Start-Sleep -Milliseconds 300; Down; Start-Sleep -Milliseconds 60; Up; Start-Sleep 1; $true
+}
+$btn = '(()=>{const b=document.querySelector("[data-key=focus_bar]");b.scrollIntoView({block:"center"});const r=b.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()'
+$state = '(()=>{const b=document.querySelector("[data-key=focus_bar]");return document.getElementById("key-conflict").open+"|"+b.textContent})()'
+$n0 = @(Tabs (Probe)).Count
+foreach ($way in @("nút Huỷ", "Esc")) {
+  [Q]::SetForegroundWindow($h) | Out-Null
+  $ok = ClickPage $btn
+  $s1 = PT $state
+  Check "$way : bấm Đổi là bắt phím" ($ok -and $s1 -like "false|*" -and $s1 -notlike "*|Đổi") "$s1"
+  Key 0x54 -ctrl; Start-Sleep 1.2
+  $s2 = PT $state
+  Check "$way : Ctrl+T trùng với Tab mới thì hiện hộp hỏi" ($s2 -like "true|*") "$s2"
+  Check "$way : Ctrl+T lúc bắt phím không mở tab mới" (@(Tabs (Probe)).Count -eq $n0) "$(@(Tabs (Probe)).Count)"
+  if ($way -eq "Esc") { Key 0x1B } else { ClickPage '(()=>{const r=document.getElementById("key-conflict-cancel").getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()' | Out-Null }
+  Start-Sleep 1
+  $s3 = PT $state
+  Check "$way : huỷ thì đóng hộp, vẫn đang bắt phím" ($s3 -like "false|*" -and $s3 -notlike "*|Đổi") "$s3"
+  Key 0x1B; Start-Sleep 1
+  $s4 = PT $state
+  Check "$way : Esc lần nữa là thôi bắt phím" ($s4 -eq "false|Đổi") "$s4"
+  Check "$way : phím tắt không đổi" (-not ((Probe).settings.keys.focus_bar) -and -not ((Probe).settings.keys.new_tab)) "$((Probe).settings.keys | ConvertTo-Json -Compress)"
+  Key 0x54 -ctrl; Start-Sleep 1.5
+  $n1 = @(Tabs (Probe)).Count
+  Check "$way : thôi bắt phím thì Ctrl+T lại mở tab mới" ($n1 -eq $n0 + 1) "$n0 -> $n1"
+  $st = Probe; $nt = (Tabs $st | Where-Object { $_.url -notlike 'deskway://settings*' } | Select-Object -Last 1).id
+  if ($nt) { Cmd ('{"cmd":"close","tab":' + $nt + '}'); Start-Sleep 1 }
+  $sid = (Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).id
+  Cmd ('{"cmd":"activate","tab":' + $sid + '}'); Start-Sleep 1.5
+}
+Check "Deskway còn chạy sau phần Cài đặt" (Alive) ""
+Kill-Dw
+
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 "DOT7 tổng: $script:ok đạt, $script:bad sai"
 Get-ChildItem $out -Filter "stderr-*.txt" | ForEach-Object { Get-Content $_.FullName | Select-String "thread .* panicked" | Select-Object -First 20 }
