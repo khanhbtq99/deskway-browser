@@ -1,0 +1,51 @@
+/* Theme "Liquid Glass" cho trang tab mới. Chỉ được nạp khi đang chọn theme này. Ảnh nền và thấu kính của ô tìm do glass.js vẽ;
+   ô ghim và danh sách tab gần đây đứng thẳng trên ảnh. */
+:root {
+  --bg: #e9eef8; --surf: rgba(255, 255, 255, .55); --tile: rgba(255, 255, 255, .8); --line: rgba(30, 45, 80, .12);
+  --ink: #0f131b; --ink-2: #323a49; --mute: #3f4859; --acc: #2f4a82;
+  --gl-rim: linear-gradient(168deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .45) 34%, rgba(255, 255, 255, .35) 66%, rgba(255, 255, 255, .80));
+  --gl-shadow: 0 6px 18px -6px rgba(50, 66, 110, .30);
+}
+:root[data-theme="dark"] {
+  --bg: #131722; --surf: rgba(44, 51, 67, .58); --tile: rgba(20, 24, 34, .62); --line: rgba(255, 255, 255, .12);
+  --ink: #f6f8fb; --ink-2: #d3d9e4; --mute: #c0c8d6; --acc: #b7c5e2;
+  --gl-rim: linear-gradient(168deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .16) 34%, rgba(255, 255, 255, .10) 66%, rgba(255, 255, 255, .34));
+  --gl-shadow: 0 6px 18px -6px rgba(0, 0, 0, .38);
+}
+#lg { position: fixed; inset: -24px; z-index: -1; pointer-events: none; overflow: hidden; }
+#lg > canvas { position: absolute; left: 0; top: 0; }
+.lg-on { position: relative; isolation: isolate; }
+.lg-lens { display: block; position: absolute; z-index: -2; }
+.wrap { width: min(600px, 88vw); }
+.clock { font-weight: 250; font-size: 84px; letter-spacing: -.05em; }
+.date { font-size: 16px; }
+form, form:focus-within { position: relative; height: 58px; padding: 0 20px 0 22px; border-radius: 29px; background: var(--surf); box-shadow: var(--gl-shadow); }
+form.lg-on, form.lg-on:focus-within { background: none; }
+form::before {
+  content: ""; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; z-index: 3; border-radius: inherit; padding: 1px; background: var(--gl-rim); pointer-events: none; opacity: 1;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+form::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: box-shadow .14s; }
+form:focus-within::after { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent); }
+form svg { stroke: var(--ink-2); }
+input { font-size: 17px; }
+input::placeholder { color: var(--ink-2); }
+kbd { border-radius: 8px; color: var(--ink-2); border-color: color-mix(in srgb, var(--ink) 20%, transparent); }
+.tiles { grid-template-columns: repeat(auto-fill, 84px); gap: 12px; }
+.tile, .tile span { color: var(--ink-2); }
+.tile i, .tile:hover i { width: 48px; height: 48px; border-radius: 15px; background: none; box-shadow: none; transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.tile:hover i { transform: translateY(-2px); }
+.tile img { width: 34px; height: 34px; border-radius: 9px; }
+.tile b { width: 34px; height: 34px; border-radius: 9px; }
+.rec:not(:empty) { padding: 0 12px; box-sizing: border-box; }
+.rec h4 { color: var(--mute); }
+.rec a:first-of-type { border-top: 0; }
+.rec a em { color: var(--mute); }
+.hint { display: none; }
+a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 12px; }
+@media (max-height: 860px) { .clock { font-size: 68px; } }
+@media (prefers-reduced-motion: reduce) { .tile:hover i { transform: none; } }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --mute: var(--ink); } }
+.tile b, .rec a b { color: var(--ink); }
+/* Biểu tượng đen của trang (GitHub, ChatGPT) vẫn thấy trên nền tối, như ở thanh bên. */
+:root[data-theme="dark"] .rec a img { background: rgba(255, 255, 255, .92); }

@@ -69,7 +69,7 @@ function restoreFocus(saved, all) {
 }
 
 window.__dw = new Proxy({
-  update(state) { S = state; setLook(state.settings.look); theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
+  update(state) { S = state; setGlassPic(state.settings.glass_pic, state.settings.glass_own); setLook(state.settings.look); theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
   library(r) {
     if (!Object.hasOwn(data, r.kind) || (r.q !== undefined && r.q !== normalizedQuery())) return;
     data[r.kind] = r;

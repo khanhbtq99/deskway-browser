@@ -10,6 +10,12 @@ pub const FILES: &[(&str, &str)] = &[
     ("calm.css", include_str!("../ui/calm.css")),
     ("calm-settings.css", include_str!("../ui/calm-settings.css")),
     ("calm-newtab.css", include_str!("../ui/calm-newtab.css")),
+    // Liquid Glass: thư viện LiquidGlass (ui/liquidglass.js, xem tools/vendor-liquidglass.sh) và phần của Deskway.
+    ("liquidglass.js", include_str!("../ui/liquidglass.js")),
+    ("glass.js", include_str!("../ui/glass.js")),
+    ("glass.css", include_str!("../ui/glass.css")),
+    ("glass-settings.css", include_str!("../ui/glass-settings.css")),
+    ("glass-newtab.css", include_str!("../ui/glass-newtab.css")),
     ("newtab.html", include_str!("../ui/newtab.html")),
     ("settings.html", include_str!("../ui/settings.html")),
     ("settings.css", include_str!("../ui/settings.css")),
@@ -47,6 +53,41 @@ pub fn install_language(profile: &std::path::Path, english: bool) -> std::io::Re
     install("i18n.js", script)
 }
 
+/// Ảnh nền của theme Liquid Glass, mỗi ảnh có bản sáng và bản tối. Vẽ bằng mã của Deskway (tools/anh-nen), không lấy của ai.
+pub const PICTURES: &[(&str, &[u8])] = &[
+    ("water-light", include_bytes!("../ui/pics/water-light.webp")),
+    ("water-dark", include_bytes!("../ui/pics/water-dark.webp")),
+    ("sand-light", include_bytes!("../ui/pics/sand-light.webp")),
+    ("sand-dark", include_bytes!("../ui/pics/sand-dark.webp")),
+    ("bamboo-light", include_bytes!("../ui/pics/bamboo-light.webp")),
+    ("bamboo-dark", include_bytes!("../ui/pics/bamboo-dark.webp")),
+];
+
+/// Một ảnh gói trong file JS: trang mở bằng file:// không được đọc điểm ảnh của file ảnh (WebGL cần đọc), còn dữ liệu nằm trong
+/// JS thì được. `name` là tên cố định trong mã, `b64` chỉ có chữ base64.
+pub fn picture_js(name: &str, b64: &str) -> String {
+    format!("DwGlass.pic(\"{name}\",\"{b64}\")")
+}
+
+/// Ghi các ảnh nền vào hồ sơ, chỉ khi chưa có hoặc đã khác.
+pub fn install_pictures(profile: &std::path::Path) -> std::io::Result<()> {
+    use base64::Engine;
+    let dir = profile.join("ui").join("pics");
+    std::fs::create_dir_all(&dir)?;
+    // File tạm của lượt nhận ảnh bị ngắt giữa chừng (máy tắt).
+    for e in std::fs::read_dir(&dir)?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "moi")) {
+        let _ = std::fs::remove_file(e.path());
+    }
+    for (name, body) in PICTURES {
+        let js = picture_js(name, &base64::engine::general_purpose::STANDARD.encode(body));
+        let path = dir.join(format!("{name}.js"));
+        if std::fs::read(&path).ok().as_deref() != Some(js.as_bytes()) {
+            std::fs::write(path, js)?;
+        }
+    }
+    Ok(())
+}
+
 /// Phông chữ giống Deskmark (Inter, Space Grotesk, JetBrains Mono; giấy phép SIL OFL 1.1), chỉ phần Latin và tiếng Việt.
 pub const FONTS: &[(&str, &[u8])] = &[
     ("fonts/inter-latin.woff2", include_bytes!("../ui/fonts/inter-latin.woff2")),
@@ -62,6 +103,15 @@ pub const FONTS: &[(&str, &[u8])] = &[
     ("icons/messenger.png", include_bytes!("../ui/icons/messenger.png")),
     ("icons/zalo.png", include_bytes!("../ui/icons/zalo.png")),
     ("icons/telegram.png", include_bytes!("../ui/icons/telegram.png")),
+    // Liquid Glass: ảnh nhỏ cho ô chọn ảnh nền, và băng ở hai đầu tab đang ngủ (một ảnh dùng chung cho mọi tab).
+    ("pics/water-light.webp", include_bytes!("../ui/pics/water-light-nho.webp")),
+    ("pics/water-dark.webp", include_bytes!("../ui/pics/water-dark-nho.webp")),
+    ("pics/sand-light.webp", include_bytes!("../ui/pics/sand-light-nho.webp")),
+    ("pics/sand-dark.webp", include_bytes!("../ui/pics/sand-dark-nho.webp")),
+    ("pics/bamboo-light.webp", include_bytes!("../ui/pics/bamboo-light-nho.webp")),
+    ("pics/bamboo-dark.webp", include_bytes!("../ui/pics/bamboo-dark-nho.webp")),
+    ("pics/ice-light.webp", include_bytes!("../ui/pics/ice-light.webp")),
+    ("pics/ice-dark.webp", include_bytes!("../ui/pics/ice-dark.webp")),
 ];
 
 pub const ICON_32: &[u8] = include_bytes!("../assets/icon/deskway-32.png");

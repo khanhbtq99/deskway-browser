@@ -1,7 +1,7 @@
 # Đo RAM thật trên máy Windows của GitHub Actions, như ci/ram-matrix.sh trên Linux.
 # RAM = tổng "Working Set - Private" của các tiến trình Deskway, cộng phần tiến trình
 # Memory Compression của Windows tăng thêm (trang bị đẩy ra vẫn nằm trong RAM ở dạng nén).
-# -Looks frost,calm: thay vào đó so RAM giữa các theme, cùng một bộ trang trên máy (ít nhiễu) rồi với trang thật.
+# -Looks frost,calm,glass: thay vào đó so RAM giữa các theme, cùng một bộ trang trên máy (ít nhiễu) rồi với trang thật.
 # -Exe: chạy thẳng file này (bài thử gói Store).
 param([string]$Dir, [string[]]$Looks = @(), [string]$Exe = "")
 $ErrorActionPreference = "Continue"
@@ -78,6 +78,9 @@ if ($Looks.Count) {
   foreach ($i in 1..2) { foreach ($l in $Looks) { Run "trang-may-$l-$i" "sleep" "" "" "" $l } }
   $urls = $real
   foreach ($l in $Looks) { Run "trang-that-$l" "sleep" "" "" "" $l }
+  # Hồ sơ đã dùng (danh sách chặn, lịch sử, cookie): con số gần máy người dùng nhất. Cùng một hồ sơ cho mọi theme, xen kẽ.
+  Run "dung-khoi" "cold" "" "" "dung" $Looks[0]
+  foreach ($i in 1..3) { foreach ($l in $Looks) { Run "dung-$l-$i" "cold" "" "" "dung" $l } }
   Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
   exit 0
 }

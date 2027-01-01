@@ -217,6 +217,9 @@ pub enum Command {
     /// Trả lời hỏi quyền (camera, micro, thông báo...).
     Permission { id: u64, allow: bool, remember: bool },
     DownloadChooseDirectory,
+    /// Liquid Glass: ảnh nền của người dùng, từng khúc base64 (trang Cài đặt đã thu nhỏ và nén lại).
+    GlassPicture { seq: u32, total: u32, data: String },
+    GlassPictureRemove,
     DownloadResetDirectory,
     DownloadOpen { id: u32 },
     DownloadShow { id: u32 },

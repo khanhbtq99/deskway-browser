@@ -272,15 +272,28 @@ function sidebarFocusRestore(state) {
 function tabA11yName(t) {
   return esc(tabName(t) + (t.sleeping ? " · " + T("Đang ngủ") : "") + (t.shared ? T(" · mọi không gian") : ""));
 }
+// Liquid Glass: tab vừa ngủ thì băng mọc vào từ hai đầu, vừa dậy thì băng tan. Danh sách hay được vẽ lại mấy lượt liền,
+// nên nhớ lúc bắt đầu để lượt vẽ sau chạy tiếp đúng chỗ, không đứt và không chạy lại từ đầu.
+const ICE_MS = 700, iceRun = new Map();
+/// Tab đã đóng hay ở không gian khác không còn được vẽ: bỏ các lượt băng đã hết giờ.
+function iceTidy() { const now = performance.now(); for (const [id, r] of iceRun) if (now - r.at > ICE_MS) iceRun.delete(id); }
+function iceStep(t) {
+  if (document.documentElement.dataset.look !== "glass") return null;
+  const now = performance.now(), want = t.sleeping ? "freeze" : "thaw", was = t.sleeping ? render.awake : render.asleep;
+  let r = iceRun.get(t.id);
+  if (was && was.has(t.id)) iceRun.set(t.id, r = { kind: want, at: now });
+  if (r && (r.kind !== want || now - r.at > ICE_MS)) { iceRun.delete(t.id); r = null; }
+  return r ? [r.kind, Math.round(now - r.at)] : null;
+}
 function tabRow(t, ctx) {
   if (!t) return "";
   const active = S.active === t.id;
   const split = S.split && S.split.includes(t.id);
   const detached = (S.detached || []).includes(t.id);
   const temp = tempsOn() ? tempOf(t) : "";
-  const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
-  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw"].filter(Boolean).join(" ");
-  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
+  const ice = iceStep(t), thaw = ice ? ice[0] === "thaw" : !t.sleeping && render.asleep && render.asleep.has(t.id);
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw", ice && ice[0] === "freeze" && "freeze"].filter(Boolean).join(" ");
+  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}"${ice ? ` style="--ice-at:${-ice[1]}ms"` : ""}>
     <button type="button" class="tab-main" data-sb-key="tab:${t.id}" aria-label="${tabA11yName(t)}" aria-current="${active ? "page" : "false"}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
     <span class="title">${esc(tabName(t))}</span></button>
@@ -311,6 +324,8 @@ function sendNewtab() {
       .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
     const web = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active);
     const data = { theme: document.documentElement.dataset.theme, look: lookOf(S.settings.look), pinned: tiles };
+    // Liquid Glass: trang tab mới dùng cùng ảnh nền.
+    if (data.look === "glass") Object.assign(data, { pic: S.settings.glass_pic, own: S.settings.glass_own });
     if (calm()) {
       // Con số đổi liên tục nên chỉ gửi khi đang đứng ở trang tab mới.
       const s = S.stats || {};
@@ -692,12 +707,27 @@ document.addEventListener("dragend", () => {
 function tintBg() {
   // Calm Workspace không nhuộm thanh bên theo màu không gian: màu chỉ ở chấm và biểu tượng.
   if (calm()) return "";
+  // Liquid Glass: khung quanh trang web lấy màu của ảnh nền. Ảnh chưa nạp xong thì dùng màu lần trước.
+  if (document.documentElement.dataset.look === "glass") {
+    const k = "dw.frame." + document.documentElement.dataset.theme, c = window.DwGlass ? window.DwGlass.frame() : "";
+    try { if (c) localStorage.setItem(k, c); return c || localStorage.getItem(k) || ""; } catch (e) { return c; }
+  }
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
   // Kiểu A: chỉ ngả rất nhẹ theo màu không gian, nền vẫn trung tính.
-  const k = document.documentElement.dataset.theme === "light" ? 0.03 : 0.045;
+  const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--tint-k")) || (document.documentElement.dataset.theme === "light" ? 0.03 : 0.045);
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
+}
+
+// Nền thanh bên và khung quanh trang. Đứng riêng để Liquid Glass đổi màu khung khi ảnh nền đổi mà không dựng lại danh sách tab.
+function chromeSync(pops) {
+  const centered = document.body.classList.contains("centerbar");
+  document.body.style.backgroundColor = centered || S.settings.spaceTint === false ? "" : tintBg();
+  // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
+  const chrome = getComputedStyle(document.body).backgroundColor;
+  if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  if (pops) for (const k in POPS) popSync(POPS[k]);
 }
 
 // Đổi không gian thì danh sách tab trượt vào từ phía không gian mới, như Zen.
@@ -759,6 +789,7 @@ function render() {
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
   if (us.textContent !== (st.ui_css || "")) us.textContent = st.ui_css || "";
+  setGlassPic(st.glass_pic, st.glass_own);
   setLook(st.look, render);
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
@@ -780,11 +811,7 @@ function render() {
   $("#app").dataset.color = S.space.color;
   // Như Zen: mỗi không gian nhuộm nền thanh bên và khung quanh trang bằng màu của nó.
   // Thanh lệnh nổi: nền trong suốt, để góc bo của khung không lộ màu xám ra ngoài.
-  const centered = document.body.classList.contains("centerbar");
-  document.body.style.backgroundColor = centered || st.spaceTint === false ? "" : tintBg();
-  // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
-  const chrome = getComputedStyle(document.body).backgroundColor;
-  if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  chromeSync();
   applyBarPlace();
   splitDivSync();
   panelHeaderSync();
@@ -889,6 +916,7 @@ function render() {
       ${kids.length ? `<div class="sub-islands">${kids.map(islandHtml).join("")}</div>` : ""}
     </section>`;
   };
+  if (iceRun.size) iceTidy();
   $("#list").innerHTML = S.space.items.map((it) => {
     if (it.kind === "tab") return tabRow(it.tab, "list");
     if (isChild(it)) return "";
@@ -897,6 +925,7 @@ function render() {
   $("#list").scrollTop = scroll;
   // Nhớ tab nào đang ngủ, để lần vẽ sau tab vừa thức dậy có hiệu ứng băng tan.
   render.asleep = new Set(spaceTabs().filter((t) => t.sleeping).map((t) => t.id));
+  render.awake = new Set(spaceTabs().filter((t) => !t.sleeping).map((t) => t.id));
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
@@ -2721,6 +2750,7 @@ function popShow(name, rect) {
   const p = POPS[name]; if (!p || !p.ready) return;
   const wasShown = p.shown;
   p.shown = !!rect; p.rect = rect;
+  if (rect && window.DwGlass) window.DwGlass.moved();
   p.hideTok = (p.hideTok || 0) + 1;
   // Lớp nổi đang ẩn không vẽ lại, nên lần hiện sau sẽ lóe khung cuối cùng (nội dung và cỡ cũ) ở chỗ mới.
   // Vì vậy khi ẩn: xoá trắng trước, đợi khung trống vẽ xong rồi mới ẩn thật.
@@ -2736,8 +2766,10 @@ function popShow(name, rect) {
   }
   // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
   const c = POPS["dw-card"];
-  if (name === "dw-perm" && c && c.shown) popFit("dw-card", c.doc.body.firstElementChild);
+  if (name === "dw-perm" && c && c.shown) popFit("dw-card", popCard(c));
 }
+/// Thẻ thật trong cửa sổ con. Liquid Glass đặt thêm lớp kính vào đó: không đo nhầm lớp kính, không coi nó là thẻ còn mở.
+const popCard = (p) => [...p.doc.body.children].find((c) => c.id !== "lg" && !c.classList.contains("lg-slab"));
 const POP_QUEUE = new Set(), POP_WAIT = [];
 function popWait(f) { if (POP_WAIT.length < 20) POP_WAIT.push(f); }
 function popGo() {
@@ -2880,7 +2912,7 @@ function cardPlace(h, name) {
 // Mặt bàn che cả trang: thẻ xin quyền và bảng Boost của trang tạm ẩn, đóng mặt bàn thì hiện lại.
 function popsForDesk() {
   if (POPS["dw-perm"]) popFit("dw-perm", $("#cards"));
-  const c = POPS["dw-card"]; if (c && c.doc && c.doc.body) popFit("dw-card", c.doc.body.firstElementChild);
+  const c = POPS["dw-card"]; if (c && c.doc && c.doc.body) popFit("dw-card", popCard(c));
 }
 function popFit(name, el) {
   const p = POPS[name];
@@ -2910,14 +2942,14 @@ function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
     p.doc.body.appendChild(el);
   }
   if (!p.obs) {
-    p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : popCard(p))));
     p.obs.observe(p.doc.body, { childList: true, subtree: true, attributes: true, characterData: true });
   }
   // Cửa sổ con mới mở thì CSS có thể về sau thẻ, thẻ đo lúc đó cao hơn thật: cỡ thẻ đổi là đo lại.
   if (p.sizeEl !== el && p.win.ResizeObserver) {
     if (p.size) p.size.disconnect();
     p.sizeEl = el;
-    p.size = new p.win.ResizeObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.size = new p.win.ResizeObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : popCard(p))));
     p.size.observe(el);
   }
   popFit(name, el);

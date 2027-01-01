@@ -68,7 +68,7 @@
     .hint { gap: 10px 16px; }
   }
 </style>
-<script src="look.js" data-calm="calm-newtab.css"></script>
+<script src="look.js" data-calm="calm-newtab.css" data-glass="glass-newtab.css"></script>
 </head>
 <body>
 <div class="wrap">
@@ -116,6 +116,8 @@
   const put = (id, html) => { const el = document.getElementById(id); if (el.dwHtml !== html) { el.dwHtml = html; el.innerHTML = html; } };
   function draw(nt) {
     nt = nt || {};
+    // Ảnh nền, chỉ Liquid Glass dùng.
+    if (nt.pic) setGlassPic(nt.pic, nt.own);
     setLook(nt.look, () => draw(nt));
     const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";

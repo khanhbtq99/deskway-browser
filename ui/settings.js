@@ -60,6 +60,7 @@ window.__dw = new Proxy({
   passwordManager(request, result) { PasswordManager.receive(request, result); },
   passwordManagerVerified(request) { PasswordManager.verified(request); },
   toast(m) { toast(m); },
+  glassPic(ok) { if (ownPicture.done) ownPicture.done(ok); },
 }, { get: (o, k) => o[k] || (() => {}) });
 
 // ---------------- Khối dựng ----------------
@@ -101,6 +102,55 @@ function lookRow() {
       <b>${name}</b><small>${T(help)}</small></button>`).join("")}</div></div>`;
 }
 
+// Ảnh nền của Liquid Glass: ba ảnh có sẵn và một ảnh của người dùng. Chỉ hiện khi đang chọn theme đó.
+let picBusy = false;
+function picRow() {
+  const st = S.settings, mode = document.documentElement.dataset.theme === "light" ? "light" : "dark", own = st.glass_own;
+  // Ảnh nền là một cài đặt chung: đang ở không gian riêng tư thì chỉ chọn trong các ảnh đã có, không thêm hay xoá gì trên máy.
+  const hush = !!(S.space && S.space.profile === "private");
+  const now = st.glass_pic === "own" && own ? "own" : GLASS_PICS.some(([id]) => id === st.glass_pic) ? st.glass_pic : GLASS_PICS[0][0];
+  const tile = (id, name, help, pic, cls = "") => `<button type="button" class="${cls}${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-pic="${id}" ${picBusy || (hush && id === "own" && !own) ? "disabled" : ""}>
+      <span class="im"${pic ? ` style="background-image:url('${pic}')"` : ""}>${pic ? "" : '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'}</span><b>${name}</b><small>${help}</small></button>`;
+  return `<div class="row pic-row"><div class="txt"><b>${T("Ảnh nền")}</b><small>${T("Ảnh sáng hay rối quá sẽ tự dịu bớt để chữ dễ đọc")}</small></div>
+    <div class="pics" role="radiogroup" aria-label="${esc(T("Ảnh nền"))}">${GLASS_PICS.map(([id, name]) => tile(id, T(name), T("Có bản sáng và tối"), `pics/${id}-${mode}.webp`)).join("")}
+      ${tile("own", T("Ảnh của bạn"), picBusy ? T("Đang chuẩn bị ảnh…") : own ? T("Chỉ nằm trên máy này") : T("Chọn từ máy này"), own ? `pics/own-nho.jpg?${own}` : "", "own")}</div>
+    ${hush ? `<div class="pic-acts"><small>${T("Muốn thêm hay bỏ ảnh của bạn, mở Cài đặt ở không gian thường")}</small></div>` : own ? `<div class="pic-acts"><button class="btn quiet" data-pic-do="pick" ${picBusy ? "disabled" : ""}>${T("Chọn ảnh khác")}</button><button class="btn quiet" data-pic-do="remove" ${picBusy ? "disabled" : ""}>${T("Bỏ ảnh này")}</button></div>` : ""}
+    <input type="file" id="pic-file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp" hidden></div>`;
+}
+/// Thu ảnh về cỡ màn hình, nén lại (mất luôn vị trí chụp, tên máy ảnh) rồi gửi từng khúc cho Deskway cất trong hồ sơ.
+async function ownPicture(file) {
+  if (picBusy) return;
+  if (!/^image\/(jpeg|png|webp|avif|gif|bmp)$/.test(file.type)) return toast(T("Chỉ nhận ảnh JPG, PNG, WebP, AVIF, GIF hoặc BMP"));
+  if (file.size > 40e6) return toast(T("Ảnh quá nặng, hãy chọn ảnh dưới 40 MB"));
+  const say = (m) => Object.assign(new Error(m), { say: m });
+  picBusy = true; render();
+  const url = URL.createObjectURL(file);
+  try {
+    // Xem cỡ ảnh trước khi giải mã cả tấm: ảnh khổng lồ không được làm trang phình ra.
+    const im = new Image(); im.src = url;
+    await new Promise((ok, no) => { im.onload = ok; im.onerror = no; });
+    const w = im.naturalWidth, h = im.naturalHeight;
+    if (w * h > 64e6) throw say(T("Ảnh quá lớn, hãy chọn ảnh dưới 64 triệu điểm ảnh"));
+    if (w < 400 || h < 250) throw say(T("Ảnh quá nhỏ, phóng ra cả cửa sổ sẽ bị mờ"));
+    // Ảnh dọc hay ảnh quá dài: lấy phần giữa, vì phủ kín cửa sổ cũng chỉ thấy phần đó.
+    const cw = Math.min(w, Math.round(h * 2.4)), ch = Math.min(h, Math.round(cw / 1.2));
+    const need = Math.max(screen.width * devicePixelRatio / cw, screen.height * devicePixelRatio / ch), k = Math.min(1, need, 2560 / cw);
+    const cv = document.createElement("canvas"); cv.width = Math.round(cw * k); cv.height = Math.round(ch * k);
+    const g = cv.getContext("2d", { alpha: false }), bmp = await createImageBitmap(file, Math.round((w - cw) / 2), Math.round((h - ch) / 2), cw, ch, { resizeWidth: cv.width, resizeHeight: cv.height, resizeQuality: "high" });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0); bmp.close();
+    let blob = null;
+    for (const q of [.88, .74, .55]) { blob = await new Promise((ok) => cv.toBlob(ok, "image/jpeg", q)); if (blob && blob.size < 5e6) break; }
+    cv.width = cv.height = 1;
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
+    const size = 48 * 1024, total = Math.ceil(b64.length / size);
+    const done = new Promise((ok) => { ownPicture.done = ok; setTimeout(() => ok(false), 20000); });
+    for (let i = 0; i < total; i++) send({ cmd: "glass_picture", seq: i, total, data: b64.slice(i * size, (i + 1) * size) });
+    if (!await done) throw say(T("Không cất được ảnh, hãy thử lại"));
+  } catch (e) {
+    toast(e && e.say ? e.say : T("Không đọc được ảnh này, hãy thử ảnh khác"));
+  } finally { URL.revokeObjectURL(url); picBusy = false; render(); }
+}
+
 // Chẩn đoán cuộn và trackpad: ghi tin chuột của Windows trong 3 phút, không cần mở lại Deskway.
 let traceAt = 0;
 function traceRow() {
@@ -136,6 +186,7 @@ function rows() {
     db: dbRow,
     language: row(T("Ngôn ngữ"), T("Đổi ngôn ngữ cần khởi động lại Deskway"), sel("language", [["vi", T("Tiếng Việt")], ["en", "English"]])),
     look: lookRow(),
+    pic: lookOf(st.look) === "glass" ? picRow() : "",
     theme: row(T("Sáng hay tối"), T("Theo Windows sẽ tự đổi sáng tối cùng hệ thống"), seg("theme", [["auto", T("Theo Windows")], ["dark", T("Tối")], ["light", T("Sáng")]])),
     bar_top: row(T("Thanh địa chỉ"), T("Trên trang như trình duyệt thường thì thanh bên chỉ còn tab. Đổi ngay, không cần mở lại"), seg("bar_top", [["false", T("Trong thanh bên")], ["true", T("Trên trang")]])),
     search: row(T("Công cụ tìm kiếm"), T("Dùng khi gõ chữ không phải địa chỉ ở thanh lệnh"), sel("search", [["google", "Google"], ["coccoc", T("Cốc Cốc")], ["duckduckgo", "DuckDuckGo"], ["bing", "Bing"]])),
@@ -171,7 +222,7 @@ function generalSection(r) {
 
 function appearanceSection(r) {
   return sectionBody(T("Chọn phong cách, sáng tối và cách sắp xếp thanh bên. Các thay đổi này không xoá tab hoặc dữ liệu trang."), [
-    group(T("Phong cách và màu sắc"), T("Đặt lại sẽ chọn Frost và theo chế độ sáng tối của Windows."), card([r.look, r.theme]), { look: "frost", theme: "auto" }),
+    group(T("Phong cách và màu sắc"), T("Đặt lại sẽ chọn Frost và theo chế độ sáng tối của Windows."), card([r.look, r.pic, r.theme].filter(Boolean)), { look: "frost", theme: "auto" }),
     group(T("Bố cục thanh bên"), T("Đặt lại sẽ dùng thanh bên trái, đầy đủ, rộng 264 px và tự thu khi chia màn hình hẹp."), card([r.right, r.sidebarMode, r.width, r.fold]),
       { sidebar_right: false, compact: false, sidebar_icons: false, sidebar_width: 264, split_fold: true }),
     group(T("Địa chỉ và thanh lệnh"), T("Đặt lại sẽ đưa thanh địa chỉ về thanh bên và bật tuỳ chọn thanh lệnh nổi."), card([r.bar_top, r.floating]), { bar_top: false, floating_bar: true }),
@@ -449,6 +500,7 @@ function render() {
   if (pressing) { renderLater = true; return; }
   const t = S.settings.theme;
   document.documentElement.dataset.theme = t === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : t;
+  setGlassPic(S.settings.glass_pic, S.settings.glass_own);
   setLook(S.settings.look, render);
   const main = $("#main");
   const scroll = main.scrollTop, pageScroll = window.scrollY;
@@ -619,6 +671,11 @@ $("#nav").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => {
   const at = (sel) => e.target.closest(sel);
   let el;
+  if ((el = at("[data-pic]"))) {
+    if (el.dataset.pic === "own" && !S.settings.glass_own) return $("#pic-file").click();
+    return send({ cmd: "settings", patch: { glass_pic: el.dataset.pic } });
+  }
+  if ((el = at("[data-pic-do]"))) return el.dataset.picDo === "pick" ? $("#pic-file").click() : send({ cmd: "glass_picture_remove" });
   if ((el = at("[data-look-pick]"))) return send({ cmd: "settings", patch: { look: el.dataset.lookPick } });
   if ((el = at("[data-seg]"))) { const v = el.dataset.v; return send({ cmd: "settings", patch: { [el.dataset.seg]: v === "true" ? true : v === "false" ? false : v } }); }
   if ((el = at("[data-sidebar-mode]"))) {
@@ -681,6 +738,7 @@ document.addEventListener("change", (e) => {
     return;
   }
   if (e.target.matches("[data-uicss]")) { if (!restoringCss) saveCss(); return; }
+  if (e.target.id === "pic-file") { const f = e.target.files[0]; e.target.value = ""; if (f) ownPicture(f); return; }
   if (e.target.id === "pw-file" && e.target.files[0]) {
     const f = e.target.files[0];
     if (f.size > 5e6) return toast(T("File quá lớn, không giống file mật khẩu"));
@@ -732,6 +790,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 
 function demo(cmd) {
   if (cmd.cmd === "settings") { Object.assign(S.settings, cmd.patch); return render(); }
+  if (cmd.cmd === "glass_picture") { if (cmd.seq === cmd.total - 1) { S.settings.glass_own = Date.now(); S.settings.glass_pic = "own"; setTimeout(() => ownPicture.done(true), 0); } return; }
+  if (cmd.cmd === "glass_picture_remove") { S.settings.glass_own = 0; if (S.settings.glass_pic === "own") S.settings.glass_pic = "water"; return render(); }
   if (cmd.cmd === "download_choose_directory") return toast(T("Mở Deskway để chọn thư mục."));
   if (cmd.cmd === "download_reset_directory") { S.settings.download_dir = null; S.downloadDirUnavailable = false; return render(); }
   if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "example.test", user: "test-a" }, { host: "example.test", user: "test-b" }, { host: "mail.test", user: "demo" }] }, null);
@@ -742,7 +802,7 @@ function demo(cmd) {
 renderNav();
 if (native) { send({ cmd: "refresh" }); send({ cmd: "extension_list" }); send({ cmd: "passwords_list" }); }
 else {
-  S = { settings: { language: document.documentElement.lang, theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, history_swipe: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
+  S = { settings: { language: document.documentElement.lang, theme: new URLSearchParams(location.search).get("theme") || "dark", look: new URLSearchParams(location.search).get("look") || "frost", glass_pic: new URLSearchParams(location.search).get("pic") || "water", glass_own: 0, search: "google", restore_session: true, compact: false, sidebar_width: 264, cold_seconds: 30, sleep_minutes: 30, max_awake: 8, archive_hours: 0, memory_mode: "balanced", adblock: true, sponsorblock: true, allow_sites: ["dichvucong.gov.vn"], zapped: { "vnexpress.net": ["div.banner"] }, autofill_passwords: true, offer_save_passwords: true, never_save_passwords: [], launch_on_login: false, floating_bar: true, bar_top: false, tab_temps: true, search_suggestions: true, ctrl_tab_recent: false, close_on_back: true, history_swipe: true, auto_pip: true, panels: [{ name: "Zalo", url: "https://chat.zalo.me/" }, { name: "Messenger", url: "https://www.messenger.com/" }], auto_update: true, safe_browsing: true, safe_downloads: true, safe_sites: ["checkscam.vn"], update_channel: "stable" }, safety: { count: 265158, vn: 142, updated: Date.now() / 1000 - 3600, error: "", busy: false },
     stats: { tabs: 14, awake: 5, cold: 3 }, archived: 6, adblock: { total: 1843 }, update: { version: "0.1.22", status: "latest", store: new URLSearchParams(location.search).get("store") === "true" } };
   ext = [{ id: "a", name: "uBlock Origin Lite", popup: true, enabled: true, pinned: true }, { id: "b", name: "Bitwarden", popup: true, enabled: false, pinned: false }];
   extLoaded = true;
