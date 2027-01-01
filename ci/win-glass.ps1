@@ -105,5 +105,66 @@ foreach ($run in @(
   Kill-Dw
   Get-ChildItem $out -Filter "stderr*" | ForEach-Object { Get-Content $_.FullName | Select-String "panic|FATAL|CHECK|không hiểu|deskway-js" | Select-Object -First 12 | ForEach-Object { "LOG $($_.Line)" } }
 }
+# Bố cục khác: thanh bên phải, chia hai trang, hai cửa sổ. Ảnh nền phải liền một tấm ở mọi chỗ, vách và khung cùng màu.
+# Ảnh cả màn hình, khi có hai cửa sổ.
+function ShotAll($name) { $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $gg = [System.Drawing.Graphics]::FromImage($bmp); $gg.CopyFromScreen(0, 0, 0, 0, $bmp.Size); $f = Join-Path $out $name; $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Jpeg); $gg.Dispose(); $bmp.Dispose(); "BEGIN-IMAGE $tag-$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE" }
+# Ảnh cửa sổ vừa chụp: điểm (DIP) này có phải đúng một màu quanh nó không, và màu gì.
+function Px($name, $x, $y) { $b = New-Object System.Drawing.Bitmap (Join-Path $out $name); $c = $b.GetPixel([int]($x * $scale), [int]($y * $scale)); $b.Dispose(); , @($c.R, $c.G, $c.B) }
+function Far($a, $b) { ([math]::Abs($a[0] - $b[0]) + [math]::Abs($a[1] - $b[1]) + [math]::Abs($a[2] - $b[2])) / 3 }
+function GlassOf($win) { Cmd ('uiw:' + $win + ':send({cmd:"test_note",key:"gw' + $win + '",value:JSON.stringify(DwGlass.state)})'); Start-Sleep 1; (Probe).test_notes."gw$win" }
+foreach ($run in @(@{ tag = "bocuc-sang"; scale = 1.0; dark = $false }, @{ tag = "bocuc-toi"; scale = 1.25; dark = $true })) {
+  $tag = $run.tag; $scale = $run.scale; "===== $tag ====="
+  $out = Join-Path $env:RUNNER_TEMP "theme-$tag"; New-Item -ItemType Directory -Force $out | Out-Null
+  $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "theme-profile-$tag"; New-Item -ItemType Directory -Force $env:DESKWAY_PROFILE | Out-Null
+  [IO.File]::WriteAllText((Join-Path $env:DESKWAY_PROFILE "settings.json"), ('{"theme":"' + $(if ($run.dark) { "dark" } else { "light" }) + '","sidebar_width":264,"look":"glass","glass_pic":"' + $(if ($run.dark) { "bamboo" } else { "sand" }) + '"}'))
+  if ($scale -ne 1.0) { $env:DESKWAY_CHROMIUM_FLAGS = "--force-device-scale-factor=$scale" } else { Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue }
+  Launch "$base/chu.html?1 $base/chu.html?2 $base/chu.html?3 $base/chu.html?4"
+  $st = Probe; $t1 = IdOf $st "*html?1"; $t2 = IdOf $st "*html?2"; $t3 = IdOf $st "*html?3"; $t4 = IdOf $st "*html?4"
+  Cmd ('{"cmd":"sleep","tab":' + $t4 + '}')
+  # Thanh bên bên phải.
+  Cmd '{"cmd":"settings","patch":{"sidebar_right":true}}'; Start-Sleep 3; Cmd ('{"cmd":"activate","tab":' + $t1 + '}'); Start-Sleep 2
+  $ww = (Probe).content_size[0] + 264; $side = $ww - 264
+  $st = Probe; $g = Glass; Check "bên phải: thanh bên lấy đúng phần ảnh" ($g -match "264\|\d+\|[\d.]+\|$side\|0") "$side $g"
+  $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null; $sx = ($r.R - $r.L) / $scale - 264
+  MoveTo 500 300; Shot "1-ben-phai-trang-web.jpg"
+  function ClickRight($sel) { $c = Center $sel; if (-not $c) { "  (không thấy $sel)"; return }; ClickAt ($c[0] + $sx) $c[1] }
+  ClickRight ('[data-tab="' + $t2 + '"]'); Start-Sleep 1; $v = Note "r2" $slab; Check "bên phải: bấm tab, kính theo" ($v -eq "khop" -and (Probe).active -eq $t2) "$v $((Probe).active)"
+  ClickRight ('[data-tab="' + $t4 + '"]'); Start-Sleep 2; $st = Probe; Check "bên phải: một cú bấm gọi tab ngủ dậy" ($st.active -eq $t4 -and -not (TabOf $t4).sleeping) "$($st.active)"
+  Cmd '{"cmd":"new"}'; Start-Sleep 4; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2; MoveTo 500 400; Shot "2-ben-phai-tab-moi.jpg"
+  $q = Seam "2-ben-phai-tab-moi.jpg" $sx; Check "bên phải: ảnh liền một mảnh" ($q[0] -le $q[1] * 1.6 + 1.5) "lệch $($q[0]), hai cột thường $($q[1])"
+  $tn = (Probe).active
+  Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4; MoveTo 500 400; Shot "3-ben-phai-thanh-tren.jpg"; "Thanh trên, bên phải: $(Glass)"
+  Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_icons":true}}'; Start-Sleep 3; MoveTo 500 400; Shot "4-ben-phai-bieu-tuong.jpg"; Cmd '{"cmd":"settings","patch":{"sidebar_icons":false}}'; Start-Sleep 2
+  Ui '(()=>{const t=document.querySelector(".tab.active");const r=t.getBoundingClientRect();t.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+40,clientY:r.top+10}))})()'; Start-Sleep 1; Shot "5-ben-phai-menu.jpg"; Ui 'menu.hidden=true'
+  Cmd '{"cmd":"settings","patch":{"sidebar_right":false}}'; Start-Sleep 3; $v = Note "r3" $slab; $g = Glass; Check "về bên trái: kính và ảnh theo" ($v -eq "khop" -and $g -match '264\|\d+\|[\d.]+\|0\|0') "$v $g"
+  # Chia hai trang: khung, khe giữa và góc cùng một màu lấy từ ảnh.
+  Cmd ('{"cmd":"activate","tab":' + $t1 + '}'); Start-Sleep 2; Cmd ('{"cmd":"split","tab":' + $t2 + '}'); Start-Sleep 3; Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 120 740; Shot "6-chia-doi.jpg"
+  function Gap { $d = (Probe).pops | Where-Object { $_.name -eq "dw-div" }; "$($d.visible) $($d.rect -join ',')" }
+  $d = (Probe).pops | Where-Object { $_.name -eq "dw-div" }; $dx = $d.rect[0] + 1; $dy = $d.rect[1] + 40
+  $a = Px "6-chia-doi.jpg" $dx $dy; $b2 = Px "6-chia-doi.jpg" ($d.rect[0] - 200) 4; Check "chia đôi: khe giữa cùng màu khung" ($d.visible -and (Far $a $b2) -lt 4) "khe $($a -join ',') khung $($b2 -join ',') $(Gap)"
+  # Kéo vách bằng chuột thật.
+  $p0 = $d.rect[0]; MoveTo ($d.rect[0] + $d.rect[2] / 2) 380; Start-Sleep -Milliseconds 300; Shot "7-vach-re-chuot.jpg"; Down; for ($i = 1; $i -le 12; $i++) { $pp = Pt ($p0 + 4 + $i * 12) 380; [Q]::SetCursorPos($pp[0], $pp[1]) | Out-Null; Start-Sleep -Milliseconds 40 }; Start-Sleep -Milliseconds 300; Shot "7b-vach-dang-keo.jpg"; Up; Start-Sleep 1
+  $p1 = ((Probe).pops | Where-Object { $_.name -eq "dw-div" }).rect[0]; Check "kéo vách đổi tỉ lệ" (($p1 - $p0) -gt 100) "$p0 -> $p1"
+  Cmd '{"cmd":"split_mode","mode":1}'; Start-Sleep 2; MoveTo 120 740; Shot "8-chia-tren-duoi.jpg"; Cmd '{"cmd":"split_mode","mode":0}'; Start-Sleep 1
+  # Một bên là Cài đặt, một bên trang web; rồi hai trang của Deskway.
+  Cmd '{"cmd":"unsplit"}'; Start-Sleep 1; Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; $ts = (Probe).active; Cmd ('{"cmd":"split","tab":' + $t1 + '}'); Start-Sleep 3; Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 120 740; Shot "9-chia-cai-dat.jpg"
+  Cmd '{"cmd":"unsplit"}'; Start-Sleep 1; Cmd ('{"cmd":"activate","tab":' + $ts + '}'); Start-Sleep 1; Cmd ('{"cmd":"split","tab":' + $tn + '}'); Start-Sleep 3; Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 120 740; Shot "10-chia-hai-trang-deskway.jpg"
+  Cmd '{"cmd":"unsplit"}'; Start-Sleep 2; Cmd ('{"cmd":"activate","tab":' + $tn + '}'); Start-Sleep 2; MoveTo 900 400; Shot "11-het-chia.jpg"; $st = Probe; $q = Seam "11-het-chia.jpg" 264
+  Check "hết chia: trang lại tràn mép, ảnh liền" ($st.active_view_local[0] -eq 0 -and $q[0] -le $q[1] * 1.6 + 1.5) "lệch $($q[0]), $($q[1]); $($st.active_view_local -join ',')"
+  # Hai cửa sổ: mỗi cửa sổ vẽ theo cỡ của mình, đổi ảnh và sáng tối thì cả hai cùng theo.
+  $m0 = (Get-Process Deskway | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
+  Cmd '{"cmd":"new_window"}'; Start-Sleep 7; $st = Probe; $w2 = if ($st.test.cur_win -ne 0) { $st.test.cur_win } else { @($st.test.win_spaces)[0][0] }
+  Check "mở cửa sổ thứ hai" ($st.test.windows -eq 2) "$w2"; Start-Sleep 8; "RAM thêm khi có cửa sổ thứ hai: $([int]((Get-Process Deskway | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB - $m0)) MB"
+  $a = GlassOf 0; $b2 = GlassOf $w2; Check "hai cửa sổ: cửa sổ nào cũng có kính" ($a -match '"kind":"side","lenses":[1-9]' -and $b2 -match '"kind":"side","lenses":[1-9]') "chính $a | thứ hai $b2"
+  ShotAll "12-hai-cua-so.jpg"
+  $o = $(if ($run.dark) { "light" } else { "dark" }); Cmd ('{"cmd":"settings","patch":{"glass_pic":"water","theme":"' + $o + '"}}'); Start-Sleep 4
+  $a = GlassOf 0; $b2 = GlassOf $w2; Check "đổi ảnh và sáng tối: cả hai cửa sổ cùng theo" ($a -match "water\|$o" -and $b2 -match "water\|$o") "chính $a | thứ hai $b2"; ShotAll "13-hai-cua-so-doi-anh.jpg"
+  Cmd ('{"cmd":"close_window","win":' + $w2 + '}'); Start-Sleep 3; $st = Probe; $v = Note "w1" $slab; Check "đóng cửa sổ thứ hai: cửa sổ chính còn nguyên" ($st.test.windows -eq 1 -and $v -eq "khop" -and (Alive "đóng cửa sổ")) "$($st.test.windows) cửa sổ, $v"
+  # Phóng to rồi thu lại: ảnh theo cỡ cửa sổ.
+  [Q]::ShowWindow($h, 3) | Out-Null; Start-Sleep 3; MoveTo 900 400; Shot "14-phong-to.jpg"; $g = Glass; $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null; $q = Seam "14-phong-to.jpg" (264 + [math]::Max(0, - $r.L) / $scale); Check "phóng to: ảnh liền một mảnh" ($q[0] -le $q[1] * 1.6 + 1.5) "lệch $($q[0]), $($q[1]) $g"
+  [Q]::ShowWindow($h, 9) | Out-Null; Start-Sleep 2; $v = Note "w2" $slab; Check "thu lại: kính khớp tab" ($v -eq "khop") $v
+  "Lỗi JS thanh bên: $(Note 'errs3' 'JSON.stringify(__dwErrs)')"; Check "Deskway còn chạy" (Alive "cuối bố cục") ""; Kill-Dw
+  Get-ChildItem $out -Filter "stderr*" | ForEach-Object { Get-Content $_.FullName | Select-String "panic|FATAL|CHECK|không hiểu|deskway-js" | Select-Object -First 12 | ForEach-Object { "LOG $($_.Line)" } }
+}
 "GLASS tổng: đúng $script:ok, sai $script:bad"
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
