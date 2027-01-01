@@ -243,8 +243,15 @@ Launch "$base/chu.html?lib1"
 foreach ($n in 2..5) { Cmd ('{"cmd":"go","text":"' + $base + '/chu.html?lib' + $n + '","new_tab":false}'); Start-Sleep 2 }
 Cmd '{"cmd":"open_library","section":"history"}'; Start-Sleep 3
 $st = Probe; $lib = $st.active
-function LibState { Cmd 'page:(()=>{const a=document.activeElement;const r=a&&a.closest(".item");document.title="LIB|"+(a&&a.id==="q"?"q":r?r.dataset.url:(a?a.tagName:""))+"|"+document.querySelectorAll("#main .item").length})()'; Start-Sleep 1
-  $t = (Tabs (Probe) | Where-Object { $_.id -eq $lib }).title; if ("$t" -match '^LIB\|(.*)\|(\d+)$') { ,@($Matches[1], [int]$Matches[2]) } else { ,@("?$t", -1) } }
+# Trang nội bộ: đọc trạng thái qua cầu nối của chính trang (ghi chú thử), không qua tiêu đề tab.
+function PT($js) {
+  Cmd 'page:deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:""}))'
+  Cmd ('page:(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:v}))})()'); Start-Sleep 0.6
+  "$((Probe).test_notes.pt)"
+}
+function LibState {
+  $v = PT '(()=>{const a=document.activeElement;const r=a&&a.closest(".item");return (a&&a.id==="q"?"q":r?r.dataset.url:(a?a.tagName:""))+"|"+document.querySelectorAll("#main .item").length})()'
+  if ("$v" -match '^(.*)\|(\d+)$') { ,@($Matches[1], [int]$Matches[2]) } else { ,@("?$v", -1) } }
 function KeyX($vk, [switch]$ctrl, [switch]$shift) {
   if ($ctrl) { [Q]::keybd_event(0x11, 0x1D, 0, [UIntPtr]::Zero) }; if ($shift) { [Q]::keybd_event(0x10, 0x2A, 0, [UIntPtr]::Zero) }
   [Q]::keybd_event($vk, 0, 1, [UIntPtr]::Zero); [Q]::keybd_event($vk, 0, 3, [UIntPtr]::Zero)
@@ -252,8 +259,9 @@ function KeyX($vk, [switch]$ctrl, [switch]$shift) {
 # active_view là toạ độ màn hình (DIP), không cộng vị trí cửa sổ.
 function ScreenClick($x, $y) { [Q]::SetCursorPos([int]($x * $scale), [int]($y * $scale)) | Out-Null; Start-Sleep -Milliseconds 300; Down; Start-Sleep -Milliseconds 60; Up; Start-Sleep 1 }
 # Bấm chuột thật vào ô tìm của trang Thư viện.
-Cmd 'page:(()=>{const r=document.getElementById("q").getBoundingClientRect();document.title="RECT|"+Math.round(r.x+r.width/2)+"|"+Math.round(r.y+r.height/2)})()'; Start-Sleep 1
-$st = Probe; $rt = (Tabs $st | Where-Object { $_.id -eq $lib }).title; $a = $st.active_view
+$rt = PT '(()=>{const r=document.getElementById("q").getBoundingClientRect();return "RECT|"+Math.round(r.x+r.width/2)+"|"+Math.round(r.y+r.height/2)})()'
+$st = Probe; $a = $st.active_view
+Check "thư viện đang mở ở tab trước mặt" ("$($st.activeUrl)" -like "*library*" -or "$($st.activeUrl)" -like "deskway://*") "$($st.activeUrl) $rt"
 if ("$rt" -match '^RECT\|(\d+)\|(\d+)$') { ScreenClick ($a[0] + [int]$Matches[1]) ($a[1] + [int]$Matches[2]) }
 $s0 = LibState
 Check "thư viện: bấm chuột vào ô tìm thì ô tìm nhận phím" ($s0[0] -eq "q" -and $s0[1] -ge 4) "$($s0 -join ' ')"
@@ -280,8 +288,8 @@ KeyX 0x0D; Start-Sleep 2; $st = Probe
 Check "thư viện: Enter mở mục ở tab mới và chuyển sang đó" (@(Tabs $st).Count -eq $n1 + 1 -and $st.active -ne $lib -and $st.activeUrl -eq $s7[0]) "active=$($st.activeUrl) mục=$($s7[0])"
 # Chuột vẫn như cũ: bấm một mục mở tab mới.
 Cmd ('{"cmd":"activate","tab":' + $lib + '}'); Start-Sleep 2
-Cmd 'page:(()=>{const r=document.querySelector("#main .item [data-go]").getBoundingClientRect();document.title="RECT|"+Math.round(r.x+r.width/3)+"|"+Math.round(r.y+r.height/2)})()'; Start-Sleep 1
-$st = Probe; $rt = (Tabs $st | Where-Object { $_.id -eq $lib }).title; $a = $st.active_view; $n2 = @(Tabs $st).Count
+$rt = PT '(()=>{const r=document.querySelector("#main .item [data-go]").getBoundingClientRect();return "RECT|"+Math.round(r.x+r.width/3)+"|"+Math.round(r.y+r.height/2)})()'
+$st = Probe; $a = $st.active_view; $n2 = @(Tabs $st).Count
 if ("$rt" -match '^RECT\|(\d+)\|(\d+)$') { ScreenClick ($a[0] + [int]$Matches[1]) ($a[1] + [int]$Matches[2]); Start-Sleep 2 }
 $st = Probe
 Check "thư viện: bấm chuột vào mục vẫn mở tab mới" (@(Tabs $st).Count -eq $n2 + 1 -and $st.active -ne $lib) "tab $(@(Tabs $st).Count) active=$($st.active)"
