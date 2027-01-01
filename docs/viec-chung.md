@@ -11,7 +11,12 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 
 - Từ 1/1 Claude làm chính trở lại (chủ repo giao), nhánh `dot7` tách từ `codex/tiep-nhan` tại `200f27c` (main `63f6d43` = 0.2.260 thử). Codex đừng sửa `src/`, `ui/`, `ci/` trong lúc này; cần gì thì ghi ở đây trước.
 - Việc: các lỗi trong báo cáo kiểm tra 0.2.260 qua giao diện. Trước hết: tab riêng tư lộ trong gợi ý thanh lệnh ở không gian thường, và rà mọi đường ghi xuống đĩa của không gian riêng tư.
-- Đợt sau: trang quản lý mật khẩu riêng (như Chrome, xem/sửa sau Windows Hello) và Cài đặt chi tiết hơn.
+- Chia việc (chủ repo nhờ 1/1): **Codex** giữ trang Cài đặt và mật khẩu: `ui/settings.js`, `ui/settings.css`, `ui/settings.html`, `ui/calm-settings.css`, file mới `ui/passwords.*` và dòng nhúng trong `src/ui.rs`, `src/vault.rs`, file mới `src/shell/passwords.rs`, cùng đúng những dòng nối cần thiết trong `src/protocol.rs` và các lệnh mật khẩu trong `src/shell.rs`. Chữ tiếng Anh mới của Codex: một khối riêng ở cuối `ui/en.js`.
+  - PR 1 `codex/sua-cai-dat-260` (cho đợt này): Esc sau khi Huỷ hộp trùng phím tắt; địa chỉ bảng web thiếu host; từ khoá tìm GLANCE; mô tả thanh lệnh nổi rõ hơn; chữ phụ và trạng thái chọn trong Cài đặt to, rõ hơn.
+  - PR 2 `codex/trang-mat-khau`: trang mật khẩu riêng (tìm, thêm, chi tiết, xem/sửa sau Windows Hello). Mật khẩu không được vào trạng thái trang, log, lịch sử bộ nhớ tạm hay đĩa dạng rõ; không hiện khi thiếu hoặc bị từ chối Windows Hello.
+  - PR 3 `codex/cai-dat-chi-tiet`: các mục Cài đặt đầy đủ hơn.
+  - Cả ba tách từ `codex/tiep-nhan` tại `200f27c`, PR vào `codex/tiep-nhan` (không vào main hay fix-update). Claude xem từng PR, gộp, chạy đủ bài Windows; không phát hành khi chủ repo chưa đồng ý.
+- **Claude** giữ phần còn lại của báo cáo: riêng tư, nút Lùi, phím xem nhanh, liên kết tab ghim, thông báo ẩn phần tử, "Mở thư mục", nhãn độ rộng thanh bên, nút X bảng RAM, tìm trong trang, menu chuột phải, Esc trong Mọi không gian, mảnh góc khi đổi theme, mở lại lời hỏi lưu mật khẩu (thẻ nằm ở thanh bên), video nổi và các điểm cần tìm hiểu. File: `src/` (trừ phần của Codex ở trên), `ui/sidebar.*`, `ui/library.*`, `ci/`, phần đầu `ui/en.js`.
 
 ## Bàn giao 30/12: Codex làm chính
 

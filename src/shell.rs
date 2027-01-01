@@ -4492,6 +4492,20 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.tab_of(id).and_then(|t| self.browser(t))
     }
 
+    /// Cho handler điều hướng biết trình duyệt nào là tab ghim và đang ở trang nào (xem handlers::set_pinned_sites).
+    fn update_pinned_sites(&self) {
+        let mut m = HashMap::new();
+        if self.settings.pinned_glance {
+            for (id, t) in &self.session.tabs {
+                if !self.session.is_pinned(*id) || !t.url.starts_with("http") { continue; }
+                if let Some(b) = self.browser(*id) {
+                    m.insert(b.identifier(), site_of(&crate::model::host_of(&t.url)));
+                }
+            }
+        }
+        handlers::set_pinned_sites(m);
+    }
+
     pub fn open_from(&mut self, opener_browser: i32, url: String, background: bool) {
         if url.is_empty() {
             return;
@@ -6276,7 +6290,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     crate::blocker::load_in_background(profile(), self.settings.lists.clone());
                 }
                 crate::set_settings_global(self.settings.clone());
-                if before.history_swipe != self.settings.history_swipe {
+                // Trang đang mở đọc phím xem nhanh và công tắc vuốt từ cấu hình riêng: gửi lại khi đổi,
+                // không thì Alt/Ctrl+bấm vẫn đi đường cũ (tải trang, mở tab nền) cho tới khi tải lại trang.
+                if crate::settings::page_config_changed(&before, &self.settings) {
                     self.refresh_page_config();
                 }
                 self.settings.save(&profile());
@@ -7481,6 +7497,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        self.update_pinned_sites();
         self.expire_once();
         // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
         // Toast xếp hàng (ảnh chụp hỏng, danh sách chặn quảng cáo tải hụt qua notify)
@@ -7831,7 +7848,7 @@ mod pane_tests {
 }
 
 /// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
-fn site_of(host: &str) -> String {
+pub(crate) fn site_of(host: &str) -> String {
     let h = host.trim_start_matches("www.");
     let parts: Vec<&str> = h.split('.').collect();
     if parts.len() <= 2 { return h.to_string(); }

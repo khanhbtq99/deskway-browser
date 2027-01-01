@@ -25,6 +25,29 @@ pub fn zapping() -> &'static Mutex<std::collections::HashSet<i32>> {
     ZAPPING.get_or_init(|| Mutex::new(Default::default()))
 }
 
+// ---------------- Liên kết từ tab ghim ra trang khác: mở bằng Glance (như Zen) ----------------
+
+/// Trình duyệt đang sống của các tab ghim → tên miền chính của trang đang mở. Vỏ cập nhật mỗi lần đẩy
+/// trạng thái; để trống khi tắt "Mở liên kết từ tab ghim trong Glance".
+static PINNED_SITES: OnceLock<Mutex<HashMap<i32, String>>> = OnceLock::new();
+
+pub fn set_pinned_sites(m: HashMap<i32, String>) {
+    if let Ok(mut g) = PINNED_SITES.get_or_init(Default::default).lock() {
+        *g = m;
+    }
+}
+
+/// Điều hướng này có phải cú bấm liên kết trong tab ghim ra một trang khác không. Chỉ GET, có cử chỉ người dùng,
+/// không phải chuyển hướng: gõ địa chỉ, Lùi/Tiến, gửi biểu mẫu và chuyển hướng của trang đi đường cũ.
+fn pinned_link_to_other_site(pinned_site: Option<&str>, url: &str, gesture: bool, redirect: bool, method: &str) -> bool {
+    let Some(site) = pinned_site else { return false };
+    if !gesture || redirect || !method.eq_ignore_ascii_case("GET") || !(url.starts_with("http://") || url.starts_with("https://")) {
+        return false;
+    }
+    let to = crate::shell::site_of(&crate::model::host_of(url));
+    !to.is_empty() && !site.is_empty() && to != site
+}
+
 // ---------------- Tin từ script Deskway trên trang (dw-page) ----------------
 
 /// Cập nhật cấu hình cho trang khi tải hay khi người dùng đổi công tắc/ghi trace.
@@ -157,7 +180,7 @@ static LAST_GLANCE: OnceLock<Mutex<HashMap<i32, std::time::Instant>>> = OnceLock
 
 #[cfg(test)]
 mod page_msg_tests {
-    use super::{glance_allowed, parse_page_msg, PageMsg};
+    use super::{glance_allowed, parse_page_msg, pinned_link_to_other_site, PageMsg};
 
     #[test]
     fn tin_la_bi_bo() {
@@ -207,6 +230,18 @@ mod page_msg_tests {
         assert_eq!(parse_page_msg("glance", "ctrl\nhttps://example.com/", true, "alt"), None);
         assert_eq!(parse_page_msg("glance", "alt\nfile:///etc/passwd", true, "alt"), None);
         assert_eq!(parse_page_msg("glance", "alt\nhttps://example.com/", true, "shift"), None);
+    }
+
+    #[test]
+    fn pinned_tab_links_to_other_sites_go_to_glance() {
+        let g = |site: Option<&str>, url: &str, gesture: bool, redirect: bool, method: &str| pinned_link_to_other_site(site, url, gesture, redirect, method);
+        assert!(g(Some("example.com"), "https://www.iana.org/help/example-domains", true, false, "GET"));
+        assert!(!g(Some("example.com"), "https://sub.example.com/x", true, false, "GET"));
+        assert!(!g(None, "https://www.iana.org/", true, false, "GET"));
+        assert!(!g(Some("example.com"), "https://www.iana.org/", false, false, "GET"));
+        assert!(!g(Some("example.com"), "https://www.iana.org/", true, true, "GET"));
+        assert!(!g(Some("example.com"), "https://www.iana.org/", true, false, "POST"));
+        assert!(!g(Some("example.com"), "deskway://settings", true, false, "GET"));
     }
 
     #[test]
@@ -1728,6 +1763,7 @@ wrap_request_handler! {
             // trong tab thường thì mở trang đó ở cửa sổ kiểu Chrome, nút "Thêm vào Chrome" mới chạy.
             let Some(b) = browser else { return 0 };
             let Some(frame) = frame else { return 0 };
+            let method = request.as_ref().map(|r| s(&r.method())).unwrap_or_default();
             let url = request.map(|r| s(&r.url())).unwrap_or_default();
             // Trang lừa đảo, mã độc: huỷ trước khi gửi yêu cầu, hiện trang cảnh báo.
             if crate::guard::on_browse(b, frame, &url) {
@@ -1735,6 +1771,13 @@ wrap_request_handler! {
             }
             if frame.is_main() == 0 {
                 return 0;
+            }
+            let bid = b.identifier();
+            let site = PINNED_SITES.get().and_then(|m| m.lock().ok()).and_then(|m| m.get(&bid).cloned());
+            if pinned_link_to_other_site(site.as_deref(), &url, _user_gesture != 0, _is_redirect != 0, &method) {
+                let u = url.clone();
+                defer(move |sh| sh.open_peek_from(bid, u));
+                return 1;
             }
             // Trang tab mới: bấm một tab trong "Mở gần đây" thì chuyển sang tab đó, không mở trùng.
             let go = if url.starts_with("file:") && url.contains("newtab.html?go=") { url.split("?go=").nth(1) } else { None };
