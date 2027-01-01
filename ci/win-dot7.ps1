@@ -306,29 +306,36 @@ function ClickPage($js) {
 # Như báo cáo: đổi phím "Tab mới" sang Ctrl+L, trùng với "Thanh lệnh". Ctrl+T là phím Deskway tự giữ nên không dùng để thử.
 $btn = '(()=>{const b=document.querySelector("[data-key=new_tab]");b.scrollIntoView({block:"center"});const r=b.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()'
 $state = '(()=>{const b=document.querySelector("[data-key=new_tab]");return document.getElementById("key-conflict").open+"|"+b.textContent})()'
+# Phím kèm mã quét như bàn phím thật: trang Cài đặt đọc e.code, mã quét 0 thì trang không biết phím nào.
+function KeySc($vk, $sc, [switch]$ctrl) {
+  if ($ctrl) { [Q]::keybd_event(0x11, 0x1D, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+  [Q]::keybd_event($vk, $sc, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [Q]::keybd_event($vk, $sc, 2, [UIntPtr]::Zero)
+  if ($ctrl) { Start-Sleep -Milliseconds 40; [Q]::keybd_event(0x11, 0x1D, 2, [UIntPtr]::Zero) }
+  Start-Sleep -Milliseconds 700
+}
 function NTabs { @(Tabs (Probe)).Count }
 foreach ($way in @("nút Huỷ", "Esc")) {
   [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
   $hit = ClickPage $btn; $s1 = PT $state
   if ($s1 -like "*|Đổi") { $hit = ClickPage $btn; $s1 = PT $state }
   Check "$way : bấm Đổi là bắt phím" ($hit -and $s1 -like "false|*" -and $s1 -notlike "*|Đổi") "$s1"
-  Key 0x4C -ctrl; Start-Sleep 1.2
+  KeySc 0x4C 0x26 -ctrl; Start-Sleep 1.2
   $s2 = PT $state
   Check "$way : Ctrl+L trùng với Thanh lệnh thì hiện hộp hỏi" ($s2 -like "true|*") "$s2"
-  if ($way -eq "Esc") { Key 0x1B } else { ClickPage '(()=>{const r=document.getElementById("key-conflict-cancel").getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()' | Out-Null }
+  if ($way -eq "Esc" -or $s2 -notlike "true|*") { KeySc 0x1B 0x01 } else { ClickPage '(()=>{const r=document.getElementById("key-conflict-cancel").getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()' | Out-Null }
   Start-Sleep 1
   $s3 = PT $state
   Check "$way : huỷ thì đóng hộp, vẫn đang bắt phím" ($s3 -like "false|*" -and $s3 -notlike "*|Đổi") "$s3"
-  Key 0x1B; Start-Sleep 1
+  KeySc 0x1B 0x01; Start-Sleep 1
   $s4 = PT $state
   Check "$way : Esc lần nữa là thôi bắt phím" ($s4 -eq "false|Đổi") "$s4"
   $keys = (Probe).settings.keys
   Check "$way : phím tắt không đổi" (-not $keys.focus_bar -and -not $keys.new_tab) "$($keys | ConvertTo-Json -Compress)"
   $n0 = NTabs
-  Key 0x54 -ctrl; Start-Sleep 1.5
+  KeySc 0x54 0x14 -ctrl; Start-Sleep 1.5
   $n1 = NTabs
   Check "$way : thôi bắt phím thì Ctrl+T lại mở tab mới" ($n1 -eq $n0 + 1) "$n0 -> $n1"
-  if ($n1 -gt $n0) { Key 0x57 -ctrl; Start-Sleep 1 }
+  if ($n1 -gt $n0) { KeySc 0x57 0x11 -ctrl; Start-Sleep 1 }
   $sid = (Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).id
   Cmd ('{"cmd":"activate","tab":' + $sid + '}'); Start-Sleep 1.5
 }
