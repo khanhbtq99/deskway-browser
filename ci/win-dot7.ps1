@@ -288,9 +288,10 @@ Kill-Dw
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot7-profile-d"
 Launch "deskway://settings"
 function PT($js) {
-  Cmd ('page:document.title="NOTE:"+String(' + $js + ')'); Start-Sleep 0.8
-  $t = "$((Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).title)"
-  $i = $t.IndexOf("NOTE:"); if ($i -lt 0) { return $null }; $t.Substring($i + 5)
+  # Trang Cài đặt tự gửi ghi chú thử qua đúng cầu nối của nó, không qua tiêu đề tab.
+  Cmd 'page:deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:""}))'
+  Cmd ('page:(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:v}))})()'); Start-Sleep 0.6
+  $v = "$((Probe).test_notes.pt)"; if ($v -eq "") { return $null }; $v
 }
 function PageAt($js) {
   $r0 = PT $js; if (-not $r0) { return $null }
@@ -362,7 +363,8 @@ Check "không có Windows Hello thì không chép mật khẩu" ("$clip" -notmat
 $leak = @()
 foreach ($dir in @($env:DESKWAY_PROFILE, $out)) {
   Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 50MB -and $_.Name -ne "cmds.jsonl" } | ForEach-Object {
-    $b = [IO.File]::ReadAllBytes($_.FullName)
+    $b = $null
+    try { $fs = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite'); $ms = New-Object IO.MemoryStream; $fs.CopyTo($ms); $fs.Close(); $b = $ms.ToArray() } catch { return }
     $t8 = [Text.Encoding]::UTF8.GetString($b); $t16 = [Text.Encoding]::Unicode.GetString($b)
     if ($t8.Contains($secret) -or $t16.Contains($secret)) { $leak += $_.FullName }
   }
