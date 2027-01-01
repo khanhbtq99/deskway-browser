@@ -4596,7 +4596,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         #[cfg(windows)]
         {
             let _ = if select {
-                std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn()
+                // Không dùng arg(): Rust bọc cả "/select,đường dẫn có dấu cách" trong ngoặc kép, Explorer không hiểu
+                // và mở thư mục Tài liệu. Chỉ bọc phần đường dẫn, như Explorer cần.
+                use std::os::windows::process::CommandExt;
+                let Some(a) = explorer_select_arg(path) else { return };
+                std::process::Command::new("explorer").raw_arg(a).spawn()
             } else {
                 std::process::Command::new("explorer").arg(path).spawn()
             };
@@ -7854,6 +7858,13 @@ mod pane_tests {
 }
 
 /// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
+/// Tham số để Explorer mở thư mục chứa tệp và chọn tệp. Đường dẫn Windows không chứa ngoặc kép; có thì bỏ.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn explorer_select_arg(path: &str) -> Option<String> {
+    if path.is_empty() || path.contains('"') || path.contains('\0') { return None; }
+    Some(format!("/select,\"{path}\""))
+}
+
 /// Lời báo khi thoát chế độ ẩn phần tử: chỉ nói phần tử sẽ ẩn khi thật sự đã chọn phần tử nào.
 fn zap_done_text(picked: usize) -> &'static str {
     if picked == 0 { tr("Không ẩn phần tử nào") } else { tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này") }
@@ -7872,6 +7883,14 @@ pub(crate) fn site_of(host: &str) -> String {
 
 #[cfg(test)]
 mod shot_tests {
+    #[test]
+    fn explorer_select_quotes_only_the_path() {
+        assert_eq!(super::explorer_select_arg(r"D:\a\thư mục thử\example-domains.htm").as_deref(),
+            Some(r#"/select,"D:\a\thư mục thử\example-domains.htm""#));
+        assert_eq!(super::explorer_select_arg(r#"C:\x"y"#), None);
+        assert_eq!(super::explorer_select_arg(""), None);
+    }
+
     #[test]
     fn zap_message_only_promises_hiding_when_something_was_picked() {
         assert_eq!(super::zap_done_text(0), "Không ẩn phần tử nào");
