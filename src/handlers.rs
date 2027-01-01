@@ -1402,15 +1402,22 @@ wrap_find_handler! {
     impl FindHandler {
         fn on_find_result(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _identifier: ::std::os::raw::c_int,
             count: ::std::os::raw::c_int,
-            _selection_rect: Option<&Rect>,
+            selection_rect: Option<&Rect>,
             active_match_ordinal: ::std::os::raw::c_int,
             final_update: ::std::os::raw::c_int,
         ) {
             if final_update != 0 {
-                defer(move |sh| sh.on_find_result(count, active_match_ordinal));
+                let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
+                let rect = selection_rect.map(|r| (r.y, r.height));
+                defer(move |sh| {
+                    sh.on_find_result(count, active_match_ordinal);
+                    if active_match_ordinal > 0 {
+                        if let Some((y, h)) = rect { sh.find_reveal(bid, y, h); }
+                    }
+                });
             }
         }
     }

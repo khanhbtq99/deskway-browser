@@ -5291,6 +5291,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         self.ui_call(&format!("__dw.findResult({count},{active})"));
     }
 
+    /// Kết quả tìm đang chọn nằm ngoài phần trang đang thấy (Chromium không tự cuộn khi ô tìm nằm ở thanh bên,
+    /// vì trang không giữ bàn phím): cuộn trang cho kết quả nằm khoảng một phần ba từ trên xuống.
+    pub fn find_reveal(&self, browser: i32, y: i32, h: i32) {
+        let Some(b) = self.browser_by_id(browser) else { return };
+        let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+        let Some(js) = find_reveal_js(y, h, z) else { return };
+        if let Some(f) = b.main_frame() {
+            f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://find")), 0);
+        }
+    }
+
     // ---------------- Phím tắt ----------------
 
     pub fn on_accelerator(&mut self, id: i32) {
@@ -7865,6 +7876,15 @@ fn explorer_select_arg(path: &str) -> Option<String> {
     Some(format!("/select,\"{path}\""))
 }
 
+/// JS cuộn trang tới kết quả tìm: y, h là vị trí kết quả trong khung trang (DIP), z là mức phóng to của trang.
+/// Chỉ cuộn khi kết quả nằm ngoài phần đang thấy; dữ liệu đều là số nên không chèn được gì vào JS.
+fn find_reveal_js(y: i32, h: i32, zoom: f64) -> Option<String> {
+    if h <= 0 || !zoom.is_finite() || zoom <= 0.0 { return None; }
+    let top = (y as f64 / zoom).round() as i64;
+    let bottom = ((y + h) as f64 / zoom).round() as i64;
+    Some(format!("(()=>{{const t={top},b={bottom},v=innerHeight;if(t<0||b>v-16)scrollBy({{top:t-Math.round(v/3),behavior:'instant'}});}})()"))
+}
+
 /// Lời báo khi thoát chế độ ẩn phần tử: chỉ nói phần tử sẽ ẩn khi thật sự đã chọn phần tử nào.
 fn zap_done_text(picked: usize) -> &'static str {
     if picked == 0 { tr("Không ẩn phần tử nào") } else { tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này") }
@@ -7883,6 +7903,15 @@ pub(crate) fn site_of(host: &str) -> String {
 
 #[cfg(test)]
 mod shot_tests {
+    #[test]
+    fn find_reveal_scrolls_only_numbers() {
+        let js = super::find_reveal_js(2400, 18, 1.0).unwrap();
+        assert!(js.contains("t=2400,b=2418"), "{js}");
+        assert!(super::find_reveal_js(100, 0, 1.0).is_none());
+        let js = super::find_reveal_js(1200, 20, 1.2).unwrap();
+        assert!(js.contains("t=1000,b=1017"), "{js}");
+    }
+
     #[test]
     fn explorer_select_quotes_only_the_path() {
         assert_eq!(super::explorer_select_arg(r"D:\a\thư mục thử\example-domains.htm").as_deref(),

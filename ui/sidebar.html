@@ -32,6 +32,7 @@
       <input id="bar-input" spellcheck="false" autocomplete="off">
       <span class="zoom" id="zoom" hidden></span>
       <button class="shield" id="shield" type="button"></button>
+      <span class="findctl" id="findctl" hidden><button type="button" class="ico" data-find="prev"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button><button type="button" class="ico" data-find="next"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button><button type="button" class="ico" data-find="close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button></span>
     </div>
     <div class="suggest" id="suggest" hidden></div>
   </div>
@@ -85,6 +86,12 @@
   for (const [selector, attr, label] of [
     [".brand-mark", "aria-label", T("Menu chính")],
     ["#btn-back", "title", T("Lùi (Alt+←)")],
+    ["[data-find=\"prev\"]", "title", T("Kết quả trước (Shift+Enter)")],
+    ["[data-find=\"next\"]", "title", T("Kết quả sau (Enter)")],
+    ["[data-find=\"close\"]", "title", T("Đóng tìm (Esc)")],
+    ["[data-find=\"prev\"]", "aria-label", T("Kết quả trước (Shift+Enter)")],
+    ["[data-find=\"next\"]", "aria-label", T("Kết quả sau (Enter)")],
+    ["[data-find=\"close\"]", "aria-label", T("Đóng tìm (Esc)")],
     ["#btn-fwd", "title", T("Tiến (Alt+→)")],
     ["#btn-reload", "title", T("Tải lại (Ctrl+R)")],
     ["[data-act=\"win-min\"]", "title", T("Thu nhỏ")],

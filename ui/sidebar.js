@@ -153,7 +153,9 @@ window.__dw = {
   findResult(count, active) {
     if (barMode !== "find") return;
     $("#shield").className = "shield find-count";
-    $("#shield").textContent = count ? `${active}/${count}` : ($("#bar-input").value ? "0" : "");
+    // Chưa tới kết quả nào (vừa gõ): hiện tổng số và nhắc Enter, đừng hiện "0/2" dễ hiểu nhầm là không thấy.
+    $("#shield").textContent = !count ? ($("#bar-input").value ? "0" : "") : active ? `${active}/${count}` : T("{n} kết quả", { n: count });
+    $("#shield").title = count && !active ? T("Enter để tới kết quả đầu") : "";
   },
   extensions(list) { const changed = JSON.stringify(extList) !== JSON.stringify(list); extList = list; renderExts(); if (changed && $("#menu")?.dataset.extMenu && !$("#menu").hidden) { const m = $("#menu"), scroll = m.querySelector(".exlist")?.scrollTop || 0; m.innerHTML = extMenuHtml(); const l = m.querySelector(".exlist"); if(l) l.scrollTop = scroll; } if (!$("#panel").hidden) renderSettings(); },
   importers(list) { importState.sources = list; importState.scanned = true; if (!$("#panel").hidden) renderSettings(); },
@@ -426,6 +428,16 @@ document.addEventListener("click", (e) => {
   if ($("#mempop") && !e.target.closest("#mempop")) closeMemPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPop(); });
+// Nút của ô tìm trong trang: trước, sau, đóng. Giữ con trỏ trong ô gõ để gõ tiếp được ngay.
+$("#findctl").addEventListener("mousedown", (e) => e.preventDefault());
+$("#findctl").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-find]");
+  if (!b || barMode !== "find") return;
+  const v = $("#bar-input").value;
+  if (b.dataset.find === "close") { $("#bar-input").blur(); closeBar(); return; }
+  if (v) send({ cmd: "find", text: v, forward: b.dataset.find === "next", next: true });
+  $("#bar-input").focus();
+});
 // Chấm nhiệt độ nguội dần theo thời gian: vẽ lại mỗi phút.
 setInterval(() => { if (S && tempsOn() && !barMode) render(); }, 60000);
 
@@ -1119,7 +1131,14 @@ function openBar(mode) {
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
   input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
-  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() }); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  if (mode === "find") {
+    resetSuggestions(null); input.value = lastFind; input.focus(); input.select();
+    if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() });
+    $("#suggest").hidden = true; $("#findctl").hidden = false;
+    // Mở lại với từ cũ: tới luôn kết quả đầu để bộ đếm có đủ vị trí và tổng (như Chrome).
+    if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: true });
+    return;
+  }
   input.focus();
   input.select();
   if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() });
@@ -1130,7 +1149,7 @@ function closeBar(redraw = true) {
   if (!barMode) return;
   clearTimeout(barBlurT);
   ++barEpoch;
-  if (barMode === "find") { send({ cmd: "find_stop" }); }
+  if (barMode === "find") { send({ cmd: "find_stop" }); $("#findctl").hidden = true; $("#shield").title = ""; }
   const wasCompact = folded() && !topOn;
   barMode = null;
   if (native) send({ cmd: "bar_editing", on: false });
@@ -1440,7 +1459,10 @@ $("#bar-input").addEventListener("input", () => {
 });
 $("#bar-input").addEventListener("keydown", (e) => {
   if (barMode === "find") {
-    if (e.key === "Enter") { send({ cmd: "find", text: $("#bar-input").value, forward: !e.shiftKey, next: true }); e.preventDefault(); }
+    const step = (forward) => { const v = $("#bar-input").value; if (v) send({ cmd: "find", text: v, forward, next: true }); e.preventDefault(); };
+    if (e.key === "Enter" || e.key === "F3") step(!e.shiftKey);
+    else if (e.key === "ArrowDown") step(true);
+    else if (e.key === "ArrowUp") step(false);
     else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
     return;
   }
