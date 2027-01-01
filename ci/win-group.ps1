@@ -25,8 +25,8 @@ switch ($Group) {
   "pdf"       { ./ci/win-pdf-zoom.ps1 -Dir $Dir }
   "news"      { ./ci/win-news.ps1 -Dir $Dir }
   "extapi"    { ./ci/win-ext-api.ps1 -Dir $Dir }
-  "theme"     { ./ci/win-theme.ps1 -Dir $Dir }
-  "themeram"  { ./ci/win-ram.ps1 -Dir $Dir -Looks frost,calm }
+  "theme"     { ./ci/win-glass.ps1 -Dir $Dir; ./ci/win-theme.ps1 -Dir $Dir }
+  "themeram"  { ./ci/win-ram.ps1 -Dir $Dir -Looks frost,calm,glass }
   "shots"     { ./ci/win-shots.ps1 -Dir $Dir }
   "english"   { ./ci/win-english.ps1 -Dir $Dir }
   "kiem3"     { ./ci/win-kiem3.ps1 -Dir $Dir }

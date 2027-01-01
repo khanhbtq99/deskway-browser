@@ -266,6 +266,7 @@ window.deskwayEnglish = {
   "Theme": "Theme",
   "Đổi ngay ở mọi cửa sổ. Sáng hay tối chọn riêng, theme nào cũng có cả hai": "Applies immediately to every window. Light and dark are separate choices; both are available in each theme",
   "Tab nguội dần rồi phủ băng khi ngủ, dải RAM có màu": "Tabs cool down and frost when sleeping, with a colored memory bar",
+  "Kính lỏng bẻ cong hình nền theo màu không gian. Tốn RAM hơn Frost một chút": "Liquid glass that bends a backdrop in your space's color. Uses a little more memory than Frost",
   "Yên và gọn: đảo tab là khối nền mờ, tab ngủ có mặt trăng, RAM là một dòng chữ": "Quiet and tidy: tab groups have shaded backgrounds, sleeping tabs show a moon, and memory is shown as text",
   "Đang dùng": "In use",
   "Đặt làm mặc định": "Set as default",

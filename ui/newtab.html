@@ -68,7 +68,7 @@
     .hint { gap: 10px 16px; }
   }
 </style>
-<script src="look.js" data-calm="calm-newtab.css"></script>
+<script src="look.js" data-calm="calm-newtab.css" data-glass="glass-newtab.css"></script>
 </head>
 <body>
 <div class="wrap">
@@ -117,6 +117,8 @@
   function draw(nt) {
     nt = nt || {};
     setLook(nt.look, () => draw(nt));
+    // Chỉ Liquid Glass dùng: màu không gian cho hình nền.
+    if (nt.tint) document.documentElement.style.setProperty("--wall", nt.tint);
     const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     put("tiles", (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {

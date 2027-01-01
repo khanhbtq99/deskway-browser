@@ -1,0 +1,202 @@
+/* Theme "Liquid Glass" cho thanh bên và các cửa sổ con của nó. Chồng lên sidebar.css, chỉ được nạp khi đang chọn theme này.
+   Ba tầng: hình nền theo màu không gian (canvas #lg), thấu kính WebGL (ô địa chỉ, ô ghim, tab đang mở, chân thanh bên; vẽ trong
+   glass.js) và kính CSS cho phần còn lại. Lớp .lg-on là "đã có thấu kính thật": phần tử bỏ nền CSS của mình. */
+:root {
+  --bg: #0f1218;
+  --card: rgba(255, 255, 255, .075);
+  --raised: #1f2430;
+  --hover: rgba(255, 255, 255, .085);
+  --line: rgba(255, 255, 255, .13);
+  --fg: #f4f6fa;
+  --fg-dim: #c3c9d6;
+  --fg-faint: #a3abbb;
+  --accent: #9ab8ff;
+  --accsoft: rgba(154, 184, 255, .18);
+  --danger: #ff9a92;
+  --ice: #b9d3f2;
+  --ice-bg: rgba(190, 215, 245, .07);
+  --shadow: 0 18px 44px rgba(0, 0, 0, .50);
+  --hi: 0 1px 2px rgba(0, 0, 0, .30);
+  --tint-k: .10;
+  /* Kính CSS: mặt kính sáng dần lên mép trên, viền trong một nét sáng ở trên và một nét mờ ở dưới. */
+  --g-fill: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .06));
+  --g-rim: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 0 1px rgba(255, 255, 255, .10), inset 0 -1px 0 rgba(255, 255, 255, .05);
+  --g-plate: rgba(255, 255, 255, .055);
+  --g-float: rgba(30, 35, 47, .72);
+  --g-solid: linear-gradient(180deg, #2b3140, #1f2430 140px);
+}
+:root[data-theme="light"] {
+  --bg: #e6eaf2;
+  --card: rgba(255, 255, 255, .42);
+  --raised: #ffffff;
+  --hover: rgba(255, 255, 255, .50);
+  --line: rgba(24, 32, 56, .11);
+  --fg: #12151c;
+  --fg-dim: #3c4350;
+  --fg-faint: #505868;
+  --accent: #2f58c4;
+  --accsoft: rgba(47, 88, 196, .13);
+  --danger: #a81f14;
+  --ice: #3f6188;
+  --ice-bg: rgba(255, 255, 255, .22);
+  --shadow: 0 18px 44px rgba(28, 38, 70, .22);
+  --hi: 0 1px 2px rgba(28, 38, 70, .10);
+  --tint-k: .09;
+  --g-fill: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .44));
+  --g-rim: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 0 0 1px rgba(255, 255, 255, .55), 0 0 0 .5px rgba(28, 38, 70, .10);
+  --g-plate: rgba(255, 255, 255, .30);
+  --g-float: rgba(248, 250, 254, .74);
+  --g-solid: linear-gradient(180deg, #ffffff, #f3f6fb 140px);
+}
+
+/* ---------- Hình nền và thấu kính ---------- */
+#lg { position: fixed; inset: -24px; z-index: -1; pointer-events: none; overflow: hidden; }
+#lg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+body[data-pop="dw-top"] #lg { visibility: hidden; } /* dải trên trang giữ đúng màu khung; kính vẫn có hình nền để bẻ cong */
+.compact #lg { visibility: hidden; }
+.lg-on { position: relative; isolation: isolate; }
+.lg-lens { display: block; position: absolute; }
+.lg-slab { position: absolute; z-index: -1; pointer-events: none; will-change: transform; }
+.lg-slab::after { content: ""; position: absolute; inset: 0; border-radius: 13px; background: linear-gradient(180deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .07)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24); }
+:root[data-theme="light"] .lg-slab::after { background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .25)); }
+.list { position: relative; isolation: isolate; }
+
+/* ---------- Điều hướng ---------- */
+.top .ico, .wc .ico { color: var(--fg-dim); border-radius: 50%; }
+.ico { border-radius: 50%; color: var(--fg-dim); }
+.ico:hover { background: var(--g-fill); box-shadow: var(--g-rim); }
+.ico:disabled:hover { box-shadow: none; }
+.wc .ico { border-radius: 9px; }
+.wc .ico.close:hover { background: #c42b1c; box-shadow: none; }
+
+/* ---------- Ô địa chỉ ---------- */
+.bar { height: 38px; border-radius: 19px; padding: 0 10px 0 14px; background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); }
+.bar:hover { background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); }
+.bar.lg-on, .bar.lg-on:hover { background: none; box-shadow: none; }
+.bar.lg-on:hover .bar-host { color: var(--fg); }
+.bar-ico { color: var(--fg-dim); }
+.shield, .find-count { color: var(--fg); }
+.shield.off { color: var(--fg-dim); }
+#bar.focus { outline-offset: 0; }
+#bar.focus, #bar.focus.lg-on { background: color-mix(in srgb, var(--raised) 55%, transparent); }
+.zoom { border-radius: 9px; }
+
+/* Gợi ý và menu nằm trong thanh bên: kính mờ thật, thấy danh sách tab nhoè phía sau. */
+.suggest, .menu, .mempop, .pin-preview, .undo, .toast, .feature-hint { background: var(--g-float); backdrop-filter: blur(22px) saturate(1.7); box-shadow: var(--shadow), var(--g-rim); }
+.suggest { top: 46px; padding: 6px; border-radius: 20px; }
+.sug { border-radius: 14px; }
+.sug.sel, .sug:hover, :root[data-theme="light"] .sug.sel, :root[data-theme="light"] .sug:hover { background: var(--hover); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent); }
+:root[data-theme="light"] .sug.sel, :root[data-theme="light"] .sug:hover { background: rgba(47, 88, 196, .11); box-shadow: none; }
+.sug .k, .kbd { border-radius: 7px; box-shadow: inset 0 0 0 1px var(--line); }
+.sug .u, .sug .k { color: var(--fg-faint); }
+
+/* ---------- Ô ghim ---------- */
+.pinned, .panels { gap: 8px; }
+.pin, .pn { height: 44px; border-radius: 15px; background: var(--g-fill); box-shadow: var(--g-rim); }
+.pin:hover, .pn:hover { background: var(--g-fill); box-shadow: var(--g-rim); }
+.pin.lg-on, .pn.lg-on, .pin.lg-on:hover, .pn.lg-on:hover { background: none; box-shadow: none; }
+.pin::after, .pn::after { content: ""; display: block; position: absolute; inset: 0; border-radius: inherit; background: var(--hover); opacity: 0; transition: opacity .14s var(--ease); pointer-events: none; }
+.pin:hover::after, .pn:hover::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; }
+.pin.active::after, .pn.active::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pin.sleeping img, .pin.sleeping .fallback { opacity: .62; filter: grayscale(.5); }
+.fallback { background: color-mix(in srgb, var(--raised) 75%, transparent); color: var(--fg); }
+
+/* ---------- Tab ---------- */
+.space-head { color: var(--fg); }
+.space-head .space-ico { color: var(--accent); }
+.space-name { color: var(--fg); font-weight: 600; }
+.clear-btn { color: var(--fg-dim); border-radius: 11px; }
+.new-tab { color: var(--fg-dim); border-radius: 12px; }
+.new-tab:hover { background: var(--hover); }
+.tab { border-radius: 13px; height: 36px; }
+.tab:hover { background: var(--hover); }
+.tab.active, .tab.active.t-hot, .tab.t-frozen.active,
+:root:not([data-theme="light"]) .tab.active, :root:not([data-theme="light"]) .tab.active.t-hot { background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); font-weight: 550; }
+.tab.active.lg-on, .tab.active.t-hot.lg-on,
+:root:not([data-theme="light"]) .tab.active.lg-on, :root:not([data-theme="light"]) .tab.active.t-hot.lg-on { background: none; box-shadow: none; isolation: auto; }
+.tab.t-cool .title { color: var(--fg-dim); }
+.tab .x, .tab .snd { border-radius: 50%; color: var(--fg-dim); }
+.tab .x:hover, .tab .snd:hover { background: var(--hover); }
+.tab.active .title, .tab.active.sleeping .title, .tab.active.t-frozen .title { color: var(--fg); }
+/* Tab ngủ là kính mờ: lớp sương rất mỏng, biểu tượng nhạt, bông tuyết. */
+.tab.t-frozen { background: var(--ice-bg); }
+.tab.t-frozen:hover { background: var(--hover); }
+.tab.sleeping:not(.active) .title, .tab.t-frozen:not(.active) .title { color: var(--fg-faint); }
+.tab.t-frozen .fav { opacity: .7; filter: grayscale(.8); }
+
+/* ---------- Đảo tab: một tấm kính phẳng, màu đảo ở chấm và một vệt sáng mép trái ---------- */
+.island { background: var(--g-plate); border-radius: 17px; margin: 5px 0; padding: 0 4px 4px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 16%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 7%, transparent); }
+:root[data-theme="light"] .island { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.island.collapsed { padding-bottom: 0; }
+.island-head { height: 34px; padding: 0 4px 0 10px; }
+.island-head .name { color: var(--fg); font-weight: 600; }
+.island-head .count, .island-head .chev { color: var(--fg-dim); }
+.island-head .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent); }
+.island .tabs { margin-left: 0; padding: 0; border-left: 0; }
+.sub-islands { margin: 2px 0 0 10px; padding: 0; border-left: 0; }
+.sub-islands .island { background: none; box-shadow: none; padding: 0; margin: 0; }
+.tab.dragging { opacity: .85; background: var(--raised); }
+.drop-into { background: var(--accsoft); }
+
+/* ---------- Chân thanh bên ---------- */
+.mem { border-radius: 16px; background: var(--g-plate); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent); color: var(--fg-dim); }
+.mem .ml { overflow: hidden; }
+.mem .mi { min-width: 0; overflow: hidden; }
+.mem:hover { background: var(--hover); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent); }
+.foot { gap: 2px; padding: 5px; border-radius: 19px; background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); }
+.foot.lg-on { background: none; box-shadow: none; }
+.spaces { gap: 1px; }
+.foot > .ico { width: 28px; height: 28px; }
+.sp { flex: none; width: 28px; height: 28px; border-radius: 50%; color: var(--fg-dim); }
+.sp.active { background: var(--accsoft); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.undo, .toast { color: var(--fg); border-radius: 18px; }
+.undo button { border-radius: 12px; background: var(--accsoft); color: var(--accent); }
+.undo button:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.toast { bottom: 64px; padding: 10px 14px; }
+
+/* ---------- Tấm nổi ---------- */
+.menu { border-radius: 16px; padding: 6px; }
+.menu button { border-radius: 11px; }
+.menu button:hover, :root[data-theme="light"] .menu button:hover { background: var(--accsoft); }
+.menu button.danger:hover { background: color-mix(in srgb, var(--danger) 16%, transparent) !important; }
+.menu .k { color: var(--fg-faint); box-shadow: none; }
+.menu hr { margin: 5px 8px; }
+.mempop { border-radius: 20px; bottom: 112px; }
+.mp-sleep, .mp-ice, .mp-on { border-radius: 50%; }
+.mp-t small, .mp-note, .mp-f { color: var(--fg-dim); }
+.card { border-radius: 18px; background: var(--g-solid); box-shadow: var(--g-rim), var(--hi); }
+.btn { border-radius: 16px; background: var(--g-fill); box-shadow: var(--g-rim); }
+.btn:hover { background: var(--hover); }
+.btn.primary, .btn.primary:hover { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.dl { border-radius: 16px; background: var(--g-plate); box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent); }
+.siteinfo .si-section { border-radius: 16px; }
+.popup-mark { border-radius: 50%; }
+/* Cửa sổ con nằm trên trang web: Windows không cho lớp nổi trong suốt, nên tấm kính ở đó đặc, chỉ giữ viền sáng. */
+.pop .menu, .pop .suggest { background: var(--g-solid); backdrop-filter: none; box-shadow: var(--g-rim), 0 0 0 1px var(--line); }
+.panel { background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(36px) saturate(1.4); }
+.link-btn, .field { background: var(--g-plate); }
+.panel-body > .link-btn { border-radius: 16px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent); }
+
+/* ---------- Thanh lệnh nổi ---------- */
+body.centerbar #app { background: transparent; }
+body.centerbar .bar { height: 52px; border-radius: 26px; padding: 0 16px 0 20px; }
+body.centerbar .suggest { backdrop-filter: none; background: transparent; box-shadow: none; }
+
+/* ---------- Mặt bàn: hình nền phủ cả cửa sổ ---------- */
+#desk, :root[data-theme="light"] #desk, :root:not([data-theme="light"]) #desk { background: none; }
+.dsheet, .ovp { border-radius: 18px; background: var(--g-float); box-shadow: var(--g-rim), var(--hi); }
+.dsheet:hover { box-shadow: var(--g-rim), var(--shadow); }
+.dclose, .dtop .dbtn { border-radius: 16px; background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); }
+.dzone { border-radius: 22px; }
+#desk .feature-hint { border-radius: 16px; box-shadow: var(--g-rim); }
+
+/* ---------- Cột biểu tượng ---------- */
+.icons .foot { padding: 6px 0; border-radius: 20px; }
+.icons .island { padding: 0 2px 2px; }
+.icons .tab, .icons .island .tab { padding-left: 0; }
+.icons .tab.active.t-hot, :root:not([data-theme="light"]) .icons .tab.active.t-hot { box-shadow: var(--g-rim); }
+.icons .tab.active.lg-on, :root:not([data-theme="light"]) .icons .tab.active.t-hot.lg-on { box-shadow: none; }
+
+@media (prefers-contrast: more) {
+  :root { --fg-dim: var(--fg); --fg-faint: var(--fg); }
+}

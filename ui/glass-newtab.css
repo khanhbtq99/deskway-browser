@@ -1,0 +1,44 @@
+/* Theme "Liquid Glass" cho trang tab mới. Chỉ được nạp khi đang chọn theme này. Hình nền, thấu kính của ô tìm và các ô
+   ghim do glass.js vẽ; danh sách tab gần đây là một tấm kính CSS. */
+:root {
+  --bg: #e9edf5; --surf: rgba(255, 255, 255, .55); --tile: rgba(255, 255, 255, .8); --line: rgba(24, 32, 56, .10);
+  --ink: #12151c; --ink-2: #3c4350; --mute: #505868; --acc: #2f58c4;
+  --g-rim: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .55), 0 0 0 .5px rgba(28, 38, 70, .12);
+}
+:root[data-theme="dark"] {
+  --bg: #12151d; --surf: rgba(44, 51, 67, .58); --tile: rgba(20, 24, 34, .62); --line: rgba(255, 255, 255, .11);
+  --ink: #f4f6fa; --ink-2: #c3c9d6; --mute: #a3abbb; --acc: #9ab8ff;
+  --g-rim: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 0 0 1px rgba(255, 255, 255, .09);
+}
+#lg { position: fixed; inset: -24px; z-index: -1; pointer-events: none; overflow: hidden; }
+#lg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-on { position: relative; isolation: isolate; }
+.lg-lens { display: block; position: absolute; }
+
+.wrap { width: min(600px, 88vw); }
+.clock { font-weight: 300; font-size: 84px; letter-spacing: -.045em; }
+.date { font-size: 16px; }
+form, form:focus-within { height: 60px; padding: 0 20px 0 22px; border-radius: 30px; background: var(--surf); box-shadow: var(--g-rim); }
+form.lg-on { background: none; box-shadow: none; }
+form::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: box-shadow .14s; }
+form { position: relative; }
+form:focus-within::after { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 70%, transparent); }
+form svg { stroke: var(--ink-2); }
+input { font-size: 17px; }
+input::placeholder { color: var(--ink-2); }
+kbd { border-radius: 8px; color: var(--ink-2); border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
+.tiles { grid-template-columns: repeat(auto-fill, 84px); gap: 16px 12px; }
+.tile { color: var(--ink); }
+.tile i { width: 60px; height: 60px; border-radius: 20px; background: var(--surf); box-shadow: var(--g-rim); transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.tile:hover i { box-shadow: var(--g-rim); transform: translateY(-2px); }
+.tile i.lg-on, .tile:hover i.lg-on { background: none; box-shadow: none; }
+.tile img { width: 28px; height: 28px; }
+.rec:not(:empty) { padding: 14px 18px 8px; border-radius: 24px; background: var(--surf); box-shadow: var(--g-rim); box-sizing: border-box; }
+.rec h4 { color: var(--ink-2); font-weight: 600; }
+.rec a em { color: var(--mute); }
+.hint, .hint kbd { color: var(--ink-2); }
+a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 12px; }
+@media (max-height: 860px) { .clock { font-size: 68px; } }
+@media (prefers-reduced-motion: reduce) { .tile:hover i { transform: none; } }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --mute: var(--ink); } }
+.tile b, .rec a b { color: var(--ink); }

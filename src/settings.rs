@@ -37,7 +37,7 @@ pub struct Settings {
     pub sidebar_width: i32,
     /// auto, light, dark
     pub theme: String,
-    /// Theme giao diện: "frost" (gốc) hoặc "calm" (Calm Workspace). Giá trị lạ thì dùng Frost. Tên hiện ở ui/look.js.
+    /// Theme giao diện: "frost" (gốc), "calm" (Calm Workspace) hoặc "glass" (Liquid Glass). Giá trị lạ thì dùng Frost. Tên hiện ở ui/look.js.
     pub look: String,
     /// Hiện thanh tiện ích mở rộng của Chromium phía trên trang.
     pub extension_bar: bool,
@@ -608,9 +608,26 @@ mod look_tests {
         assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "auto"));
         s.patch(&serde_json::json!({"theme": "light"}));
         assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "light"));
+        s.patch(&serde_json::json!({"look": "glass"}));
+        assert_eq!((s.look.as_str(), s.theme.as_str()), ("glass", "light"));
+        s.patch(&serde_json::json!({"look": "calm"}));
         // Bản cũ hơn đọc file mới: trường lạ bị bỏ qua, không hỏng file.
         assert!(serde_json::to_string(&s).unwrap().contains(r#""look":"calm""#));
     }
+}
+
+/// Mọi file mà theme nạp thêm lúc chạy đều phải nằm trong danh sách nhúng, không thì theme đó trống trơn.
+#[test]
+fn look_files_are_embedded() {
+    let have = |n: &str| crate::ui::FILES.iter().any(|(f, _)| *f == n);
+    for page in ["sidebar.html", "settings.html", "library.html", "newtab.html"] {
+        let html = crate::ui::FILES.iter().find(|(f, _)| *f == page).unwrap().1;
+        for key in ["data-calm=\"", "data-glass=\""] {
+            let file = html.split(key).nth(1).unwrap().split('"').next().unwrap();
+            assert!(have(file), "{page}: {file}");
+        }
+    }
+    assert!(have("liquidglass.js") && have("glass.js"));
 }
 
 #[test]

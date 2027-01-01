@@ -10,6 +10,12 @@ pub const FILES: &[(&str, &str)] = &[
     ("calm.css", include_str!("../ui/calm.css")),
     ("calm-settings.css", include_str!("../ui/calm-settings.css")),
     ("calm-newtab.css", include_str!("../ui/calm-newtab.css")),
+    // Liquid Glass: thư viện LiquidGlass (ui/liquidglass.js, xem tools/vendor-liquidglass.sh) và phần của Deskway.
+    ("liquidglass.js", include_str!("../ui/liquidglass.js")),
+    ("glass.js", include_str!("../ui/glass.js")),
+    ("glass.css", include_str!("../ui/glass.css")),
+    ("glass-settings.css", include_str!("../ui/glass-settings.css")),
+    ("glass-newtab.css", include_str!("../ui/glass-newtab.css")),
     ("newtab.html", include_str!("../ui/newtab.html")),
     ("settings.html", include_str!("../ui/settings.html")),
     ("settings.css", include_str!("../ui/settings.css")),

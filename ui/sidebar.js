@@ -311,6 +311,8 @@ function sendNewtab() {
       .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
     const web = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active);
     const data = { theme: document.documentElement.dataset.theme, look: lookOf(S.settings.look), pinned: tiles };
+    // Liquid Glass: hình nền trang tab mới cũng theo màu không gian.
+    if (data.look === "glass") data.tint = getComputedStyle($("#app")).getPropertyValue("--c").trim();
     if (calm()) {
       // Con số đổi liên tục nên chỉ gửi khi đang đứng ở trang tab mới.
       const s = S.stats || {};
@@ -696,7 +698,7 @@ function tintBg() {
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
   // Kiểu A: chỉ ngả rất nhẹ theo màu không gian, nền vẫn trung tính.
-  const k = document.documentElement.dataset.theme === "light" ? 0.03 : 0.045;
+  const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--tint-k")) || (document.documentElement.dataset.theme === "light" ? 0.03 : 0.045);
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 
