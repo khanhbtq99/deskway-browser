@@ -6,6 +6,17 @@
 <script>document.title = T("Thư viện");</script>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="settings.css">
+<style>
+.lib :is(a, button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lib #nav a:focus-visible { outline-offset: -2px; }
+.lib .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lib .search input:focus-visible { outline: none; }
+.lib .item:focus-within { background: var(--accsoft); }
+.lib .item:focus-within .rm { opacity: 1; }
+.lib .item a { border-radius: 4px; }
+.lib .lib-keys { margin: 8px 0 12px; }
+.lib .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
 <script src="look.js" data-calm="calm-settings.css"></script>
 </head>
 <body class="lib">
@@ -15,7 +26,10 @@
   <nav id="nav"></nav>
   <p class="ver" id="ver"></p>
 </aside>
-<main id="main"></main>
+<main id="main">
+  <p id="results" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="content"></div>
+</main>
 <div class="toast" id="toast" hidden></div>
 <script>document.querySelector("h1").append(document.title);</script>
 <script src="library.js"></script>
