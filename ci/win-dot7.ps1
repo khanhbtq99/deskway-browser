@@ -303,18 +303,18 @@ function ClickPage($js) {
   $pt = PageAt $js; if (-not $pt) { return $false }
   [Q]::SetCursorPos($pt[0], $pt[1]) | Out-Null; Start-Sleep -Milliseconds 300; Down; Start-Sleep -Milliseconds 60; Up; Start-Sleep 1; $true
 }
-$btn = '(()=>{const b=document.querySelector("[data-key=focus_bar]");b.scrollIntoView({block:"center"});const r=b.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()'
-$state = '(()=>{const b=document.querySelector("[data-key=focus_bar]");return document.getElementById("key-conflict").open+"|"+b.textContent})()'
-$n0 = @(Tabs (Probe)).Count
+# Như báo cáo: đổi phím "Tab mới" sang Ctrl+L, trùng với "Thanh lệnh". Ctrl+T là phím Deskway tự giữ nên không dùng để thử.
+$btn = '(()=>{const b=document.querySelector("[data-key=new_tab]");b.scrollIntoView({block:"center"});const r=b.getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()'
+$state = '(()=>{const b=document.querySelector("[data-key=new_tab]");return document.getElementById("key-conflict").open+"|"+b.textContent})()'
+function NTabs { @(Tabs (Probe)).Count }
 foreach ($way in @("nút Huỷ", "Esc")) {
-  [Q]::SetForegroundWindow($h) | Out-Null
-  $hit = ClickPage $btn
-  $s1 = PT $state
+  [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 0.5
+  $hit = ClickPage $btn; $s1 = PT $state
+  if ($s1 -like "*|Đổi") { $hit = ClickPage $btn; $s1 = PT $state }
   Check "$way : bấm Đổi là bắt phím" ($hit -and $s1 -like "false|*" -and $s1 -notlike "*|Đổi") "$s1"
-  Key 0x54 -ctrl; Start-Sleep 1.2
+  Key 0x4C -ctrl; Start-Sleep 1.2
   $s2 = PT $state
-  Check "$way : Ctrl+T trùng với Tab mới thì hiện hộp hỏi" ($s2 -like "true|*") "$s2"
-  Check "$way : Ctrl+T lúc bắt phím không mở tab mới" (@(Tabs (Probe)).Count -eq $n0) "$(@(Tabs (Probe)).Count)"
+  Check "$way : Ctrl+L trùng với Thanh lệnh thì hiện hộp hỏi" ($s2 -like "true|*") "$s2"
   if ($way -eq "Esc") { Key 0x1B } else { ClickPage '(()=>{const r=document.getElementById("key-conflict-cancel").getBoundingClientRect();return JSON.stringify([r.x+r.width/2,r.y+r.height/2])})()' | Out-Null }
   Start-Sleep 1
   $s3 = PT $state
@@ -322,12 +322,13 @@ foreach ($way in @("nút Huỷ", "Esc")) {
   Key 0x1B; Start-Sleep 1
   $s4 = PT $state
   Check "$way : Esc lần nữa là thôi bắt phím" ($s4 -eq "false|Đổi") "$s4"
-  Check "$way : phím tắt không đổi" (-not ((Probe).settings.keys.focus_bar) -and -not ((Probe).settings.keys.new_tab)) "$((Probe).settings.keys | ConvertTo-Json -Compress)"
+  $keys = (Probe).settings.keys
+  Check "$way : phím tắt không đổi" (-not $keys.focus_bar -and -not $keys.new_tab) "$($keys | ConvertTo-Json -Compress)"
+  $n0 = NTabs
   Key 0x54 -ctrl; Start-Sleep 1.5
-  $n1 = @(Tabs (Probe)).Count
+  $n1 = NTabs
   Check "$way : thôi bắt phím thì Ctrl+T lại mở tab mới" ($n1 -eq $n0 + 1) "$n0 -> $n1"
-  $st = Probe; $nt = (Tabs $st | Where-Object { $_.url -notlike 'deskway://settings*' } | Select-Object -Last 1).id
-  if ($nt) { Cmd ('{"cmd":"close","tab":' + $nt + '}'); Start-Sleep 1 }
+  if ($n1 -gt $n0) { Key 0x57 -ctrl; Start-Sleep 1 }
   $sid = (Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).id
   Cmd ('{"cmd":"activate","tab":' + $sid + '}'); Start-Sleep 1.5
 }
@@ -358,7 +359,10 @@ $fg = [Q]::GetForegroundWindow(); "  cửa sổ đang trước sau khi bấm Xem
 # Nếu Windows tự mở hộp xác nhận thì bấm Esc để huỷ, như người dùng bấm Huỷ.
 if ($fg -ne $h) { Key 0x1B; Start-Sleep 2; [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1 }
 $after = $null
-for ($i = 0; $i -lt 3 -and -not $after; $i++) { $after = PW 'document.querySelector("[data-pw-secret]").dataset.revealed+"|"+document.documentElement.outerHTML.includes("' + $secret + '")+"|"+(document.querySelector(".pw-notice")||{}).textContent'; if (-not $after) { Start-Sleep 2 } }
+for ($i = 0; $i -lt 3 -and -not $after; $i++) { $after = PW 'document.querySelector("[data-pw-secret]")?.dataset.revealed'; if (-not $after) { "  (chưa đọc được trang, Probe có trả lời: $([bool](Probe)))"; Start-Sleep 2 } }
+$inPage = PW ('document.documentElement.outerHTML.indexOf("' + $secret + '")>=0')
+$note = PW '(document.querySelector(".pw-notice")||{}).textContent'
+$after = "$after|$inPage|$note"
 "  sau khi bấm Xem (máy thử không có Windows Hello): $after"
 Check "không có Windows Hello thì không hiện mật khẩu" ($after -like "false|false|*") "$after"
 Cmd 'page:document.querySelector("[data-pwm=copy]")&&document.querySelector("[data-pwm=copy]").click()'; Start-Sleep 5
