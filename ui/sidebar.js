@@ -2505,6 +2505,9 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   });
   r.addEventListener("pointermove", (e) => {
     if (!start) return;
+    // Nhả chuột khi con trỏ đang ở trên trang (view khác) thì thanh bên không nhận pointerup: thấy không còn
+    // nút nào được giữ thì kết thúc, không để thanh bên tiếp tục đổi rộng theo chuột.
+    if (!(e.buttons & 1)) { end(); return; }
     const dx = (e.screenX - start.x) * (S.settings.sidebar_right ? -1 : 1);
     px = Math.max(200, Math.min(420, Math.round((start.w + dx) / 4) * 4));
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (px) send({ cmd: "sidebar_resize", px }); });
@@ -2519,6 +2522,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   };
   r.addEventListener("pointerup", end);
   r.addEventListener("pointercancel", end);
+  r.addEventListener("lostpointercapture", end);
+  window.addEventListener("blur", end);
   r.addEventListener("dblclick", () => send({ cmd: "settings", patch: { sidebar_width: 264 } }));
 })();
 
