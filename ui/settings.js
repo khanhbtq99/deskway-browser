@@ -12,6 +12,7 @@ let ext = [];
 const imp = { sources: [], scanned: false, busy: null, result: null };
 const pw = { count: 0, sites: [], msg: null, open: false, confirm: false };
 let query = "";
+let panelError = false;
 // Chỉ thay mục có nội dung đổi; giữ DOM, focus và chữ đang nhập ở các mục còn lại.
 const sectionMarkup = new Map();
 // Bản nháp CSS sống qua những lần vỏ gửi trạng thái mới; chỉ giữ một chuỗi và một bộ hẹn giờ.
@@ -62,9 +63,9 @@ window.__dw = new Proxy({
 const sw = (k) => `<button class="switch ${S.settings[k] ? "on" : ""}" data-sw="${k}" role="switch" aria-labelledby="sw-label-${k}" aria-checked="${!!S.settings[k]}"></button>`;
 const sel = (k, opts) => `<select data-sel="${k}">${opts.map(([v, l]) => `<option value="${v}" ${String(S.settings[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
 const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${String(S.settings[k]) === String(v) ? "on" : ""}" data-seg="${k}" data-v="${v}">${l}</button>`).join("")}</div>`;
-const row = (title, help, control) => {
+const row = (title, help, control, searchTerms = "") => {
   const key = (control || "").match(/data-sw="([^"]+)"/)?.[1];
-  return `<div class="row"><div class="txt"><b${key ? ` id="sw-label-${esc(key)}"` : ""}>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
+  return `<div class="row"${searchTerms ? ` data-search="${esc(searchTerms)}"` : ""}><div class="txt"><b${key ? ` id="sw-label-${esc(key)}"` : ""}>${title}</b>${help ? `<small>${help}</small>` : ""}</div>${control || ""}</div>`;
 };
 const sectionBody = (lead, body) => ({ lead, body });
 const sec = (id, title, lead, body) => `<section id="${id}"><h2>${title}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
@@ -119,14 +120,14 @@ function rows() {
     suggest: row(T("Gợi ý tìm kiếm"), T("Khi gõ ở thanh lệnh, chữ đang gõ được gửi cho công cụ tìm kiếm để lấy gợi ý (không gửi ở không gian riêng tư)"), sw("search_suggestions")),
     restore: row(T("Mở lại các tab lần trước"), T("Tab mở lại ở trạng thái ngủ, bấm vào mới tải"), sw("restore_session")),
     login: row(T("Mở cùng Windows"), T("Deskway tự mở khi bạn đăng nhập Windows"), sw("launch_on_login")),
-    floating: row(T("Thanh lệnh nổi giữa màn hình"), T("Khi thanh bên thu gọn, Ctrl+L và Ctrl+T mở ô lệnh ở giữa, như Zen"), sw("floating_bar")),
+    floating: row(T("Thanh lệnh nổi giữa màn hình"), T("Khi thanh bên thu gọn và thanh địa chỉ nằm trong thanh bên, Ctrl+L và Ctrl+T mở ô lệnh ở giữa. Nếu thanh địa chỉ nằm trên trang, công tắc này không thay đổi cách mở ô lệnh."), sw("floating_bar")),
     ctrl_tab: row(T("Ctrl+Tab theo lần dùng gần nhất"), T("Giữ Ctrl bấm Tab nhiều lần để lùi dần về các tab vừa dùng, thay vì theo thứ tự danh sách"), sw("ctrl_tab_recent")),
     close_back: row(T("Lùi hết trang thì đóng tab"), T("Tab mở từ một liên kết: bấm Lùi khi không còn trang trước thì đóng tab và quay về tab cũ"), sw("close_on_back")),
     right: row(T("Thanh bên bên phải"), T("Đặt thanh bên ở mép phải cửa sổ"), sw("sidebar_right")),
     css: row(T("Tự chỉnh giao diện (CSS)"), T("Như mod giao diện của Zen: CSS này áp lên thanh bên, ví dụ <code>.tab { border-radius: 0 }</code>. Xoá hết để về như cũ"), "") +
       `<textarea class="ui-css" data-uicss spellcheck="false" placeholder=".tab.active { background: #2a2a30 }">${esc(st.ui_css || "")}</textarea>`,
     history_swipe: row(T("Vuốt hai ngón để chuyển trang"), T("Vuốt ngang ở vùng trang không cuộn ngang để quay lại hoặc tiến tới"), sw("history_swipe")),
-    glance_key: row(T("Phím xem nhanh liên kết"), T("Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được"), seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]])),
+    glance_key: row(T("Phím xem nhanh liên kết"), T("Giữ phím này rồi bấm liên kết để xem trong khung nổi. Shift+bấm luôn dùng được"), seg("glance_key", [["shift", "Shift"], ["alt", "Alt"], ["ctrl", "Ctrl"]]), "Glance"),
     pinned_glance: row(T("Liên kết từ tab ghim mở bằng Glance"), T("Bấm liên kết ra trang khác trong tab ghim (như Gmail) thì xem trong khung nổi, tab ghim giữ nguyên"), sw("pinned_glance")),
     little: row(T("Liên kết từ ứng dụng khác mở ở cửa sổ nhỏ"), T("Bấm liên kết trong Zalo, Word, email... thì mở cửa sổ nhỏ riêng như Little Zen; đóng là xong, cửa sổ chính để yên"), sw("little_window")),
     sidebarMode: row(T("Chế độ thanh bên"), T("Chỉ biểu tượng và Tự ẩn: rê chuột vào mép cửa sổ để hiện đầy đủ. Ctrl+Shift+S bật hoặc tắt Tự ẩn."), modeControl),
@@ -228,7 +229,7 @@ function panels() {
   const list = S.settings.panels || [];
   return sectionBody(T("Mở Zalo, Messenger, Telegram và trang tuỳ ý ở khung bên phải mà không chiếm tab, vẫn giữ đăng nhập."), `<div class="card">
     ${list.map((p, i) => row(esc(p.name), esc(p.url), `<button class="btn quiet" data-panel-rm="${i}">${T("Bỏ")}</button>`)).join("")}
-    <div class="row"><input class="input" id="pn-url" placeholder="${esc(T("Địa chỉ, ví dụ web.whatsapp.com"))}"><button class="btn" data-panel-add>${T("Thêm")}</button></div>
+    <div class="row panel-add"><input class="input" id="pn-url" aria-label="${esc(T("Địa chỉ, ví dụ web.whatsapp.com"))}" aria-describedby="pn-error" aria-invalid="${panelError}" placeholder="${esc(T("Địa chỉ, ví dụ web.whatsapp.com"))}"><button class="btn" data-panel-add>${T("Thêm")}</button><p id="pn-error" role="alert"${panelError ? "" : " hidden"}>${T("Nhập địa chỉ web HTTP hoặc HTTPS có tên miền hoặc địa chỉ IP hợp lệ, ví dụ https://web.whatsapp.com.")}</p></div>
   </div>`);
 }
 
@@ -304,8 +305,26 @@ function setKey(name, combo) {
   send({ cmd: "settings", patch: { keys: keysNow } });
 }
 function stopCapture() { capKey = null; send({ cmd: "keys_capture", on: false }); render(); }
+const keyConflict = $("#key-conflict");
+let pendingKey = null;
+function applyKey(name, combo, other) {
+  stopCapture();
+  const keysNow = Object.assign({}, S.settings.keys || {});
+  if (other) keysNow[other.name] = "";
+  const def = (S.shortcuts.find((x) => x.name === name) || {}).default;
+  if (combo === def) delete keysNow[name]; else keysNow[name] = combo;
+  send({ cmd: "settings", patch: { keys: keysNow } });
+}
+keyConflict.addEventListener("close", () => {
+  const pending = pendingKey;
+  pendingKey = null;
+  if (!pending || capKey !== pending.name) return;
+  if (keyConflict.returnValue === "replace") return applyKey(pending.name, pending.combo, pending.other);
+  // Sau khi huỷ, vẫn bắt tổ hợp mới; đưa focus về hàng đó để Esc tới đúng trang.
+  $(`[data-key="${CSS.escape(pending.name)}"]`)?.focus({ preventScroll: true });
+});
 document.addEventListener("keydown", (e) => {
-  if (!capKey) return;
+  if (!capKey || keyConflict.open || pendingKey) return;
   e.preventDefault(); e.stopPropagation();
   if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
   if (e.key === "Escape") return stopCapture();
@@ -317,13 +336,14 @@ document.addEventListener("keydown", (e) => {
   if (!isF && !e.ctrlKey && !e.altKey) return toast(T("Cần thêm Ctrl hoặc Alt"));
   const combo = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", k].filter(Boolean).join("+");
   const other = S.shortcuts.find((x) => x.name !== name && x.combo === combo);
-  if (other && !confirm(T("{combo} đang dùng cho “{label}”. Chuyển sang lệnh này? Lệnh kia sẽ không còn phím tắt.", { combo, label: other.label }))) return;
-  stopCapture();
-  const keysNow = Object.assign({}, S.settings.keys || {});
-  if (other) keysNow[other.name] = "";
-  const def = (S.shortcuts.find((x) => x.name === name) || {}).default;
-  if (combo === def) delete keysNow[name]; else keysNow[name] = combo;
-  send({ cmd: "settings", patch: { keys: keysNow } });
+  if (other) {
+    pendingKey = { name, combo, other };
+    $("#key-conflict-text").textContent = T("{combo} đang dùng cho “{label}”. Chuyển sang lệnh này? Lệnh kia sẽ không còn phím tắt.", { combo, label: other.label });
+    keyConflict.returnValue = "";
+    keyConflict.showModal();
+    return;
+  }
+  applyKey(name, combo, null);
 }, true);
 
 // ---------------- Vẽ ----------------
@@ -430,7 +450,7 @@ function applyQuery() {
     const sectionHit = hitText(s.querySelector("h2").textContent);
     let any = sectionHit;
     s.querySelectorAll(".row, .row-k").forEach((r) => {
-      const hit = sectionHit || hitText(r.textContent);
+      const hit = sectionHit || hitText(r.textContent + " " + (r.dataset.search || ""));
       r.classList.toggle("hide", !hit);
       any = any || hit;
     });
@@ -454,7 +474,12 @@ function navState() {
     if (el.offsetTop - main.scrollTop <= 80) cur = el.id;
   }
   if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = visible[visible.length - 1]?.id;
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("on", a.dataset.nav === cur));
+  document.querySelectorAll("#nav a").forEach((a) => {
+    const selected = a.dataset.nav === cur;
+    a.classList.toggle("on", selected);
+    if (selected) a.setAttribute("aria-current", "location");
+    else a.removeAttribute("aria-current");
+  });
 }
 
 function toast(msg) {
@@ -491,6 +516,7 @@ clearSearch.addEventListener("click", resetSearch);
 $("#main").addEventListener("scroll", navState, { passive: true });
 $("#q").addEventListener("input", (e) => { query = e.target.value; applyQuery(); navState(); });
 document.addEventListener("keydown", (e) => {
+  if (keyConflict.open || pendingKey) return;
   if ((e.ctrlKey && e.key === "f") || (e.key === "/" && !document.activeElement.matches("input, textarea, [contenteditable]"))) { e.preventDefault(); $("#q").focus(); $("#q").select(); }
   if (e.key === "Escape" && document.activeElement.id === "q") resetSearch();
 });
@@ -580,14 +606,36 @@ document.addEventListener("change", (e) => {
     rd.readAsText(f);
   }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "pn-url") addPanel(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "pn-url" && !e.isComposing) { e.preventDefault(); addPanel(); } });
+function showPanelError(on) {
+  panelError = on;
+  $("#pn-url").setAttribute("aria-invalid", String(on));
+  $("#pn-error").hidden = !on;
+  sectionMarkup.delete("panels");
+}
+document.addEventListener("input", (e) => {
+  if (e.target.id === "pn-url" && panelError) showPanelError(false);
+});
 function addPanel() {
-  const u = $("#pn-url").value.trim();
-  if (!u) return;
-  let name = u.replace(/^https?:\/\//, "").split("/")[0].replace(/^www\./, "");
-  // Chỉ bỏ nháp khi người dùng chủ động gửi địa chỉ.
-  $("#pn-url").value = "";
-  send({ cmd: "panel_add", name, url: /^https?:\/\//.test(u) ? u : "https://" + u });
+  const input = $("#pn-url");
+  const u = input.value.trim();
+  let address;
+  try {
+    const url = /^https?:\/\//i.test(u) ? u : "https://" + u;
+    // URL() tự sửa một số địa chỉ thiếu dấu / hoặc tên máy; kiểm tra phần host trước.
+    if (!/^https?:\/\/[^/?#\\\s]+(?:[/?#]|$)/i.test(url) || /\s|\\/.test(u)
+        || (!/^https?:\/\//i.test(u) && (/^https?:/i.test(u) || /:\/\//.test(u)))) throw new Error();
+    address = new URL(url);
+    if (!["http:", "https:"].includes(address.protocol) || !address.hostname || address.username || address.password
+        || !/[a-z0-9]/i.test(address.hostname)) throw new Error();
+  } catch {
+    showPanelError(true);
+    input.focus();
+    return;
+  }
+  showPanelError(false);
+  input.value = "";
+  send({ cmd: "panel_add", name: address.host.replace(/^www\./i, ""), url: address.href });
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 

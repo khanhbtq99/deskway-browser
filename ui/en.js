@@ -801,7 +801,11 @@ window.deskwayEnglish = {
   "Xoá khi mở lại Deskway. Bạn sẽ bị đăng xuất khỏi hầu hết các trang": "Cleared on restart. You will be signed out of most sites",
   "Xoá cookie sẽ đăng xuất bạn ở mọi không gian khi mở lại Deskway. Không hoàn tác được.": "Clearing cookies signs you out in every space on restart. This cannot be undone.",
   "Dữ liệu đã chọn sẽ bị xoá ở mọi không gian khi mở lại Deskway. Không hoàn tác được.": "Selected data will be cleared in all spaces on restart. This cannot be undone.",
-  "Đã nhận yêu cầu xoá dữ liệu duyệt": "Browsing data deletion requested"
+  "Đã nhận yêu cầu xoá dữ liệu duyệt": "Browsing data deletion requested",
+  "Khi thanh bên thu gọn và thanh địa chỉ nằm trong thanh bên, Ctrl+L và Ctrl+T mở ô lệnh ở giữa. Nếu thanh địa chỉ nằm trên trang, công tắc này không thay đổi cách mở ô lệnh.": "When the sidebar is collapsed and contains the address bar, Ctrl+L and Ctrl+T open the command bar in the centre. If the address bar is above the page, this switch does not affect how the command bar opens.",
+  "Phím tắt bị trùng": "Shortcut conflict",
+  "Chuyển phím tắt": "Reassign shortcut",
+  "Nhập địa chỉ web HTTP hoặc HTTPS có tên miền hoặc địa chỉ IP hợp lệ, ví dụ https://web.whatsapp.com.": "Enter an HTTP or HTTPS web address with a valid hostname or IP address, for example https://web.whatsapp.com."
 };
 
 // Trang lỗi dùng riêng phần này.
