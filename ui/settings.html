@@ -21,9 +21,20 @@
 </aside>
 <main id="main"></main>
 <div class="toast" id="toast" hidden></div>
+<dialog id="key-conflict" aria-labelledby="key-conflict-title" aria-describedby="key-conflict-text">
+  <h2 id="key-conflict-title"></h2>
+  <p id="key-conflict-text"></p>
+  <form method="dialog">
+    <button id="key-conflict-cancel" class="btn" value="cancel" autofocus></button>
+    <button id="key-conflict-replace" class="btn primary" value="replace"></button>
+  </form>
+</dialog>
 <script>
   document.querySelector("h1").append(document.title);
   document.querySelector("#q").placeholder = T("Tìm cài đặt");
+  document.querySelector("#key-conflict-title").textContent = T("Phím tắt bị trùng");
+  document.querySelector("#key-conflict-cancel").textContent = T("Huỷ");
+  document.querySelector("#key-conflict-replace").textContent = T("Chuyển phím tắt");
 </script>
 <script src="safety.js"></script>
 <script src="settings.js"></script>
