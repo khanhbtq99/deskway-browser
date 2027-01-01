@@ -947,7 +947,11 @@ window.deskwayEnglish = {
   "Phím tắt có thể đổi": "Customizable shortcuts",
   "{n} phím tắt khác mặc định. Dùng nút Mặc định trên từng lệnh để khôi phục.": "{n} shortcuts differ from their defaults. Use Default on each command to restore it.",
   "Phím điều khiển bổ sung": "Additional controls",
-  "Các tổ hợp này do Deskway quản lý; không có nút đổi tại đây.": "Deskway manages these shortcuts; they cannot be changed here."
+  "Các tổ hợp này do Deskway quản lý; không có nút đổi tại đây.": "Deskway manages these shortcuts; they cannot be changed here.",
+
+  "↑/↓: chuyển mục · Enter: mở · Ctrl+Enter: mở nền · Shift+Enter: xem nhanh · Delete: xoá · Esc: tìm": "↑/↓: move between items · Enter: open · Ctrl+Enter: open in background · Shift+Enter: preview · Delete: remove · Esc: search",
+  "{n} kết quả, đang hiện {shown}": "{n} results, showing {shown}",
+  "Đang tìm…": "Searching…"
 };
 
 // Trang lỗi dùng riêng phần này.

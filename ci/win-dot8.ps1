@@ -1,4 +1,4 @@
-# Bài thử cho đợt sau 0.2.273: lúc trang mới chưa về (máy chủ chậm), thanh địa chỉ và vạch đang tải hiện gì,
+﻿# Bài thử cho đợt sau 0.2.273: lúc trang mới chưa về (máy chủ chậm), thanh địa chỉ và vạch đang tải hiện gì,
 # khi gõ địa chỉ, khi bấm liên kết và khi bấm Dừng.
 param([string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Continue"
@@ -235,6 +235,67 @@ Kill-Dw
 
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 Remove-Item Env:DESKWAY_TEST_FILTERS -ErrorAction SilentlyContinue
+
+# ================= 5. Trang Thư viện bằng bàn phím (PR 30) =================
+"===== thư viện bằng bàn phím ====="
+$env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot8-profile-b"
+Launch "$base/chu.html?lib1"
+foreach ($n in 2..5) { Cmd ('{"cmd":"go","text":"' + $base + '/chu.html?lib' + $n + '","new_tab":false}'); Start-Sleep 2 }
+Cmd '{"cmd":"open_library","section":"history"}'; Start-Sleep 3
+$st = Probe; $lib = $st.active
+# Trang nội bộ: đọc trạng thái qua cầu nối của chính trang (ghi chú thử), không qua tiêu đề tab.
+function PT($js) {
+  Cmd 'page:deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:""}))'
+  Cmd ('page:(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}deskway.send(JSON.stringify({cmd:"test_note",key:"pt",value:v}))})()'); Start-Sleep 0.6
+  "$((Probe).test_notes.pt)"
+}
+function LibState {
+  $v = PT '(()=>{const a=document.activeElement;const r=a&&a.closest(".item");return (a&&a.id==="q"?"q":r?r.dataset.url:(a?a.tagName:""))+"|"+document.querySelectorAll("#main .item").length})()'
+  if ("$v" -match '^(.*)\|(\d+)$') { ,@($Matches[1], [int]$Matches[2]) } else { ,@("?$v", -1) } }
+function KeyX($vk, [switch]$ctrl, [switch]$shift) {
+  if ($ctrl) { [Q]::keybd_event(0x11, 0x1D, 0, [UIntPtr]::Zero) }; if ($shift) { [Q]::keybd_event(0x10, 0x2A, 0, [UIntPtr]::Zero) }
+  [Q]::keybd_event($vk, 0, 1, [UIntPtr]::Zero); [Q]::keybd_event($vk, 0, 3, [UIntPtr]::Zero)
+  if ($shift) { [Q]::keybd_event(0x10, 0x2A, 2, [UIntPtr]::Zero) }; if ($ctrl) { [Q]::keybd_event(0x11, 0x1D, 2, [UIntPtr]::Zero) }; Start-Sleep -Milliseconds 700 }
+# active_view là toạ độ màn hình (DIP), không cộng vị trí cửa sổ.
+function ScreenClick($x, $y) { [Q]::SetCursorPos([int]($x * $scale), [int]($y * $scale)) | Out-Null; Start-Sleep -Milliseconds 300; Down; Start-Sleep -Milliseconds 60; Up; Start-Sleep 1 }
+# Bấm chuột thật vào ô tìm của trang Thư viện.
+$rt = PT '(()=>{const r=document.getElementById("q").getBoundingClientRect();return "RECT|"+Math.round(r.x+r.width/2)+"|"+Math.round(r.y+r.height/2)})()'
+$st = Probe; $a = $st.active_view
+Check "thư viện đang mở ở tab trước mặt" ("$($st.activeUrl)" -like "*library*" -or "$($st.activeUrl)" -like "deskway://*") "$($st.activeUrl) $rt"
+if ("$rt" -match '^RECT\|(\d+)\|(\d+)$') { ScreenClick ($a[0] + [int]$Matches[1]) ($a[1] + [int]$Matches[2]) }
+$s0 = LibState
+Check "thư viện: bấm chuột vào ô tìm thì ô tìm nhận phím" ($s0[0] -eq "q" -and $s0[1] -ge 4) "$($s0 -join ' ')"
+KeyX 0x28; $s1 = LibState
+Check "thư viện: mũi tên xuống từ ô tìm vào mục đầu" ($s1[0] -like "http*chu.html?lib*") "$($s1 -join ' ')"
+KeyX 0x28; $s2 = LibState
+Check "thư viện: mũi tên xuống sang mục kế" ($s2[0] -like "http*" -and $s2[0] -ne $s1[0]) "$($s2 -join ' ')"
+KeyX 0x26; $s3 = LibState
+Check "thư viện: mũi tên lên về mục trước" ($s3[0] -eq $s1[0]) "$($s3 -join ' ')"
+KeyX 0x28; KeyX 0x2E; $s4 = LibState
+Check "thư viện: Delete xoá mục và chuyển sang mục kế" ($s4[1] -eq $s2[1] - 1 -and $s4[0] -like "http*" -and $s4[0] -ne $s2[0]) "$($s4 -join ' ') trước: $($s2 -join ' ')"
+$n0 = @(Tabs (Probe)).Count
+KeyX 0x0D -ctrl; $st = Probe
+Check "thư viện: Ctrl+Enter mở tab nền, vẫn ở Thư viện" (@(Tabs $st).Count -eq $n0 + 1 -and $st.active -eq $lib) "tab $(@(Tabs $st).Count) active=$($st.active)"
+KeyX 0x0D -shift; Start-Sleep 2; $st = Probe
+Check "thư viện: Shift+Enter mở xem nhanh" ($st.peek_open -eq $true) "peek=$($st.peek_open)"
+if ($st.peek_open) { Cmd '{"cmd":"peek_close"}'; Start-Sleep 1; Cmd ('{"cmd":"activate","tab":' + $lib + '}'); Start-Sleep 2 }
+$s5 = LibState
+if ($s5[0] -notlike "http*") { KeyX 0x28; $s5 = LibState }
+KeyX 0x1B; $s6 = LibState
+Check "thư viện: Esc về ô tìm" ($s6[0] -eq "q") "$($s6 -join ' ')"
+KeyX 0x28; $s7 = LibState; $n1 = @(Tabs (Probe)).Count
+KeyX 0x0D; Start-Sleep 2; $st = Probe
+Check "thư viện: Enter mở mục ở tab mới và chuyển sang đó" (@(Tabs $st).Count -eq $n1 + 1 -and $st.active -ne $lib -and $st.activeUrl -eq $s7[0]) "active=$($st.activeUrl) mục=$($s7[0])"
+# Chuột vẫn như cũ: bấm một mục mở tab mới.
+Cmd ('{"cmd":"activate","tab":' + $lib + '}'); Start-Sleep 2
+$rt = PT '(()=>{const r=document.querySelector("#main .item [data-go]").getBoundingClientRect();return "RECT|"+Math.round(r.x+r.width/3)+"|"+Math.round(r.y+r.height/2)})()'
+$st = Probe; $a = $st.active_view; $n2 = @(Tabs $st).Count
+if ("$rt" -match '^RECT\|(\d+)\|(\d+)$') { ScreenClick ($a[0] + [int]$Matches[1]) ($a[1] + [int]$Matches[2]); Start-Sleep 2 }
+$st = Probe
+Check "thư viện: bấm chuột vào mục vẫn mở tab mới" (@(Tabs $st).Count -eq $n2 + 1 -and $st.active -ne $lib) "tab $(@(Tabs $st).Count) active=$($st.active)"
+Check "Deskway còn chạy sau phần Thư viện" (Alive) ""
+Kill-Dw
+
 "DOT8 tổng: $script:ok đạt, $script:bad sai"
 Get-ChildItem $out -Filter "stderr-*.txt" | ForEach-Object { Get-Content $_.FullName | Select-String "thread .* panicked" | Select-Object -First 20 }
 if ($script:bad -gt 0) { exit 1 }
