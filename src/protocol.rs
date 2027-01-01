@@ -450,7 +450,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
                       .chain(space.pinned.iter().map(|t| tab_json(s, *t))).collect::<Vec<_>>(),
                   "items": items},
         "active": active,
-        "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
+        "activeUrl": at.map(|t| if t.loading && !t.pending_url.is_empty() { t.pending_url.clone() } else { t.url.clone() }).unwrap_or_default(),
         "activeProfile": active.map(|t| s.profile_of(t)).unwrap_or_default(),
         "bookmarked": at.map(|t| s.is_bookmarked(&t.url)).unwrap_or(false),
         // Nút Lùi sáng cả khi Lùi sẽ đóng tab về tab mẹ, để nút và Alt+← làm cùng một việc.

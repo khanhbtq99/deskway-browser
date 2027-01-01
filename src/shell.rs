@@ -1005,6 +1005,8 @@ pub struct Shell {
     tab_drag: Option<(TabId, bool, Option<(u8, Rect)>)>,
     /// Tab có khung chính đã tải xong (không hiện vòng quay "đang tải" nữa) và số lần mở địa chỉ mới của tab.
     loaded_ui: HashSet<TabId>,
+    /// Tab mà Chromium đang báo "đang tải" (chưa lọc theo loaded_ui): để biết lúc một lượt tải mới bắt đầu.
+    cef_loading: HashSet<TabId>,
     nav_gen: HashMap<TabId, u32>,
     /// Khung xem trước vùng trang sẽ chiếm khi thả tab (lớp nổi ảnh PNG trong suốt) và cỡ ảnh đang dùng.
     drag_preview: Option<(OverlayController, i32, i32)>,
@@ -1306,6 +1308,7 @@ pub fn start() {
         zoom_tab: None,
         tab_drag: None,
         loaded_ui: HashSet::new(),
+        cef_loading: HashSet::new(),
         nav_gen: HashMap::new(),
         drag_preview: None,
         panels: HashMap::new(),
@@ -3462,6 +3465,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                 self.clear_browser_cards(id);
                 self.clear_permission_prompts(id, true);
                 self.by_browser.remove(&id);
+                self.cef_loading.remove(&tab);
                 self.media.remove(&id);
                 self.cold.remove(&tab);
                 self.hidden_since.remove(&tab);
@@ -4116,7 +4120,9 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.clear_browser_cards(browser_id);
         self.clear_permission_prompts(browser_id, false);
         self.translation_browser_gone(browser_id);
-        self.by_browser.remove(&browser_id);
+        if let Some(tab) = self.by_browser.remove(&browser_id) {
+            self.cef_loading.remove(&tab);
+        }
         if let Some(view) = self.closing.remove(&browser_id) {
             unparent(&view);
         }
@@ -4137,6 +4143,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             let url = blocked.unwrap_or(url);
             // Không lưu địa chỉ file của trang tab mới.
             t.url = if url == newtab_url() { String::new() } else { url };
+            t.pending_url.clear();
         }
         self.schedule_push();
         self.schedule_save();
@@ -4408,6 +4415,15 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     pub fn on_loading(&mut self, browser_id: i32, loading: bool, back: bool, fwd: bool) {
         let Some(tab) = self.tab_of(browser_id) else { return };
+        // Chromium chuyển từ "xong" sang "đang tải": một lượt tải mới bắt đầu, kể cả khi máy chủ chưa trả lời
+        // (trang cũ còn hiện). Hiện vòng quay ngay, không chờ tới lúc trang mới bắt đầu dựng.
+        if loading {
+            if self.cef_loading.insert(tab) {
+                self.loaded_ui.remove(&tab);
+            }
+        } else {
+            self.cef_loading.remove(&tab);
+        }
         // Khung chính đã xong: Chromium còn báo "đang tải" vì tài nguyên phụ thì không hiện vòng quay nữa.
         let loading = loading && !self.loaded_ui.contains(&tab);
         if !loading && self.session.active_tab() == Some(tab) {
@@ -4418,6 +4434,10 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.loading = loading;
+            if !loading {
+                // Tải xong, bị dừng hay thành tệp tải về: không còn địa chỉ đang chờ.
+                t.pending_url.clear();
+            }
             t.can_back = back;
             t.can_forward = fwd;
         }
@@ -5694,6 +5714,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                         if let Some(f) = b.main_frame() {
                             f.load_url(Some(&cs(&u)));
                         }
+                        if let Some(t) = self.session.active_tab().and_then(|a| self.session.tabs.get_mut(&a)) {
+                            t.pending_url = u.clone();
+                            t.loading = true;
+                        }
+                        self.schedule_push();
                         if let Some(v) = self.session.active_tab().and_then(|t| self.live.get(&t)) {
                             v.request_focus();
                         }

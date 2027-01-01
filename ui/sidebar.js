@@ -801,6 +801,8 @@ function render() {
   $("#bar-key").hidden = !later || barMode === "find";
   $("#bar-key").dataset.id = later ? later.id : "";
   $("#btn-fwd").disabled = !S.canForward;
+  // Vạch chạy dưới ô địa chỉ khi trang đang tải, kể cả lúc máy chủ chưa trả lời (trang cũ còn hiện).
+  $("#bar").classList.toggle("loading", !!S.loading);
   $("#btn-reload").innerHTML = S.loading ? ICON.close : ICON.reload;
   $("#btn-reload").dataset.act = S.loading ? "stop" : "reload";
   $("#btn-reload").title = S.loading ? T("Dừng") : T("Tải lại (Ctrl+R)");

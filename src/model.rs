@@ -28,6 +28,10 @@ pub struct Tab {
     pub sleeping: bool,
     #[serde(skip)]
     pub loading: bool,
+    /// Địa chỉ người dùng vừa gõ mà trang chưa chuyển tới (máy chủ chậm). Thanh địa chỉ hiện địa chỉ này
+    /// trong lúc tải, như Chrome; liên kết bấm trên trang thì không, để trang không giả được địa chỉ.
+    #[serde(skip)]
+    pub pending_url: String,
     #[serde(skip)]
     pub blocked: u32,
     #[serde(skip)]
@@ -462,6 +466,7 @@ impl Session {
                 last_active: now(),
                 sleeping: false,
                 loading: true,
+                pending_url: String::new(),
                 blocked: 0,
                 can_back: false,
                 can_forward: false,
@@ -1188,7 +1193,7 @@ impl Session {
         let id = self.alloc();
         self.tabs.insert(id, Tab {
             id, url: url.into(), title: title.into(), favicon: String::new(), last_active: 0,
-            sleeping: true, loading: false, blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None, slept_mb: 0,
+            sleeping: true, loading: false, pending_url: String::new(), blocked: 0, can_back: false, can_forward: false, keep_awake: false, muted: false, audible: false, label: String::new(), icon: String::new(), pin_url: if pinned { url.into() } else { String::new() }, opener: None, slept_mb: 0,
         });
         let s = self.space_mut(space).expect("space");
         if pinned { s.pinned.push(id) } else { s.items.push(Item::Tab { id }) }
