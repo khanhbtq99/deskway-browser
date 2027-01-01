@@ -6,6 +6,7 @@
 <script>document.title = T("Cài đặt");</script>
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="passwords.css">
 <script src="look.js" data-calm="calm-settings.css"></script>
 <style>
 .row.looks.hide, .row-k.hide, .ui-css.hide { display: none; }
@@ -20,12 +21,14 @@
   <p class="ver" id="ver"></p>
 </aside>
 <main id="main"></main>
+<main id="pw-manager" hidden></main>
 <div class="toast" id="toast" hidden></div>
 <script>
   document.querySelector("h1").append(document.title);
   document.querySelector("#q").placeholder = T("Tìm cài đặt");
 </script>
 <script src="safety.js"></script>
+<script src="passwords.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

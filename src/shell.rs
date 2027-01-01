@@ -18,6 +18,7 @@ use std::sync::OnceLock;
 pub mod ai;
 mod pane_buttons;
 mod pane_layout;
+mod passwords;
 pub(crate) use pane_buttons::pane_keyboard_event;
 pub(crate) mod translate;
 
@@ -866,6 +867,8 @@ pub struct Shell {
     update_busy: bool,
     /// Kho mật khẩu, mở khi cần lần đầu.
     vault: Option<crate::vault::Vault>,
+    password_request: Option<passwords::PasswordSource>,
+    password_verified_request: Option<passwords::VerifiedPasswordAction>,
     /// Khung đang phát âm thanh của từng trình duyệt.
     media: HashMap<i32, std::collections::HashSet<String>>,
     /// Trang đang giữ kết nối trực tiếp (theo mã trình duyệt): tab lạnh không đóng băng các trang này.
@@ -1218,6 +1221,8 @@ pub fn start() {
         update_state: serde_json::json!({ "version": crate::update::VERSION, "status": "idle" }),
         update_busy: false,
         vault: None,
+        password_request: None,
+        password_verified_request: None,
         split: vec![],
         split_mode: 0,
         split_ratio: (0.5, 0, 0),
@@ -1586,6 +1591,13 @@ impl Shell {
 
     /// Lệnh từ thanh bên (hoặc trang cài đặt): lệnh từ thanh bên của cửa sổ khác thì chuyển sang cửa sổ đó trước.
     pub fn handle_from(&mut self, browser: i32, cmd: Command) {
+        // Mật khẩu quản lý chỉ từ đúng trang Cài đặt, không đổi cửa sổ hoặc phát bí mật qua ui_call.
+        let cmd = match cmd {
+            Command::PasswordManager { request, action } => return self.password_manager(browser, request, action),
+            Command::PasswordsImport { csv } => return self.password_legacy_import(browser, csv),
+            cmd => cmd,
+        };
+
         // Gợi ý được vẽ tự động: không lấy focus hoặc áp lại toàn bộ cài đặt.
         if let Command::FeatureHintSeen { feature } = &cmd {
             if self.win_of_sidebar(browser) == Some(self.cur_win) && self.session.current().profile != "private" {
@@ -2701,7 +2713,9 @@ impl Shell {
                                 self.schedule_push();
                             }
                         } else if let Some(cmd) = protocol::parse(line) {
-                            eprintln!("[deskway-cmd] {line}");
+                            if matches!(&cmd, Command::PasswordManager { .. } | Command::PasswordsImport { .. }) {
+                                eprintln!("[deskway-cmd] password command (redacted)");
+                            } else { eprintln!("[deskway-cmd] {line}"); }
                             self.handle(cmd);
                         } else {
                             eprintln!("[deskway-cmd] không hiểu: {line}");
@@ -6409,28 +6423,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     });
                 });
             }
-            Command::PasswordsImport { csv } => {
-                let v = self.vault();
-                let msg = match v.import_csv(&csv) {
-                    Ok((added, replaced, skipped)) => match v.save() {
-                        Ok(()) => {
-                            let values = [("added", added.to_string()), ("replaced", replaced.to_string()), ("skipped", skipped.to_string())];
-                            let values = [("added", values[0].1.as_str()), ("replaced", values[1].1.as_str()), ("skipped", values[2].1.as_str())];
-                            let m = match (replaced > 0, skipped > 0) {
-                                (false, false) => trf("Đã nhập {added} mật khẩu", &values),
-                                (true, false) => trf("Đã nhập {added} mật khẩu, cập nhật {replaced}", &values),
-                                (false, true) => trf("Đã nhập {added} mật khẩu, bỏ qua {skipped} dòng không phải trang web", &values),
-                                (true, true) => trf("Đã nhập {added} mật khẩu, cập nhật {replaced}, bỏ qua {skipped} dòng không phải trang web", &values),
-                            };
-                            serde_json::json!({"ok": true, "imported": true, "text": m})
-                        }
-                        Err(e) => serde_json::json!({"ok": false, "text": trf("Không lưu được: {e}", &[("e", &e.to_string())])}),
-                    },
-                    Err(e) => serde_json::json!({"ok": false, "text": trf("Không đọc được file: {e}", &[("e", &e.to_string())])}),
-                };
-                let sum = self.vault().summary();
-                self.ui_call(&format!("__dw.passwords({sum},{msg})"));
-            }
+            Command::PasswordsImport { .. } => {}, // Chỉ qua handle_from với browser nguồn.
             Command::SidebarResize { px } => {
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() || std::env::var_os("DESKWAY_LOG_UI").is_some() {
                     eprintln!("[deskway-resize] {px}");
@@ -6924,6 +6917,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
                 self.after_change();
             }
+            Command::PasswordManager { .. } => {}, // Chỉ qua handle_from với browser nguồn.
             Command::PasswordsList => {
                 let sum = self.vault().summary();
                 self.ui_call(&format!("__dw.passwords({sum},null)"));

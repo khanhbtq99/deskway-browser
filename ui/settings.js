@@ -10,7 +10,7 @@ function send(cmd) { if (native) native.send(JSON.stringify(cmd)); else demo(cmd
 let S = null;
 let ext = [];
 const imp = { sources: [], scanned: false, busy: null, result: null };
-const pw = { count: 0, sites: [], msg: null, open: false, confirm: false };
+const pw = { count: 0, msg: null };
 let query = "";
 // Chỉ thay mục có nội dung đổi; giữ DOM, focus và chữ đang nhập ở các mục còn lại.
 const sectionMarkup = new Map();
@@ -50,10 +50,13 @@ window.__dw = new Proxy({
   importers(list) { imp.sources = list; imp.scanned = true; render(); },
   imported(r) { imp.busy = null; imp.result = r; render(); },
   passwords(sum, msg) {
-    Object.assign(pw, { count: sum.count, sites: sum.sites, confirm: false });
-    if (msg) pw.msg = msg;
+    pw.count = sum.count;
+    PasswordManager.update(sum);
+    if (msg) pw.msg = { ok: !!msg.ok, text: msg.text, imported: !!msg.imported, pending: !!msg.pending };
     render();
   },
+  passwordManager(request, result) { PasswordManager.receive(request, result); },
+  passwordManagerVerified(request) { PasswordManager.verified(request); },
   toast(m) { toast(m); },
 }, { get: (o, k) => o[k] || (() => {}) });
 
@@ -189,18 +192,15 @@ function adblock(r) {
 function passwords() {
   const st = S.settings;
   const never = st.never_save_passwords || [];
-  let h = `<div class="card">
+  let h = `<div class="card">${row(T("Trình quản lý mật khẩu"), T("{n} tài khoản đã lưu", { n: num(pw.count) }), `<button class="btn primary" data-pw="manager">${T("Mở trình quản lý")}</button>`)}</div><div class="card">
     ${row(T("Tự điền khi đăng nhập"), pw.count ? T("{n} mật khẩu đã lưu, mã hoá theo tài khoản Windows này. Chỉ điền ở trang https đúng tên miền", { n: num(pw.count) }) : T("Chưa có mật khẩu nào"), sw("autofill_passwords"))}
     ${row(T("Hỏi lưu mật khẩu khi đăng nhập"), never.length ? T("Không hỏi ở {sites}", { sites: never.map(esc).join(", ") }) : T("Đăng nhập một trang https thì thanh bên hỏi có lưu không"), sw("offer_save_passwords"))}
     ${row(T("Nhập từ file CSV"), T("File do Opera, Chrome, Edge, Brave, Firefox, Zen hoặc Bitwarden xuất ra"), `<button class="btn primary" data-pw="pick">${T("Chọn file…")}</button><input type="file" id="pw-file" accept=".csv,text/csv" hidden>`)}
   </div>`;
   if (never.length) h += card(never.map((host) => row(esc(host), T("Không hỏi lưu mật khẩu ở trang này"), `<button class="btn quiet" data-pw-ask="${esc(host)}">${T("Hỏi lại")}</button>`)));
-  if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && pw.msg.imported ? T("<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>") : ""}</div></div></div></div>`;
+  if (pw.msg?.pending) h += `<div class="card">${row(T("Đang nhập mật khẩu…"), T("Nếu thay mật khẩu đã lưu, Windows Hello sẽ hỏi xác nhận."), `<button class="btn" data-pw="cancel-import">${T("Huỷ")}</button>`)}</div>`;
+  else if (pw.msg) h += `<div class="card"><div class="row"><div class="part ${pw.msg.ok ? "ok" : "no"}"><i>${pw.msg.ok ? "✓" : "✕"}</i><div><b>${esc(pw.msg.text)}</b>${pw.msg.ok && pw.msg.imported ? T("<small>Giờ hãy xoá file CSV, cả trong Thùng rác, vì nó chứa mật khẩu ở dạng chữ thường</small>") : ""}</div></div></div></div>`;
   h += `<p class="note">${T("<b>Lấy mật khẩu từ Opera One:</b> mở Cài đặt của Opera, vào Nâng cao › Quyền riêng tư và bảo mật › Mật khẩu, bấm dấu ⋮ cạnh “Mật khẩu đã lưu”, chọn Xuất mật khẩu. Deskway không đọc thẳng mật khẩu của trình duyệt khác vì chúng được mã hoá riêng.")}</p>`;
-  if (pw.count) {
-    h += `<div class="card">${row(T("{n} trang đã lưu", { n: num(pw.count) }), "", `<button class="btn quiet" data-pw="toggle">${pw.open ? T("Ẩn") : T("Xem")}</button><button class="btn danger" data-pw="clear">${pw.confirm ? T("Bấm lần nữa để xoá hết") : T("Xoá hết")}</button>`)}
-      ${pw.open ? pw.sites.map((x) => row(esc(x.host), esc(x.user || T("Không có tên đăng nhập")), `<button class="btn quiet" data-pw-rm="${esc(x.host)}" data-pw-user="${esc(x.user)}">${T("Xoá")}</button>`)).join("") : ""}</div>`;
-  }
   return sectionBody("", h);
 }
 
@@ -534,8 +534,8 @@ document.addEventListener("click", (e) => {
   if ((el = at("[data-pw]"))) {
     const a = el.dataset.pw;
     if (a === "pick") $("#pw-file").click();
-    if (a === "toggle") { pw.open = !pw.open; render(); }
-    if (a === "clear") { if (pw.confirm) send({ cmd: "passwords_clear" }); else { pw.confirm = true; render(); } }
+    if (a === "manager") location.hash = "password-manager";
+    if (a === "cancel-import") PasswordManager.cancelImport();
     return;
   }
   if ((el = at("[data-key]"))) {
@@ -547,12 +547,7 @@ document.addEventListener("click", (e) => {
     const list = (S.settings.never_save_passwords || []).filter((host) => host !== el.dataset.pwAsk);
     return send({ cmd: "settings", patch: { never_save_passwords: list } });
   }
-  if ((el = at("[data-pw-rm]"))) {
-    const host = el.dataset.pwRm, user = el.dataset.pwUser;
-    if (confirm(T("Xoá mật khẩu đã lưu cho {host} ({user})?", { host, user: user || T("Không có tên đăng nhập") }))) {
-      send({ cmd: "password_remove", host, user });
-    }
-  }
+
 });
 document.addEventListener("input", (e) => {
   if (!e.target.matches("[data-uicss]")) return;
@@ -576,7 +571,11 @@ document.addEventListener("change", (e) => {
     const f = e.target.files[0];
     if (f.size > 5e6) return toast(T("File quá lớn, không giống file mật khẩu"));
     const rd = new FileReader();
-    rd.onload = () => { send({ cmd: "passwords_import", csv: String(rd.result) }); e.target.value = ""; };
+    const hash = location.hash;
+    rd.onload = () => {
+      e.target.value = "";
+      if (location.hash === hash && !document.hidden) PasswordManager.importFile(String(rd.result));
+    };
     rd.readAsText(f);
   }
 });
@@ -597,7 +596,7 @@ function demo(cmd) {
   if (cmd.cmd === "settings") { Object.assign(S.settings, cmd.patch); return render(); }
   if (cmd.cmd === "download_choose_directory") return toast(T("Mở Deskway để chọn thư mục."));
   if (cmd.cmd === "download_reset_directory") { S.settings.download_dir = null; S.downloadDirUnavailable = false; return render(); }
-  if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "facebook.com", user: "an.nguyen" }, { host: "github.com", user: "khanhbtq99" }, { host: "id.zalo.me", user: "0912345678" }] }, null);
+  if (cmd.cmd === "passwords_list") return __dw.passwords({ count: 3, sites: [{ host: "example.test", user: "test-a" }, { host: "example.test", user: "test-b" }, { host: "mail.test", user: "demo" }] }, null);
   if (cmd.cmd === "import_scan") return __dw.importers([{ id: "opera", name: "Opera One", path: "C:\\Users\\an\\AppData\\Roaming\\Opera Software\\Opera Stable\\Default" }, { id: "zen", name: "Zen", path: "C:\\Users\\an\\AppData\\Roaming\\zen\\Profiles\\x1y2.Default (release)" }]);
   if (cmd.cmd === "import") return setTimeout(() => __dw.imported({ source: "Opera One", summary: { spaces: 2, tabs: 23, islands: 3, bookmarks: 214, history: 2980 }, notes: [], report: [{ what: T("Dấu trang"), ok: true, detail: T("{n} dấu trang", { n: 214 }) }, { what: T("Lịch sử"), ok: true, detail: T("{n} trang hay vào", { n: 2980 }) }, { what: T("Tab đang mở"), ok: true, detail: T("{tabs} tab, {islands} đảo tab, {windows} cửa sổ", { tabs: 23, islands: 3, windows: 2 }) }, { what: T("Mật khẩu"), ok: false, detail: T("Không đọc thẳng được vì được mã hoá; nhập bằng file CSV ở mục Mật khẩu") }, { what: T("Cookie và phiên đăng nhập"), ok: false, detail: T("Được mã hoá theo máy, cần đăng nhập lại các trang") }], extensions: [{ name: "uBlock Origin Lite", store_url: "x" }] }), 300);
 }
@@ -614,3 +613,5 @@ else {
   render();
   if (sec) setTimeout(() => $("#" + sec).scrollIntoView(), 400);
 }
+
+PasswordManager.route();
