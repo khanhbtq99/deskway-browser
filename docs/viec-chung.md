@@ -18,6 +18,12 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
   - Cả ba tách từ `codex/tiep-nhan` tại `200f27c`, PR vào `codex/tiep-nhan` (không vào main hay fix-update). Claude xem từng PR, gộp, chạy đủ bài Windows; không phát hành khi chủ repo chưa đồng ý.
 - **Claude** giữ phần còn lại của báo cáo: riêng tư, nút Lùi, phím xem nhanh, liên kết tab ghim, thông báo ẩn phần tử, "Mở thư mục", nhãn độ rộng thanh bên, nút X bảng RAM, tìm trong trang, menu chuột phải, Esc trong Mọi không gian, mảnh góc khi đổi theme, mở lại lời hỏi lưu mật khẩu (thẻ nằm ở thanh bên), video nổi và các điểm cần tìm hiểu. File: `src/` (trừ phần của Codex ở trên), `ui/sidebar.*`, `ui/library.*`, `ci/`, phần đầu `ui/en.js`.
 
+- **Kết quả đợt (1/1):** gộp PR 26 (`735e822`), PR 27 trang mật khẩu và PR 28 Cài đặt đầy đủ; bản `c0bb26a`. Lượt đầy đủ trên `5c6488a` (mã app giống hệt `c0bb26a`): mọi nhóm Windows đạt trừ dot7 sai do bài thử; `c0bb26a` chỉ đổi `ci/win-dot7.ps1`, dot7 chạy riêng 45/45 đạt. RAM hồ sơ đã dùng 6 tab 730–780 MB, ẩn 5 tab 233–242 MB. Chủ repo duyệt, main fast-forward tới `c0bb26a` (bản thử 0.2.273).
+- Riêng tư: gợi ý thanh lệnh lọc tab riêng tư và không gian bị khoá; tab riêng tư không vào kho lưu trữ (kho được ghi đĩa). Tab riêng tư đã lỡ lưu trữ ở bản cũ không phân biệt được.
+- Chưa sửa: xem trước khi in (CEF Alloy không có), khung chớp sai chỗ (chưa tái hiện), địa chỉ cũ còn hiện khi đang tải. Windows Hello trên trang mật khẩu cần chủ repo thử trên máy thật.
+- Bài thử mới `ci/win-dot7.ps1` (nhóm `dot7`). Lệnh `password_remove` từ tệp lệnh thử chỉ chạy khi `DESKWAY_SELFTEST`.
+- Việc tiếp cho Codex: tách nhánh mới từ `main` (`c0bb26a`).
+
 ## Bàn giao 30/12: Codex làm chính
 
 - Claude dừng sửa mã; Codex tiếp nhận dự án đến khi chủ repo báo lại. Các mục giữ file và hàng đợi bên dưới là lịch sử, không còn chia người giữ trong đợt này.
