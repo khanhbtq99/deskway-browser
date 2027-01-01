@@ -103,7 +103,8 @@ function RingHit {
 }
 function Alive($label) { $script:p.Refresh(); if ($script:p.HasExited) { Show-DwCrash $label | Out-Host; return $false }; return $true }
 function Ui($js) { Cmd "ui:$js" }
-function Note($key, $js) { Ui "send({cmd:""test_note"",key:""$key"",value:String($js)})"; (Probe).test_notes.$key }
+# Lệnh ui: chạy cả ở trang Cài đặt đang mở; chỉ thanh bên được trả lời, không thì hai bên ghi đè nhau.
+function Note($key, $js) { Ui "if(document.getElementById(""app""))send({cmd:""test_note"",key:""$key"",value:String($js)})"; (Probe).test_notes.$key }
 # Bấm chuột thật vào một phần tử của trang Cài đặt đang mở.
 function ClickPage($sel) {
   Cmd ('page:(()=>{const e=document.querySelector(' + (ConvertTo-Json $sel -Compress) + ');e.scrollIntoView({block:"center",behavior:"instant"});const r=e.getBoundingClientRect();deskway.send(JSON.stringify({cmd:"test_note",key:"prect",value:JSON.stringify([r.x+r.width/2,r.y+r.height/2])}))})()')

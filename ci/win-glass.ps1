@@ -93,7 +93,7 @@ foreach ($run in @(
   $o = $(if ($run.dark) { "light" } else { "dark" }); Cmd ('{"cmd":"settings","patch":{"theme":"' + $o + '"}}'); Start-Sleep 3; $g = Glass; Check "đổi sáng tối thì ảnh và kính theo" ($g -match ('"at":"[^"]*\|' + $o + '"')) $g; Shot "10b-doi-sang-toi.jpg"
   Cmd ('{"cmd":"settings","patch":{"theme":"' + $(if ($run.dark) { "dark" } else { "light" }) + '"}}'); Start-Sleep 2
   # Mất WebGL giữa chừng (trình điều khiển hình lỗi): kính CSS thay chỗ.
-  Ui '(()=>{const c=[...document.querySelectorAll("body>canvas")].pop();c&&c.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()})()'; Start-Sleep 2
+  Ui '(()=>{if(!document.getElementById("app"))return;const c=[...document.querySelectorAll("body>canvas")].pop();c&&c.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()})()'; Start-Sleep 2
   $g = Glass; Check "mất WebGL thì về kính CSS" ($g -match '"broken":true' -and $g -match '"lenses":0') $g; Shot "11-khong-webgl.jpg"
   "Lỗi JS thanh bên: $(Note 'errs' 'JSON.stringify(__dwErrs)')"
   Check "Deskway còn chạy" (Alive "cuối bài") ""
