@@ -420,9 +420,7 @@ wrap_resource_request_handler! {
 // và chỉ gắn bộ lọc cho trang có luật như vậy. Trang có CSP chặn script nội tuyến sẽ bỏ qua nó.
 
 struct InjectState {
-    /// Phần đầu tài liệu đang giữ lại để tìm chỗ chèn; None khi đã chèn xong.
-    head: Option<Vec<u8>>,
-    tag: Vec<u8>,
+    inj: crate::scriptlets::Injector,
     out: std::collections::VecDeque<u8>,
 }
 
@@ -446,19 +444,9 @@ wrap_response_filter! {
             let ended = data_in.is_none();
             if let Some(input) = data_in {
                 if let Some(r) = data_in_read { *r = input.len(); }
-                match st.head.as_mut() {
-                    Some(h) => h.extend_from_slice(input),
-                    None => st.out.extend(input.iter()),
-                }
-            }
-            if let Some(h) = st.head.as_ref() {
-                if ended || crate::scriptlets::ready(h) {
-                    let h = st.head.take().unwrap();
-                    let at = crate::scriptlets::insert_point(&h);
-                    st.out.extend(h[..at].iter());
-                    st.out.extend(st.tag.iter());
-                    st.out.extend(h[at..].iter());
-                }
+                st.inj.push(Some(input), &mut st.out);
+            } else {
+                st.inj.push(None, &mut st.out);
             }
             let mut written = 0;
             if let Some(out) = data_out {
@@ -467,7 +455,7 @@ wrap_response_filter! {
                 written = n;
             }
             if let Some(w) = data_out_written { *w = written; }
-            if ended && st.out.is_empty() && st.head.is_none() {
+            if ended && st.out.is_empty() && !st.inj.holding() {
                 ResponseFilterStatus::DONE
             } else {
                 ResponseFilterStatus::NEED_MORE_DATA
@@ -496,8 +484,22 @@ wrap_resource_request_handler! {
             if mime != "text/html" || !(200..300).contains(&response.status()) {
                 return None;
             }
-            let js = crate::blocker::injected_script(&s(&request.url()))?;
-            let st = InjectState { head: Some(Vec::new()), tag: crate::scriptlets::script_tag(&js), out: Default::default() };
+            let url = s(&request.url());
+            // Chỉ trang có luật ##+js(...): trang khác không đi qua bộ lọc này.
+            let js = crate::blocker::injected_script(&url)?;
+            let charset = s(&response.charset()).to_ascii_lowercase();
+            if charset.contains("utf-16") || charset.contains("utf-32") {
+                return None;
+            }
+            // Trang chặn script nội tuyến bằng CSP thì script chèn vào cũng không chạy: để nguyên trang.
+            let csp = s(&response.header_by_name(Some(&CefString::from("Content-Security-Policy"))));
+            if crate::blocker::csp_skip(&csp) {
+                return None;
+            }
+            if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                eprintln!("[deskway-scriptlet] chèn {} byte vào {}", js.len(), crate::model::host_of(&url));
+            }
+            let st = InjectState { inj: crate::scriptlets::Injector::new(&js, !charset.is_empty()), out: Default::default() };
             Some(ScriptletFilter::new(std::sync::Arc::new(Mutex::new(st))))
         }
     }

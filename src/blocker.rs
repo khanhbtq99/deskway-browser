@@ -63,7 +63,17 @@ fn state() -> &'static State {
 fn fallback_set() -> FilterSet {
     let mut set = FilterSet::new(false);
     set.add_filter_list(FALLBACK.to_string(), ParseOptions::default());
+    add_test_filters(&mut set);
     set
+}
+
+/// Chỉ khi chạy thử: thêm luật riêng của bài thử (vd. một luật ##+js cho máy chủ cục bộ).
+fn add_test_filters(set: &mut FilterSet) {
+    if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+        if let Ok(extra) = std::env::var("DESKWAY_TEST_FILTERS") {
+            set.add_filter_list(extra.replace(" ;; ", "\n"), ParseOptions::default());
+        }
+    }
 }
 
 pub fn set_enabled(on: bool) {
@@ -179,6 +189,11 @@ pub fn injected_script(url: &str) -> Option<String> {
     (!js.trim().is_empty()).then_some(js)
 }
 
+/// Bỏ qua trang có CSP (trong tiêu đề) chặn script nội tuyến.
+pub fn csp_skip(csp: &str) -> bool {
+    !csp.trim().is_empty() && crate::scriptlets::csp_blocks_inline(csp)
+}
+
 /// Lọc thẩm mỹ chung (EasyList "##.ad-banner"...): trang báo các class và id nó có, trả về CSS ẩn những khung
 /// trùng bộ lọc chung. Không có bước này thì khung quảng cáo đã chặn còn để lại khoảng trống lớn.
 pub fn generic_css(url: &str, classes: &[String], ids: &[String]) -> Option<String> {
@@ -232,6 +247,7 @@ pub fn build_engine(lists: &[String]) -> Engine {
         set.add_filter_list(l.clone(), ParseOptions::default());
     }
     set.add_filter_list(FALLBACK.to_string(), ParseOptions::default());
+    add_test_filters(&mut set);
     with_resources(Engine::new_with_filter_set(set))
 }
 

@@ -1,4 +1,4 @@
-﻿# Bài thử cho đợt sau 0.2.273: lúc trang mới chưa về (máy chủ chậm), thanh địa chỉ và vạch đang tải hiện gì,
+# Bài thử cho đợt sau 0.2.273: lúc trang mới chưa về (máy chủ chậm), thanh địa chỉ và vạch đang tải hiện gì,
 # khi gõ địa chỉ, khi bấm liên kết và khi bấm Dừng.
 param([string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Continue"
@@ -163,6 +163,8 @@ Start-Sleep 2
 # ================= 1. Gõ địa chỉ tới máy chủ chậm =================
 "===== trang chậm ====="
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot8-profile-a"
+# Một luật ##+js chỉ cho máy chủ thử cục bộ (chỉ có tác dụng khi DESKWAY_SELFTEST).
+$env:DESKWAY_TEST_FILTERS = "127.0.0.1##+js(set, dwScriptletTest, 1)"
 Launch "$base/dot8-link.html"
 $st = Probe
 Check "mở được trang đầu" ($st.activeUrl -like "*dot8-link.html") "$($st.activeUrl)"
@@ -196,6 +198,19 @@ $st = Probe
 Check "dừng: hết báo đang tải và trả lại địa chỉ đang hiện" ($st.loading -eq $false -and $st.activeUrl -like "*/slow?link") "loading=$($st.loading) $($st.activeUrl)"
 Check "Deskway còn chạy" (Alive) ""
 
+# ================= 3b. Trang có luật ##+js, máy chủ gửi phần đầu rồi dừng 5 giây =================
+"===== luật script, máy chủ chậm ====="
+Cmd ('{"cmd":"go","text":"' + $base + '/slowhead","new_tab":false}'); Start-Sleep 3
+$st = Probe
+$t0 = (Tabs $st | Where-Object { $_.id -eq $st.active }).title
+Check "phần đầu trang về sớm dù đang chờ phần sau (đã thấy tiêu đề của trang)" ("$t0" -eq "dang-cho") "$t0"
+Start-Sleep 6
+$st = Probe
+$t1 = (Tabs $st | Where-Object { $_.id -eq $st.active }).title
+Check "script của luật chạy trước script của trang" ("$t1" -eq "v=1") "$t1"
+$log = Get-ChildItem $out -Filter "stderr-*.txt" | ForEach-Object { Get-Content $_.FullName } | Select-String "deskway-scriptlet" | Select-Object -First 3
+"  $log"
+
 # ================= 4. Xem trước khi in =================
 "===== xem trước khi in ====="
 Cmd ('{"cmd":"go","text":"' + $base + '/chu.html?in","new_tab":false}'); Start-Sleep 3
@@ -215,6 +230,7 @@ Check "Deskway còn chạy sau khi xem trước" (Alive) ""
 Kill-Dw
 
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+Remove-Item Env:DESKWAY_TEST_FILTERS -ErrorAction SilentlyContinue
 "DOT8 tổng: $script:ok đạt, $script:bad sai"
 Get-ChildItem $out -Filter "stderr-*.txt" | ForEach-Object { Get-Content $_.FullName | Select-String "thread .* panicked" | Select-Object -First 20 }
 if ($script:bad -gt 0) { exit 1 }

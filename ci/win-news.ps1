@@ -31,7 +31,7 @@ foreach ($pass in @("sau", "truoc")) {
   $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "1200"
   $env:DESKWAY_SELFTEST_URLS = $sites -join " "
   if ($pass -eq "truoc") { $env:DESKWAY_COSM_OFF = "1" } else { Remove-Item Env:DESKWAY_COSM_OFF -ErrorAction SilentlyContinue }
-  $p = Start-Process -PassThru -FilePath $exe
+  $p = Start-Process -PassThru -FilePath $exe -RedirectStandardError (Join-Path $out "stderr.txt")
   Start-Sleep 30
   $p.Refresh(); $h = $p.MainWindowHandle
   [N]::ShowWindow($h, 3) | Out-Null; [N]::SetForegroundWindow($h) | Out-Null; Start-Sleep 2
@@ -64,6 +64,7 @@ foreach ($pass in @("sau", "truoc")) {
     }
   }
   Stop-Process -Id $p.Id -ErrorAction SilentlyContinue; Start-Sleep 2
+  Get-Content (Join-Path $out "stderr.txt") -ErrorAction SilentlyContinue | Select-String "deskway-scriptlet" | Select-Object -First 10 | ForEach-Object { "  $pass $_" }
   Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force
 }
 Remove-Item Env:DESKWAY_COSM_OFF -ErrorAction SilentlyContinue
