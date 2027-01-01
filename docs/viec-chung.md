@@ -11,7 +11,7 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 
 - **Claude** giữ đợt này trên `shots`: theme Liquid Glass (gộp từ `r5/liquid-glass` khi xong), chạy luật `##+js(...)` của bộ lọc (hộp đòi tắt chặn quảng cáo trên vnexpress.net), báo đang tải ngay khi máy chủ chậm, xem trước khi in, lớp nổi lóe nội dung cũ. File: `src/`, `ui/sidebar.*`, `ui/look.js`, `assets/`, `ci/`, `.github/`, phần đầu `ui/en.js`. Một bản cho cả đợt, chủ repo duyệt trước khi đăng.
 - **Codex, việc 1 (chỉ đọc, không mở PR):** soát nhánh `r5/liquid-glass` và phần chặn quảng cáo mới trên `shots` (`src/scriptlets.rs`, `assets/scriptlets.js`, `src/blocker.rs`, `src/handlers.rs`). Gửi nhận xét cho chủ repo; không sửa file.
-- **Codex, việc 2:** nhánh `codex/thu-vien-ban-phim`, PR vào `shots`: dùng trang Thư viện bằng bàn phím và trình đọc màn hình. Chỉ sửa `ui/library.js`, `ui/library.html` và một khối ở cuối `ui/en.js`. Claude không đụng hai file thư viện tới khi PR vào (nhánh theme đổi một dòng ở mỗi file, có thể phải gộp tay nhẹ). Kịp thì vào đợt này, không kịp thì đợt sau.
+- **Codex, việc 2:** nhánh `codex/thu-vien-ban-phim`, PR vào `shots`: dùng trang Thư viện bằng bàn phím và trình đọc màn hình. Chỉ sửa `ui/library.js`, `ui/library.html` và một khối ở cuối `ui/en.js`. Claude không đụng hai file thư viện tới khi PR vào (nhánh theme đổi một dòng ở mỗi file, có thể phải gộp tay nhẹ). Kịp thì vào đợt này, không kịp thì đợt sau. **Đã gộp vào `shots` (`01e3ebd`, PR 30):** nhóm thử Windows `dot8` đạt 11 bước bàn phím và chuột trên trang Thư viện.
 
 ## Đợt 1/1/2027: Claude giữ lại việc
 
