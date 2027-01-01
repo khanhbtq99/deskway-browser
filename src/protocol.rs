@@ -305,6 +305,14 @@ fn yes() -> bool {
     true
 }
 
+impl Command {
+    /// Lệnh quản lý kho mật khẩu không được gọi từ iframe, kể cả trang nội bộ.
+    pub fn password_vault_requires_main_frame(&self) -> bool {
+        matches!(self, Command::PasswordManager { .. } | Command::PasswordsImport { .. }
+            | Command::PasswordsList | Command::PasswordRemove { .. } | Command::PasswordsClear)
+    }
+}
+
 pub fn parse(text: &str) -> Option<Command> {
     serde_json::from_str(text).ok()
 }
@@ -574,6 +582,21 @@ mod tests {
         assert_eq!(css_rgb("rgb(15, 15, 17)"), Some(0xFF0F0F11));
         assert_eq!(css_rgb("rgba(244, 244, 245, 1)"), Some(0xFFF4F4F5));
         assert_eq!(css_rgb("red"), None);
+    }
+
+    #[test]
+    fn legacy_password_commands_parse() {
+        assert_eq!(parse(r#"{"cmd":"passwords_list"}"#), Some(Command::PasswordsList));
+        assert_eq!(parse(r#"{"cmd":"password_remove","host":"example.test","user":"fixture-user"}"#),
+            Some(Command::PasswordRemove { host: "example.test".into(), user: "fixture-user".into() }));
+        assert_eq!(parse(r#"{"cmd":"passwords_clear"}"#), Some(Command::PasswordsClear));
+        assert!(parse(r#"{"cmd":"password_remove","host":"example.test"}"#).is_none());
+        for text in [r#"{"cmd":"passwords_list"}"#, r#"{"cmd":"password_remove","host":"example.test","user":"fixture-user"}"#,
+            r#"{"cmd":"passwords_clear"}"#, r#"{"cmd":"passwords_import","csv":"fixture"}"#,
+            r#"{"cmd":"password_manager","request":"00000000000000000000000000000000","action":{"op":"list"}}"#] {
+            assert!(parse(text).unwrap().password_vault_requires_main_frame());
+        }
+        assert!(!parse(r#"{"cmd":"refresh"}"#).unwrap().password_vault_requires_main_frame());
     }
 
     #[test]

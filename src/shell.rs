@@ -1606,6 +1606,9 @@ impl Shell {
         let cmd = match cmd {
             Command::PasswordManager { request, action } => return self.password_manager(browser, request, action),
             Command::PasswordsImport { csv } => return self.password_legacy_import(browser, csv),
+            Command::PasswordsList => return self.password_legacy(browser, passwords::LegacyPasswordAction::List),
+            Command::PasswordRemove { host, user } => return self.password_legacy(browser, passwords::LegacyPasswordAction::Remove { host, user }),
+            Command::PasswordsClear => return self.password_legacy(browser, passwords::LegacyPasswordAction::Clear),
             cmd => cmd,
         };
 
@@ -2729,7 +2732,7 @@ impl Shell {
                                 self.schedule_push();
                             }
                         } else if let Some(cmd) = protocol::parse(line) {
-                            if matches!(&cmd, Command::PasswordManager { .. } | Command::PasswordsImport { .. }) {
+                            if cmd.password_vault_requires_main_frame() {
                                 eprintln!("[deskway-cmd] password command (redacted)");
                             } else { eprintln!("[deskway-cmd] {line}"); }
                             self.handle(cmd);
@@ -7004,25 +7007,8 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.after_change();
             }
             Command::PasswordManager { .. } => {}, // Chỉ qua handle_from với browser nguồn.
-            Command::PasswordsList => {
-                let sum = self.vault().summary();
-                self.ui_call(&format!("__dw.passwords({sum},null)"));
-            }
-            Command::PasswordRemove { host, user } => {
-                let v = self.vault();
-                v.remove(&host, &user);
-                let _ = v.save();
-                let sum = v.summary();
-                self.ui_call(&format!("__dw.passwords({sum},null)"));
-            }
-            Command::PasswordsClear => {
-                let v = self.vault();
-                v.logins.clear();
-                let _ = v.save();
-                let sum = v.summary();
-                let msg = serde_json::json!({"ok": true, "text": tr("Đã xoá hết mật khẩu đã lưu")});
-                self.ui_call(&format!("__dw.passwords({sum},{msg})"));
-            }
+            // Không có browser nguồn khi gọi handle() trực tiếp: không đọc hay sửa kho.
+            Command::PasswordsList | Command::PasswordRemove { .. } | Command::PasswordsClear => {},
             Command::Permission { .. } => {}, // Chỉ nhận từ đúng thanh bên trong handle_from.
             // Hộp chọn được định tuyến theo browser trong handle_from.
             Command::DownloadChooseDirectory => {},

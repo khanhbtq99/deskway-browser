@@ -1894,6 +1894,8 @@ wrap_client! {
             let bid = browser.map(|b| b.identifier()).unwrap_or(-1);
             let text = msg.argument_list().map(|a| s(&a.string(0))).unwrap_or_default();
             if let Some(cmd) = crate::protocol::parse(&text) {
+                // Kho mật khẩu chỉ nhận lệnh từ khung chính, không từ iframe nội bộ.
+                if cmd.password_vault_requires_main_frame() && frame.is_main() == 0 { return 1; }
                 defer(move |sh| sh.handle_from(bid, cmd));
             }
             1

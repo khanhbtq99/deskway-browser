@@ -151,6 +151,16 @@ impl Vault {
         Ok(())
     }
 
+    /// Xoá hết theo xác nhận cũ nhưng không báo thành công nếu ghi kho thất bại.
+    pub fn clear_logins(&mut self) -> Result<(), &'static str> {
+        let old = std::mem::take(&mut self.logins);
+        if self.save().is_err() {
+            self.logins = old;
+            return Err("save");
+        }
+        Ok(())
+    }
+
     /// Chỉ so sánh cục bộ (không gửi ra UI), phát hiện bản ghi đổi lúc Hello mở.
     pub fn login_stamp(login: &Login) -> [u8; 32] {
         use sha2::{Digest, Sha256};
@@ -459,9 +469,11 @@ mod tests {
         assert!(!String::from_utf8_lossy(&raw).contains("fixture-new-a"));
         assert!(v.delete_login("example.test", "test-a").is_ok());
         assert!(v.managed_login("example.test", "test-a").is_none());
-        let v = Vault::open(&d);
+        let mut v = Vault::open(&d);
         assert_eq!(v.find("https://example.test").len(), 1);
         assert_eq!(v.managed_login("example.test", "test-b").unwrap().password, "fixture-old-b");
+        v.clear_logins().unwrap();
+        assert!(Vault::open(&d).logins.is_empty());
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -478,6 +490,7 @@ mod tests {
         assert_eq!(v.add_login("new.test", "b".into(), "fixture-new".into()), Err("save"));
         assert_eq!(v.edit_login("example.test", "a", "fixture-edit".into()), Err("save"));
         assert_eq!(v.delete_login("example.test", "a"), Err("save"));
+        assert_eq!(v.clear_logins(), Err("save"));
         assert_eq!(v.import_and_save("url,username,password\nhttps://example.test,a,fixture-import\nhttps://new.test,b,fixture-new"), Err("save"));
         assert_eq!(v.logins.len(), 1);
         assert_eq!(v.managed_login("example.test", "a").unwrap().password, "fixture-old");

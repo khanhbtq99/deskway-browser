@@ -255,7 +255,7 @@ fn english_text(key: &str) -> &str {
         "Xác nhận để sửa mật khẩu trong Deskway" => "Verify to edit a password in Deskway",
         "Xác nhận để thay mật khẩu đã lưu khi nhập file" => "Verify to replace saved passwords during import",
         "Xác nhận thao tác mật khẩu trong Deskway" => "Verify password action in Deskway",
-        "Đã chép mật khẩu, không lưu vào lịch sử clipboard." => "Password copied, excluded from clipboard history.",
+        "Đã chép mật khẩu, không lưu lịch sử. Tự xoá khỏi clipboard sau 30 giây nếu chưa chép nội dung khác." => "Password copied without saving to history. Automatically cleared from the clipboard after 30 seconds if unchanged.",
         _ => key,
     }
 }
