@@ -45,8 +45,10 @@ window.DwGlass = (() => {
     const g = cv.getContext("2d");
     g.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale);
     g.fillStyle = col(base); g.fillRect(-PAD, -PAD, w, h);
-    // Hai tông: màu không gian, và chính nó ngả xám xanh. Không pha sang sắc khác để nền không thành cầu vồng.
-    const slate = light ? [120, 140, 176] : [132, 152, 190];
+    // Hai tông: màu không gian, và chính nó ngả xám xanh (màu lạnh) hay ngả cát (màu ấm; pha xám xanh vào cam, đỏ thì thành
+    // xám đục). Không pha sang sắc khác để nền không thành cầu vồng.
+    const warm = c[0] > c[2] + 30 && c[0] > c[1];
+    const slate = warm ? (light ? [222, 168, 120] : [190, 150, 124]) : light ? [120, 140, 176] : [132, 152, 190];
     const tones = [mix(c, slate, .15), mix(c, slate, .6)];
     // Bảng tối: xanh ngọc, vàng sáng hơn tím nhiều. Hạ về cùng độ sáng để chữ trắng trên kính rõ như nhau ở mọi không gian.
     if (!light) for (let i = 0; i < 2; i++) { const Y = .3 * tones[i][0] + .59 * tones[i][1] + .11 * tones[i][2]; if (Y > 138) tones[i] = mix([0, 0, 0], tones[i], 138 / Y); }

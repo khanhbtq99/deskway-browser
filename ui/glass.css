@@ -95,9 +95,10 @@ body[data-pop="dw-top"] #lg { visibility: hidden; } /* dải trên trang giữ �
 .pin, .pn { height: 44px; border-radius: 15px; background: var(--g-fill); box-shadow: var(--g-rim); }
 .pin:hover, .pn:hover { background: var(--g-fill); box-shadow: var(--g-rim); }
 .pin.lg-on, .pn.lg-on, .pin.lg-on:hover, .pn.lg-on:hover { background: none; box-shadow: none; }
-.pin::after, .pn::after { content: ""; display: block; position: absolute; inset: 0; border-radius: inherit; background: var(--hover); opacity: 0; transition: opacity .14s var(--ease); pointer-events: none; }
+.pin, .pn { isolation: isolate; }
+.pin::after, .pn::after { content: ""; display: block; z-index: -1; position: absolute; inset: 0; border-radius: inherit; background: var(--hover); opacity: 0; transition: opacity .14s var(--ease); pointer-events: none; }
 .pin:hover::after, .pn:hover::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; }
-.pin.active::after, .pn.active::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; background: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pin.active::after, .pn.active::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; border-radius: 15px; background: var(--hover); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .pin.sleeping img, .pin.sleeping .fallback { opacity: .62; filter: grayscale(.5); }
 .fallback { background: color-mix(in srgb, var(--raised) 75%, transparent); color: var(--fg); }
 
@@ -110,6 +111,7 @@ body[data-pop="dw-top"] #lg { visibility: hidden; } /* dải trên trang giữ �
 .new-tab:hover { background: var(--hover); }
 .tab { border-radius: 13px; height: 36px; }
 .tab:hover { background: var(--hover); }
+.tab:active { transform: none; }
 .tab.active, .tab.active.t-hot, .tab.t-frozen.active,
 :root:not([data-theme="light"]) .tab.active, :root:not([data-theme="light"]) .tab.active.t-hot { background: var(--g-fill); box-shadow: var(--g-rim), var(--hi); font-weight: 550; }
 .tab.active.lg-on, .tab.active.t-hot.lg-on,
