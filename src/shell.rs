@@ -19,6 +19,7 @@ pub mod ai;
 mod pane_buttons;
 mod pane_layout;
 mod passwords;
+mod print_preview;
 pub(crate) use pane_buttons::pane_keyboard_event;
 pub(crate) mod translate;
 
@@ -1172,7 +1173,7 @@ pub fn start() {
     post_ui_delayed(20_000, || defer(|sh| sh.refresh_feeds()));
     post_ui_delayed(60_000, || defer(|sh| sh.snap_tick()));
     // Ảnh tab riêng tư hay tab đã đóng còn sót từ lần trước (Deskway tắt ngang): dọn ngay khi mở.
-    post_ui_delayed(1500, || defer(|sh| sh.purge_thumbs()));
+    post_ui_delayed(1500, || defer(|sh| { sh.purge_thumbs(); sh.purge_print_previews(); }));
     // Mức phóng to đổi bằng Ctrl+lăn chuột hay chụm hai ngón (nhân tự làm, không qua Deskway): xem mỗi giây.
     post_ui_delayed(1000, || defer(|sh| sh.zoom_tick()));
     // Chạy thử tự động: bài thử ghi lệnh (như thanh bên gửi) vào cmds.jsonl, Deskway làm theo và ghi trạng thái ra state.json.
@@ -5587,6 +5588,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
     }
 
     fn close(&mut self, tab: TabId) {
+        if let Some(u) = self.session.tabs.get(&tab).map(|t| t.url.clone()) {
+            Self::print_preview_closed(&u);
+        }
         self.put_to_sleep(tab);
         self.session.close_tab(tab);
         if self.session.active_tab().is_none() && self.session.current().items.is_empty() && self.session.current().pinned.is_empty() {
@@ -6898,11 +6902,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let msg = messages.join(". ");
                 self.ui_call(&format!("window.__dw&&__dw.toast({})", serde_json::to_string(&msg).unwrap_or_default()));
             }
-            Command::Print => {
-                if let Some(h) = self.session.active_tab().and_then(|t| self.browser(t)).and_then(|b| b.host()) {
-                    h.print();
-                }
-            }
+            Command::Print => self.print_active(),
             Command::Refresh => self.push_now(),
             Command::CloseOthers { tab } => {
                 if let Some(sp) = self.session.space_of(tab) {

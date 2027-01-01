@@ -50,6 +50,8 @@ fn english_text(key: &str) -> &str {
         "bộ nhớ đệm" => "cache",
         "dữ liệu trang (khi mở lại Deskway)" => "site data (on restart)",
         "Chưa chọn gì để xoá" => "Nothing selected to delete",
+        "Đang tạo bản xem trước khi in…" => "Preparing print preview…",
+        "Xem trước khi in: {t}" => "Print preview: {t}",
         "Không gian {n}" => "Space {n}",
         "Mở không gian {name} trong Deskway" => "Open space {name} in Deskway",
         "Không hỏi được Windows Hello ({e}), Deskway mở không gian này không cần xác nhận" => "Could not prompt Windows Hello ({e}); Deskway opened this space without verification",

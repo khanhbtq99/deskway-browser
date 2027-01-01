@@ -2719,8 +2719,21 @@ function popSync(p) {
 }
 function popShow(name, rect) {
   const p = POPS[name]; if (!p || !p.ready) return;
+  const wasShown = p.shown;
   p.shown = !!rect; p.rect = rect;
-  send(Object.assign({ cmd: "pop", name, show: !!rect, kb: !!barMode || document.hasFocus() }, rect || {}));
+  p.hideTok = (p.hideTok || 0) + 1;
+  // Lớp nổi đang ẩn không vẽ lại, nên lần hiện sau sẽ lóe khung cuối cùng (nội dung và cỡ cũ) ở chỗ mới.
+  // Vì vậy khi ẩn: xoá trắng trước, đợi khung trống vẽ xong rồi mới ẩn thật.
+  try { p.doc.body.classList.toggle("pop-off", !rect); } catch (e) {}
+  if (!rect && wasShown && p.win) {
+    const tok = p.hideTok, kb = !!barMode || document.hasFocus();
+    let done = false;
+    const go = () => { if (done || p.hideTok !== tok) return; done = true; send({ cmd: "pop", name, show: false, kb }); };
+    try { p.win.requestAnimationFrame(() => p.win.requestAnimationFrame(go)); } catch (e) {}
+    setTimeout(go, 90);
+  } else {
+    send(Object.assign({ cmd: "pop", name, show: !!rect, kb: !!barMode || document.hasFocus() }, rect || {}));
+  }
   // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
   const c = POPS["dw-card"];
   if (name === "dw-perm" && c && c.shown) popFit("dw-card", c.doc.body.firstElementChild);

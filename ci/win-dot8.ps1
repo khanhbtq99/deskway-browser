@@ -195,6 +195,23 @@ Cmd '{"cmd":"stop"}'; Start-Sleep 2
 $st = Probe
 Check "dừng: hết báo đang tải và trả lại địa chỉ đang hiện" ($st.loading -eq $false -and $st.activeUrl -like "*/slow?link") "loading=$($st.loading) $($st.activeUrl)"
 Check "Deskway còn chạy" (Alive) ""
+
+# ================= 4. Xem trước khi in =================
+"===== xem trước khi in ====="
+Cmd ('{"cmd":"go","text":"' + $base + '/chu.html?in","new_tab":false}'); Start-Sleep 3
+$st = Probe; $src = $st.active
+Cmd '{"cmd":"print"}'; Start-Sleep 6
+$st = Probe
+$pv = Tabs $st | Where-Object { $_.url -like "file:*print-preview*.pdf" } | Select-Object -First 1
+Check "Ctrl+P mở bản xem trước ở tab mới" ($pv -and $st.active -eq $pv.id -and $st.active -ne $src) "active=$($st.active) $($pv.url)"
+Check "tab xem trước có nhãn Xem trước khi in" ($pv -and "$($pv.label)" -like "Xem tr*") "$($pv.label)"
+Check "không mở hộp in của Windows khi xem trước" (-not [Q]::FindDialog((Pids))) ""
+$pdf = $null
+if ($pv) { try { $pdf = ([uri]$pv.url).LocalPath } catch {} }
+Check "tệp PDF xem trước có trên đĩa và có nội dung" ($pdf -and (Test-Path $pdf) -and (Get-Item $pdf).Length -gt 1000) "$pdf"
+if ($pv) { Cmd ('{"cmd":"close","tab":' + $pv.id + '}'); Start-Sleep 2 }
+Check "đóng tab xem trước thì xoá tệp PDF" ($pdf -and -not (Test-Path $pdf)) "$pdf"
+Check "Deskway còn chạy sau khi xem trước" (Alive) ""
 Kill-Dw
 
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
