@@ -14,6 +14,8 @@ pub const FILES: &[(&str, &str)] = &[
     ("settings.html", include_str!("../ui/settings.html")),
     ("settings.css", include_str!("../ui/settings.css")),
     ("settings.js", include_str!("../ui/settings.js")),
+    ("passwords.js", include_str!("../ui/passwords.js")),
+    ("passwords.css", include_str!("../ui/passwords.css")),
     ("library.html", include_str!("../ui/library.html")),
     ("library.js", include_str!("../ui/library.js")),
     ("ai.html", include_str!("../ui/ai.html")),

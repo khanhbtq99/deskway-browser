@@ -6,6 +6,26 @@ use crate::settings::Settings;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+/// Lệnh riêng của trang quản lý mật khẩu. Debug không chứa thông tin tài khoản hay mật khẩu.
+#[derive(Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum PasswordAction {
+    List,
+    Add { website: String, user: String, password: String },
+    Reveal { host: String, user: String },
+    Copy { host: String, user: String },
+    Edit { host: String, user: String, password: String },
+    Remove { host: String, user: String },
+    Import { csv: String },
+    Cancel,
+    Finish,
+}
+impl std::fmt::Debug for PasswordAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PasswordAction([redacted])")
+    }
+}
+
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Command {
@@ -191,6 +211,7 @@ pub enum Command {
     /// Không gian kế tiếp / trước đó (Ctrl+Alt+→/←, vuốt ngang).
     SpaceStep { dir: i32 },
     PasswordsList,
+    PasswordManager { request: String, action: PasswordAction },
     PasswordRemove { host: String, user: String },
     PasswordsClear,
     /// Trả lời hỏi quyền (camera, micro, thông báo...).
@@ -282,6 +303,14 @@ pub enum Command {
 
 fn yes() -> bool {
     true
+}
+
+impl Command {
+    /// Lệnh quản lý kho mật khẩu không được gọi từ iframe, kể cả trang nội bộ.
+    pub fn password_vault_requires_main_frame(&self) -> bool {
+        matches!(self, Command::PasswordManager { .. } | Command::PasswordsImport { .. }
+            | Command::PasswordsList | Command::PasswordRemove { .. } | Command::PasswordsClear)
+    }
 }
 
 pub fn parse(text: &str) -> Option<Command> {
@@ -553,6 +582,30 @@ mod tests {
         assert_eq!(css_rgb("rgb(15, 15, 17)"), Some(0xFF0F0F11));
         assert_eq!(css_rgb("rgba(244, 244, 245, 1)"), Some(0xFFF4F4F5));
         assert_eq!(css_rgb("red"), None);
+    }
+
+    #[test]
+    fn legacy_password_commands_parse() {
+        assert_eq!(parse(r#"{"cmd":"passwords_list"}"#), Some(Command::PasswordsList));
+        assert_eq!(parse(r#"{"cmd":"password_remove","host":"example.test","user":"fixture-user"}"#),
+            Some(Command::PasswordRemove { host: "example.test".into(), user: "fixture-user".into() }));
+        assert_eq!(parse(r#"{"cmd":"passwords_clear"}"#), Some(Command::PasswordsClear));
+        assert!(parse(r#"{"cmd":"password_remove","host":"example.test"}"#).is_none());
+        for text in [r#"{"cmd":"passwords_list"}"#, r#"{"cmd":"password_remove","host":"example.test","user":"fixture-user"}"#,
+            r#"{"cmd":"passwords_clear"}"#, r#"{"cmd":"passwords_import","csv":"fixture"}"#,
+            r#"{"cmd":"password_manager","request":"00000000000000000000000000000000","action":{"op":"list"}}"#] {
+            assert!(parse(text).unwrap().password_vault_requires_main_frame());
+        }
+        assert!(!parse(r#"{"cmd":"refresh"}"#).unwrap().password_vault_requires_main_frame());
+    }
+
+    #[test]
+    fn password_command_debug_does_not_disclose() {
+        let cmd = parse(r#"{"cmd":"password_manager","request":"00000000000000000000000000000000","action":{"op":"edit","host":"example.test","user":"fixture-user","password":"fixture-secret"}}"#).unwrap();
+        assert!(matches!(&cmd, Command::PasswordManager { action: PasswordAction::Edit { .. }, .. }));
+        let debug = format!("{cmd:?}");
+        assert!(!debug.contains("fixture-secret") && !debug.contains("fixture-user"));
+        assert!(matches!(parse(r#"{"cmd":"password_manager","request":"00000000000000000000000000000000","action":{"op":"finish"}}"#), Some(Command::PasswordManager { action: PasswordAction::Finish, .. })));
     }
 
     #[test]
