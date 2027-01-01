@@ -336,8 +336,9 @@ Kill-Dw
 "===== trang mật khẩu ====="
 $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot7-profile-e"
 $secret = "fixture-dot7-" + [guid]::NewGuid().ToString("N")
-Launch "deskway://settings#password-manager"
+Launch "deskway://settings"
 [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+Cmd 'page:location.hash="password-manager"'; Start-Sleep 2
 function PW($js) { PT ('(()=>{try{return ' + $js + '}catch(e){return "err "+e}})()') }
 Check "mở trang quản lý mật khẩu" ((PW 'document.body.classList.contains("pw-open")+"|"+!!document.querySelector("[data-pwm=add]")') -eq "true|true") ""
 Cmd 'page:document.querySelector("[data-pwm=add]").click()'; Start-Sleep 1
