@@ -349,7 +349,7 @@ fn tab_json(s: &Session, id: TabId) -> Value {
             "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
             "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
             "pinUrl": t.pin_url, "lastActive": t.last_active,
-            "icon": t.icon,
+            "icon": t.icon, "label": t.label,
             "savedMb": if t.sleeping { t.slept_mb } else { 0 },
         }),
         None => Value::Null,

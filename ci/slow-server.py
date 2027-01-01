@@ -12,15 +12,6 @@ class H(http.server.SimpleHTTPRequestHandler):
         super().__init__(*a, directory=ROOT, **k)
 
     def do_GET(self):
-        if self.path.startswith("/slow"):
-            time.sleep(8)
-            body = "<!doctype html><title>Trang chậm</title><p>slow-done</p>".encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if self.path.startswith("/slowhead"):
             # Gửi phần đầu trang ngay, chờ 5 giây rồi mới gửi phần còn lại: trang có luật ##+js
             # vẫn phải nhận phần đầu sớm, và script chèn vào phải chạy trước script của trang.
@@ -32,6 +23,15 @@ class H(http.server.SimpleHTTPRequestHandler):
             time.sleep(5)
             self.wfile.write("<script>document.title='v='+window.dwScriptletTest</script></head><body><p>Đã xong</p></body></html>".encode("utf-8"))
             self.close_connection = True
+            return
+        if self.path.startswith("/slow?") or self.path == "/slow":
+            time.sleep(8)
+            body = "<!doctype html><title>Trang chậm</title><p>slow-done</p>".encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         super().do_GET()
 
