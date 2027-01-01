@@ -35,6 +35,20 @@ const VN_RANGE: std::ops::Range<usize> = 20..50_000;
 
 /// Địa chỉ để xem thử trang cảnh báo (không có trang thật nào ở đây).
 const TEST_HOST: &str = "canh-bao-thu.deskway.test";
+/// Trang thử công khai mà các trình duyệt dùng để kiểm tra cảnh báo lừa đảo (chỉ đúng các đường dẫn này,
+/// không phải cả tên miền): người dùng tự kiểm được cảnh báo của Deskway có chạy không.
+const PUBLIC_TEST_PAGES: &[(&str, &str)] = &[
+    ("testsafebrowsing.appspot.com", "/s/phishing.html"),
+    ("testsafebrowsing.appspot.com", "/s/malware.html"),
+    ("www.amtso.org", "/check-desktop-phishing-page"),
+    ("amtso.org", "/check-desktop-phishing-page"),
+];
+
+fn public_test_page(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else { return false };
+    let Some(h) = u.host_str() else { return false };
+    PUBLIC_TEST_PAGES.iter().any(|(th, p)| h.eq_ignore_ascii_case(th) && u.path().trim_end_matches('/') == p.trim_end_matches('/'))
+}
 
 /// Không bao giờ cảnh báo theo danh sách: trang lớn và nền tảng dùng chung. Danh sách mới mà chứa từ ba tên
 /// trong này trở lên thì là danh sách hỏng.
@@ -191,7 +205,7 @@ fn never(h: &str) -> bool {
 /// Có đáng cảnh báo không, chưa xét người dùng đã cho qua.
 pub fn verdict(url: &str) -> Option<Why> {
     let h = host(url)?;
-    if within(&h, TEST_HOST) {
+    if within(&h, TEST_HOST) || public_test_page(url) {
         return Some(Why::Test);
     }
     {
@@ -741,6 +755,15 @@ pub fn status() -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn public_phishing_test_pages_warn_but_not_the_whole_site() {
+        assert!(public_test_page("https://testsafebrowsing.appspot.com/s/phishing.html"));
+        assert!(public_test_page("https://www.amtso.org/check-desktop-phishing-page/"));
+        assert!(!public_test_page("https://testsafebrowsing.appspot.com/"));
+        assert!(!public_test_page("https://www.amtso.org/security-features-check/"));
+        assert!(!public_test_page("https://testsafebrowsing.appspot.com.evil.test/s/phishing.html"));
+    }
+
     use super::*;
 
     /// Danh sách dùng chung một trạng thái toàn cục nên các bài đụng tới nó chạy lần lượt.
