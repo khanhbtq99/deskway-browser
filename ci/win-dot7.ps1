@@ -196,9 +196,9 @@ if ($con) {
   $bk = Note 0 "bk" '$("#btn-back").disabled+"|"+S.canBack'
   Check "tab con chưa có trang trước: nút Lùi vẫn sáng (Lùi sẽ đóng tab)" ($bk -eq "false|true") "$bk"
   [Q]::SetForegroundWindow($h) | Out-Null
-  $ok = ClickSide "#btn-back"
+  $hit = ClickSide "#btn-back"
   $st = Probe
-  Check "bấm nút Lùi bằng chuột: đóng tab con, về tab mẹ" ($ok -and -not (IdOf $st "*chu.html?con") -and "$($st.active)" -eq "$me") "đang xem $($st.active), còn $(@(Tabs $st).Count) tab"
+  Check "bấm nút Lùi bằng chuột: đóng tab con, về tab mẹ" ($hit -and -not (IdOf $st "*chu.html?con") -and "$($st.active)" -eq "$me") "đang xem $($st.active), còn $(@(Tabs $st).Count) tab"
 }
 # Đổi phím xem nhanh khi trang đã mở sẵn: Alt+bấm phải mở xem nhanh ngay, không tải trang về.
 foreach ($k in @("alt", "ctrl")) {
@@ -256,14 +256,14 @@ Cmd 'page:scrollTo(0,0)'; Start-Sleep 0.5
 Key 0x46 -ctrl; Start-Sleep 2
 $c3 = Note 0 "fc" '$("#bar-input").value+"|"+$("#shield").textContent'
 Check "tìm: mở lại thì còn từ cũ và đủ vị trí/tổng" ($c3 -eq "dich den cuoi trang|1/1") "$c3"
-$ok = ClickSide '[data-find="close"]'
+$hit = ClickSide '[data-find="close"]'
 $c4 = Note 0 "fc" 'String(barMode)+"|"+$("#findctl").hidden'
-Check "tìm: nút Đóng bằng chuột đóng ô tìm" ($ok -and $c4 -eq "null|true") "$c4"
+Check "tìm: nút Đóng bằng chuột đóng ô tìm" ($hit -and $c4 -eq "null|true") "$c4"
 # Bảng trong thanh bên: nút X nằm đúng chỗ hàng trên (vùng kéo cửa sổ), bấm chuột phải đóng được.
 Cmd 'ui:(()=>{panelMode="downloads";$("#panel").hidden=false;renderDownloads()})()'; Start-Sleep 1
-$ok = ClickSide '#panel [data-act="settings-close"]'
+$hit = ClickSide '#panel [data-act="settings-close"]'
 $pv = Note 0 "pv" '$("#panel").hidden'
-Check "bảng trong thanh bên: bấm X bằng chuột là đóng" ($ok -and $pv -eq "true") "$pv"
+Check "bảng trong thanh bên: bấm X bằng chuột là đóng" ($hit -and $pv -eq "true") "$pv"
 # Kéo mép thanh bên rồi nhả chuột trên trang, sau đó rê chuột lại thanh bên: độ rộng không đổi theo chuột nữa.
 $w0 = [int](Note 0 "iw" 'innerWidth')
 $pt = Get-DwCardButtonPoint '#resizer'
@@ -306,9 +306,9 @@ $state = '(()=>{const b=document.querySelector("[data-key=focus_bar]");return do
 $n0 = @(Tabs (Probe)).Count
 foreach ($way in @("nút Huỷ", "Esc")) {
   [Q]::SetForegroundWindow($h) | Out-Null
-  $ok = ClickPage $btn
+  $hit = ClickPage $btn
   $s1 = PT $state
-  Check "$way : bấm Đổi là bắt phím" ($ok -and $s1 -like "false|*" -and $s1 -notlike "*|Đổi") "$s1"
+  Check "$way : bấm Đổi là bắt phím" ($hit -and $s1 -like "false|*" -and $s1 -notlike "*|Đổi") "$s1"
   Key 0x54 -ctrl; Start-Sleep 1.2
   $s2 = PT $state
   Check "$way : Ctrl+T trùng với Tab mới thì hiện hộp hỏi" ($s2 -like "true|*") "$s2"
