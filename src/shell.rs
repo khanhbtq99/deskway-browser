@@ -902,6 +902,10 @@ pub struct Shell {
     next_shot_id: u32,
     /// Toast chờ thanh bên tải xong mới hiện (như thông báo file hỏng trong push_now).
     pending_toasts: Vec<String>,
+    /// Chế độ ẩn phần tử đang mở trên trình duyệt này: đã chọn bao nhiêu phần tử trong lượt đó.
+    zap_picked: HashMap<i32, usize>,
+    /// Tab có video đang nổi do Deskway tự mở khi rời tab (không phải người dùng tự bấm).
+    auto_pipped: HashSet<TabId>,
     pending_toast_retries: u32,
     prompts: HashMap<u64, Prompt>,
     /// RAM riêng của tiến trình render theo mã trình duyệt: (pid, MB). Đọc mỗi 5 giây.
@@ -947,6 +951,10 @@ pub struct Shell {
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
     pending_login: TabCards<(String, String, String, bool)>,
+    /// Lời hỏi lưu mật khẩu mà người dùng vừa bấm "Không": giữ trong bộ nhớ (không ghi đĩa, không đưa ra giao diện)
+    /// để nút chìa khoá trên thanh địa chỉ hỏi lại, như Chrome. Hết khi tab đóng hay ngủ, khi hỏi lưu lần khác
+    /// trên trình duyệt đó, hoặc sau 10 phút.
+    login_later: TabCards<((String, String, String, bool), std::time::Instant)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
     pending_gen: TabCards<String>,
     /// Trang có ô đăng nhập và có mật khẩu đã lưu: chờ người dùng bấm Điền (trình duyệt, địa chỉ khung chính, tên).
@@ -1237,6 +1245,8 @@ pub fn start() {
         app_mb_at: None,
         next_shot_id: 0xF000_0000,
         pending_toasts: vec![],
+        zap_picked: HashMap::new(),
+        auto_pipped: HashSet::new(),
         pending_toast_retries: 0,
         prompts: HashMap::new(),
         mem: HashMap::new(),
@@ -1266,6 +1276,7 @@ pub fn start() {
         last_history_swipe: None,
         peek_extra: Vec::new(),
         pending_login: TabCards::default(),
+        login_later: TabCards::default(),
         pending_gen: TabCards::default(),
         pending_fill: TabCards::default(),
         gen_pass: None,
@@ -1640,7 +1651,7 @@ impl Shell {
             }
             return;
         }
-        if matches!(&cmd, Command::LoginSave { .. } | Command::LoginFill { .. } | Command::GenPassword { .. })
+        if matches!(&cmd, Command::LoginSave { .. } | Command::LoginReoffer { .. } | Command::LoginFill { .. } | Command::GenPassword { .. })
             && self.win_of_sidebar(browser).is_none() {
             return;
         }
@@ -2178,7 +2189,9 @@ impl Shell {
             self.downloads.truncate(30);
         }
         self.schedule_push();
-        let msg = trf("Đã lưu ảnh: {name}", &[("name", &name)]);
+        // Nói cả thư mục để người dùng biết tìm ở đâu (ảnh cũng có trong danh sách Tải xuống, nút Mở thư mục).
+        let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
+        let msg = trf("Đã lưu ảnh {name} vào {dir}", &[("name", &name), ("dir", &dir)]);
         self.toast(&msg);
     }
 
@@ -2379,6 +2392,7 @@ impl Shell {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-loginsave] hỏi lưu cho {host}");
         }
+        self.login_later.remove_browser(browser);
         self.pending_login.offer(browser, tab, (url, user, pass, same.is_some()));
         self.schedule_push();
     }
@@ -2409,7 +2423,8 @@ impl Shell {
     pub fn on_zap(&mut self, browser: i32, host: String, sel: String, done: bool) {
         if done {
             crate::handlers::zapping().lock().unwrap().remove(&browser);
-            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này")).unwrap_or_default()));
+            let picked = self.zap_picked.remove(&browser).unwrap_or(0);
+            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(zap_done_text(picked)).unwrap_or_default()));
             return;
         }
         let h = host.trim_start_matches("www.").to_string();
@@ -2419,6 +2434,7 @@ impl Shell {
         let list = self.settings.zapped.entry(h).or_default();
         if !list.contains(&sel) && list.len() < 100 {
             list.push(sel);
+            *self.zap_picked.entry(browser).or_insert(0) += 1;
         }
         crate::set_settings_global(self.settings.clone());
         self.settings.save(&profile());
@@ -3572,13 +3588,14 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             }
         }
         // Video nổi tự động: rời tab đang phát video thì video nổi lên; quay lại thì thu về.
+        const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
         if self.settings.auto_pip {
             const ENTER: &str = "(()=>{if(document.pictureInPictureElement)return;const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.ended&&v.readyState>2&&v.videoWidth>0&&!v.disablePictureInPicture);if(v)v.requestPictureInPicture().catch(()=>{});})()";
-            const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
             let left: Vec<TabId> = self.prev_visible.iter().copied().filter(|t| !visible.contains(t) && self.video.contains(t) && !self.session.tabs.get(t).map(|x| x.loading).unwrap_or(true)).collect();
             for t in left {
                 if let Some(b) = self.live.contains_key(&t).then(|| self.browser(t)).flatten() {
                     crate::cold::eval_gesture(&b, ENTER);
+                    self.auto_pipped.insert(t);
                 }
             }
             for t in &visible {
@@ -3588,7 +3605,21 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     }
                 }
             }
+        } else {
+            // Tắt "video nổi" khi video đang nổi do Deskway mở: về tab thì vẫn thu về như lúc bật. Video người dùng tự
+            // cho nổi thì để yên.
+            for t in &visible {
+                if self.auto_pipped.contains(t) && self.pip.contains(t) {
+                    if let Some(b) = self.browser(*t) {
+                        crate::cold::eval_gesture(&b, LEAVE);
+                    }
+                }
+            }
         }
+        for t in &visible {
+            self.auto_pipped.remove(t);
+        }
+        self.auto_pipped.retain(|t| self.session.tabs.contains_key(t));
         self.prev_visible = visible.clone();
         // Tab hiện ở cửa sổ này mà view đang nằm ở cửa sổ khác (chuyển không gian, chuyển tab): dời view sang.
         for t in &visible {
@@ -4058,6 +4089,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     fn clear_browser_cards(&mut self, browser: i32) {
         self.pending_login.remove_browser(browser);
+        self.login_later.remove_browser(browser);
         self.pending_gen.remove_browser(browser);
         self.pending_fill.remove_browser(browser);
         if self.gen_pass.as_ref().is_some_and(|(b, _, _)| *b == browser) { self.gen_pass = None; }
@@ -4492,6 +4524,20 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         self.tab_of(id).and_then(|t| self.browser(t))
     }
 
+    /// Cho handler điều hướng biết trình duyệt nào là tab ghim và đang ở trang nào (xem handlers::set_pinned_sites).
+    fn update_pinned_sites(&self) {
+        let mut m = HashMap::new();
+        if self.settings.pinned_glance {
+            for (id, t) in &self.session.tabs {
+                if !self.session.is_pinned(*id) || !t.url.starts_with("http") { continue; }
+                if let Some(b) = self.browser(*id) {
+                    m.insert(b.identifier(), site_of(&crate::model::host_of(&t.url)));
+                }
+            }
+        }
+        handlers::set_pinned_sites(m);
+    }
+
     pub fn open_from(&mut self, opener_browser: i32, url: String, background: bool) {
         if url.is_empty() {
             return;
@@ -4577,7 +4623,11 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         #[cfg(windows)]
         {
             let _ = if select {
-                std::process::Command::new("explorer").arg(format!("/select,{path}")).spawn()
+                // Không dùng arg(): Rust bọc cả "/select,đường dẫn có dấu cách" trong ngoặc kép, Explorer không hiểu
+                // và mở thư mục Tài liệu. Chỉ bọc phần đường dẫn, như Explorer cần.
+                use std::os::windows::process::CommandExt;
+                let Some(a) = explorer_select_arg(path) else { return };
+                std::process::Command::new("explorer").raw_arg(a).spawn()
             } else {
                 std::process::Command::new("explorer").arg(path).spawn()
             };
@@ -5268,6 +5318,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
         self.ui_call(&format!("__dw.findResult({count},{active})"));
     }
 
+    /// Kết quả tìm đang chọn nằm ngoài phần trang đang thấy (Chromium không tự cuộn khi ô tìm nằm ở thanh bên,
+    /// vì trang không giữ bàn phím): cuộn trang cho kết quả nằm khoảng một phần ba từ trên xuống.
+    pub fn find_reveal(&self, browser: i32, y: i32, h: i32) {
+        let Some(b) = self.browser_by_id(browser) else { return };
+        let z = b.host().map(|h| 1.2f64.powf(h.zoom_level())).unwrap_or(1.0).max(0.25);
+        let Some(js) = find_reveal_js(y, h, z) else { return };
+        if let Some(f) = b.main_frame() {
+            f.execute_java_script(Some(&cs(&js)), Some(&cs("deskway://find")), 0);
+        }
+    }
+
     // ---------------- Phím tắt ----------------
 
     pub fn on_accelerator(&mut self, id: i32) {
@@ -5628,10 +5689,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Back => {
                 let active = self.session.active_tab();
-                let t = active.and_then(|a| self.session.tabs.get(&a)).map(|t| (t.can_back, t.opener));
-                if let (Some(a), Some((false, Some(op)))) = (active, t) {
+                let op = active.and_then(|a| self.session.tabs.get(&a)).and_then(|t| t.opener);
+                if let (Some(a), Some(op)) = (active, op) {
                     // Như Zen: tab mở từ một liên kết, Lùi hết trang thì đóng và quay về tab đã mở nó.
-                    if self.settings.close_on_back && self.session.tabs.contains_key(&op) {
+                    // Cùng điều kiện với nút Lùi sáng (protocol::back_closes_tab).
+                    if protocol::back_closes_tab(&self.session, a, self.settings.close_on_back) {
                         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                             eprintln!("[deskway-back] hết trang, đóng tab {a}, về tab {op}");
                         }
@@ -5944,6 +6006,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.handle(Command::Activate { tab });
                 if let Some(b) = self.browser(tab) {
                     crate::handlers::zapping().lock().unwrap().insert(b.identifier());
+                    self.zap_picked.insert(b.identifier(), 0);
                     if let Some(f) = b.main_frame() {
                         f.execute_java_script(Some(&cs(crate::ui::ZAP_JS)), Some(&cs("deskway://zap")), 0);
                     }
@@ -6275,7 +6338,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     crate::blocker::load_in_background(profile(), self.settings.lists.clone());
                 }
                 crate::set_settings_global(self.settings.clone());
-                if before.history_swipe != self.settings.history_swipe {
+                // Trang đang mở đọc phím xem nhanh và công tắc vuốt từ cấu hình riêng: gửi lại khi đổi,
+                // không thì Alt/Ctrl+bấm vẫn đi đường cũ (tải trang, mở tab nền) cho tới khi tải lại trang.
+                if crate::settings::page_config_changed(&before, &self.settings) {
                     self.refresh_page_config();
                 }
                 self.settings.save(&profile());
@@ -6300,7 +6365,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Suggest { q } => {
                 let win = self.cur_win;
-                let v = protocol::suggest(&self.session, &q);
+                let v = protocol::suggest(&self.session, &self.unlocked, &q);
                 self.with_win_pub(win, &format!("__dw.suggestions({v})"));
                 // Gợi ý của bộ máy tìm kiếm: không gửi khi gõ địa chỉ, khi ở không gian riêng tư hay đã tắt.
                 let t = q.trim().to_string();
@@ -6698,10 +6763,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
+                    let changed = self.chrome_rgb != c;
                     self.chrome_rgb = c;
                     if !self.temp_ctx {
                         self.apply_halo();
                         self.ai_theme();
+                        // Góc bo của trang vẽ bằng ảnh theo màu khung: đổi màu thì vẽ lại ngay, không để góc màu cũ
+                        // lộ ra cho tới lần xếp bố cục sau (đổi Tối ↔ Theo Windows).
+                        if changed {
+                            let v = self.visible_tabs();
+                            self.place_corners(&v);
+                        }
                     }
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
@@ -6879,7 +6951,21 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::LoginSave { id, save, never } => {
                 let front = self.card_front();
                 if let Some(card) = self.pending_login.take(id, &front) {
+                    if !save && !never {
+                        self.login_later.offer(card.browser, card.tab, (card.payload, std::time::Instant::now()));
+                        self.schedule_push();
+                        return;
+                    }
                     self.save_login_answer(card.payload, save, never);
+                }
+                self.schedule_push();
+            }
+            Command::LoginReoffer { id } => {
+                let front = self.card_front();
+                if let Some(card) = self.login_later.take(id, &front) {
+                    if card.payload.1.elapsed() < LOGIN_LATER_FOR {
+                        self.pending_login.offer(card.browser, card.tab, card.payload.0);
+                    }
                 }
                 self.schedule_push();
             }
@@ -7480,6 +7566,7 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
 
     fn push_now(&mut self) {
         self.push_pending = false;
+        self.update_pinned_sites();
         self.expire_once();
         // File dữ liệu hỏng đã để riêng hay đã khôi phục: báo người dùng một lần.
         // Toast xếp hàng (ảnh chụp hỏng, danh sách chặn quảng cáo tải hụt qua notify)
@@ -7529,6 +7616,12 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
                 for c in self.pending_login.visible(&card_front) {
                     let (url, user, _, update) = &c.payload;
                     v.push(serde_json::json!({"kind": "login", "id": c.id, "origin": crate::vault::norm_host(url), "user": user, "update": update}));
+                }
+                // Chỉ tên trang, không có tên đăng nhập hay mật khẩu: đủ để hiện nút chìa khoá.
+                for c in self.login_later.visible(&card_front) {
+                    if c.payload.1.elapsed() < LOGIN_LATER_FOR {
+                        v.push(serde_json::json!({"kind": "loginLater", "id": c.id, "origin": crate::vault::norm_host(&c.payload.0 .0)}));
+                    }
                 }
                 for c in self.pending_gen.visible(&card_front) {
                     v.push(serde_json::json!({"kind": "genpw", "id": c.id, "origin": crate::vault::norm_host(&c.payload)}));
@@ -7830,7 +7923,31 @@ mod pane_tests {
 }
 
 /// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
-fn site_of(host: &str) -> String {
+/// Tham số để Explorer mở thư mục chứa tệp và chọn tệp. Đường dẫn Windows không chứa ngoặc kép; có thì bỏ.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn explorer_select_arg(path: &str) -> Option<String> {
+    if path.is_empty() || path.contains('"') || path.contains('\0') { return None; }
+    Some(format!("/select,\"{path}\""))
+}
+
+/// Nút chìa khoá hỏi lại lưu mật khẩu còn hiện bao lâu sau khi bấm "Không".
+const LOGIN_LATER_FOR: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// JS cuộn trang tới kết quả tìm: y, h là vị trí kết quả trong khung trang (DIP), z là mức phóng to của trang.
+/// Chỉ cuộn khi kết quả nằm ngoài phần đang thấy; dữ liệu đều là số nên không chèn được gì vào JS.
+fn find_reveal_js(y: i32, h: i32, zoom: f64) -> Option<String> {
+    if h <= 0 || !zoom.is_finite() || zoom <= 0.0 { return None; }
+    let top = (y as f64 / zoom).round() as i64;
+    let bottom = ((y + h) as f64 / zoom).round() as i64;
+    Some(format!("(()=>{{const t={top},b={bottom},v=innerHeight;if(t<0||b>v-16)scrollBy({{top:t-Math.round(v/3),behavior:'instant'}});}})()"))
+}
+
+/// Lời báo khi thoát chế độ ẩn phần tử: chỉ nói phần tử sẽ ẩn khi thật sự đã chọn phần tử nào.
+fn zap_done_text(picked: usize) -> &'static str {
+    if picked == 0 { tr("Không ẩn phần tử nào") } else { tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này") }
+}
+
+pub(crate) fn site_of(host: &str) -> String {
     let h = host.trim_start_matches("www.");
     let parts: Vec<&str> = h.split('.').collect();
     if parts.len() <= 2 { return h.to_string(); }
@@ -7843,6 +7960,29 @@ fn site_of(host: &str) -> String {
 
 #[cfg(test)]
 mod shot_tests {
+    #[test]
+    fn find_reveal_scrolls_only_numbers() {
+        let js = super::find_reveal_js(2400, 18, 1.0).unwrap();
+        assert!(js.contains("t=2400,b=2418"), "{js}");
+        assert!(super::find_reveal_js(100, 0, 1.0).is_none());
+        let js = super::find_reveal_js(1200, 20, 1.2).unwrap();
+        assert!(js.contains("t=1000,b=1017"), "{js}");
+    }
+
+    #[test]
+    fn explorer_select_quotes_only_the_path() {
+        assert_eq!(super::explorer_select_arg(r"D:\a\thư mục thử\example-domains.htm").as_deref(),
+            Some(r#"/select,"D:\a\thư mục thử\example-domains.htm""#));
+        assert_eq!(super::explorer_select_arg(r#"C:\x"y"#), None);
+        assert_eq!(super::explorer_select_arg(""), None);
+    }
+
+    #[test]
+    fn zap_message_only_promises_hiding_when_something_was_picked() {
+        assert_eq!(super::zap_done_text(0), "Không ẩn phần tử nào");
+        assert_eq!(super::zap_done_text(2), "Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này");
+    }
+
     use super::*;
 
     #[test]

@@ -153,7 +153,9 @@ window.__dw = {
   findResult(count, active) {
     if (barMode !== "find") return;
     $("#shield").className = "shield find-count";
-    $("#shield").textContent = count ? `${active}/${count}` : ($("#bar-input").value ? "0" : "");
+    // Chưa tới kết quả nào (vừa gõ): hiện tổng số và nhắc Enter, đừng hiện "0/2" dễ hiểu nhầm là không thấy.
+    $("#shield").textContent = !count ? ($("#bar-input").value ? "0" : "") : active ? `${active}/${count}` : T("{n} kết quả", { n: count });
+    $("#shield").title = count && !active ? T("Enter để tới kết quả đầu") : "";
   },
   extensions(list) { const changed = JSON.stringify(extList) !== JSON.stringify(list); extList = list; renderExts(); if (changed && $("#menu")?.dataset.extMenu && !$("#menu").hidden) { const m = $("#menu"), scroll = m.querySelector(".exlist")?.scrollTop || 0; m.innerHTML = extMenuHtml(); const l = m.querySelector(".exlist"); if(l) l.scrollTop = scroll; } if (!$("#panel").hidden) renderSettings(); },
   importers(list) { importState.sources = list; importState.scanned = true; if (!$("#panel").hidden) renderSettings(); },
@@ -357,7 +359,7 @@ function spaceTabs() {
 function renderMem() {
   const el = $("#mem");
   if (!el) return;
-  if (!S || !tempsOn()) { el.hidden = true; return; }
+  if (!S || !tempsOn()) { el.hidden = true; closeMemPop(); return; }
   const tabs = spaceTabs();
   const live = tabs.filter((t) => !t.sleeping && MEM.tabs[t.id]).sort((a, b) => MEM.tabs[b.id].mb - MEM.tabs[a.id].mb);
   const asleep = tabs.filter((t) => t.sleeping).length;
@@ -426,6 +428,17 @@ document.addEventListener("click", (e) => {
   if ($("#mempop") && !e.target.closest("#mempop")) closeMemPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPop(); });
+$("#bar-key").addEventListener("click", (e) => { e.stopPropagation(); const id = +$("#bar-key").dataset.id; if (id) send({ cmd: "login_reoffer", id }); });
+// Nút của ô tìm trong trang: trước, sau, đóng. Giữ con trỏ trong ô gõ để gõ tiếp được ngay.
+$("#findctl").addEventListener("mousedown", (e) => e.preventDefault());
+$("#findctl").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-find]");
+  if (!b || barMode !== "find") return;
+  const v = $("#bar-input").value;
+  if (b.dataset.find === "close") { $("#bar-input").blur(); closeBar(); return; }
+  if (v) send({ cmd: "find", text: v, forward: b.dataset.find === "next", next: true });
+  $("#bar-input").focus();
+});
 // Chấm nhiệt độ nguội dần theo thời gian: vẽ lại mỗi phút.
 setInterval(() => { if (S && tempsOn() && !barMode) render(); }, 60000);
 
@@ -783,6 +796,10 @@ function render() {
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
+  // Đã bấm "Không" ở lời hỏi lưu mật khẩu: nút chìa khoá hỏi lại (như Chrome), hết sau 10 phút hay khi đóng tab.
+  const later = (S.prompts || []).find((p) => p.kind === "loginLater");
+  $("#bar-key").hidden = !later || barMode === "find";
+  $("#bar-key").dataset.id = later ? later.id : "";
   $("#btn-fwd").disabled = !S.canForward;
   $("#btn-reload").innerHTML = S.loading ? ICON.close : ICON.reload;
   $("#btn-reload").dataset.act = S.loading ? "stop" : "reload";
@@ -896,6 +913,8 @@ function renderCards() {
   for (const p of S.prompts || []) {
     // Khi Glance mở, chỉ hỏi quyền từ đúng khung Glance; các thẻ trang nền đợi đóng khung.
     if (S.peek && !p.peek) continue;
+    // Mục loginLater chỉ là nút chìa khoá trên thanh địa chỉ, không phải thẻ.
+    if (p.kind === "loginLater") continue;
     if (p.kind === "file") { h += fileCard(p); continue; }
     if (p.kind === "translate") {
       h += `<div class="card perm"><div class="t">${esc(p.text)}</div>
@@ -1002,7 +1021,7 @@ function extMenuHtml() {
     const name = e.name && e.name !== e.id ? e.name : T("Tiện ích chưa rõ tên");
     const detail = !enabled ? T("Mở cài đặt để bật") : e.popup ? T("Mở bảng điều khiển") : T("Mở thông tin tiện ích");
     const action = enabled && e.popup ? "extpop" : "extpage";
-    return `<div class="exrow${enabled ? "" : " off"}"><button class="exmain" data-m="${action}:${esc(e.id)}" title="${esc(name)} · ${esc(e.id)}" aria-label="${esc(name)}: ${esc(detail)}">${icon(e)}<span class="extext"><strong>${esc(name)}</strong><small>${esc(detail)}</small></span>${enabled ? "" : '<span class="exoff">›</span>'}</button>${enabled ? `<button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" aria-pressed="${!!e.pinned}" aria-label="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}: ${esc(name)}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button>` : ""}</div>`;
+    return `<div class="exrow${enabled ? "" : " off"}"><button class="exmain" data-m="${action}:${esc(e.id)}" title="${esc(name)}" aria-label="${esc(name)}: ${esc(detail)}">${icon(e)}<span class="extext"><strong>${esc(name)}</strong><small>${esc(detail)}</small></span>${enabled ? "" : '<span class="exoff">›</span>'}</button>${enabled ? `<button class="expin" data-m="extpin:${esc(e.id)}:${!e.pinned}" aria-pressed="${!!e.pinned}" aria-label="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}: ${esc(name)}" title="${e.pinned ? T("Bỏ ghim khỏi thanh") : T("Ghim lên thanh")}">${pinSvg(e.pinned)}</button>` : ""}</div>`;
   };
   const section = (title, list, enabled) => list.length ? `<div class="exsection"><div class="mhead"><span><i class="exdot${enabled ? " on" : ""}"></i>${title}</span><b>${list.length}</b></div>${list.map(e => row(e, enabled)).join("")}</div>` : "";
   return `<header class="popup-head exhead"><div class="popup-mark"><svg viewBox="0 0 24 24"><path d="M9 4h4v3a2 2 0 1 0 4 0V4h3v6h-3a2 2 0 1 0 0 4h3v6h-6v-3a2 2 0 1 0-4 0v3H4v-6h3a2 2 0 1 0 0-4H4V4z"/></svg></div><div class="popup-heading"><strong>${T("Tiện ích")}</strong><small>${T("{count} đang bật · {pinned} đã ghim", {count:on.length,pinned:on.filter(e=>e.pinned).length})}</small></div><button class="popup-close" data-m="extclose" aria-label="${T("Đóng")}" title="${T("Đóng")}">${ICON.close}</button></header>
@@ -1119,7 +1138,14 @@ function openBar(mode) {
   bar.classList.add("focus");
   input.value = mode === "go" && S ? S.activeUrl.replace(/^file:.*newtab\.html.*$/, "") : "";
   input.placeholder = mode === "new" ? T("Mở tab mới: tìm kiếm hoặc nhập địa chỉ") : mode === "find" ? T("Tìm trong trang") : T("Tìm kiếm hoặc nhập địa chỉ");
-  if (mode === "find") { resetSuggestions(null); input.value = lastFind; input.focus(); input.select(); if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() }); $("#suggest").hidden = true; if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: false }); return; }
+  if (mode === "find") {
+    resetSuggestions(null); input.value = lastFind; input.focus(); input.select();
+    if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() });
+    $("#suggest").hidden = true; $("#findctl").hidden = false;
+    // Mở lại với từ cũ: tới luôn kết quả đầu để bộ đếm có đủ vị trí và tổng (như Chrome).
+    if (lastFind) send({ cmd: "find", text: lastFind, forward: true, next: true });
+    return;
+  }
   input.focus();
   input.select();
   if (native) send({ cmd: "bar_editing", on: true, focused: document.hasFocus() });
@@ -1130,7 +1156,7 @@ function closeBar(redraw = true) {
   if (!barMode) return;
   clearTimeout(barBlurT);
   ++barEpoch;
-  if (barMode === "find") { send({ cmd: "find_stop" }); }
+  if (barMode === "find") { send({ cmd: "find_stop" }); $("#findctl").hidden = true; $("#shield").title = ""; }
   const wasCompact = folded() && !topOn;
   barMode = null;
   if (native) send({ cmd: "bar_editing", on: false });
@@ -1440,7 +1466,10 @@ $("#bar-input").addEventListener("input", () => {
 });
 $("#bar-input").addEventListener("keydown", (e) => {
   if (barMode === "find") {
-    if (e.key === "Enter") { send({ cmd: "find", text: $("#bar-input").value, forward: !e.shiftKey, next: true }); e.preventDefault(); }
+    const step = (forward) => { const v = $("#bar-input").value; if (v) send({ cmd: "find", text: v, forward, next: true }); e.preventDefault(); };
+    if (e.key === "Enter" || e.key === "F3") step(!e.shiftKey);
+    else if (e.key === "ArrowDown") step(true);
+    else if (e.key === "ArrowUp") step(false);
     else if (e.key === "Escape") { $("#bar-input").blur(); closeBar(); }
     return;
   }
@@ -1939,7 +1968,7 @@ document.addEventListener("contextmenu", (e) => {
   menu.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + "px";
 });
 function item(m, label, key = "", cls = "") {
-  return `<button class="${cls}" data-m="${m}" aria-label="${esc(label)}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
+  return `<button class="${cls}" data-m="${m}" aria-label="${esc(label)}" title="${esc(label)}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
 }
 function allTabs() {
   const out = [];
@@ -2505,6 +2534,9 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   });
   r.addEventListener("pointermove", (e) => {
     if (!start) return;
+    // Nhả chuột khi con trỏ đang ở trên trang (view khác) thì thanh bên không nhận pointerup: thấy không còn
+    // nút nào được giữ thì kết thúc, không để thanh bên tiếp tục đổi rộng theo chuột.
+    if (!(e.buttons & 1)) { end(); return; }
     const dx = (e.screenX - start.x) * (S.settings.sidebar_right ? -1 : 1);
     px = Math.max(200, Math.min(420, Math.round((start.w + dx) / 4) * 4));
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (px) send({ cmd: "sidebar_resize", px }); });
@@ -2519,6 +2551,8 @@ matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
   };
   r.addEventListener("pointerup", end);
   r.addEventListener("pointercancel", end);
+  r.addEventListener("lostpointercapture", end);
+  window.addEventListener("blur", end);
   r.addEventListener("dblclick", () => send({ cmd: "settings", patch: { sidebar_width: 264 } }));
 })();
 
@@ -2955,11 +2989,12 @@ function renderOverview(el) {
   const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ovSpace;
   const del = ovDel && ovSpace(ovDel);
-  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="${T("Về mặt bàn của không gian đang mở")}">${T("‹ Mặt bàn")}</button>
+  // Esc ở đây về mặt bàn trước (xem phím trong ovKey), nên nhãn Esc nằm ở nút Mặt bàn, không ở nút Về trang.
+  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="${T("Về mặt bàn của không gian đang mở (Esc)")}"><span class="kbd">Esc</span>${T("‹ Mặt bàn")}</button>
       <span class="dn">${T("Mọi không gian")}</span><span class="dm">${T("{spaces} không gian · {tabs} tab", { spaces: OV.spaces.length, tabs: total })}</span><span class="dsp"></span>
       ${tempsOn() && mb ? `<span class="dm">${T("RAM của tab")} <b class="num">${mb} MB</b></span>` : ""}
       <button class="dbtn" data-ov-add="1">${ICON.plus + T("Không gian mới")}</button>
-      <button class="dclose" data-act="desk" title="${T("Về trang (Esc)")}"><span class="kbd">Esc</span>${T("Về trang")}</button></div>
+      <button class="dclose" data-act="desk" title="${T("Về trang")}">${T("Về trang")}</button></div>
     <div class="dscroll"><div class="ovgrid">${OV.spaces.map(ovPanel).join("")}</div></div>
     ${del ? `<div class="ovdlg" role="dialog"><div class="t">${T("Xoá không gian “{name}”?", { name: esc(del.name) })}</div>
       <div class="d">${del.count ? T("Không gian có {count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?", { count: del.count }) : T("Không gian trống.")}</div>

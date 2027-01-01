@@ -406,8 +406,26 @@ pub fn to_url(input: &str, settings: &Settings) -> String {
     }
 }
 
+/// Các cài đặt mà script trên trang đọc (xem handlers::send_page_config): đổi thì phải gửi lại cho trang đang mở.
+pub fn page_config_changed(before: &Settings, after: &Settings) -> bool {
+    before.glance_key != after.glance_key || before.history_swipe != after.history_swipe
+        || before.adblock != after.adblock || before.allow_sites != after.allow_sites
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn page_config_resent_when_glance_key_changes() {
+        let a = Settings::default();
+        let mut b = a.clone();
+        assert!(!page_config_changed(&a, &b));
+        b.glance_key = "alt".into();
+        assert!(page_config_changed(&a, &b));
+        let mut c = a.clone();
+        c.history_swipe = !a.history_swipe;
+        assert!(page_config_changed(&a, &c));
+    }
+
     use super::*;
 
     #[test]
