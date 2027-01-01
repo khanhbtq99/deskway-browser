@@ -295,8 +295,9 @@ function PT($js) {
 }
 function PageAt($js) {
   $r0 = PT $js; if (-not $r0) { return $null }
-  $a = $r0 | ConvertFrom-Json; $av = (Probe).active_view; $r = New-Object Q+RECT; [Q]::GetWindowRect($h, [ref]$r) | Out-Null
-  , @([int]($r.L + ($av[0] + $a[0]) * $scale), [int]($r.T + ($av[1] + $a[1]) * $scale))
+  # active_view đã là toạ độ màn hình (DIP), không cộng thêm vị trí cửa sổ.
+  $a = $r0 | ConvertFrom-Json; $av = (Probe).active_view
+  , @([int](($av[0] + $a[0]) * $scale), [int](($av[1] + $a[1]) * $scale))
 }
 function ClickPage($js) {
   $pt = PageAt $js; if (-not $pt) { return $false }
@@ -353,7 +354,11 @@ Check "danh sách không có mật khẩu" ($list -notmatch [regex]::Escape($sec
 Cmd 'page:document.querySelector("[data-pw-site]").click()'; Start-Sleep 1
 Cmd 'page:document.querySelector("[data-pw-account]").click()'; Start-Sleep 1
 Cmd 'page:document.querySelector("[data-pwm=reveal]").click()'; Start-Sleep 6
-$after = PW 'document.querySelector("[data-pw-secret]").dataset.revealed+"|"+document.documentElement.outerHTML.includes("' + $secret + '")+"|"+(document.querySelector(".pw-notice")||{}).textContent'
+$fg = [Q]::GetForegroundWindow(); "  cửa sổ đang trước sau khi bấm Xem: $(if ($fg -eq $h) { 'Deskway' } else { 'cửa sổ khác ' + $fg })"
+# Nếu Windows tự mở hộp xác nhận thì bấm Esc để huỷ, như người dùng bấm Huỷ.
+if ($fg -ne $h) { Key 0x1B; Start-Sleep 2; [Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1 }
+$after = $null
+for ($i = 0; $i -lt 3 -and -not $after; $i++) { $after = PW 'document.querySelector("[data-pw-secret]").dataset.revealed+"|"+document.documentElement.outerHTML.includes("' + $secret + '")+"|"+(document.querySelector(".pw-notice")||{}).textContent'; if (-not $after) { Start-Sleep 2 } }
 "  sau khi bấm Xem (máy thử không có Windows Hello): $after"
 Check "không có Windows Hello thì không hiện mật khẩu" ($after -like "false|false|*") "$after"
 Cmd 'page:document.querySelector("[data-pwm=copy]")&&document.querySelector("[data-pwm=copy]").click()'; Start-Sleep 5
