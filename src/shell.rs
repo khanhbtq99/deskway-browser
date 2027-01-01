@@ -6736,10 +6736,17 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::ChromeColor { color } => {
                 if let Some(c) = protocol::css_rgb(&color) {
+                    let changed = self.chrome_rgb != c;
                     self.chrome_rgb = c;
                     if !self.temp_ctx {
                         self.apply_halo();
                         self.ai_theme();
+                        // Góc bo của trang vẽ bằng ảnh theo màu khung: đổi màu thì vẽ lại ngay, không để góc màu cũ
+                        // lộ ra cho tới lần xếp bố cục sau (đổi Tối ↔ Theo Windows).
+                        if changed {
+                            let v = self.visible_tabs();
+                            self.place_corners(&v);
+                        }
                     }
                     if let Some(ct) = &self.content {
                         ct.set_background_color(c);
