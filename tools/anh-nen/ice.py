@@ -2,7 +2,7 @@
 import random,math,os
 from PIL import Image, ImageDraw, ImageFilter
 import numpy as np
-H,S,K,W=36,2,4,96
+H,S,K,W,GAP=36,2,4,96,120   # GAP: khoảng trống giữa hai nửa, để mỗi nửa tab chỉ thấy phần của mình
 def half(seed):
     r=random.Random(seed); u=S*K; im=Image.new('L',(W*u,H*u),0); d=ImageDraw.Draw(im)
     G=4; occ=np.zeros((H*G+8*G,(W+4)*G),bool)
@@ -42,8 +42,8 @@ def half(seed):
     return np.clip(a+n*.30*np.clip(1-x/26,0,1)**1.5,0,1)
 out=[]
 for mode,c,k in (('dark',(232,243,255),.78),('light',(66,106,152),.58)):
-    sheet=np.zeros((H*S*4,W*S*2,4),'uint8')
+    sheet=np.zeros((H*S*4,(2*W+GAP)*S,4),'uint8')
     for i in range(4):
         for j,a in ((0,half(3+i*7)),(1,half(41+i*5)[:,::-1])):
-            b=sheet[i*H*S:(i+1)*H*S,j*W*S:(j+1)*W*S]; b[...,:3]=c; b[...,3]=(a*255*k).astype('uint8')
+            x0=j*(W+GAP)*S; b=sheet[i*H*S:(i+1)*H*S,x0:x0+W*S]; b[...,:3]=c; b[...,3]=(a*255*k).astype('uint8')
     p=os.path.join(os.path.dirname(__file__),'../../ui/pics',f'ice-{mode}.webp'); im=Image.fromarray(sheet,'RGBA'); im.save(p,'WEBP',quality=60,alpha_quality=75,method=6); print(mode,os.path.getsize(p))

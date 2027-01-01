@@ -19,6 +19,8 @@
   --cool: #596273;
   --ice: #d6e8fb;
   --ice-fill: linear-gradient(90deg, rgba(206, 228, 252, .20), rgba(206, 228, 252, .09) 32%, rgba(206, 228, 252, .09) 68%, rgba(206, 228, 252, .20));
+  --ice-half: linear-gradient(90deg, rgba(206, 228, 252, .20), rgba(206, 228, 252, .09) 64%);
+  --ice-half-r: linear-gradient(270deg, rgba(206, 228, 252, .20), rgba(206, 228, 252, .09) 64%);
   --ice-rim: rgba(222, 238, 255, .20);
   --ice-edge: 0 0 0 0 transparent;
   --ice-pic: url("pics/ice-dark.webp");
@@ -50,6 +52,8 @@
   --cool: #a9b5c9;
   --ice: #284a70;
   --ice-fill: linear-gradient(90deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .34) 32%, rgba(255, 255, 255, .34) 68%, rgba(255, 255, 255, .62));
+  --ice-half: linear-gradient(90deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .34) 64%);
+  --ice-half-r: linear-gradient(270deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .34) 64%);
   --ice-rim: rgba(255, 255, 255, .70);
   --ice-edge: 0 0 0 .5px rgba(50, 84, 130, .22);
   --ice-pic: url("pics/ice-light.webp");
@@ -148,20 +152,21 @@
 .tab.sleeping:not(.active), .tab.thaw { isolation: isolate; }
 .tab:nth-child(4n + 2) { --iy: -36px; } .tab:nth-child(4n + 3) { --iy: -72px; } .tab:nth-child(4n) { --iy: -108px; }
 .tab.sleeping:not(.active) + .tab.sleeping:not(.active) { margin-top: 2px; }
-.tab.sleeping:not(.active)::before, .tab.sleeping:not(.active)::after, .tab.thaw::before, .tab.thaw::after {
-  content: ""; display: block; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; right: auto; width: min(96px, 50%); height: auto; margin: 0; border-radius: 13px 0 0 13px;
-  background: var(--ice-pic) 0 var(--iy, 0px) / 192px 144px no-repeat; pointer-events: none; opacity: 1; }
-.tab.sleeping:not(.active)::after, .tab.thaw::after { left: auto; right: 0; border-radius: 0 13px 13px 0; background-position: 100% var(--iy, 0px); }
+.list .tab.sleeping:not(.active)::before, .list .tab.sleeping:not(.active)::after, .list .tab.thaw::before, .list .tab.thaw::after {
+  content: ""; display: block; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; right: auto; width: 50%; height: auto; margin: 0; border-radius: 13px 0 0 13px;
+  background: var(--ice-pic) 0 var(--iy, 0px) / 312px 144px no-repeat; pointer-events: none; opacity: 1; }
+.list .tab.sleeping:not(.active)::after, .list .tab.thaw::after { left: auto; right: 0; border-radius: 0 13px 13px 0; background-position: 100% var(--iy, 0px); }
 .tab.sleeping:not(.active) .title { color: var(--fg-dim); }
 .tab.sleeping:not(.active):hover .title { color: var(--fg); }
 .tab.sleeping:not(.active) .fav { opacity: 1; filter: grayscale(.45) brightness(.92); }
 .tab .zz.ice { color: var(--ice); }
-.tab.freeze:not(.active)::before, .tab.freeze:not(.active)::after { animation: lg-grow .7s var(--ease); }
+.list .tab.freeze:not(.active)::before, .list .tab.freeze:not(.active)::after { animation: lg-grow .7s var(--ice-at, 0ms) var(--ease) backwards; }
 .tab.thaw { animation: none; }
-.tab.thaw::before, .tab.thaw::after { opacity: 0; animation: lg-melt .5s ease-out; }
+.list .tab.thaw::before, .list .tab.thaw::after { display: block; opacity: 0; background-image: var(--ice-pic), var(--ice-half); background-size: 312px 144px, auto; background-position: 0 var(--iy, 0px), 0 0; animation: lg-melt .55s var(--ice-at, 0ms) ease-out backwards; }
+.list .tab.thaw::after { background-position: 100% var(--iy, 0px), 0 0; --ice-half: var(--ice-half-r); }
 @keyframes lg-grow { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-@keyframes lg-melt { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(5px) scaleY(1.12); } }
-.tab.freeze:not(.active)::after { animation-name: lg-grow-r; }
+@keyframes lg-melt { from { opacity: 1; } 35% { opacity: .75; } to { opacity: 0; } }
+.list .tab.freeze:not(.active)::after { animation-name: lg-grow-r; }
 @keyframes lg-grow-r { from { opacity: 0; clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 @media (prefers-reduced-motion: reduce) { .tab.freeze, .tab.freeze::before, .tab.freeze::after, .tab.thaw::before, .tab.thaw::after { animation: none !important; } }
 

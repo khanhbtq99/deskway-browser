@@ -272,17 +272,26 @@ function sidebarFocusRestore(state) {
 function tabA11yName(t) {
   return esc(tabName(t) + (t.sleeping ? " · " + T("Đang ngủ") : "") + (t.shared ? T(" · mọi không gian") : ""));
 }
+// Liquid Glass: tab vừa ngủ thì băng mọc vào từ hai đầu, vừa dậy thì băng tan. Danh sách hay được vẽ lại mấy lượt liền,
+// nên nhớ lúc bắt đầu để lượt vẽ sau chạy tiếp đúng chỗ, không đứt và không chạy lại từ đầu.
+const ICE_MS = 700, iceRun = new Map();
+function iceStep(t) {
+  if (document.documentElement.dataset.look !== "glass") return null;
+  const now = performance.now(), want = t.sleeping ? "freeze" : "thaw", was = t.sleeping ? render.awake : render.asleep;
+  let r = iceRun.get(t.id);
+  if (was && was.has(t.id)) iceRun.set(t.id, r = { kind: want, at: now });
+  if (r && (r.kind !== want || now - r.at > ICE_MS)) { iceRun.delete(t.id); r = null; }
+  return r ? [r.kind, Math.round(now - r.at)] : null;
+}
 function tabRow(t, ctx) {
   if (!t) return "";
   const active = S.active === t.id;
   const split = S.split && S.split.includes(t.id);
   const detached = (S.detached || []).includes(t.id);
   const temp = tempsOn() ? tempOf(t) : "";
-  const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
-  // Liquid Glass: tab vừa ngủ thì băng mọc vào từ hai đầu, một lần.
-  const freeze = t.sleeping && render.awake && render.awake.has(t.id) && document.documentElement.dataset.look === "glass";
-  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw", freeze && "freeze"].filter(Boolean).join(" ");
-  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
+  const ice = iceStep(t), thaw = ice ? ice[0] === "thaw" : !t.sleeping && render.asleep && render.asleep.has(t.id);
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw", ice && ice[0] === "freeze" && "freeze"].filter(Boolean).join(" ");
+  return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}"${ice ? ` style="--ice-at:${-ice[1]}ms"` : ""}>
     <button type="button" class="tab-main" data-sb-key="tab:${t.id}" aria-label="${tabA11yName(t)}" aria-current="${active ? "page" : "false"}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
     <span class="title">${esc(tabName(t))}</span></button>
