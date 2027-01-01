@@ -224,7 +224,7 @@ fn english_text(key: &str) -> &str {
         "Không đặt được tên file tải xuống." => "Could not save the download: the file name is not valid.",
         "Không ghi được vào thư mục này. Hãy chọn thư mục khác." => "Cannot write to this folder. Choose another folder.",
         "Chọn thư mục tải xuống" => "Choose download folder",
-        "Đã lưu ảnh: {name}" => "Saved screenshot: {name}",
+        "Đã lưu ảnh {name} vào {dir}" => "Saved screenshot {name} to {dir}",
         "Đang ghi trong 3 phút. Cuộn trackpad như lúc bị lỗi, xong thì bấm Mở thư mục" => "Recording for 3 minutes. Scroll with the trackpad the way it fails, then press Open folder",
         "Không ghi được tệp: {reason}" => "Couldn't write the file: {reason}",
         "Không xoá được cookie của trang này" => "Could not clear cookies for this site",

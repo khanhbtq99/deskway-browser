@@ -2189,7 +2189,9 @@ impl Shell {
             self.downloads.truncate(30);
         }
         self.schedule_push();
-        let msg = trf("Đã lưu ảnh: {name}", &[("name", &name)]);
+        // Nói cả thư mục để người dùng biết tìm ở đâu (ảnh cũng có trong danh sách Tải xuống, nút Mở thư mục).
+        let dir = path.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default();
+        let msg = trf("Đã lưu ảnh {name} vào {dir}", &[("name", &name), ("dir", &dir)]);
         self.toast(&msg);
     }
 

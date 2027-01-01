@@ -359,7 +359,7 @@ function spaceTabs() {
 function renderMem() {
   const el = $("#mem");
   if (!el) return;
-  if (!S || !tempsOn()) { el.hidden = true; return; }
+  if (!S || !tempsOn()) { el.hidden = true; closeMemPop(); return; }
   const tabs = spaceTabs();
   const live = tabs.filter((t) => !t.sleeping && MEM.tabs[t.id]).sort((a, b) => MEM.tabs[b.id].mb - MEM.tabs[a.id].mb);
   const asleep = tabs.filter((t) => t.sleeping).length;
