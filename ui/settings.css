@@ -313,3 +313,41 @@ body:not(.lib) .seg button.on {
 #key-conflict h2 { font: 600 18px/24px var(--font); margin: 0 0 10px; }
 #key-conflict p { margin: 0 0 20px; color: var(--fg-dim); overflow-wrap: anywhere; }
 #key-conflict form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* Cài đặt chi tiết: nhóm cấu hình, trạng thái thật và khôi phục từng nhóm.
+   Giới hạn trong #main của Cài đặt, không ảnh hưởng Thư viện hay trang quản lý mật khẩu. */
+#main .setting-group { margin-top: 20px; }
+#main .setting-group[hidden], #main .setting-group .card[hidden], #main .group-reset[hidden],
+#main section > .card[hidden] { display: none; }
+#main .group-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px 20px; margin: 0 4px 8px;
+}
+#main .group-head > div { flex: 1; min-width: 0; }
+#main .group-head h3 {
+  margin: 0; font: 650 15px/22px var(--font); color: var(--fg);
+}
+#main .group-head p {
+  margin: 3px 0 0; font-size: 14px; line-height: 21px;
+  color: var(--fg-dim); overflow-wrap: anywhere;
+}
+#main .group-head .group-reset {
+  margin-top: 0; align-self: flex-start; flex-shrink: 0;
+  border: 1px solid var(--line); color: var(--fg);
+}
+#main .group-reset:disabled { opacity: .55; cursor: default; background: transparent; }
+#main .setting-switch {
+  display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px;
+  flex-shrink: 0; color: var(--fg-dim); font-size: 13px; white-space: nowrap;
+}
+#main .setting-switch:has(.switch.on) > span { color: var(--fg); }
+#main .setting-group .legend { flex-wrap: wrap; gap: 7px 18px; }
+#main .setting-group .card .row:first-child { border-radius: 12px 12px 0 0; }
+#main .setting-group .card .row:last-child { border-radius: 0 0 12px 12px; }
+#main .setting-group .card .row:only-child { border-radius: 12px; }
+@container (max-width: 440px) {
+  #main .group-head { flex-wrap: wrap; gap: 6px; }
+  #main .group-head > div { flex-basis: 100%; }
+  #main .group-head .group-reset { min-height: 30px; height: auto; white-space: normal; }
+  #main .setting-switch { gap: 8px; }
+}
