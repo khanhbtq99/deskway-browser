@@ -635,7 +635,9 @@ function addPanel() {
   }
   showPanelError(false);
   input.value = "";
-  send({ cmd: "panel_add", name: address.host.replace(/^www\./i, ""), url: address.href });
+  // Tên hiện như người dùng gõ: tên miền tiếng Việt không thành dạng xn--.
+  const typedHost = u.replace(/^https?:\/\//i, "").split(/[/?#]/)[0];
+  send({ cmd: "panel_add", name: typedHost.replace(/^www\./i, "") || address.host, url: address.href });
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", render);
 
