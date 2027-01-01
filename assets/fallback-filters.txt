@@ -26,3 +26,5 @@
 ||adtima.vn^
 ||eclick.vn^
 ||ambientplatform.vn^
+! Trang báo Việt Nam đòi tắt chặn quảng cáo (luật của uBlock, danh sách annoyances).
+vnexpress.net##+js(set, adblock, 2)

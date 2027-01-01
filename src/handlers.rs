@@ -413,6 +413,96 @@ wrap_resource_request_handler! {
     }
 }
 
+// ---------------- Luật ##+js(...): chèn script vào đầu trang HTML ----------------
+//
+// Script phải chạy trước mọi script của trang (vd. đặt `adblock` trước khi vnexpress.net kiểm tra).
+// Tiến trình render chạy trong sandbox, không đọc được bộ lọc, nên chèn thẳng vào HTML khi tải,
+// và chỉ gắn bộ lọc cho trang có luật như vậy. Trang có CSP chặn script nội tuyến sẽ bỏ qua nó.
+
+struct InjectState {
+    /// Phần đầu tài liệu đang giữ lại để tìm chỗ chèn; None khi đã chèn xong.
+    head: Option<Vec<u8>>,
+    tag: Vec<u8>,
+    out: std::collections::VecDeque<u8>,
+}
+
+wrap_response_filter! {
+    struct ScriptletFilter {
+        st: std::sync::Arc<Mutex<InjectState>>,
+    }
+
+    impl ResponseFilter {
+        fn init_filter(&self) -> ::std::os::raw::c_int { 1 }
+
+        fn filter(
+            &self,
+            data_in: Option<&mut Vec<u8>>,
+            data_in_read: Option<&mut usize>,
+            data_out: Option<&mut Vec<u8>>,
+            data_out_written: Option<&mut usize>,
+        ) -> ResponseFilterStatus {
+            let mut st = self.st.lock().unwrap();
+            let st = &mut *st;
+            let ended = data_in.is_none();
+            if let Some(input) = data_in {
+                if let Some(r) = data_in_read { *r = input.len(); }
+                match st.head.as_mut() {
+                    Some(h) => h.extend_from_slice(input),
+                    None => st.out.extend(input.iter()),
+                }
+            }
+            if let Some(h) = st.head.as_ref() {
+                if ended || crate::scriptlets::ready(h) {
+                    let h = st.head.take().unwrap();
+                    let at = crate::scriptlets::insert_point(&h);
+                    st.out.extend(h[..at].iter());
+                    st.out.extend(st.tag.iter());
+                    st.out.extend(h[at..].iter());
+                }
+            }
+            let mut written = 0;
+            if let Some(out) = data_out {
+                let n = out.len().min(st.out.len());
+                for (slot, b) in out.iter_mut().zip(st.out.drain(..n)) { *slot = b; }
+                written = n;
+            }
+            if let Some(w) = data_out_written { *w = written; }
+            if ended && st.out.is_empty() && st.head.is_none() {
+                ResponseFilterStatus::DONE
+            } else {
+                ResponseFilterStatus::NEED_MORE_DATA
+            }
+        }
+    }
+}
+
+wrap_resource_request_handler! {
+    pub struct ScriptletNavHandler;
+
+    impl ResourceRequestHandler {
+        fn resource_response_filter(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            response: Option<&mut Response>,
+        ) -> Option<ResponseFilter> {
+            let (Some(request), Some(response)) = (request, response) else { return None };
+            let kind: cef::sys::cef_resource_type_t = request.resource_type().into();
+            if kind as i32 != 0 {
+                return None;
+            }
+            let mime = s(&response.mime_type()).to_ascii_lowercase();
+            if mime != "text/html" || !(200..300).contains(&response.status()) {
+                return None;
+            }
+            let js = crate::blocker::injected_script(&s(&request.url()))?;
+            let st = InjectState { head: Some(Vec::new()), tag: crate::scriptlets::script_tag(&js), out: Default::default() };
+            Some(ScriptletFilter::new(std::sync::Arc::new(Mutex::new(st))))
+        }
+    }
+}
+
 fn adblock_handler() -> ResourceRequestHandler {
     AdblockResourceHandler::new()
 }
@@ -1752,8 +1842,12 @@ wrap_request_handler! {
             _request_initiator: Option<&CefString>,
             _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
         ) -> Option<ResourceRequestHandler> {
-            if is_navigation != 0 || is_download != 0 {
+            if is_download != 0 {
                 return None;
+            }
+            if is_navigation != 0 {
+                // Điều hướng chỉ cần bộ lọc chèn script cho khung chính (xem ScriptletNavHandler).
+                return Some(ScriptletNavHandler::new());
             }
             Some(self.resources.clone())
         }

@@ -31,7 +31,15 @@ pub const DEFAULT_LISTS: &[(&str, &str)] = &[
 const FALLBACK: &str = include_str!("../assets/fallback-filters.txt");
 
 const MAX_AGE: Duration = Duration::from_secs(4 * 24 * 3600);
-const ENGINE_FILE: &str = "engine.dat";
+/// Đổi tên khi bộ lọc dự phòng hay cách dựng thay đổi, để bản cập nhật dựng lại bộ máy
+/// từ các danh sách đã có trên máy thay vì dùng bản cũ thêm tối đa 4 ngày.
+const ENGINE_FILE: &str = "engine-2.dat";
+
+/// Gắn các đoạn script cho luật `##+js(...)` (xem scriptlets.rs). Bộ máy lưu ra tệp không kèm chúng.
+fn with_resources(mut e: Engine) -> Engine {
+    e.use_resources(crate::scriptlets::resources());
+    e
+}
 
 struct State {
     engine: RwLock<Engine>,
@@ -45,7 +53,7 @@ static STATE: OnceLock<State> = OnceLock::new();
 
 fn state() -> &'static State {
     STATE.get_or_init(|| State {
-        engine: RwLock::new(Engine::new_with_filter_set(fallback_set())),
+        engine: RwLock::new(with_resources(Engine::new_with_filter_set(fallback_set()))),
         enabled: AtomicBool::new(true),
         allowlist: RwLock::new(HashSet::new()),
         total_blocked: AtomicU64::new(0),
@@ -154,6 +162,23 @@ pub fn cosmetic_css(url: &str) -> Option<String> {
     Some(css)
 }
 
+/// Script cho luật `##+js(...)` của trang này, hoặc None. YouTube có mô-đun riêng (app.rs) nên bỏ qua.
+pub fn injected_script(url: &str) -> Option<String> {
+    let st = state();
+    if !st.enabled.load(Ordering::Relaxed) || std::env::var_os("DESKWAY_COSM_OFF").is_some() {
+        return None;
+    }
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return None;
+    }
+    let host = crate::model::host_of(url);
+    if is_allowed_site(&host) || host == "youtube.com" || host.ends_with(".youtube.com") {
+        return None;
+    }
+    let js = st.engine.read().unwrap().url_cosmetic_resources(url).injected_script;
+    (!js.trim().is_empty()).then_some(js)
+}
+
 /// Lọc thẩm mỹ chung (EasyList "##.ad-banner"...): trang báo các class và id nó có, trả về CSS ẩn những khung
 /// trùng bộ lọc chung. Không có bước này thì khung quảng cáo đã chặn còn để lại khoảng trống lớn.
 pub fn generic_css(url: &str, classes: &[String], ids: &[String]) -> Option<String> {
@@ -207,7 +232,7 @@ pub fn build_engine(lists: &[String]) -> Engine {
         set.add_filter_list(l.clone(), ParseOptions::default());
     }
     set.add_filter_list(FALLBACK.to_string(), ParseOptions::default());
-    Engine::new_with_filter_set(set)
+    with_resources(Engine::new_with_filter_set(set))
 }
 
 /// Kết quả lấy một danh sách trong một đợt tải.
@@ -308,12 +333,14 @@ pub fn load_in_background(profile: PathBuf, urls: Vec<String>) {
             let dir = lists_dir(&profile);
             let _ = std::fs::create_dir_all(&dir);
             let engine_path = dir.join(ENGINE_FILE);
+            // Tệp bộ máy của bản trước (tên cũ) không còn dùng.
+            let _ = std::fs::remove_file(dir.join("engine.dat"));
 
             let mut engine_loaded = false;
             if let Ok(bytes) = std::fs::read(&engine_path) {
                 let mut e = Engine::default();
                 if e.deserialize(&bytes).is_ok() {
-                    *state().engine.write().unwrap() = e;
+                    *state().engine.write().unwrap() = with_resources(e);
                     engine_loaded = true;
                 }
             }
@@ -602,4 +629,20 @@ mod tests {
         assert!(msg.contains('1'), "{msg}");
         assert_eq!(failed_count(&[ListOutcome::Failed, ListOutcome::Failed]), 2);
     }
+
+    #[test]
+    fn scriptlets_for_vnexpress() {
+        let mut eng = build_engine(&[]);
+        let js = eng.url_cosmetic_resources("https://vnexpress.net/").injected_script;
+        assert!(js.contains("dwSetConstant(\"adblock\", \"2\")"), "{js}");
+        assert!(js.contains("function dwChain("));
+        assert!(eng.url_cosmetic_resources("https://example.org/").injected_script.is_empty());
+        // Tên chưa hỗ trợ thì bỏ qua, không làm hỏng cả khối.
+        let mut set = FilterSet::new(false);
+        set.add_filter_list("a.test##+js(trusted-set, x, 1)\na.test##+js(aopr, foo)\n".to_string(), ParseOptions::default());
+        eng = with_resources(Engine::new_with_filter_set(set));
+        let js = eng.url_cosmetic_resources("https://a.test/").injected_script;
+        assert!(js.contains("dwAbortOnRead(\"foo\")") && !js.contains("trusted"), "{js}");
+    }
+
 }
