@@ -140,6 +140,11 @@ body.tab-search-open #app { visibility: hidden; }
   flex: none;
 }
 .top button, .bar { -webkit-app-region: no-drag; }
+/* Chromium gộp vùng kéo cửa sổ theo từng phần tử, không theo lớp trên cùng: lớp phủ nằm đè hàng trên phải tự
+   khai báo no-drag, không thì cú bấm vào nút X của bảng (nằm đúng chỗ hàng trên) thành kéo cửa sổ. */
+.panel, .menu, .mempop { -webkit-app-region: no-drag; }
+.panel-head { -webkit-app-region: drag; }
+.panel-head button { -webkit-app-region: no-drag; }
 .nav, .wc { display: flex; gap: 4px; align-items: center; }
 .brand-mark { width: 24px; height: 24px; margin-right: 4px; flex: none; -webkit-user-drag: none; }
 .brand-mark svg { width: 16px; height: 16px; stroke-width: 2.2; }
