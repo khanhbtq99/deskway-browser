@@ -1,3 +1,3 @@
 # Dòng đầu có chữ (không bắt đầu bằng #) là mục "Có gì mới" người dùng thấy khi cập nhật.
 # Viết một câu tiếng Việt về điều người dùng nhận thấy; sửa dòng này trước khi đăng mỗi bản.
-Sửa lỗi lộ tab riêng tư trong gợi ý, tìm trong trang, xem nhanh và nút Lùi; thêm trang quản lý mật khẩu và Cài đặt đầy đủ hơn.
+Thêm theme Liquid Glass có ảnh nền tự chọn, xem trước khi in bằng Ctrl+P, báo đang tải ngay khi trang chậm, và bớt hộp đòi tắt chặn quảng cáo trên báo.
