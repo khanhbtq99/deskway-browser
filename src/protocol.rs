@@ -352,7 +352,7 @@ fn tab_json(s: &Session, id: TabId) -> Value {
             "sleeping": t.sleeping, "loading": t.loading, "blocked": t.blocked,
             "keepAwake": t.keep_awake, "muted": t.muted, "audible": t.audible,
             "pinUrl": t.pin_url, "lastActive": t.last_active,
-            "icon": t.icon,
+            "icon": t.icon, "label": t.label,
             "savedMb": if t.sleeping { t.slept_mb } else { 0 },
         }),
         None => Value::Null,
@@ -453,7 +453,7 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
                       .chain(space.pinned.iter().map(|t| tab_json(s, *t))).collect::<Vec<_>>(),
                   "items": items},
         "active": active,
-        "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
+        "activeUrl": at.map(|t| if t.loading && !t.pending_url.is_empty() { t.pending_url.clone() } else { t.url.clone() }).unwrap_or_default(),
         "activeProfile": active.map(|t| s.profile_of(t)).unwrap_or_default(),
         "bookmarked": at.map(|t| s.is_bookmarked(&t.url)).unwrap_or(false),
         // Nút Lùi sáng cả khi Lùi sẽ đóng tab về tab mẹ, để nút và Alt+← làm cùng một việc.

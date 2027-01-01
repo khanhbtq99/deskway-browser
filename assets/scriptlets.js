@@ -8,9 +8,15 @@ function dwPat(s) {
   let re = null;
   try {
     const m = /^\/(.+)\/([dgimsuy]*)$/.exec(s);
+    // Biểu thức từ danh sách lọc bên ngoài: từ chối mẫu dễ dò ngược rất lâu (nhóm có lượng từ lồng lượng từ,
+    // tham chiếu ngược) và mẫu quá dài, để trang không bị treo. Mẫu bị từ chối thì không khớp gì.
+    if (m && (m[1].length > 500 || /\\[1-9]/.test(m[1]) || /\((?:[^()\\]|\\.)*[*+}](?:[^()\\]|\\.)*\)(?:[*+{]|\?(?![:=!<]))/.test(m[1]))) {
+      return { test: () => false };
+    }
     re = m ? new RegExp(m[1], m[2].replace('g', '')) : new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   } catch (e) { return { test: () => false }; }
-  return { test: (t) => re.test(String(t)) !== neg };
+  // Chỉ xét tối đa 50.000 ký tự đầu của mã hàm hay script.
+  return { test: (t) => re.test(String(t).slice(0, 50000)) !== neg };
 }
 //# dw-chain.fn
 function dwChain(root, chain, apply) {

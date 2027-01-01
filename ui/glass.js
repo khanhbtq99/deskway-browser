@@ -240,7 +240,11 @@ window.DwGlass = (() => {
             l.cv.className = "lg-lens";
             this.root.appendChild(l.box); this.lenses.set(key, l); l.fresh = true;
           }
-          if (host === "under") this.under(l, el, r, style); else if (host) this.inList(l, el, r); else if (l.cv.parentNode !== el) el.prepend(l.cv);
+          if (host === "under") this.under(l, el, r, style); else if (host) this.inList(l, el, r); else if (l.cv.parentNode !== el) {
+            // Ô địa chỉ vừa dời từ thanh trên trang về (hay ngược lại) còn mang theo kính cỡ cũ của cửa sổ kia.
+            for (const c of el.querySelectorAll(":scope > .lg-lens")) c.remove();
+            el.prepend(l.cv);
+          }
           if (!el.classList.contains("lg-on")) el.classList.add("lg-on");
           l.el = el;
           const pos = [r.left, r.top, r.width, r.height].map((x) => Math.round(x * 4) / 4).join();
@@ -350,9 +354,11 @@ window.DwGlass = (() => {
   }
 
   const wants = (doc) => doc.body && (doc === document || /^dw-(top|menu|sug|card|perm)$/.test(doc.body.dataset.pop || ""));
+  // Cửa sổ con đã đóng (thanh trên trang, gợi ý): trả lại kính của nó.
+  const tidy = () => { for (const [d, p] of panes) if (!d.defaultView || p.win.closed) { p.stop(); panes.delete(d); } };
   const api = {
     start(doc) {
-      for (const [d, p] of panes) if (!d.defaultView) { p.stop(); panes.delete(d); } // cửa sổ con đã đóng
+      tidy();
       if (!wants(doc)) return;
       if (!panes.has(doc)) panes.set(doc, new Pane(doc));
     },
@@ -362,7 +368,7 @@ window.DwGlass = (() => {
     /// File ui/pics/<tên>.js gọi hàm này.
     pic: (name, b64) => Wall.got(name, b64),
     /// Đổi ảnh, đổi vị trí, mở cửa sổ con.
-    moved() { Wall.keep(glassPic); for (const p of panes.values()) p.soon(); },
+    moved() { tidy(); Wall.keep(glassPic); for (const p of panes.values()) p.soon(); },
     /// Màu khung quanh trang web: trung bình của ảnh ở gần mép cửa sổ. Chưa đo xong thì rỗng.
     frame() { const i = Wall.info(glassPic, document.documentElement.dataset.theme === "light" ? "light" : "dark"); return i ? i.frame : ""; },
     get state() { return { broken, panes: [...panes.values()].map((p) => ({ kind: p.kind, lenses: p.lenses.size, webgl: !!p.glass, at: p.key, held: p.glass ? p.glass.renderer.fboCache.size : 0 })), files: Wall.files, pics: Wall.state }; },

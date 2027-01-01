@@ -134,7 +134,7 @@ foreach ($run in @(@{ tag = "bocuc-sang"; scale = 1.0; dark = $false }, @{ tag =
   $q = Seam "2-ben-phai-tab-moi.jpg" $sx; Check "bên phải: ảnh liền một mảnh" ($q[0] -le $q[1] * 1.6 + 1.5) "lệch $($q[0]), hai cột thường $($q[1])"
   $tn = (Probe).active
   Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4; MoveTo 500 400; Shot "3-ben-phai-thanh-tren.jpg"; "Thanh trên, bên phải: $(Glass)"
-  Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_icons":true}}'; Start-Sleep 3; MoveTo 500 400; Shot "4-ben-phai-bieu-tuong.jpg"; Cmd '{"cmd":"settings","patch":{"sidebar_icons":false}}'; Start-Sleep 2
+  Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_icons":true}}'; Start-Sleep 3; MoveTo 500 400; Shot "4-ben-phai-bieu-tuong.jpg"; $v = Note "ic" '[...document.querySelectorAll("#bar canvas")].map(c=>Math.round(c.getBoundingClientRect().width)).join()+" ô "+Math.round(document.querySelector("#bar").getBoundingClientRect().width)'; Check "thanh trên về cột biểu tượng: không còn kính cỡ cũ" ($v -match "^\d+ ô (\d+)$" -and [int]($v -split " ")[0] -lt 120) $v; Cmd '{"cmd":"settings","patch":{"sidebar_icons":false}}'; Start-Sleep 2
   Ui '(()=>{const t=document.querySelector(".tab.active");const r=t.getBoundingClientRect();t.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+40,clientY:r.top+10}))})()'; Start-Sleep 1; Shot "5-ben-phai-menu.jpg"; Ui 'menu.hidden=true'
   Cmd '{"cmd":"settings","patch":{"sidebar_right":false}}'; Start-Sleep 3; $v = Note "r3" $slab; $g = Glass; Check "về bên trái: kính và ảnh theo" ($v -eq "khop" -and $g -match '264\|\d+\|[\d.]+\|0\|0') "$v $g"
   # Chia hai trang: khung, khe giữa và góc cùng một màu lấy từ ảnh.
@@ -159,7 +159,7 @@ foreach ($run in @(@{ tag = "bocuc-sang"; scale = 1.0; dark = $false }, @{ tag =
   Wiggle; $a = GpuPriv; Wiggle; $b2 = GpuPriv; Wiggle; $c = GpuPriv; $g = Glass; $v = Note "k1" $slab; Check "kéo cỡ 120 lần: bộ nhớ hình không dồn" (($c - $a) -lt 25 -and $g -match '"held":0' -and $g -notmatch '"held":[1-9]' -and $v -eq "khop") "tiến trình hình $a -> $b2 -> $c MB, $v"
   # Thẻ thông tin trang: mở, đóng, rồi bấm đúng chỗ thẻ vừa nằm thì trang phải nhận được.
   Cmd ('{"cmd":"activate","tab":' + $t1 + '}'); Start-Sleep 2; Cmd "page:addEventListener('mousedown',()=>{document.title='trung '+(window.__n=(window.__n||0)+1)},true)"
-  foreach ($k in 1..3) { ClickSel "#shield"; Start-Sleep 2; $c1 = (Probe).pops | Where-Object { $_.name -eq "dw-card" }; if ($k -eq 1) { Shot "11b-thong-tin-trang.jpg"; $r0 = $c1.rect; $see = $c1.visible }; ClickSel "#siteinfo .popup-close"; Start-Sleep 1 }
+  foreach ($k in 1..3) { ClickSel "#shield"; Start-Sleep 2; $c1 = (Probe).pops | Where-Object { $_.name -eq "dw-card" }; if ($k -eq 1) { Shot "11b-thong-tin-trang.jpg"; $r0 = $c1.rect; $see = $c1.visible }; "  lần $k mở: hiện $($c1.visible), $($c1.rect -join ','), $(Note "si$k" '(!!$("#siteinfo"))+" "+(POPS["dw-card"]&&POPS["dw-card"].shown)+" "+S.activeUrl')"; ClickSel "#siteinfo .popup-close"; Start-Sleep 1 }
   $st = Probe; $c2 = $st.pops | Where-Object { $_.name -eq "dw-card" }; Check "thẻ thông tin trang: cao vừa nội dung, đóng là hết" ($see -and $c1.rect[3] -eq $r0[3] -and $r0[3] -lt 600 -and -not $c2.visible) "cao $($r0[3]) rồi $($c1.rect[3]), còn hiện: $($c2.visible)"
   ClickAt ($r0[0] + $r0[2] / 2) ($r0[1] + $r0[3] / 2); Start-Sleep 1; $v = TitleOf (Probe) "*html?1"; Check "bấm vào chỗ thẻ vừa đóng: trang nhận được" ($v -eq "trung 1") $v
   # Một cú bấm vào tab ngủ, đúng lúc ảnh nền đổi giữa lúc nhấn và nhả.

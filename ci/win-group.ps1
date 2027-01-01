@@ -1,4 +1,4 @@
-# Chạy một nhóm bài thử Windows trên bản đã dựng ở job windows (tải về dist/). Mỗi nhóm chạy trên một máy riêng, song song.
+﻿# Chạy một nhóm bài thử Windows trên bản đã dựng ở job windows (tải về dist/). Mỗi nhóm chạy trên một máy riêng, song song.
 # Nhóm chặn phát hành: update115, update140, update163, update201, update220, ui, reopen, tabclick. Các nhóm khác chỉ để xem, hỏng không chặn.
 param([Parameter(Mandatory)][string]$Group, [string]$Dir = "dist/Deskway")
 $ErrorActionPreference = "Stop"
@@ -32,6 +32,7 @@ switch ($Group) {
   "kiem3"     { ./ci/win-kiem3.ps1 -Dir $Dir }
   "dot6"      { ./ci/win-dot6.ps1 -Dir $Dir }
   "dot7"      { ./ci/win-dot7.ps1 -Dir $Dir }
+  "dot8"      { ./ci/win-dot8.ps1 -Dir $Dir }
   "trace220"  { ./ci/win-trace220.ps1 -Dir $Dir }
   "switch"    { ./ci/win-switch.ps1 -Dir $Dir }
   "path"      { ./ci/win-path.ps1 -Dir $Dir }

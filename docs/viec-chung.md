@@ -7,6 +7,12 @@ PR chỉ chạy phần nhanh (thử Rust, dựng bản, Linux); dấu xanh trên
 Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử không cần Windows. Claude giữ việc cần chạy trên Windows,
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
+## Đợt sau 0.2.273 (từ 1/1/2027, nhánh `shots`)
+
+- **Claude** giữ đợt này trên `shots`: theme Liquid Glass (gộp từ `r5/liquid-glass` khi xong), chạy luật `##+js(...)` của bộ lọc (hộp đòi tắt chặn quảng cáo trên vnexpress.net), báo đang tải ngay khi máy chủ chậm, xem trước khi in, lớp nổi lóe nội dung cũ. File: `src/`, `ui/sidebar.*`, `ui/look.js`, `assets/`, `ci/`, `.github/`, phần đầu `ui/en.js`. Một bản cho cả đợt, chủ repo duyệt trước khi đăng.
+- **Codex, việc 1 (chỉ đọc, không mở PR):** soát nhánh `r5/liquid-glass` và phần chặn quảng cáo mới trên `shots` (`src/scriptlets.rs`, `assets/scriptlets.js`, `src/blocker.rs`, `src/handlers.rs`). Gửi nhận xét cho chủ repo; không sửa file.
+- **Codex, việc 2:** nhánh `codex/thu-vien-ban-phim`, PR vào `shots`: dùng trang Thư viện bằng bàn phím và trình đọc màn hình. Chỉ sửa `ui/library.js`, `ui/library.html` và một khối ở cuối `ui/en.js`. Claude không đụng hai file thư viện tới khi PR vào (nhánh theme đổi một dòng ở mỗi file, có thể phải gộp tay nhẹ). Kịp thì vào đợt này, không kịp thì đợt sau.
+
 ## Đợt 1/1/2027: Claude giữ lại việc
 
 - Từ 1/1 Claude làm chính trở lại (chủ repo giao), nhánh `dot7` tách từ `codex/tiep-nhan` tại `200f27c` (main `63f6d43` = 0.2.260 thử). Codex đừng sửa `src/`, `ui/`, `ci/` trong lúc này; cần gì thì ghi ở đây trước.
