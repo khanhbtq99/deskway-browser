@@ -428,6 +428,7 @@ document.addEventListener("click", (e) => {
   if ($("#mempop") && !e.target.closest("#mempop")) closeMemPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPop(); });
+$("#bar-key").addEventListener("click", (e) => { e.stopPropagation(); const id = +$("#bar-key").dataset.id; if (id) send({ cmd: "login_reoffer", id }); });
 // Nút của ô tìm trong trang: trước, sau, đóng. Giữ con trỏ trong ô gõ để gõ tiếp được ngay.
 $("#findctl").addEventListener("mousedown", (e) => e.preventDefault());
 $("#findctl").addEventListener("click", (e) => {
@@ -795,6 +796,10 @@ function render() {
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
+  // Đã bấm "Không" ở lời hỏi lưu mật khẩu: nút chìa khoá hỏi lại (như Chrome), hết sau 10 phút hay khi đóng tab.
+  const later = (S.prompts || []).find((p) => p.kind === "loginLater");
+  $("#bar-key").hidden = !later || barMode === "find";
+  $("#bar-key").dataset.id = later ? later.id : "";
   $("#btn-fwd").disabled = !S.canForward;
   $("#btn-reload").innerHTML = S.loading ? ICON.close : ICON.reload;
   $("#btn-reload").dataset.act = S.loading ? "stop" : "reload";
@@ -908,6 +913,8 @@ function renderCards() {
   for (const p of S.prompts || []) {
     // Khi Glance mở, chỉ hỏi quyền từ đúng khung Glance; các thẻ trang nền đợi đóng khung.
     if (S.peek && !p.peek) continue;
+    // Mục loginLater chỉ là nút chìa khoá trên thanh địa chỉ, không phải thẻ.
+    if (p.kind === "loginLater") continue;
     if (p.kind === "file") { h += fileCard(p); continue; }
     if (p.kind === "translate") {
       h += `<div class="card perm"><div class="t">${esc(p.text)}</div>

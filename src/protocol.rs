@@ -180,6 +180,8 @@ pub enum Command {
     Reader,
     /// Trả lời thẻ "Lưu mật khẩu?".
     LoginSave { id: u64, save: bool, #[serde(default)] never: bool },
+    /// Bấm nút chìa khoá trên thanh địa chỉ: hỏi lưu lại mật khẩu vừa bấm "Không".
+    LoginReoffer { id: u64 },
     /// Trả lời thẻ "Dùng mật khẩu mạnh?".
     GenPassword { id: u64, use_it: bool },
     /// Người dùng bấm Điền (hay Không) trên thẻ điền mật khẩu đã lưu.
@@ -567,6 +569,7 @@ mod tests {
             Some(Command::Move { tab: 3, space: 1, target: Target::Island { island: 9, index: 0 } })
         );
         assert_eq!(parse(r#"{"cmd":"new"}"#), Some(Command::New { url: None, background: false, island: None }));
+        assert_eq!(parse(r#"{"cmd":"login_reoffer","id":7}"#), Some(Command::LoginReoffer { id: 7 }));
         assert_eq!(parse(r#"{"cmd":"rm -rf"}"#), None);
     }
 

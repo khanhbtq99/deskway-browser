@@ -655,6 +655,7 @@ window.deskwayEnglish = {
   "muốn dùng {permission}": "wants to use {permission}",
   "Trang tắt chặn: {sites}": "Allowlisted sites: {sites}",
   "micro": "microphone",
+  "Lưu mật khẩu vừa nhập": "Save the password you just entered",
   "Lùi (Alt+←)": "Back (Alt+←)",
   "{n} kết quả": "{n} matches",
   "Kết quả trước (Shift+Enter)": "Previous match (Shift+Enter)",

@@ -949,6 +949,10 @@ pub struct Shell {
     peek_extra: Vec<OverlayController>,
     /// Đăng nhập vừa gửi, chờ người dùng chọn có lưu mật khẩu không (url, tên, mật khẩu, là cập nhật).
     pending_login: TabCards<(String, String, String, bool)>,
+    /// Lời hỏi lưu mật khẩu mà người dùng vừa bấm "Không": giữ trong bộ nhớ (không ghi đĩa, không đưa ra giao diện)
+    /// để nút chìa khoá trên thanh địa chỉ hỏi lại, như Chrome. Hết khi tab đóng hay ngủ, khi hỏi lưu lần khác
+    /// trên trình duyệt đó, hoặc sau 10 phút.
+    login_later: TabCards<((String, String, String, bool), std::time::Instant)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
     pending_gen: TabCards<String>,
     /// Trang có ô đăng nhập và có mật khẩu đã lưu: chờ người dùng bấm Điền (trình duyệt, địa chỉ khung chính, tên).
@@ -1269,6 +1273,7 @@ pub fn start() {
         last_history_swipe: None,
         peek_extra: Vec::new(),
         pending_login: TabCards::default(),
+        login_later: TabCards::default(),
         pending_gen: TabCards::default(),
         pending_fill: TabCards::default(),
         gen_pass: None,
@@ -1643,7 +1648,7 @@ impl Shell {
             }
             return;
         }
-        if matches!(&cmd, Command::LoginSave { .. } | Command::LoginFill { .. } | Command::GenPassword { .. })
+        if matches!(&cmd, Command::LoginSave { .. } | Command::LoginReoffer { .. } | Command::LoginFill { .. } | Command::GenPassword { .. })
             && self.win_of_sidebar(browser).is_none() {
             return;
         }
@@ -2382,6 +2387,7 @@ impl Shell {
         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
             eprintln!("[deskway-loginsave] hỏi lưu cho {host}");
         }
+        self.login_later.remove_browser(browser);
         self.pending_login.offer(browser, tab, (url, user, pass, same.is_some()));
         self.schedule_push();
     }
@@ -4063,6 +4069,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     fn clear_browser_cards(&mut self, browser: i32) {
         self.pending_login.remove_browser(browser);
+        self.login_later.remove_browser(browser);
         self.pending_gen.remove_browser(browser);
         self.pending_fill.remove_browser(browser);
         if self.gen_pass.as_ref().is_some_and(|(b, _, _)| *b == browser) { self.gen_pass = None; }
@@ -6924,7 +6931,21 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             Command::LoginSave { id, save, never } => {
                 let front = self.card_front();
                 if let Some(card) = self.pending_login.take(id, &front) {
+                    if !save && !never {
+                        self.login_later.offer(card.browser, card.tab, (card.payload, std::time::Instant::now()));
+                        self.schedule_push();
+                        return;
+                    }
                     self.save_login_answer(card.payload, save, never);
+                }
+                self.schedule_push();
+            }
+            Command::LoginReoffer { id } => {
+                let front = self.card_front();
+                if let Some(card) = self.login_later.take(id, &front) {
+                    if card.payload.1.elapsed() < LOGIN_LATER_FOR {
+                        self.pending_login.offer(card.browser, card.tab, card.payload.0);
+                    }
                 }
                 self.schedule_push();
             }
@@ -7576,6 +7597,12 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
                     let (url, user, _, update) = &c.payload;
                     v.push(serde_json::json!({"kind": "login", "id": c.id, "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }
+                // Chỉ tên trang, không có tên đăng nhập hay mật khẩu: đủ để hiện nút chìa khoá.
+                for c in self.login_later.visible(&card_front) {
+                    if c.payload.1.elapsed() < LOGIN_LATER_FOR {
+                        v.push(serde_json::json!({"kind": "loginLater", "id": c.id, "origin": crate::vault::norm_host(&c.payload.0 .0)}));
+                    }
+                }
                 for c in self.pending_gen.visible(&card_front) {
                     v.push(serde_json::json!({"kind": "genpw", "id": c.id, "origin": crate::vault::norm_host(&c.payload)}));
                 }
@@ -7882,6 +7909,9 @@ fn explorer_select_arg(path: &str) -> Option<String> {
     if path.is_empty() || path.contains('"') || path.contains('\0') { return None; }
     Some(format!("/select,\"{path}\""))
 }
+
+/// Nút chìa khoá hỏi lại lưu mật khẩu còn hiện bao lâu sau khi bấm "Không".
+const LOGIN_LATER_FOR: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// JS cuộn trang tới kết quả tìm: y, h là vị trí kết quả trong khung trang (DIP), z là mức phóng to của trang.
 /// Chỉ cuộn khi kết quả nằm ngoài phần đang thấy; dữ liệu đều là số nên không chèn được gì vào JS.

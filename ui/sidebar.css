@@ -493,6 +493,9 @@ body.tab-search-open #app { visibility: hidden; }
 .dl .bar i { display: block; height: 100%; background: var(--accent); transition: width .3s var(--ease); }
 .dl .row { display: flex; gap: 8px; }
 .find-count { flex: none; font: 12px/16px var(--font-mono); color: var(--fg-faint); }
+.barkey { flex: none; width: 24px; height: 24px; padding: 0; color: var(--fg-dim); }
+.barkey[hidden] { display: none; }
+.barkey svg { width: 14px; height: 14px; }
 .findctl { display: flex; align-items: center; gap: 0; flex: none; }
 .findctl[hidden] { display: none; }
 .findctl .ico { width: 24px; height: 24px; padding: 0; }
