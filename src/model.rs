@@ -1111,6 +1111,8 @@ impl Session {
             .filter(|t| !visible.contains(&t.id) && !t.keep_awake && t.last_active > 0 && now.saturating_sub(t.last_active) >= idle_secs)
             .map(|t| t.id)
             .filter(|id| !self.is_pinned(*id))
+            // Tab riêng tư không vào kho lưu trữ: kho được ghi xuống đĩa cùng phiên.
+            .filter(|id| self.profile_of(*id) != "private")
             .collect();
         for id in &ids {
             self.detach(*id);
@@ -1742,6 +1744,26 @@ mod tests {
         }
         assert_eq!(s.archive_idle(100, &[a], 1000), vec![b]);
         assert_eq!(s.archived[0].url, "https://b.com");
+        s.check().unwrap();
+    }
+
+    #[test]
+    fn archive_never_keeps_private_tabs() {
+        let mut s = s();
+        let normal = s.active_space;
+        let id = s.add_space("Riêng tư", "private", "violet");
+        s.space_mut(id).unwrap().profile = "private".into();
+        s.active_space = id;
+        let secret = s.open_tab("https://secret.example", None, true);
+        s.active_space = normal;
+        let plain = s.open_tab("https://plain.example", None, true);
+        for t in [secret, plain] {
+            s.tabs.get_mut(&t).unwrap().last_active = 10;
+        }
+        assert_eq!(s.archive_idle(100, &[], 1000), vec![plain]);
+        assert!(s.tabs.contains_key(&secret));
+        let saved = serde_json::to_string(&s.without_private()).unwrap();
+        assert!(!saved.contains("secret.example"));
         s.check().unwrap();
     }
 

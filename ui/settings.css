@@ -281,3 +281,35 @@ body:not(.lib) > main { container-type: inline-size; }
 /* M6: nút đổi và về mặc định cạnh đường dẫn; xuống hàng khi cửa sổ hẹp ở cả hai theme. */
 .download-dir-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 100%; }
 .download-dir-actions .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Cài đặt: chữ phụ đủ lớn, mục đang chọn có dấu mực rõ (cả sáng và tối). */
+body:not(.lib) .row .txt small,
+body:not(.lib) .look small,
+body:not(.lib) .part small,
+body:not(.lib) section > p.lead,
+body:not(.lib) .note {
+  color: var(--fg-dim); font-size: 14px; line-height: 21px;
+}
+body:not(.lib) #nav a.on {
+  background: var(--accsoft); color: var(--fg); font-weight: 600;
+}
+body:not(.lib) #nav a.on::before {
+  display: block; width: 3px; top: 6px; bottom: 6px; border-radius: 3px;
+}
+body:not(.lib) #nav a.on svg { color: var(--accent); }
+body:not(.lib) .seg button.on {
+  font-weight: 600; color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.panel-add { flex-wrap: wrap; gap: 8px 12px; }
+.panel-add input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--danger); }
+#pn-error { flex: 0 0 100%; color: var(--danger); margin: 0; font-size: 14px; line-height: 20px; }
+#key-conflict {
+  width: min(420px, calc(100% - 32px)); padding: 24px;
+  background: var(--card); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: 0 12px 36px rgba(0,0,0,.25);
+}
+#key-conflict::backdrop { background: rgba(0,0,0,.46); }
+#key-conflict h2 { font: 600 18px/24px var(--font); margin: 0 0 10px; }
+#key-conflict p { margin: 0 0 20px; color: var(--fg-dim); overflow-wrap: anywhere; }
+#key-conflict form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
