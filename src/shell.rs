@@ -902,6 +902,8 @@ pub struct Shell {
     next_shot_id: u32,
     /// Toast chờ thanh bên tải xong mới hiện (như thông báo file hỏng trong push_now).
     pending_toasts: Vec<String>,
+    /// Chế độ ẩn phần tử đang mở trên trình duyệt này: đã chọn bao nhiêu phần tử trong lượt đó.
+    zap_picked: HashMap<i32, usize>,
     pending_toast_retries: u32,
     prompts: HashMap<u64, Prompt>,
     /// RAM riêng của tiến trình render theo mã trình duyệt: (pid, MB). Đọc mỗi 5 giây.
@@ -1237,6 +1239,7 @@ pub fn start() {
         app_mb_at: None,
         next_shot_id: 0xF000_0000,
         pending_toasts: vec![],
+        zap_picked: HashMap::new(),
         pending_toast_retries: 0,
         prompts: HashMap::new(),
         mem: HashMap::new(),
@@ -2409,7 +2412,8 @@ impl Shell {
     pub fn on_zap(&mut self, browser: i32, host: String, sel: String, done: bool) {
         if done {
             crate::handlers::zapping().lock().unwrap().remove(&browser);
-            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này")).unwrap_or_default()));
+            let picked = self.zap_picked.remove(&browser).unwrap_or(0);
+            self.ui_call(&format!("__dw.toast({})", serde_json::to_string(zap_done_text(picked)).unwrap_or_default()));
             return;
         }
         let h = host.trim_start_matches("www.").to_string();
@@ -2419,6 +2423,7 @@ impl Shell {
         let list = self.settings.zapped.entry(h).or_default();
         if !list.contains(&sel) && list.len() < 100 {
             list.push(sel);
+            *self.zap_picked.entry(browser).or_insert(0) += 1;
         }
         crate::set_settings_global(self.settings.clone());
         self.settings.save(&profile());
@@ -5959,6 +5964,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 self.handle(Command::Activate { tab });
                 if let Some(b) = self.browser(tab) {
                     crate::handlers::zapping().lock().unwrap().insert(b.identifier());
+                    self.zap_picked.insert(b.identifier(), 0);
                     if let Some(f) = b.main_frame() {
                         f.execute_java_script(Some(&cs(crate::ui::ZAP_JS)), Some(&cs("deskway://zap")), 0);
                     }
@@ -7848,6 +7854,11 @@ mod pane_tests {
 }
 
 /// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
+/// Lời báo khi thoát chế độ ẩn phần tử: chỉ nói phần tử sẽ ẩn khi thật sự đã chọn phần tử nào.
+fn zap_done_text(picked: usize) -> &'static str {
+    if picked == 0 { tr("Không ẩn phần tử nào") } else { tr("Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này") }
+}
+
 pub(crate) fn site_of(host: &str) -> String {
     let h = host.trim_start_matches("www.");
     let parts: Vec<&str> = h.split('.').collect();
@@ -7861,6 +7872,12 @@ pub(crate) fn site_of(host: &str) -> String {
 
 #[cfg(test)]
 mod shot_tests {
+    #[test]
+    fn zap_message_only_promises_hiding_when_something_was_picked() {
+        assert_eq!(super::zap_done_text(0), "Không ẩn phần tử nào");
+        assert_eq!(super::zap_done_text(2), "Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này");
+    }
+
     use super::*;
 
     #[test]

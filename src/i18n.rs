@@ -65,6 +65,7 @@ fn english_text(key: &str) -> &str {
         "Đã lưu mật khẩu cho {host}" => "Saved password for {host}",
         "Không lưu được mật khẩu: {e}" => "Could not save password: {e}",
         "Đã xong. Phần tử ẩn sẽ ẩn mỗi lần mở trang này" => "Done. The element will stay hidden whenever you open this page",
+        "Không ẩn phần tử nào" => "No element was hidden",
         "Chưa xác nhận Windows Hello, không gian vẫn khoá" => "Windows Hello not verified; the space remains locked",
         "Chia màn hình tối đa 4 trang" => "Split view supports up to 4 pages",
         "Không có tab lẻ nào để dọn" => "No ungrouped tabs to clear",
