@@ -468,6 +468,17 @@ wrap_resource_request_handler! {
     pub struct ScriptletNavHandler;
 
     impl ResourceRequestHandler {
+        // Mặc định của cef-rs là huỷ (RV_CANCEL): phải nói rõ cho điều hướng đi tiếp.
+        fn on_before_resource_load(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            _callback: Option<&mut Callback>,
+        ) -> ReturnValue {
+            ReturnValue::CONTINUE
+        }
+
         fn resource_response_filter(
             &self,
             _browser: Option<&mut Browser>,
