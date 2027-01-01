@@ -267,7 +267,7 @@ document.addEventListener("keydown", (e) => {
     else focusSearch();
     return;
   }
-  if (sec !== "clear" && ((e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") ||
+  if (sec !== "clear" && ((e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "f") ||
       (e.key === "/" && !e.ctrlKey && !e.altKey && !e.metaKey && active.tagName !== "INPUT"))) {
     e.preventDefault(); focusSearch(true); return;
   }
@@ -315,7 +315,7 @@ document.addEventListener("click", (e) => {
     const a = el.dataset.clear;
     if (a === "ask") confirmClear = true;
     if (a === "cancel") confirmClear = false;
-    if (a === "go") { confirmClear = false; send({ cmd: "clear_data", ...clearOpt }); data.history = null; }
+    if (a === "go") { confirmClear = false; send({ cmd: "clear_data", ...clearOpt }); data.history = null; if (clearOpt.history) selected.history = null; }
     return render();
   }
 });
