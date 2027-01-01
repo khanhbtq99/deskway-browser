@@ -332,6 +332,49 @@ foreach ($way in @("nút Huỷ", "Esc")) {
 Check "Deskway còn chạy sau phần Cài đặt" (Alive) ""
 Kill-Dw
 
+# ================= 5. Trang quản lý mật khẩu, dữ liệu giả: thêm, xem danh sách, xem mật khẩu không có Hello, xoá =================
+"===== trang mật khẩu ====="
+$env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot7-profile-e"
+$secret = "fixture-dot7-" + [guid]::NewGuid().ToString("N")
+Launch "deskway://settings#password-manager"
+[Q]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+function PW($js) { PT ('(()=>{try{return ' + $js + '}catch(e){return "err "+e}})()') }
+Check "mở trang quản lý mật khẩu" ((PW 'document.body.classList.contains("pw-open")+"|"+!!document.querySelector("[data-pwm=add]")') -eq "true|true") ""
+Cmd 'page:document.querySelector("[data-pwm=add]").click()'; Start-Sleep 1
+Cmd ('page:(()=>{document.getElementById("pw-website").value="https://dot7.example.test/login";document.getElementById("pw-user").value="test-dot7";document.getElementById("pw-entry").value="' + $secret + '";document.getElementById("pw-form").requestSubmit()})()'); Start-Sleep 2.5
+$n1 = PW '(document.querySelector(".pw-notice")||{}).textContent'
+"  thông báo sau khi thêm: $n1"
+Cmd 'page:location.hash="passwords"'; Start-Sleep 1; Cmd 'page:location.hash="password-manager"'; Start-Sleep 2
+$list = PW 'document.getElementById("pw-manager").textContent'
+Check "thêm tài khoản giả: danh sách có trang" ($list -match "dot7\.example\.test") ""
+Check "danh sách không có mật khẩu" ($list -notmatch [regex]::Escape($secret)) ""
+Cmd 'page:document.querySelector("[data-pw-site]").click()'; Start-Sleep 1
+Cmd 'page:document.querySelector("[data-pw-account]").click()'; Start-Sleep 1
+Cmd 'page:document.querySelector("[data-pwm=reveal]").click()'; Start-Sleep 6
+$after = PW 'document.querySelector("[data-pw-secret]").dataset.revealed+"|"+document.documentElement.outerHTML.includes("' + $secret + '")+"|"+(document.querySelector(".pw-notice")||{}).textContent'
+"  sau khi bấm Xem (máy thử không có Windows Hello): $after"
+Check "không có Windows Hello thì không hiện mật khẩu" ($after -like "false|false|*") "$after"
+Cmd 'page:document.querySelector("[data-pwm=copy]")&&document.querySelector("[data-pwm=copy]").click()'; Start-Sleep 5
+$clip = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+Check "không có Windows Hello thì không chép mật khẩu" ("$clip" -notmatch [regex]::Escape($secret)) ""
+# Bí mật không được nằm ở dạng chữ trong bất kỳ tệp nào của hồ sơ hay nhật ký.
+$leak = @()
+foreach ($dir in @($env:DESKWAY_PROFILE, $out)) {
+  Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 50MB -and $_.Name -ne "cmds.jsonl" } | ForEach-Object {
+    $b = [IO.File]::ReadAllBytes($_.FullName)
+    $t8 = [Text.Encoding]::UTF8.GetString($b); $t16 = [Text.Encoding]::Unicode.GetString($b)
+    if ($t8.Contains($secret) -or $t16.Contains($secret)) { $leak += $_.FullName }
+  }
+}
+Check "mật khẩu giả không nằm ở dạng chữ trong tệp nào của hồ sơ và nhật ký" ($leak.Count -eq 0) "$($leak -join ', ')"
+Cmd 'page:document.querySelector("[data-pwm=remove]").click()'; Start-Sleep 1
+Cmd 'page:document.querySelector("[data-pwm=delete-confirm]").click()'; Start-Sleep 2
+Cmd 'page:location.hash="passwords"'; Start-Sleep 1; Cmd 'page:location.hash="password-manager"'; Start-Sleep 2
+$list2 = PW 'document.getElementById("pw-manager").textContent'
+Check "xoá tài khoản giả khỏi kho" ($list2 -notmatch "dot7\.example\.test") ""
+Check "Deskway còn chạy sau phần mật khẩu" (Alive) ""
+Kill-Dw
+
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 "DOT7 tổng: $script:ok đạt, $script:bad sai"
 Get-ChildItem $out -Filter "stderr-*.txt" | ForEach-Object { Get-Content $_.FullName | Select-String "thread .* panicked" | Select-Object -First 20 }
