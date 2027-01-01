@@ -70,3 +70,7 @@ select, .btn, .input { background-color: var(--raised); }
 @media (max-width: 560px) { main { padding: 16px 16px 64px; } }
 /* Phần tab đang ngủ trong thanh đếm tab: xám đủ thấy, chấm chú thích cùng màu. */
 .meter, .legend > span:not(.a):not(.c)::before { background: color-mix(in srgb, var(--fg) 18%, transparent); box-shadow: none; }
+
+/* Giữ dấu chọn và cỡ mô tả của Cài đặt ở cả hai theme. */
+body:not(.lib) #nav a { font-size: 14px; }
+#key-conflict { background: var(--raised); }
