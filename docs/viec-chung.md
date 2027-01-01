@@ -7,6 +7,12 @@ PR chỉ chạy phần nhanh (thử Rust, dựng bản, Linux); dấu xanh trên
 Chia việc: Codex làm tính năng mới và việc viết mã, kiểm thử không cần Windows. Claude giữ việc cần chạy trên Windows,
 nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sửa cùng file cùng lúc; file nằm ở việc của người khác thì hỏi trước.
 
+## Đợt 1/1/2027: Claude giữ lại việc
+
+- Từ 1/1 Claude làm chính trở lại (chủ repo giao), nhánh `dot7` tách từ `codex/tiep-nhan` tại `200f27c` (main `63f6d43` = 0.2.260 thử). Codex đừng sửa `src/`, `ui/`, `ci/` trong lúc này; cần gì thì ghi ở đây trước.
+- Việc: các lỗi trong báo cáo kiểm tra 0.2.260 qua giao diện. Trước hết: tab riêng tư lộ trong gợi ý thanh lệnh ở không gian thường, và rà mọi đường ghi xuống đĩa của không gian riêng tư.
+- Đợt sau: trang quản lý mật khẩu riêng (như Chrome, xem/sửa sau Windows Hello) và Cài đặt chi tiết hơn.
+
 ## Bàn giao 30/12: Codex làm chính
 
 - Claude dừng sửa mã; Codex tiếp nhận dự án đến khi chủ repo báo lại. Các mục giữ file và hàng đợi bên dưới là lịch sử, không còn chia người giữ trong đợt này.

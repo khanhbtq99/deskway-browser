@@ -6300,7 +6300,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Suggest { q } => {
                 let win = self.cur_win;
-                let v = protocol::suggest(&self.session, &q);
+                let v = protocol::suggest(&self.session, &self.unlocked, &q);
                 self.with_win_pub(win, &format!("__dw.suggestions({v})"));
                 // Gợi ý của bộ máy tìm kiếm: không gửi khi gõ địa chỉ, khi ở không gian riêng tư hay đã tắt.
                 let t = q.trim().to_string();

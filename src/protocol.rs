@@ -486,8 +486,9 @@ pub fn library(s: &Session, kind: &str, q: &str) -> Value {
     }
 }
 
-/// Gợi ý cho thanh lệnh: tab đang mở trước, rồi lịch sử.
-pub fn suggest(s: &Session, q: &str) -> Value {
+/// Gợi ý cho thanh lệnh: tab đang mở trước, rồi lịch sử. Tab của không gian riêng tư khác hay không gian
+/// đang khoá không được hiện (cùng luật với tìm tab), kể cả gián tiếp qua việc ẩn một mục lịch sử trùng địa chỉ.
+pub fn suggest(s: &Session, unlocked: &std::collections::HashSet<SpaceId>, q: &str) -> Value {
     let q = q.trim().to_lowercase();
     if q.is_empty() {
         return json!([]);
@@ -498,7 +499,8 @@ pub fn suggest(s: &Session, q: &str) -> Value {
         words.iter().all(|w| t.contains(w))
     };
     let mut out = vec![];
-    let mut tabs: Vec<_> = s.tabs.values().filter(|t| hit(&format!("{} {}", t.title, t.url))).collect();
+    let visible: Vec<_> = s.tabs.values().filter(|t| tab_search_allowed(s, unlocked, t.id)).collect();
+    let mut tabs: Vec<_> = visible.iter().copied().filter(|t| hit(&format!("{} {}", t.title, t.url))).collect();
     tabs.sort_by_key(|t| std::cmp::Reverse(t.last_active));
     for t in tabs.into_iter().take(4) {
         out.push(json!({"type": "tab", "tab": t.id, "title": t.title, "url": t.url, "favicon": t.favicon}));
@@ -506,7 +508,7 @@ pub fn suggest(s: &Session, q: &str) -> Value {
     let mut hist: Vec<_> = s
         .history
         .iter()
-        .filter(|h| hit(&format!("{} {}", h.title, h.url)) && !s.tabs.values().any(|t| t.url == h.url))
+        .filter(|h| hit(&format!("{} {}", h.title, h.url)) && !visible.iter().any(|t| t.url == h.url))
         .collect();
     hist.sort_by_key(|h| std::cmp::Reverse((h.visits, h.last)));
     for h in hist.into_iter().take(6) {
@@ -641,9 +643,38 @@ mod tests {
         let v = snapshot(&s, &x);
         assert_eq!(v["active"], a);
         assert_eq!(v["space"]["items"][0]["tab"]["title"], "GitHub - rust-lang");
-        let sug = suggest(&s, "git");
+        let none = std::collections::HashSet::new();
+        let sug = suggest(&s, &none, "git");
         assert_eq!(sug[0]["type"], "tab");
-        let sug = suggest(&s, "rust cef");
+        let sug = suggest(&s, &none, "rust cef");
         assert_eq!(sug[0]["url"], "https://docs.rs/cef");
+    }
+
+    #[test]
+    fn suggest_hides_private_and_locked_tabs_of_other_spaces() {
+        let mut s = Session::new();
+        let normal = s.active_space;
+        s.record_visit("https://example.org/", "Example Domain");
+        let private = s.add_space("Riêng tư", "private", "violet");
+        s.space_mut(private).unwrap().profile = "private".into();
+        s.active_space = private;
+        let secret = s.open_tab("https://example.org/", None, true);
+        s.tabs.get_mut(&secret).unwrap().title = "Example Domain".into();
+        let locked = s.add_space("Khoá", "folder", "blue");
+        s.space_mut(locked).unwrap().locked = true;
+        s.active_space = locked;
+        let hidden = s.open_tab("https://locked.example/", None, true);
+        let none = std::collections::HashSet::new();
+        s.active_space = normal;
+        let sug = suggest(&s, &none, "example");
+        let arr = sug.as_array().unwrap();
+        assert!(!arr.iter().any(|o| o["type"] == "tab"), "{sug}");
+        assert!(!arr.iter().any(|o| o["tab"] == secret || o["tab"] == hidden));
+        // Mục lịch sử cùng địa chỉ vẫn hiện: không để lộ rằng có tab riêng tư đang mở trang đó.
+        assert!(arr.iter().any(|o| o["type"] == "history" && o["url"] == "https://example.org/"));
+        // Trong chính không gian riêng tư thì thấy tab của nó.
+        s.active_space = private;
+        let sug = suggest(&s, &none, "example");
+        assert!(sug.as_array().unwrap().iter().any(|o| o["tab"] == secret));
     }
 }
