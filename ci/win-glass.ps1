@@ -151,6 +151,33 @@ foreach ($run in @(@{ tag = "bocuc-sang"; scale = 1.0; dark = $false }, @{ tag =
   Cmd '{"cmd":"unsplit"}'; Start-Sleep 1; Cmd ('{"cmd":"activate","tab":' + $ts + '}'); Start-Sleep 1; Cmd ('{"cmd":"split","tab":' + $tn + '}'); Start-Sleep 3; Cmd '{"cmd":"split_keep_sidebar"}'; Start-Sleep 2; MoveTo 120 740; Shot "10-chia-hai-trang-deskway.jpg"
   Cmd '{"cmd":"unsplit"}'; Start-Sleep 2; Cmd ('{"cmd":"activate","tab":' + $tn + '}'); Start-Sleep 2; MoveTo 900 400; Shot "11-het-chia.jpg"; $st = Probe; $q = Seam "11-het-chia.jpg" 264
   Check "hết chia: trang lại tràn mép, ảnh liền" ($st.active_view_local[0] -eq 0 -and $q[0] -le $q[1] * 1.6 + 1.5) "lệch $($q[0]), $($q[1]); $($st.active_view_local -join ',')"
+  if (-not $run.dark) { # Những thứ không phụ thuộc sáng tối: thử một lượt là đủ.
+  # Kéo cỡ cửa sổ 40 lần: bộ nhớ hình của kính không được dồn theo số cỡ đã vẽ.
+  function GpuPriv { $q = Get-CimInstance Win32_Process -Filter "Name='Deskway.exe'" | Where-Object { $_.CommandLine -match "--type=gpu-process" } | Select-Object -First 1; [int]((Get-Process -Id $q.ProcessId).PrivateMemorySize64 / 1MB) }
+  function AllPriv { [int]((Get-Process Deskway | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB) }
+  function Wiggle { for ($i = 0; $i -lt 40; $i++) { [Q]::MoveWindow($h, 20, 20, [int]((1000 + ($i * 37) % 400) * $scale), [int]((560 + ($i * 23) % 210) * $scale), $true) | Out-Null; Start-Sleep -Milliseconds 90 }; [Q]::MoveWindow($h, 20, 20, [int](1400 * $scale), [int](770 * $scale), $true) | Out-Null; Start-Sleep 9 }
+  Wiggle; $a = GpuPriv; Wiggle; $b2 = GpuPriv; Wiggle; $c = GpuPriv; $g = Glass; $v = Note "k1" $slab; Check "kéo cỡ 120 lần: bộ nhớ hình không dồn" (($c - $a) -lt 25 -and $g -match '"held":0' -and $g -notmatch '"held":[1-9]' -and $v -eq "khop") "tiến trình hình $a -> $b2 -> $c MB, $v"
+  # Thẻ thông tin trang: mở, đóng, rồi bấm đúng chỗ thẻ vừa nằm thì trang phải nhận được.
+  Cmd ('{"cmd":"activate","tab":' + $t1 + '}'); Start-Sleep 2; Cmd "page:addEventListener('mousedown',()=>{document.title='trung '+(window.__n=(window.__n||0)+1)},true)"
+  foreach ($k in 1..3) { ClickSel "#shield"; Start-Sleep 2; $c1 = (Probe).pops | Where-Object { $_.name -eq "dw-card" }; if ($k -eq 1) { Shot "11b-thong-tin-trang.jpg"; $r0 = $c1.rect; $see = $c1.visible }; ClickSel "#siteinfo .popup-close"; Start-Sleep 1 }
+  $st = Probe; $c2 = $st.pops | Where-Object { $_.name -eq "dw-card" }; Check "thẻ thông tin trang: cao vừa nội dung, đóng là hết" ($see -and $c1.rect[3] -eq $r0[3] -and $r0[3] -lt 600 -and -not $c2.visible) "cao $($r0[3]) rồi $($c1.rect[3]), còn hiện: $($c2.visible)"
+  ClickAt ($r0[0] + $r0[2] / 2) ($r0[1] + $r0[3] / 2); Start-Sleep 1; $v = TitleOf (Probe) "*html?1"; Check "bấm vào chỗ thẻ vừa đóng: trang nhận được" ($v -eq "trung 1") $v
+  # Một cú bấm vào tab ngủ, đúng lúc ảnh nền đổi giữa lúc nhấn và nhả.
+  Cmd ('{"cmd":"sleep","tab":' + $t3 + '}'); Start-Sleep 2; $c = Center ('[data-tab="' + $t3 + '"]'); MoveTo $c[0] $c[1]; Down; Cmd '{"cmd":"settings","patch":{"glass_pic":"bamboo"}}'; Start-Sleep -Milliseconds 400; Up; Start-Sleep 2; $st = Probe
+  Check "một cú bấm gọi tab ngủ dậy, dù ảnh nền đổi giữa chừng" ($st.active -eq $t3 -and -not (TabOf $t3).sleeping) "đang mở $($st.active)"
+  # Đổi ảnh của mình 10 lần: mỗi trang chỉ giữ ảnh đang dùng. Rồi bỏ ảnh ngay lúc ảnh mới đang được cất: không hiện lại.
+  $own = Join-Path $env:DESKWAY_PROFILE "ui/pics/own.js"; $mk = 'const mk=async()=>{const c=document.createElement("canvas");c.width=2400;c.height=1500;const g=c.getContext("2d");for(let k=0;k<900;k++){g.fillStyle="hsl("+Math.random()*360+" 70% 60%)";g.fillRect(Math.random()*2400,Math.random()*1500,90,90)}return new File([await new Promise(r=>c.toBlob(r,"image/jpeg",.92))],"a.jpg",{type:"image/jpeg"})};'
+  Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; Cmd ('page:(async()=>{' + $mk + 'await ownPicture(await mk());send({cmd:"test_note",key:"o1",value:"xong"})})()'); Start-Sleep 12; $a = AllPriv
+  Cmd ('page:(async()=>{' + $mk + 'for(let i=0;i<10;i++){await ownPicture(await mk());await new Promise(r=>setTimeout(r,700))}send({cmd:"test_note",key:"o2",value:"xong"})})()'); for ($i = 0; $i -lt 40 -and (Probe).test_notes.o2 -ne "xong"; $i++) { Start-Sleep 1 }; Start-Sleep 12; $b2 = AllPriv
+  $g = Glass; $pg = PageNote "o3" 'DwGlass.state.files+" file, "+DwGlass.state.pics.length+" ảnh"'; $sd = Note "o4" 'DwGlass.state.files+" file, "+DwGlass.state.pics.length+" ảnh"'
+  Check "đổi ảnh của mình 10 lần: chỉ giữ ảnh đang dùng" ((Probe).test_notes.o2 -eq "xong" -and $pg -eq "1 file, 1 ảnh" -and $sd -eq "1 file, 1 ảnh" -and $g -match '"at":"[^"]*own:\d+' -and ($b2 - $a) -lt 120) "trang $pg, thanh bên $sd, RAM $a -> $b2 MB"
+  Cmd ('page:(async()=>{' + $mk + 'const f=await mk(),old=ownPicture.done;const q=ownPicture(f);while(ownPicture.done===old)await new Promise(r=>setTimeout(r,1));send({cmd:"glass_picture_remove"});await q;send({cmd:"test_note",key:"o5",value:document.querySelector("#toast").textContent})})()'); Start-Sleep 7; $st = Probe
+  $left = @(Get-ChildItem (Split-Path $own) | Where-Object { $_.Name -match "own|moi" }).Count; Check "bỏ ảnh lúc ảnh mới đang cất: không hiện lại, không sót file" ($st.settings.glass_own -eq 0 -and $st.settings.glass_pic -ne "own" -and $left -eq 0) "$($st.settings.glass_pic), còn $left file, $($st.test_notes.o5)"
+  # Không gian riêng tư: không thêm được ảnh vào máy.
+  $s0 = $st.test.active_space; Cmd ('{"cmd":"close","tab":' + $st.active + '}'); Start-Sleep 1; Cmd '{"cmd":"space_private"}'; Start-Sleep 3; Cmd '{"cmd":"open_settings"}'; Start-Sleep 3; Cmd ('page:(async()=>{' + $mk + 'await ownPicture(await mk());send({cmd:"test_note",key:"pv",value:S.space.profile+" khoá="+document.querySelector(''[data-pic="own"]'').disabled+" "+document.querySelector(".pic-acts").textContent})})()'); Start-Sleep 5; $st = Probe
+  Cmd 'page:document.querySelector(".pic-row").scrollIntoView({block:"center",behavior:"instant"})'; Shot "11c-rieng-tu.jpg"; Check "không gian riêng tư: không thêm ảnh vào máy" ($st.test_notes.pv -match "private khoá=true" -and $st.settings.glass_own -eq 0 -and -not (Test-Path $own)) "$($st.test_notes.pv)"
+  Cmd ('{"cmd":"space_switch","space":' + $s0 + '}'); Start-Sleep 2; Cmd ('{"cmd":"activate","tab":' + $tn + '}'); Start-Sleep 2
+  }
   # Hai cửa sổ: mỗi cửa sổ vẽ theo cỡ của mình, đổi ảnh và sáng tối thì cả hai cùng theo.
   $m0 = (Get-Process Deskway | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB
   Cmd '{"cmd":"new_window"}'; Start-Sleep 7; $st = Probe; $w2 = if ($st.test.cur_win -ne 0) { $st.test.cur_win } else { @($st.test.win_spaces)[0][0] }

@@ -106,13 +106,15 @@ function lookRow() {
 let picBusy = false;
 function picRow() {
   const st = S.settings, mode = document.documentElement.dataset.theme === "light" ? "light" : "dark", own = st.glass_own;
+  // Ảnh nền là một cài đặt chung: đang ở không gian riêng tư thì chỉ chọn trong các ảnh đã có, không thêm hay xoá gì trên máy.
+  const hush = !!(S.space && S.space.profile === "private");
   const now = st.glass_pic === "own" && own ? "own" : GLASS_PICS.some(([id]) => id === st.glass_pic) ? st.glass_pic : GLASS_PICS[0][0];
-  const tile = (id, name, help, pic, cls = "") => `<button type="button" class="${cls}${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-pic="${id}" ${picBusy ? "disabled" : ""}>
+  const tile = (id, name, help, pic, cls = "") => `<button type="button" class="${cls}${id === now ? " on" : ""}" role="radio" aria-checked="${id === now}" data-pic="${id}" ${picBusy || (hush && id === "own" && !own) ? "disabled" : ""}>
       <span class="im"${pic ? ` style="background-image:url('${pic}')"` : ""}>${pic ? "" : '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'}</span><b>${name}</b><small>${help}</small></button>`;
   return `<div class="row pic-row"><div class="txt"><b>${T("Ảnh nền")}</b><small>${T("Ảnh sáng hay rối quá sẽ tự dịu bớt để chữ dễ đọc")}</small></div>
     <div class="pics" role="radiogroup" aria-label="${esc(T("Ảnh nền"))}">${GLASS_PICS.map(([id, name]) => tile(id, T(name), T("Có bản sáng và tối"), `pics/${id}-${mode}.webp`)).join("")}
       ${tile("own", T("Ảnh của bạn"), picBusy ? T("Đang chuẩn bị ảnh…") : own ? T("Chỉ nằm trên máy này") : T("Chọn từ máy này"), own ? `pics/own-nho.jpg?${own}` : "", "own")}</div>
-    ${own ? `<div class="pic-acts"><button class="btn quiet" data-pic-do="pick">${T("Chọn ảnh khác")}</button><button class="btn quiet" data-pic-do="remove">${T("Bỏ ảnh này")}</button></div>` : ""}
+    ${hush ? `<div class="pic-acts"><small>${T("Muốn thêm hay bỏ ảnh của bạn, mở Cài đặt ở không gian thường")}</small></div>` : own ? `<div class="pic-acts"><button class="btn quiet" data-pic-do="pick" ${picBusy ? "disabled" : ""}>${T("Chọn ảnh khác")}</button><button class="btn quiet" data-pic-do="remove" ${picBusy ? "disabled" : ""}>${T("Bỏ ảnh này")}</button></div>` : ""}
     <input type="file" id="pic-file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp" hidden></div>`;
 }
 /// Thu ảnh về cỡ màn hình, nén lại (mất luôn vị trí chụp, tên máy ảnh) rồi gửi từng khúc cho Deskway cất trong hồ sơ.

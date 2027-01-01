@@ -275,6 +275,8 @@ function tabA11yName(t) {
 // Liquid Glass: tab vừa ngủ thì băng mọc vào từ hai đầu, vừa dậy thì băng tan. Danh sách hay được vẽ lại mấy lượt liền,
 // nên nhớ lúc bắt đầu để lượt vẽ sau chạy tiếp đúng chỗ, không đứt và không chạy lại từ đầu.
 const ICE_MS = 700, iceRun = new Map();
+/// Tab đã đóng hay ở không gian khác không còn được vẽ: bỏ các lượt băng đã hết giờ.
+function iceTidy() { const now = performance.now(); for (const [id, r] of iceRun) if (now - r.at > ICE_MS) iceRun.delete(id); }
 function iceStep(t) {
   if (document.documentElement.dataset.look !== "glass") return null;
   const now = performance.now(), want = t.sleeping ? "freeze" : "thaw", was = t.sleeping ? render.awake : render.asleep;
@@ -718,6 +720,16 @@ function tintBg() {
   return `rgb(${bg.map((x, i) => Math.round(x + (c[i] - x) * k)).join(", ")})`;
 }
 
+// Nền thanh bên và khung quanh trang. Đứng riêng để Liquid Glass đổi màu khung khi ảnh nền đổi mà không dựng lại danh sách tab.
+function chromeSync(pops) {
+  const centered = document.body.classList.contains("centerbar");
+  document.body.style.backgroundColor = centered || S.settings.spaceTint === false ? "" : tintBg();
+  // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
+  const chrome = getComputedStyle(document.body).backgroundColor;
+  if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  if (pops) for (const k in POPS) popSync(POPS[k]);
+}
+
 // Đổi không gian thì danh sách tab trượt vào từ phía không gian mới, như Zen.
 function slideSpace() {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -799,11 +811,7 @@ function render() {
   $("#app").dataset.color = S.space.color;
   // Như Zen: mỗi không gian nhuộm nền thanh bên và khung quanh trang bằng màu của nó.
   // Thanh lệnh nổi: nền trong suốt, để góc bo của khung không lộ màu xám ra ngoài.
-  const centered = document.body.classList.contains("centerbar");
-  document.body.style.backgroundColor = centered || st.spaceTint === false ? "" : tintBg();
-  // Màu khung quanh trang web phải trùng màu nền thanh bên, như Zen: trang nổi thành một thẻ.
-  const chrome = getComputedStyle(document.body).backgroundColor;
-  if (!centered && chrome !== render.chrome) { render.chrome = chrome; send({ cmd: "chrome_color", color: chrome }); }
+  chromeSync();
   applyBarPlace();
   splitDivSync();
   panelHeaderSync();
@@ -906,6 +914,7 @@ function render() {
       ${kids.length ? `<div class="sub-islands">${kids.map(islandHtml).join("")}</div>` : ""}
     </section>`;
   };
+  if (iceRun.size) iceTidy();
   $("#list").innerHTML = S.space.items.map((it) => {
     if (it.kind === "tab") return tabRow(it.tab, "list");
     if (isChild(it)) return "";
@@ -2742,8 +2751,10 @@ function popShow(name, rect) {
   send(Object.assign({ cmd: "pop", name, show: !!rect, kb: !!barMode || document.hasFocus() }, rect || {}));
   // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
   const c = POPS["dw-card"];
-  if (name === "dw-perm" && c && c.shown) popFit("dw-card", c.doc.body.firstElementChild);
+  if (name === "dw-perm" && c && c.shown) popFit("dw-card", popCard(c));
 }
+/// Thẻ thật trong cửa sổ con. Liquid Glass đặt thêm lớp kính vào đó: không đo nhầm lớp kính, không coi nó là thẻ còn mở.
+const popCard = (p) => [...p.doc.body.children].find((c) => c.id !== "lg" && !c.classList.contains("lg-slab"));
 const POP_QUEUE = new Set(), POP_WAIT = [];
 function popWait(f) { if (POP_WAIT.length < 20) POP_WAIT.push(f); }
 function popGo() {
@@ -2886,7 +2897,7 @@ function cardPlace(h, name) {
 // Mặt bàn che cả trang: thẻ xin quyền và bảng Boost của trang tạm ẩn, đóng mặt bàn thì hiện lại.
 function popsForDesk() {
   if (POPS["dw-perm"]) popFit("dw-perm", $("#cards"));
-  const c = POPS["dw-card"]; if (c && c.doc && c.doc.body) popFit("dw-card", c.doc.body.firstElementChild);
+  const c = POPS["dw-card"]; if (c && c.doc && c.doc.body) popFit("dw-card", popCard(c));
 }
 function popFit(name, el) {
   const p = POPS[name];
@@ -2916,14 +2927,14 @@ function floatCard(el, name = el.id === "cards" ? "dw-perm" : "dw-card") {
     p.doc.body.appendChild(el);
   }
   if (!p.obs) {
-    p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.obs = new MutationObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : popCard(p))));
     p.obs.observe(p.doc.body, { childList: true, subtree: true, attributes: true, characterData: true });
   }
   // Cửa sổ con mới mở thì CSS có thể về sau thẻ, thẻ đo lúc đó cao hơn thật: cỡ thẻ đổi là đo lại.
   if (p.sizeEl !== el && p.win.ResizeObserver) {
     if (p.size) p.size.disconnect();
     p.sizeEl = el;
-    p.size = new p.win.ResizeObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : p.doc.body.firstElementChild)));
+    p.size = new p.win.ResizeObserver(() => requestAnimationFrame(() => popFit(name, name === "dw-perm" ? $("#cards") : popCard(p))));
     p.size.observe(el);
   }
   popFit(name, el);

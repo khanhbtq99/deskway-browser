@@ -854,6 +854,7 @@ pub struct Shell {
     /// Liquid Glass: lời báo vị trí gần nhất đã gửi cho từng trang, và ảnh nền đang nhận dở.
     glass_sent: std::cell::RefCell<HashMap<i32, String>>,
     glass_upload: glass::Upload,
+    glass_gen: u64,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -1220,6 +1221,7 @@ pub fn start() {
         halo_done: std::cell::RefCell::new(HashMap::new()),
         glass_sent: std::cell::RefCell::new(HashMap::new()),
         glass_upload: Default::default(),
+        glass_gen: 0,
         slot: None,
         drag_regions: vec![],
         content_layout: None,

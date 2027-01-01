@@ -278,6 +278,7 @@ window.deskwayEnglish = {
   "Chỉ nằm trên máy này": "Stays on this PC",
   "Chọn từ máy này": "Choose from this PC",
   "Chọn ảnh khác": "Choose another picture",
+  "Muốn thêm hay bỏ ảnh của bạn, mở Cài đặt ở không gian thường": "To add or remove your picture, open Settings in a regular space",
   "Bỏ ảnh này": "Remove this picture",
   "Chỉ nhận ảnh JPG, PNG, WebP, AVIF, GIF hoặc BMP": "Only JPG, PNG, WebP, AVIF, GIF or BMP pictures work here",
   "Ảnh quá nặng, hãy chọn ảnh dưới 40 MB": "That file is too big. Choose a picture under 40 MB",

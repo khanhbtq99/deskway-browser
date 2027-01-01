@@ -74,6 +74,10 @@ pub fn install_pictures(profile: &std::path::Path) -> std::io::Result<()> {
     use base64::Engine;
     let dir = profile.join("ui").join("pics");
     std::fs::create_dir_all(&dir)?;
+    // File tạm của lượt nhận ảnh bị ngắt giữa chừng (máy tắt).
+    for e in std::fs::read_dir(&dir)?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "moi")) {
+        let _ = std::fs::remove_file(e.path());
+    }
     for (name, body) in PICTURES {
         let js = picture_js(name, &base64::engine::general_purpose::STANDARD.encode(body));
         let path = dir.join(format!("{name}.js"));

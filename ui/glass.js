@@ -28,18 +28,18 @@ window.DwGlass = (() => {
   const lum = (r, g, b) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
   const Wall = (() => {
     const files = new Map(), pics = new Map(), wait = new Map();
-    /// Một file ui/pics/<tên>.js gọi lại DwGlass.pic(tên, dữ liệu).
+    /// Một file ui/pics/<tên>.js gọi lại DwGlass.pic(tên, dữ liệu). Chờ theo cả tên lẫn bản: ảnh cũ về trễ không lẫn vào ảnh mới.
     function file(name, stamp) {
       const id = name + (stamp || "");
       if (!files.has(id)) files.set(id, new Promise((ok, no) => {
         const s = document.createElement("script");
-        const end = (f, v) => { s.remove(); clearTimeout(t); if (wait.get(name) === got) wait.delete(name); f(v); };
+        const end = (f, v) => { s.remove(); clearTimeout(t); if (wait.get(id) === got) wait.delete(id); f(v); };
         const got = (b64) => { try { end(ok, new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); } catch (e) { end(no, e); } };
         const t = setTimeout(() => end(no, new Error("quá lâu")), 10000);
-        wait.set(name, got);
+        wait.set(id, got);
         s.onerror = () => end(no, new Error("không có file ảnh " + name));
         // File chạy xong mà không đưa ảnh (file hỏng): coi như không có.
-        s.onload = () => { if (wait.get(name) === got) end(no, new Error("file ảnh hỏng")); };
+        s.onload = () => { if (wait.get(id) === got) end(no, new Error("file ảnh hỏng")); };
         s.src = `pics/${name}.js` + (stamp ? "?" + stamp : "");
         document.head.appendChild(s);
       }));
@@ -83,7 +83,18 @@ window.DwGlass = (() => {
       return go(nameOf("water", mode));
     }
     return {
-      got(name, b64) { const f = wait.get(name); if (f) f(b64); },
+      got(name, b64) { const s = document.currentScript, f = wait.get(name + ((s && s.src.split("?")[1]) || "")); if (f) f(b64); },
+      /// Đổi hay bỏ ảnh: chỉ giữ ảnh đang chọn. Ảnh cũ (file, bản đã giải mã, việc đang dở) bỏ hết, không dồn lại trong trang.
+      keep(sel) {
+        let lost = false;
+        for (const [k, p] of pics) {
+          if (k.slice(0, k.lastIndexOf("|")) === sel) { lost = lost || p.lost; continue; }
+          p.gone = true; clearTimeout(p.t); p.then.clear(); if (p.bmp) p.bmp.close(); p.bmp = null; pics.delete(k);
+        }
+        const own = sel.startsWith("own:");
+        for (const id of [...files.keys()]) if (!(own ? id === "own" + sel.slice(4) || (lost && id.startsWith("water-")) : id.startsWith(sel + "-"))) files.delete(id);
+      },
+      get files() { return files.size; },
       info: (sel, mode) => (pics.get(sel + "|" + mode) || {}).info,
       get state() { return [...pics].map(([k, p]) => ({ k, open: !!p.bmp, lost: !!p.lost, ...p.info })); },
       /// Ảnh đã giải mã, hoặc null và gọi then() khi xong.
@@ -96,7 +107,7 @@ window.DwGlass = (() => {
         p.then.add(then);
         if (!p.opening) {
           p.opening = true;
-          open(p, sel, mode).then((bmp) => { p.bmp = bmp; keep(); }, (e) => { p.dead = true; console.warn("Liquid Glass: không có ảnh nền.", e); })
+          open(p, sel, mode).then((bmp) => { if (p.gone) return bmp.close(); p.bmp = bmp; keep(); }, (e) => { p.dead = true; console.warn("Liquid Glass: không có ảnh nền.", e); })
             .finally(() => { p.opening = false; const fs = [...p.then]; p.then.clear(); if (!p.dead) for (const f of fs) f(); });
         }
         return null;
@@ -189,7 +200,7 @@ window.DwGlass = (() => {
           // Nét hơn tấm ảnh gốc thì chỉ tốn bộ nhớ.
           paint(this, p, W, H, Math.min(dpr, Math.max(1, 1.25 * p.bmp.width / at.W)), at, mode);
           this.key = key; all = true;
-          if (this.kind === "side" && typeof render === "function" && typeof S !== "undefined" && S) setTimeout(render, 0); // màu khung quanh trang theo ảnh
+          if (this.kind === "side" && typeof chromeSync === "function" && typeof S !== "undefined" && S) setTimeout(() => chromeSync(true), 0); // màu khung quanh trang theo ảnh; không vẽ lại danh sách tab, kẻo mất cú bấm đang dở
         }
       }
       if (!broken && this.key) this.place(mode, all);
@@ -306,6 +317,10 @@ window.DwGlass = (() => {
           g._glassCache.set(l.box, { centerX: r.left - o.left + r.width / 2, centerY: r.top - o.top + r.height / 2 });
         }
         g._renderFrame();
+        // Thư viện giữ ba khung hình cho mỗi cỡ kính từng vẽ, kéo cỡ cửa sổ là dồn mãi. Hình đã nằm ở canvas của kính: trả lại ngay.
+        const R = g.renderer;
+        for (const f of R.fboCache.values()) R._freeFBOSet(f);
+        R.fboCache.clear(); R.activeFBOs = null;
         clearTimeout(this.idle);
         if (this.kind !== "side" && this.kind !== "top") this.idle = setTimeout(() => this.close(), IDLE_MS);
       } catch (e) { console.warn("Liquid Glass: dùng kính CSS.", e); this.toCss(); }
@@ -347,10 +362,10 @@ window.DwGlass = (() => {
     /// File ui/pics/<tên>.js gọi hàm này.
     pic: (name, b64) => Wall.got(name, b64),
     /// Đổi ảnh, đổi vị trí, mở cửa sổ con.
-    moved() { for (const p of panes.values()) p.soon(); },
+    moved() { Wall.keep(glassPic); for (const p of panes.values()) p.soon(); },
     /// Màu khung quanh trang web: trung bình của ảnh ở gần mép cửa sổ. Chưa đo xong thì rỗng.
     frame() { const i = Wall.info(glassPic, document.documentElement.dataset.theme === "light" ? "light" : "dark"); return i ? i.frame : ""; },
-    get state() { return { broken, panes: [...panes.values()].map((p) => ({ kind: p.kind, lenses: p.lenses.size, webgl: !!p.glass, at: p.key })), pics: Wall.state }; },
+    get state() { return { broken, panes: [...panes.values()].map((p) => ({ kind: p.kind, lenses: p.lenses.size, webgl: !!p.glass, at: p.key, held: p.glass ? p.glass.renderer.fboCache.size : 0 })), files: Wall.files, pics: Wall.state }; },
   };
   const go = () => {
     if (window.DwGlass !== api) return;

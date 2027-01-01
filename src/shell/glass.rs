@@ -49,10 +49,12 @@ fn pics_dir() -> PathBuf {
 }
 
 /// Kiểm ảnh bằng cách giải mã thật rồi cất vào hồ sơ: một bản để vẽ nền, một bản nhỏ cho ô chọn ảnh trong Cài đặt.
-/// Trang Cài đặt đã thu ảnh về cỡ màn hình và nén lại thành JPEG, nên vị trí chụp và thông tin máy ảnh không còn.
-pub(super) fn store_picture(dir: &Path, b64: &str) -> Option<()> {
+/// Ảnh cất đi được nén lại từ chính các điểm ảnh vừa giải mã, nên không byte nào của file gốc (vị trí chụp, thông tin máy ảnh,
+/// phần thừa) còn lại. Ở đây mới ghi ra file tạm của lượt này; `commit_picture` mới đưa vào dùng.
+pub(super) fn prepare_picture(dir: &Path, b64: &str, gen: u64) -> Option<()> {
     use base64::Engine;
-    let raw = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
+    let b = base64::engine::general_purpose::STANDARD;
+    let raw = b.decode(b64).ok()?;
     let mut rd = image::ImageReader::with_format(std::io::Cursor::new(&raw), image::ImageFormat::Jpeg);
     let mut lim = image::Limits::default();
     lim.max_image_width = Some(SIDE_MAX);
@@ -63,13 +65,40 @@ pub(super) fn store_picture(dir: &Path, b64: &str) -> Option<()> {
     if img.width() < 16 || img.height() < 16 {
         return None;
     }
-    let small = img.resize_to_fill(320, 196, image::imageops::FilterType::Triangle).to_rgb8();
-    let mut out = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 82).encode_image(&small).ok()?;
+    drop(raw);
+    let jpeg = |img: &image::RgbImage, q| {
+        let mut out = vec![];
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, q).encode_image(img).ok().map(|_| out)
+    };
+    let small = jpeg(&img.resize_to_fill(320, 196, image::imageops::FilterType::Triangle).to_rgb8(), 82)?;
+    let big = jpeg(&img.into_rgb8(), 88)?;
     std::fs::create_dir_all(dir).ok()?;
     // Trang file:// không đọc được điểm ảnh của file ảnh, nên ảnh nằm trong một file JS nhỏ (xem ui::pictures).
-    write_atomic(&dir.join(OWN_JS), crate::ui::picture_js("own", b64).as_bytes()).ok()?;
-    write_atomic(&dir.join(OWN_SMALL), &out).ok()
+    let [js, thumb] = temp_files(dir, gen);
+    let ok = std::fs::write(&js, crate::ui::picture_js("own", &b.encode(big))).and_then(|_| std::fs::write(&thumb, small)).is_ok();
+    if !ok {
+        drop_picture(dir, gen);
+    }
+    ok.then_some(())
+}
+
+fn temp_files(dir: &Path, gen: u64) -> [PathBuf; 2] {
+    [dir.join(format!("{OWN_JS}.{gen}.moi")), dir.join(format!("{OWN_SMALL}.{gen}.moi"))]
+}
+
+/// Đưa ảnh vừa chuẩn bị vào dùng, cả hai file. Hỏng giữa chừng thì bỏ cả hai, không để ảnh lớn và ảnh nhỏ lệch nhau.
+pub(super) fn commit_picture(dir: &Path, gen: u64) -> bool {
+    let [js, thumb] = temp_files(dir, gen);
+    let ok = js.exists() && std::fs::rename(&thumb, dir.join(OWN_SMALL)).is_ok() && std::fs::rename(&js, dir.join(OWN_JS)).is_ok();
+    drop_picture(dir, gen);
+    ok
+}
+
+/// Bỏ file tạm của một lượt.
+pub(super) fn drop_picture(dir: &Path, gen: u64) {
+    for f in temp_files(dir, gen) {
+        let _ = std::fs::remove_file(f);
+    }
 }
 
 impl Shell {
@@ -169,18 +198,24 @@ impl Shell {
         }
     }
 
-    /// Trang Cài đặt gửi ảnh nền lên. Chỉ nhận từ đúng tab Cài đặt, không nhận từ trang web hay thanh bên.
+    /// Trang Cài đặt gửi ảnh nền lên. Chỉ nhận từ đúng tab Cài đặt, không nhận từ trang web hay thanh bên. Ảnh nền là cài đặt
+    /// chung của cả Deskway, nên ở không gian riêng tư thì không thêm hay xoá ảnh trên máy.
     pub(super) fn glass_picture(&mut self, browser: i32, seq: u32, total: u32, data: String) {
-        if !self.is_settings_tab(browser) {
-            return;
+        if !self.may_change_picture(browser) {
+            return self.glass_reply(browser, false);
         }
         match self.glass_upload.piece(browser, seq, total, &data) {
             None => {}
             Some(Err(())) => self.glass_reply(browser, false),
             Some(Ok(b64)) => {
+                // Mỗi lần chọn hay bỏ ảnh là một lượt mới: lượt cũ về trễ thì bỏ, ảnh đã bỏ không hiện lại.
+                self.glass_gen += 1;
+                let gen = self.glass_gen;
                 std::thread::spawn(move || {
-                    let ok = store_picture(&pics_dir(), &b64).is_some();
+                    let ready = prepare_picture(&pics_dir(), &b64, gen).is_some();
                     post_ui(move || defer(move |sh| {
+                        let ok = ready && sh.glass_gen == gen && commit_picture(&pics_dir(), gen);
+                        drop_picture(&pics_dir(), gen);
                         if ok {
                             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(1);
                             sh.settings.glass_own = now;
@@ -196,9 +231,10 @@ impl Shell {
 
     /// Bỏ ảnh của người dùng: xoá khỏi máy và về ảnh có sẵn.
     pub(super) fn glass_picture_remove(&mut self, browser: i32) {
-        if !self.is_settings_tab(browser) {
+        if !self.may_change_picture(browser) {
             return;
         }
+        self.glass_gen += 1;
         for f in [OWN_JS, OWN_SMALL] {
             let _ = std::fs::remove_file(pics_dir().join(f));
         }
@@ -217,6 +253,10 @@ impl Shell {
 
     fn is_settings_tab(&self, browser: i32) -> bool {
         self.tab_of(browser).and_then(|t| self.session.tabs.get(&t)).is_some_and(|t| t.url.starts_with(SETTINGS_URL))
+    }
+
+    fn may_change_picture(&self, browser: i32) -> bool {
+        self.is_settings_tab(browser) && self.tab_of(browser).is_some_and(|t| self.session.profile_of(t) != "private")
     }
 
     fn glass_reply(&self, browser: i32, ok: bool) {
@@ -276,19 +316,46 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deskway-anh-nen-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let good = jpeg(200, 100);
-        assert!(store_picture(&dir, &good).is_some());
+        let store = |b64: &str, gen| prepare_picture(&dir, b64, gen).is_some() && commit_picture(&dir, gen);
+        let saved = || {
+            use base64::Engine;
+            let js = String::from_utf8(std::fs::read(dir.join(OWN_JS)).unwrap()).unwrap();
+            let b64 = js.split('"').nth(3).unwrap().to_string();
+            base64::engine::general_purpose::STANDARD.decode(b64).unwrap()
+        };
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        assert!(store(&good, 1));
         let first = std::fs::read(dir.join(OWN_JS)).unwrap();
-        assert!(String::from_utf8_lossy(&first).contains(&good));
+        assert_eq!(image::load_from_memory(&saved()).map(|i| (i.width(), i.height())).unwrap(), (200, 100));
+        assert_eq!(files(), 2);
         assert!(image::load_from_memory(&std::fs::read(dir.join(OWN_SMALL)).unwrap()).is_ok());
         // Không phải ảnh, ảnh hỏng, ảnh quá nhỏ hay quá rộng: không nhận, ảnh đang dùng còn nguyên.
         use base64::Engine;
         let b = base64::engine::general_purpose::STANDARD;
-        for bad in ["@@@".to_string(), b.encode(b"<script>alert(1)</script>"), good[..good.len() / 2 / 4 * 4].to_string(), jpeg(4, 4), jpeg(5000, 20)] {
-            let cut = store_picture(&dir, &bad).is_some();
-            // Ảnh JPEG cụt có thể vẫn giải mã được phần đầu; những thứ khác thì không.
-            if cut { assert!(bad.len() > 100 && good.starts_with(&bad)); assert!(store_picture(&dir, &good).is_some()); }
+        for bad in ["@@@".to_string(), b.encode(b"<script>alert(1)</script>"), jpeg(4, 4), jpeg(5000, 20)] {
+            assert!(!store(&bad, 2));
             assert_eq!(std::fs::read(dir.join(OWN_JS)).unwrap(), first);
         }
+        // Ảnh cụt: hoặc không nhận, hoặc cất thành một ảnh lành lặn.
+        if store(&good[..good.len() / 2 / 4 * 4], 3) {
+            assert!(saved().ends_with(&[0xff, 0xd9]) && image::load_from_memory(&saved()).is_ok());
+        }
+        // Thông tin máy ảnh và phần thừa nhét trong file gốc không còn trong file cất.
+        let mut raw = b.decode(&good).unwrap();
+        let note = b"Exif\0\0GPS 21.02N 105.85E";
+        let mut app1 = vec![0xff, 0xe1, 0, (note.len() + 2) as u8];
+        app1.extend_from_slice(note);
+        raw.splice(2..2, app1);
+        raw.extend_from_slice(b"GPS thua");
+        assert!(store(&b.encode(&raw), 4));
+        assert!(!saved().windows(3).any(|w| w == b"GPS") && !saved().windows(4).any(|w| w == b"Exif"));
+        // Bỏ ảnh khi lượt ghi còn dở: lượt đó không để lại gì.
+        let now = std::fs::read(dir.join(OWN_JS)).unwrap();
+        assert!(prepare_picture(&dir, &jpeg(300, 200), 5).is_some());
+        assert_eq!(std::fs::read(dir.join(OWN_JS)).unwrap(), now);
+        drop_picture(&dir, 5);
+        assert!(!commit_picture(&dir, 5));
+        assert_eq!((files(), std::fs::read(dir.join(OWN_JS)).unwrap() == now), (2, true));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
