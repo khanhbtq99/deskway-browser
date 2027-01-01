@@ -4,6 +4,7 @@
 pub mod ai;
 pub mod app;
 pub mod blocker;
+pub mod scriptlets;
 mod browsing_data;
 mod cold;
 pub mod default_browser;

@@ -14,6 +14,7 @@ public static class N {
 [N]::SetProcessDPIAware() | Out-Null
 $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 $sites = @("https://vnexpress.net/", "https://dantri.com.vn/", "https://tuoitre.vn/", "https://thanhnien.vn/", "https://vietnamnet.vn/", "https://cafef.vn/", "https://znews.vn/", "https://www.24h.com.vn/")
+$abJs = '(function(){var t=document.body?document.body.innerText:'''';var re=/((t\u1eaft|b\u1ecf|v\u00f4 hi\u1ec7u)[^\n]{0,40}(ad ?block|ch\u1eb7n qu\u1ea3ng c\u00e1o))|(disable[^\n]{0,20}ad ?block)|(ad ?block[^\n]{0,20}(detected|enabled))/i;var m=re.exec(t);var box='''';if(m){var all=document.querySelectorAll(''div,section,aside'');for(var i=all.length-1;i>=0;i--){var e=all[i];var cs=getComputedStyle(e);if((cs.position===''fixed''||cs.position===''absolute'')&&e.innerText&&re.test(e.innerText)){box=(e.id?''#''+e.id:'''')+''.''+String(e.className).trim().split(/\s+/).join(''.'');}}}document.title=''DWAB ''+(m?''HIT ''+box:''OK'')+'' adblock=''+(typeof window.adblock===''undefined''?''u'':String(window.adblock));})();'
 function Shot($out, $name) {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -45,6 +46,10 @@ foreach ($pass in @("sau", "truoc")) {
     Cmd ('{"cmd":"activate","tab":' + $t.id + '}'); Start-Sleep 7
     $s2 = Probe; $tt = ($s2.space.items | Where-Object { $_.kind -eq "tab" -and $_.tab.id -eq $t.id }).tab
     "BÁO $pass $($t.url) đang tải=$($tt.loading) chặn=$($s2.adblock.page)"
+    # Trang có hộp đòi tắt chặn quảng cáo đang hiện không (chữ thấy được trên trang, không tính khung ẩn).
+    Cmd ('page:' + $abJs); Start-Sleep 2
+    $s3 = Probe; $t3 = ($s3.space.items | Where-Object { $_.kind -eq "tab" -and $_.tab.id -eq $t.id }).tab
+    "BÁO-AB $pass $($t.url) $($t3.title)"
     $host_ = ([uri]$t.url).Host -replace '^www\.', '' -replace '\..*$', ''
     Shot $out "bao-$pass-$i-$host_.jpg"
   }
