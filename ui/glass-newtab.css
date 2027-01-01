@@ -42,3 +42,5 @@ a:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-rad
 @media (prefers-reduced-motion: reduce) { .tile:hover i { transform: none; } }
 @media (prefers-contrast: more) { :root { --ink-2: var(--ink); --mute: var(--ink); } }
 .tile b, .rec a b { color: var(--ink); }
+/* Biểu tượng đen của trang (GitHub, ChatGPT) vẫn thấy trên nền tối, như ở thanh bên. */
+:root[data-theme="dark"] .rec a img { background: rgba(255, 255, 255, .92); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92); }
