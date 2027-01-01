@@ -23,6 +23,7 @@ nhân Chromium, lỗi sập, ghép, xem PR và phát hành. Hai bên không sử
 - Chưa sửa: xem trước khi in (CEF Alloy không có), khung chớp sai chỗ (chưa tái hiện), địa chỉ cũ còn hiện khi đang tải. Windows Hello trên trang mật khẩu cần chủ repo thử trên máy thật.
 - Bài thử mới `ci/win-dot7.ps1` (nhóm `dot7`). Lệnh `password_remove` từ tệp lệnh thử chỉ chạy khi `DESKWAY_SELFTEST`.
 - Việc tiếp cho Codex: tách nhánh mới từ `main` (`c0bb26a`).
+- Mục "Có gì mới" khi cập nhật lấy từ dòng đầu có chữ của `docs/co-gi-moi.txt` (thiếu tệp mới lấy câu commit). Trước mỗi lần đăng, sửa dòng đó thành một câu tiếng Việt về điều người dùng thấy.
 
 ## Bàn giao 30/12: Codex làm chính
 

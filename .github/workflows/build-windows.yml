@@ -298,7 +298,10 @@ jobs:
         run: |
           $ver = $env:DESKWAY_BUILD_VERSION
           # Dấu nháy kép trong lời nhắn làm hỏng dòng lệnh.
-          $notes = ($env:NOTES -split "`n")[0].Replace('"', "'")
+          # Dòng "Có gì mới" người dùng đọc: dòng đầu có chữ của docs/co-gi-moi.txt; thiếu tệp mới dùng dòng đầu của commit.
+          $first = if (Test-Path docs/co-gi-moi.txt) { Get-Content docs/co-gi-moi.txt -Encoding utf8 | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | Select-Object -First 1 } else { $null }
+          if (-not $first) { $first = ($env:NOTES -split "`n")[0] }
+          $notes = $first.Trim().Replace('"', "'")
           $base = "https://github.com/khanhbtq99/deskway-releases/releases/download/v$ver"
           Start-Process -Wait -NoNewWindow -FilePath dist/Deskway/Deskway.exe -ArgumentList @("--update-sign", (Resolve-Path dist/Deskway).Path, $ver, "`"$notes`"", $base, "`"$((Resolve-Path installer/removed-files.txt).Path)`"")
           if (-not (Test-Path dist/Deskway/manifest.json)) { throw "Không ký được bản cập nhật" }
@@ -567,20 +570,23 @@ jobs:
         with:
           name: Deskway-setup
           path: zip
-      - name: Đăng bản thử trong mục Releases của repo này
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ver=$DESKWAY_BUILD_VERSION
-          notes="Bản thử, chưa duyệt thành bản ổn định. Windows 64-bit. Deskway-Setup.exe: bấm cài, không cần quyền quản trị. Deskway-windows-x64.zip: giải nén rồi chạy Deskway.exe.
-
-          $(echo "$NOTES" | head -1)"
-          gh release create "v$ver" --repo "$SRC" --target "${{ github.sha }}" --prerelease --title "Deskway $ver (thử)" --notes "$notes" zip/Deskway-windows-x64.zip zip/Deskway-Setup.exe
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
         with:
           name: Deskway-update-assets
           path: assets
+      - name: Đăng bản thử trong mục Releases của repo này
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$DESKWAY_BUILD_VERSION
+          # Cùng dòng "Có gì mới" đã ký trong bản kê; không có bản kê mới dùng dòng đầu của commit.
+          what=$(jq -r '.notes // empty' assets/manifest.json 2>/dev/null || true)
+          [ -n "$what" ] || what=$(echo "$NOTES" | head -1)
+          notes="Bản thử, chưa duyệt thành bản ổn định. Windows 64-bit. Deskway-Setup.exe: bấm cài, không cần quyền quản trị. Deskway-windows-x64.zip: giải nén rồi chạy Deskway.exe.
+
+          $what"
+          gh release create "v$ver" --repo "$SRC" --target "${{ github.sha }}" --prerelease --title "Deskway $ver (thử)" --notes "$notes" zip/Deskway-windows-x64.zip zip/Deskway-Setup.exe
       - name: Đăng bản thử lên deskway-releases và trỏ kênh thử vào nó
         if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
         env:
@@ -592,7 +598,7 @@ jobs:
           test -f assets/manifest.json && test -f assets/manifest.json.sig
           test "$(jq -r .version assets/manifest.json)" = "$ver"
           # --prerelease: GitHub không tính là bản mới nhất, nên máy ở kênh ổn định không thấy.
-          gh release create "v$ver" --repo "$REL" --prerelease --title "Deskway $ver (thử)" --notes "$(echo "$NOTES" | head -1)" assets/*
+          gh release create "v$ver" --repo "$REL" --prerelease --title "Deskway $ver (thử)" --notes "$(jq -r .notes assets/manifest.json)" assets/*
           # Bản phát hành cố định "beta" chỉ chứa bản kê và chữ ký; file thật nằm ở v$ver (base_url trong bản kê).
           if ! gh release view beta --repo "$REL" >/dev/null 2>&1; then
             gh release create beta --repo "$REL" --prerelease --title "Kênh thử" --notes "Deskway ở kênh Thử đọc bản kê ở đây. Muốn tải Deskway, chọn một bản có số phiên bản."
