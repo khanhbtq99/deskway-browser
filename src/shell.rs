@@ -904,6 +904,8 @@ pub struct Shell {
     pending_toasts: Vec<String>,
     /// Chế độ ẩn phần tử đang mở trên trình duyệt này: đã chọn bao nhiêu phần tử trong lượt đó.
     zap_picked: HashMap<i32, usize>,
+    /// Tab có video đang nổi do Deskway tự mở khi rời tab (không phải người dùng tự bấm).
+    auto_pipped: HashSet<TabId>,
     pending_toast_retries: u32,
     prompts: HashMap<u64, Prompt>,
     /// RAM riêng của tiến trình render theo mã trình duyệt: (pid, MB). Đọc mỗi 5 giây.
@@ -1244,6 +1246,7 @@ pub fn start() {
         next_shot_id: 0xF000_0000,
         pending_toasts: vec![],
         zap_picked: HashMap::new(),
+        auto_pipped: HashSet::new(),
         pending_toast_retries: 0,
         prompts: HashMap::new(),
         mem: HashMap::new(),
@@ -3583,13 +3586,14 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             }
         }
         // Video nổi tự động: rời tab đang phát video thì video nổi lên; quay lại thì thu về.
+        const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
         if self.settings.auto_pip {
             const ENTER: &str = "(()=>{if(document.pictureInPictureElement)return;const v=[...document.querySelectorAll('video')].find(v=>!v.paused&&!v.ended&&v.readyState>2&&v.videoWidth>0&&!v.disablePictureInPicture);if(v)v.requestPictureInPicture().catch(()=>{});})()";
-            const LEAVE: &str = "(()=>{if(document.pictureInPictureElement)document.exitPictureInPicture().catch(()=>{});})()";
             let left: Vec<TabId> = self.prev_visible.iter().copied().filter(|t| !visible.contains(t) && self.video.contains(t) && !self.session.tabs.get(t).map(|x| x.loading).unwrap_or(true)).collect();
             for t in left {
                 if let Some(b) = self.live.contains_key(&t).then(|| self.browser(t)).flatten() {
                     crate::cold::eval_gesture(&b, ENTER);
+                    self.auto_pipped.insert(t);
                 }
             }
             for t in &visible {
@@ -3599,7 +3603,21 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
                     }
                 }
             }
+        } else {
+            // Tắt "video nổi" khi video đang nổi do Deskway mở: về tab thì vẫn thu về như lúc bật. Video người dùng tự
+            // cho nổi thì để yên.
+            for t in &visible {
+                if self.auto_pipped.contains(t) && self.pip.contains(t) {
+                    if let Some(b) = self.browser(*t) {
+                        crate::cold::eval_gesture(&b, LEAVE);
+                    }
+                }
+            }
         }
+        for t in &visible {
+            self.auto_pipped.remove(t);
+        }
+        self.auto_pipped.retain(|t| self.session.tabs.contains_key(t));
         self.prev_visible = visible.clone();
         // Tab hiện ở cửa sổ này mà view đang nằm ở cửa sổ khác (chuyển không gian, chuyển tab): dời view sang.
         for t in &visible {
