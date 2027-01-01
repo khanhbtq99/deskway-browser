@@ -7008,6 +7008,10 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::PasswordManager { .. } => {}, // Chỉ qua handle_from với browser nguồn.
             // Không có browser nguồn khi gọi handle() trực tiếp: không đọc hay sửa kho.
+            // Bài thử (tệp lệnh chỉ có khi DESKWAY_SELFTEST) được xoá một tài khoản giả để thử lại lời hỏi lưu.
+            Command::PasswordRemove { host, user } if std::env::var_os("DESKWAY_SELFTEST").is_some() => {
+                let _ = self.vault().delete_login(&host, &user);
+            }
             Command::PasswordsList | Command::PasswordRemove { .. } | Command::PasswordsClear => {},
             Command::Permission { .. } => {}, // Chỉ nhận từ đúng thanh bên trong handle_from.
             // Hộp chọn được định tuyến theo browser trong handle_from.
