@@ -1961,7 +1961,7 @@ document.addEventListener("contextmenu", (e) => {
   menu.style.top = Math.max(6, Math.min(e.clientY, innerHeight - r.height - 6)) + "px";
 });
 function item(m, label, key = "", cls = "") {
-  return `<button class="${cls}" data-m="${m}" aria-label="${esc(label)}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
+  return `<button class="${cls}" data-m="${m}" aria-label="${esc(label)}" title="${esc(label)}"><span>${esc(label)}</span>${key ? `<span class="k">${key}</span>` : ""}</button>`;
 }
 function allTabs() {
   const out = [];
