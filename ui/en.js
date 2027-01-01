@@ -641,6 +641,7 @@ window.deskwayEnglish = {
   "Dời tab rồi xoá": "Move tabs and delete",
   "Đóng hết tab": "Close all tabs",
   "Về mặt bàn của không gian đang mở": "Back to the current space's desk",
+  "Về mặt bàn của không gian đang mở (Esc)": "Back to the current space's desk (Esc)",
   "‹ Mặt bàn": "‹ Desk",
   "In trang": "Print page",
   "giữ {mb}": "using {mb}",

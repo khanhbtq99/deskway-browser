@@ -2982,11 +2982,12 @@ function renderOverview(el) {
   const scroll = el.querySelector(".dscroll") ? el.querySelector(".dscroll").scrollTop : 0;
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ovSpace;
   const del = ovDel && ovSpace(ovDel);
-  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="${T("Về mặt bàn của không gian đang mở")}">${T("‹ Mặt bàn")}</button>
+  // Esc ở đây về mặt bàn trước (xem phím trong ovKey), nên nhãn Esc nằm ở nút Mặt bàn, không ở nút Về trang.
+  el.innerHTML = `<div class="dtop"><button class="dbtn" data-ov-back="1" title="${T("Về mặt bàn của không gian đang mở (Esc)")}"><span class="kbd">Esc</span>${T("‹ Mặt bàn")}</button>
       <span class="dn">${T("Mọi không gian")}</span><span class="dm">${T("{spaces} không gian · {tabs} tab", { spaces: OV.spaces.length, tabs: total })}</span><span class="dsp"></span>
       ${tempsOn() && mb ? `<span class="dm">${T("RAM của tab")} <b class="num">${mb} MB</b></span>` : ""}
       <button class="dbtn" data-ov-add="1">${ICON.plus + T("Không gian mới")}</button>
-      <button class="dclose" data-act="desk" title="${T("Về trang (Esc)")}"><span class="kbd">Esc</span>${T("Về trang")}</button></div>
+      <button class="dclose" data-act="desk" title="${T("Về trang")}">${T("Về trang")}</button></div>
     <div class="dscroll"><div class="ovgrid">${OV.spaces.map(ovPanel).join("")}</div></div>
     ${del ? `<div class="ovdlg" role="dialog"><div class="t">${T("Xoá không gian “{name}”?", { name: esc(del.name) })}</div>
       <div class="d">${del.count ? T("Không gian có {count} tab. Dời các tab sang không gian khác (gom thành một đảo), hay đóng hết?", { count: del.count }) : T("Không gian trống.")}</div>
