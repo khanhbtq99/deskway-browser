@@ -331,11 +331,11 @@ foreach ($way in @("nút Huỷ", "Esc")) {
   Check "$way : Esc lần nữa là thôi bắt phím" ($s4 -eq "false|Đổi") "$s4"
   $keys = (Probe).settings.keys
   Check "$way : phím tắt không đổi" (-not $keys.focus_bar -and -not $keys.new_tab) "$($keys | ConvertTo-Json -Compress)"
-  $n0 = NTabs
-  KeySc 0x54 0x14 -ctrl; Start-Sleep 1.5
-  $n1 = NTabs
-  Check "$way : thôi bắt phím thì Ctrl+T lại mở tab mới" ($n1 -eq $n0 + 1) "$n0 -> $n1"
-  if ($n1 -gt $n0) { KeySc 0x57 0x11 -ctrl; Start-Sleep 1 }
+  # Ctrl+T của Deskway mở ô lệnh ở chế độ tab mới (gõ rồi mới thành tab), không mở tab trống ngay.
+  KeySc 0x54 0x14 -ctrl; Start-Sleep 1.2
+  $bm = Note 0 "bm" 'String(barMode)'
+  Check "$way : thôi bắt phím thì Ctrl+T lại mở ô tab mới" ($bm -eq "new") "$bm"
+  KeySc 0x1B 0x01; Start-Sleep 0.8
   $sid = (Tabs (Probe) | Where-Object { $_.url -like 'deskway://settings*' } | Select-Object -First 1).id
   Cmd ('{"cmd":"activate","tab":' + $sid + '}'); Start-Sleep 1.5
 }
