@@ -5628,10 +5628,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
             }
             Command::Back => {
                 let active = self.session.active_tab();
-                let t = active.and_then(|a| self.session.tabs.get(&a)).map(|t| (t.can_back, t.opener));
-                if let (Some(a), Some((false, Some(op)))) = (active, t) {
+                let op = active.and_then(|a| self.session.tabs.get(&a)).and_then(|t| t.opener);
+                if let (Some(a), Some(op)) = (active, op) {
                     // Như Zen: tab mở từ một liên kết, Lùi hết trang thì đóng và quay về tab đã mở nó.
-                    if self.settings.close_on_back && self.session.tabs.contains_key(&op) {
+                    // Cùng điều kiện với nút Lùi sáng (protocol::back_closes_tab).
+                    if protocol::back_closes_tab(&self.session, a, self.settings.close_on_back) {
                         if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                             eprintln!("[deskway-back] hết trang, đóng tab {a}, về tab {op}");
                         }

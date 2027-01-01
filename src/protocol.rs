@@ -422,7 +422,8 @@ pub fn snapshot(s: &Session, x: &Extra) -> Value {
         "activeUrl": at.map(|t| t.url.clone()).unwrap_or_default(),
         "activeProfile": active.map(|t| s.profile_of(t)).unwrap_or_default(),
         "bookmarked": at.map(|t| s.is_bookmarked(&t.url)).unwrap_or(false),
-        "canBack": at.map(|t| t.can_back).unwrap_or(false),
+        // Nút Lùi sáng cả khi Lùi sẽ đóng tab về tab mẹ, để nút và Alt+← làm cùng một việc.
+        "canBack": active.map(|t| s.tabs.get(&t).is_some_and(|x| x.can_back) || back_closes_tab(s, t, x.settings.close_on_back)).unwrap_or(false),
         "canForward": at.map(|t| t.can_forward).unwrap_or(false),
         "loading": at.map(|t| t.loading).unwrap_or(false),
         "split": x.split,
@@ -484,6 +485,12 @@ pub fn library(s: &Session, kind: &str, q: &str) -> Value {
             json!({"kind": "bookmarks", "q": q, "total": v.len(), "items": v})
         }
     }
+}
+
+/// Lùi trên tab này có đóng tab và quay về tab đã mở nó không (như Zen): tab mở từ liên kết, hết trang trước,
+/// tab mẹ còn đó và cài đặt đang bật.
+pub fn back_closes_tab(s: &Session, tab: TabId, enabled: bool) -> bool {
+    enabled && s.tabs.get(&tab).is_some_and(|t| !t.can_back && t.opener.is_some_and(|op| op != tab && s.tabs.contains_key(&op)))
 }
 
 /// Gợi ý cho thanh lệnh: tab đang mở trước, rồi lịch sử. Tab của không gian riêng tư khác hay không gian
@@ -648,6 +655,29 @@ mod tests {
         assert_eq!(sug[0]["type"], "tab");
         let sug = suggest(&s, &none, "rust cef");
         assert_eq!(sug[0]["url"], "https://docs.rs/cef");
+    }
+
+    #[test]
+    fn back_button_lights_when_back_closes_child_tab() {
+        let mut s = Session::new();
+        let mother = s.open_tab("https://iana.org/help/example-domains", None, true);
+        let child = s.open_tab("https://iana.org/domains/reserved", None, true);
+        s.tabs.get_mut(&child).unwrap().opener = Some(mother);
+        assert!(back_closes_tab(&s, child, true));
+        assert!(!back_closes_tab(&s, child, false));
+        assert!(!back_closes_tab(&s, mother, true));
+        let can_back = |s: &Session, on: bool| {
+            let mut set = Settings::default();
+            set.close_on_back = on;
+            let x = Extra { downloads: json!([]), prompts: json!([]), peek: None, panel: None, split: None, split_mode: 0, split_fold: false, split_div: false, detached: vec![], settings: &set, maximized: false, adblock_total: 0, site_host: String::new(), site_allowed: false, live_count: 1, cold_count: 0, update: json!({}), default_browser: json!({}), zoom: None };
+            snapshot(s, &x)["canBack"].clone()
+        };
+        assert_eq!(can_back(&s, true), true);
+        assert_eq!(can_back(&s, false), false);
+        // Tab mẹ đã đóng: Lùi không còn gì để làm.
+        s.close_tab(mother);
+        s.activate(child);
+        assert_eq!(can_back(&s, true), false);
     }
 
     #[test]
