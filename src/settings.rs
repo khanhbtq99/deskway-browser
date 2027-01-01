@@ -39,6 +39,10 @@ pub struct Settings {
     pub theme: String,
     /// Theme giao diện: "frost" (gốc), "calm" (Calm Workspace) hoặc "glass" (Liquid Glass). Giá trị lạ thì dùng Frost. Tên hiện ở ui/look.js.
     pub look: String,
+    /// Ảnh nền của Liquid Glass: "water", "sand", "bamboo" hoặc "own" (ảnh của người dùng). Theme khác không dùng.
+    pub glass_pic: String,
+    /// Lúc cất ảnh của người dùng (0: chưa có). Đổi ảnh thì số đổi, để các trang đang mở nạp lại.
+    pub glass_own: u64,
     /// Hiện thanh tiện ích mở rộng của Chromium phía trên trang.
     pub extension_bar: bool,
     /// balanced: như Chrome. saver: gộp tiến trình cho cùng một trang (ít RAM hơn khi mở nhiều tab cùng trang).
@@ -154,6 +158,8 @@ impl Default for Settings {
             sidebar_width: 264,
             theme: "auto".into(),
             look: "frost".into(),
+            glass_pic: "water".into(),
+            glass_own: 0,
             extension_bar: false,
             memory_mode: "balanced".into(),
             restore_session: true,
@@ -243,7 +249,7 @@ impl Settings {
         let mut cur = serde_json::to_value(&*self).unwrap_or_default();
         if let (Some(obj), Some(p)) = (cur.as_object_mut(), v.as_object()) {
             for (k, val) in p {
-                if obj.contains_key(k) && k != "feature_hints_seen" {
+                if obj.contains_key(k) && k != "feature_hints_seen" && k != "glass_own" {
                     obj.insert(k.clone(), val.clone());
                 }
             }
@@ -608,6 +614,10 @@ mod look_tests {
         assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "auto"));
         s.patch(&serde_json::json!({"theme": "light"}));
         assert_eq!((s.look.as_str(), s.theme.as_str()), ("calm", "light"));
+        // Ảnh nền đổi được từ trang; dấu "đã có ảnh của bạn" thì chỉ vỏ đặt, sau khi đã kiểm ảnh.
+        assert_eq!((s.glass_pic.as_str(), s.glass_own), ("water", 0));
+        s.patch(&serde_json::json!({"glass_pic": "sand", "glass_own": 5}));
+        assert_eq!((s.glass_pic.as_str(), s.glass_own), ("sand", 0));
         s.patch(&serde_json::json!({"look": "glass"}));
         assert_eq!((s.look.as_str(), s.theme.as_str()), ("glass", "light"));
         s.patch(&serde_json::json!({"look": "calm"}));

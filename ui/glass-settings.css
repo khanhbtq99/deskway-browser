@@ -1,47 +1,55 @@
 /* Theme "Liquid Glass" cho Cài đặt, Thư viện và trang mật khẩu. Chồng lên settings.css, chỉ được nạp khi đang chọn theme này.
-   Hình nền và thấu kính (cột trái, mục đang chọn) do glass.js vẽ. Các khung cài đặt nhiều và cuộn liên tục nên là kính CSS
+   Ảnh nền và thấu kính (cột trái, mục đang chọn) do glass.js vẽ. Các khung cài đặt nhiều và cuộn liên tục nên là kính CSS
    không làm nhoè nền: nhẹ, và chữ luôn đứng trên một mặt đủ đặc. */
 :root {
-  --bg: #12151d;
-  --card: rgba(38, 44, 58, .66);
+  --bg: #131722;
+  --card: rgba(20, 26, 40, .62);
   --raised: rgba(255, 255, 255, .10);
   --hover: rgba(255, 255, 255, .07);
-  --line: rgba(255, 255, 255, .11);
-  --fg: #f4f6fa;
-  --fg-dim: #c3c9d6;
-  --fg-faint: #a3abbb;
+  --line: rgba(255, 255, 255, .12);
+  --fg: #f6f8fb;
+  --fg-dim: #d3d9e4;
+  --fg-faint: #c0c8d6;
   --accent: #9ab8ff;
   --accsoft: rgba(154, 184, 255, .18);
   --danger: #ff9a92;
   --g-fill: linear-gradient(180deg, rgba(255, 255, 255, .15), rgba(255, 255, 255, .06));
-  --g-rim: inset 0 1px 0 rgba(255, 255, 255, .26), inset 0 0 0 1px rgba(255, 255, 255, .09);
+  --g-rim: inset 0 0 0 1px rgba(255, 255, 255, .14);
+  --gl-rim: linear-gradient(168deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .16) 34%, rgba(255, 255, 255, .10) 66%, rgba(255, 255, 255, .34));
+  --gl-shadow: 0 6px 18px -6px rgba(0, 0, 0, .38);
   --g-solid: #262c3a;
 }
 :root[data-theme="light"] {
-  --bg: #e9edf5;
-  --card: rgba(255, 255, 255, .66);
+  --bg: #e9eef8;
+  --card: rgba(255, 255, 255, .62);
   --raised: rgba(255, 255, 255, .85);
   --hover: rgba(255, 255, 255, .55);
-  --line: rgba(24, 32, 56, .10);
-  --fg: #12151c;
-  --fg-dim: #3c4350;
-  --fg-faint: #505868;
+  --line: rgba(30, 45, 80, .12);
+  --fg: #0f131b;
+  --fg-dim: #323a49;
+  --fg-faint: #3f4859;
   --accent: #2f58c4;
   --accsoft: rgba(47, 88, 196, .13);
   --danger: #a81f14;
   --g-fill: linear-gradient(180deg, rgba(255, 255, 255, .82), rgba(255, 255, 255, .50));
-  --g-rim: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(255, 255, 255, .55), 0 0 0 .5px rgba(28, 38, 70, .12);
+  --g-rim: inset 0 0 0 1px rgba(255, 255, 255, .65);
+  --gl-rim: linear-gradient(168deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .45) 34%, rgba(255, 255, 255, .35) 66%, rgba(255, 255, 255, .80));
+  --gl-shadow: 0 6px 18px -6px rgba(50, 66, 110, .30);
   --g-solid: #ffffff;
 }
 #lg { position: fixed; inset: -24px; z-index: -1; pointer-events: none; overflow: hidden; }
-#lg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#lg > canvas { position: absolute; left: 0; top: 0; }
 .lg-on { position: relative; isolation: isolate; }
-.lg-lens { display: block; position: absolute; }
+.lg-lens { display: block; position: absolute; z-index: -2; }
 
 /* Cột trái là một tấm kính rời, có lề quanh. */
 body { grid-template-columns: 264px minmax(0, 1fr); }
 .nav { position: relative; top: 0; height: calc(100vh - 24px); margin: 12px 0 12px 12px; padding: 20px 14px 14px; gap: 14px; border: 0; border-radius: 26px; background: var(--g-fill); box-shadow: var(--g-rim); }
-.nav.lg-on { background: none; box-shadow: none; overflow: visible; }
+.nav.lg-on { background: none; box-shadow: var(--gl-shadow); overflow: visible; }
+.nav.lg-on::before, #nav a.on.lg-on::before, body:not(.lib) #nav a.on.lg-on::before {
+  content: ""; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; z-index: 3; border-radius: inherit; padding: 1px; background: var(--gl-rim); pointer-events: none; opacity: 1;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
 .nav h1 { padding-left: 8px; font: 650 18px/28px var(--font); }
 .nav h1 img { width: 26px; height: 26px; }
 .search { border-radius: 18px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 2px rgba(0, 0, 0, .10); color: var(--fg-dim); }
@@ -50,8 +58,8 @@ body { grid-template-columns: 264px minmax(0, 1fr); }
 #nav { margin: 0 -6px; padding: 2px 6px; scrollbar-width: none; }
 #nav a { height: 36px; flex: none; border-radius: 13px; padding: 0 12px; }
 #nav a.on, body:not(.lib) #nav a.on { background: var(--g-fill); box-shadow: var(--g-rim); color: var(--fg); }
-#nav a.on.lg-on, body:not(.lib) #nav a.on.lg-on { background: none; box-shadow: none; overflow: visible; }
-body:not(.lib) #nav a.on::before, #nav a.on::before { display: none; }
+#nav a.on.lg-on, body:not(.lib) #nav a.on.lg-on { background: none; box-shadow: var(--gl-shadow); overflow: visible; }
+body:not(.lib) #nav a.on:not(.lg-on)::before, #nav a.on:not(.lg-on)::before { display: none; }
 #nav a.on svg { color: var(--accent); }
 
 main { padding: 32px 48px 96px; }

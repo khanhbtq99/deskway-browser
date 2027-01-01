@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 /// Phần nối AI với CEF (nút, bảng, tab AI đang điều khiển).
 #[path = "ai/glue.rs"]
 pub mod ai;
+mod glass;
 mod pane_buttons;
 mod pane_layout;
 mod passwords;
@@ -137,11 +138,15 @@ pub fn install_ui() -> String {
     }
     let _ = std::fs::create_dir_all(dir.join("fonts"));
     let _ = std::fs::create_dir_all(dir.join("icons"));
+    let _ = std::fs::create_dir_all(dir.join("pics"));
     for (name, body) in crate::ui::FONTS {
         let path = dir.join(name);
         if std::fs::read(&path).map(|b| b != *body).unwrap_or(true) {
             let _ = std::fs::write(&path, body);
         }
+    }
+    if let Err(e) = crate::ui::install_pictures(&profile()) {
+        eprintln!("Không ghi được ảnh nền: {e}");
     }
     let url = url::Url::from_file_path(dir.join("sidebar.html"))
         .map(|u| u.to_string())
@@ -846,6 +851,9 @@ pub struct Shell {
     /// Khung đã vẽ ở từng trang: (vị trí khung trong trang theo px của trang x10). Trang chuyển chỗ, đổi mức phóng to
     /// hay tải lại thì vẽ lại, để khung bo tròn luôn nằm đúng dưới thanh lệnh.
     halo_done: std::cell::RefCell<HashMap<TabId, (i64, i64, i64, i64, bool)>>,
+    /// Liquid Glass: lời báo vị trí gần nhất đã gửi cho từng trang, và ảnh nền đang nhận dở.
+    glass_sent: std::cell::RefCell<HashMap<i32, String>>,
+    glass_upload: glass::Upload,
     /// Khoảng chừa cho thanh bên trong bố cục gốc (trái hoặc phải).
     slot: Option<Panel>,
     /// Vùng kéo cửa sổ thanh bên gửi lần cuối (toạ độ thanh bên).
@@ -1210,6 +1218,8 @@ pub fn start() {
         bar_halo: std::cell::Cell::new(None),
         halo_tabs: std::cell::RefCell::new(Vec::new()),
         halo_done: std::cell::RefCell::new(HashMap::new()),
+        glass_sent: std::cell::RefCell::new(HashMap::new()),
+        glass_upload: Default::default(),
         slot: None,
         drag_regions: vec![],
         content_layout: None,
@@ -1609,6 +1619,8 @@ impl Shell {
             Command::PasswordsList => return self.password_legacy(browser, passwords::LegacyPasswordAction::List),
             Command::PasswordRemove { host, user } => return self.password_legacy(browser, passwords::LegacyPasswordAction::Remove { host, user }),
             Command::PasswordsClear => return self.password_legacy(browser, passwords::LegacyPasswordAction::Clear),
+            Command::GlassPicture { seq, total, data } => return self.glass_picture(browser, seq, total, data),
+            Command::GlassPictureRemove => return self.glass_picture_remove(browser),
             cmd => cmd,
         };
 
@@ -2918,7 +2930,7 @@ impl Shell {
 
     /// Đồng bộ lề của CEF với hình học của Deskway. Đừng đổi border nếu không đổi lề.
     fn sync_content_insets(&self, ct: &Panel) {
-        let want = content_insets(top_inset(), self.settings.sidebar_right, self.panel_reserve());
+        let want = self.glass_insets().unwrap_or_else(|| content_insets(top_inset(), self.settings.sidebar_right, self.panel_reserve()));
         let old = ct.insets();
         if (old.top, old.left, old.bottom, old.right) != (want.top, want.left, want.bottom, want.right) {
             ct.set_insets(Some(&want));
@@ -2944,6 +2956,7 @@ impl Shell {
         self.pane_buttons_layout(visible);
         // Trang vừa chuyển chỗ (thanh địa chỉ trên trang, chia màn hình, đổi cỡ cửa sổ): khung dưới thanh lệnh theo.
         self.apply_halo();
+        self.schedule_glass();
     }
 
     /// Tỉ lệ của cặp trang đang hiện (đổi chỗ hai trang thì tỉ lệ đi theo trang). Cặp khác: bằng nhau.
@@ -3051,7 +3064,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
 
     fn place_corners(&mut self, visible: &[TabId]) {
         let Some(w) = self.window.clone() else { return };
-        let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar;
+        let hide_all = self.temp_ctx || w.is_fullscreen() != 0 || self.desk || self.peek || self.center_bar || self.glass_flush();
         let calm = self.settings.look == "calm";
         let radius = if calm { CORNER_R_CALM } else { CORNER_R };
         let rgb = self.chrome_rgb;
@@ -4130,6 +4143,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let Some(tab) = self.tab_of(browser_id) else { return };
         // Trang cảnh báo: thanh địa chỉ, phiên lưu giữ địa chỉ trang bị chặn, không phải file của Deskway.
         let blocked = crate::safety::original_of(&url);
+        let before = self.session.tabs.get(&tab).is_some_and(|t| glass::paints_wall(&t.url));
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             if blocked.is_some() {
                 t.favicon.clear();
@@ -4138,6 +4152,8 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
             // Không lưu địa chỉ file của trang tab mới.
             t.url = if url == newtab_url() { String::new() } else { url };
         }
+        let after = self.session.tabs.get(&tab).is_some_and(|t| glass::paints_wall(&t.url));
+        self.glass_on_url(tab, before, after);
         self.schedule_push();
         self.schedule_save();
     }
@@ -4415,6 +4431,7 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         }
         if !loading {
             self.push_newtab(browser_id);
+            self.glass_forget(browser_id);
         }
         if let Some(t) = self.session.tabs.get_mut(&tab) {
             t.loading = loading;
@@ -6330,6 +6347,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     }
                     self.layout_panel();
                     self.regrid();
+                    self.glass_forget_all();
                 }
                 if before.keys != self.settings.keys {
                     self.pane_controls_reset();
@@ -6561,6 +6579,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     if p.ctrl.is_visible() == 0 {
                         p.ctrl.set_visible(1);
                     }
+                    self.schedule_glass();
                 }
                 // Thẻ vừa hiện, vừa ẩn hay đổi cỡ: viền trang đang tập trung có thể phải tránh ra hoặc trở lại.
                 if (show || was_shown) && name != "dw-top" && name != "dw-div" && self.settings.look == "calm" && self.split.len() > 1 {
@@ -6878,7 +6897,11 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                     h.print();
                 }
             }
-            Command::Refresh => self.push_now(),
+            Command::Refresh => {
+                self.glass_forget_all();
+                self.push_now();
+            }
+            Command::GlassPicture { .. } | Command::GlassPictureRemove => {}, // Chỉ nhận từ đúng trang Cài đặt trong handle_from.
             Command::CloseOthers { tab } => {
                 if let Some(sp) = self.session.space_of(tab) {
                     let others: Vec<TabId> = self.session.order(sp).into_iter().filter(|t| *t != tab && !self.session.is_pinned(*t)).collect();
@@ -7348,6 +7371,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
 
     fn layout_sidebar(&self) {
         self.layout_top();
+        self.schedule_glass();
         if self.settings.look == "calm" { self.layout_panel(); }
         self.ai_layout();
         let (Some(ctrl), Some(w)) = (&self.sidebar_ctrl, &self.window) else { return };

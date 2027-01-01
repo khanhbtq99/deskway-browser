@@ -9,8 +9,10 @@
 const LOOKS = [
   ["frost", "Frost", "Tab nguội dần rồi phủ băng khi ngủ, dải RAM có màu"],
   ["calm", "Calm Workspace", "Yên và gọn: đảo tab là khối nền mờ, tab ngủ có mặt trăng, RAM là một dòng chữ"],
-  ["glass", "Liquid Glass", "Kính lỏng bẻ cong hình nền theo màu không gian. Tốn RAM hơn Frost một chút"],
+  ["glass", "Liquid Glass", "Kính lỏng trong suốt bẻ cong ảnh nền. Tốn RAM hơn Frost một chút"],
 ];
+// Ảnh nền của Liquid Glass: [mã, tên]. Ảnh của người dùng có mã "own", file nằm trong hồ sơ (src/shell/glass.rs).
+const GLASS_PICS = [["water", "Mặt nước"], ["sand", "Cồn cát"], ["bamboo", "Rừng tre"]];
 const lookOf = (look) => (LOOKS.some(([id]) => id === look) ? look : LOOKS[0][0]);
 const LOOK_CSS = { calm: "calm.css", glass: "glass.css", ...(document.currentScript && document.currentScript.dataset) };
 const LOOK_JS = { glass: ["liquidglass.js", "glass.js"] };
@@ -67,6 +69,22 @@ function lookJs(look, doc) {
     document.head.appendChild(s);
   }
 }
+// Chỉ Liquid Glass dùng: ảnh đang chọn và chỗ của trang này trong cửa sổ (Deskway báo). Nhớ lại để lúc mở vẽ đúng ngay.
+const glassKey = "dw.at." + location.pathname.split("/").pop();
+let glassPic = "water", glassAt = null;
+try { glassPic = localStorage.getItem("dw.pic") || glassPic; glassAt = JSON.parse(localStorage.getItem(glassKey)); } catch (e) {}
+function setGlassPic(pic, own) {
+  pic = pic === "own" && own ? "own:" + own : GLASS_PICS.some(([id]) => id === pic) ? pic : GLASS_PICS[0][0];
+  if (pic === glassPic) return;
+  glassPic = pic;
+  try { localStorage.setItem("dw.pic", pic); } catch (e) {}
+  if (window.DwGlass) window.DwGlass.moved();
+}
+window.__dwAt = (x, y, W, H, w, pops) => {
+  glassAt = { x, y, W, H, z: w / innerWidth || 1, pops };
+  try { localStorage.setItem(glassKey, JSON.stringify({ ...glassAt, pops: null })); } catch (e) {}
+  if (window.DwGlass) window.DwGlass.moved();
+};
 const calm = () => document.documentElement.dataset.look === "calm";
 // Áp ngay theme lần trước, trước khi Deskway gửi cài đặt, để lúc mở không chớp sang theme kia.
 try { if (localStorage.getItem("dw.look")) setLook(localStorage.getItem("dw.look")); } catch (e) {}

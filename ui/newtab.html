@@ -116,9 +116,9 @@
   const put = (id, html) => { const el = document.getElementById(id); if (el.dwHtml !== html) { el.dwHtml = html; el.innerHTML = html; } };
   function draw(nt) {
     nt = nt || {};
+    // Ảnh nền, chỉ Liquid Glass dùng.
+    if (nt.pic) setGlassPic(nt.pic, nt.own);
     setLook(nt.look, () => draw(nt));
-    // Chỉ Liquid Glass dùng: màu không gian cho hình nền.
-    if (nt.tint) document.documentElement.style.setProperty("--wall", nt.tint);
     const dark = nt.theme === "dark" || (nt.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     put("tiles", (nt.pinned || []).filter((p) => /^https?:/.test(p.url)).slice(0, 12).map((p) => {

@@ -253,10 +253,23 @@ main { overflow-x: hidden; }
 .look.calm .t.z { border-radius: 0 0 6px 6px; }
 .look.calm .t.z::before { opacity: .5; }
 .look.calm .r { height: 3px; width: 46px; margin-left: 3px; background: var(--pt); }
-.look.glass .lp { --pr: rgba(255, 255, 255, .8); background: linear-gradient(158deg, #e6ebf6 0 20%, #a9bdea 20.5%, #dde5f6 46%, #9fb4e4 46.5%, #e3e9f6 74%, #b4c5ec 74.5%, #e6ebf6); }
-:root:not([data-theme="light"]) .look.glass .lp { --pr: rgba(255, 255, 255, .2); background: linear-gradient(158deg, #12151d 0 20%, #41527a 20.5%, #1a2030 46%, #3d4d73 46.5%, #161b27 74%, #35456a 74.5%, #12151d); }
+.look.glass .lp { --pr: rgba(255, 255, 255, .8); background: url("pics/water-light.webp") 15% 20% / 190% auto; }
+:root:not([data-theme="light"]) .look.glass .lp { --pr: rgba(255, 255, 255, .2); background-image: url("pics/water-dark.webp"); }
 .look.glass .b, .look.glass .t.on, .look.glass .r { background: linear-gradient(rgba(255, 255, 255, .55), rgba(255, 255, 255, .18)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(255, 255, 255, .3); }
 :root:not([data-theme="light"]) .look.glass :is(.b, .t.on, .r) { background: linear-gradient(rgba(255, 255, 255, .3), rgba(255, 255, 255, .08)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 0 0 1px rgba(255, 255, 255, .14); }
+/* Ô chọn ảnh nền, chỉ hiện trong Liquid Glass. */
+.pic-row { display: block; padding-bottom: 14px; }
+.pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 12px; margin-top: 12px; }
+.pics button { display: flex; flex-direction: column; text-align: left; padding: 6px 6px 10px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.pics button:hover { background: var(--hover); }
+.pics .im { position: relative; display: block; height: 92px; border-radius: 12px; background: center / cover no-repeat; overflow: hidden; }
+.pics .on .im { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.pics .im svg { position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; fill: none; stroke: var(--fg-dim); stroke-width: 1.6; stroke-linecap: round; }
+.pics .own .im { background-color: var(--hover); box-shadow: inset 0 0 0 1px var(--line); }
+.pics .own.on .im { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.pics b { margin: 10px 4px 0; font-weight: 500; }
+.pics small { margin: 1px 4px 0; color: var(--fg-faint); font-size: 12px; line-height: 17px; }
+.pic-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .look.glass .b, .look.glass .r { border-radius: 7px; }
 .look.glass .r { height: 13px; }
 .look.glass .t { margin-left: 0; }

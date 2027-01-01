@@ -19,7 +19,7 @@ let clearOpt = { hours: 1, history: true, cookies: false, cache: true, site_data
 let confirmClear = false;
 
 window.__dw = new Proxy({
-  update(state) { S = state; setLook(state.settings.look); theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
+  update(state) { S = state; setGlassPic(state.settings.glass_pic, state.settings.glass_own); setLook(state.settings.look); theme(); $("#ver").textContent = state.update && state.update.version ? "Deskway " + state.update.version : ""; },
   library(r) { data[r.kind] = r; if (r.kind === sec) render(); },
   section(s) { if (s) go(s); },
   toast(m) { toast(m); if (sec !== "clear") load(); },

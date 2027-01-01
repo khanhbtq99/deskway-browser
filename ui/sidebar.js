@@ -279,7 +279,9 @@ function tabRow(t, ctx) {
   const detached = (S.detached || []).includes(t.id);
   const temp = tempsOn() ? tempOf(t) : "";
   const thaw = !t.sleeping && render.asleep && render.asleep.has(t.id);
-  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw"].filter(Boolean).join(" ");
+  // Liquid Glass: tab vừa ngủ thì băng mọc vào từ hai đầu, một lần.
+  const freeze = t.sleeping && render.awake && render.awake.has(t.id) && document.documentElement.dataset.look === "glass";
+  const cls = ["tab", active && "active", t.sleeping && "sleeping", split && "split", detached && "detached", temp && "t-" + temp, thaw && "thaw", freeze && "freeze"].filter(Boolean).join(" ");
   return `<div class="${cls}" draggable="true" data-tab="${t.id}" data-ctx="${ctx}" title="${esc(tabName(t))}${isBlank(t) ? "" : "\n" + esc(t.url)}">
     <button type="button" class="tab-main" data-sb-key="tab:${t.id}" aria-label="${tabA11yName(t)}" aria-current="${active ? "page" : "false"}">
     <span class="fav">${t.url === "deskway://settings" ? `<svg class="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>` : fav(t)}${t.loading && !t.sleeping ? '<span class="spin"></span>' : ""}</span>
@@ -311,8 +313,8 @@ function sendNewtab() {
       .map((t) => ({ id: t.id, title: t.label || t.title, url: t.url, favicon: t.favicon || favFor(t.url), at: t.lastActive || 0, sleeping: !!t.sleeping }));
     const web = deskTabs().filter((t) => t.url && /^https?:/.test(t.url) && t.id !== S.active);
     const data = { theme: document.documentElement.dataset.theme, look: lookOf(S.settings.look), pinned: tiles };
-    // Liquid Glass: hình nền trang tab mới cũng theo màu không gian.
-    if (data.look === "glass") data.tint = getComputedStyle($("#app")).getPropertyValue("--c").trim();
+    // Liquid Glass: trang tab mới dùng cùng ảnh nền.
+    if (data.look === "glass") Object.assign(data, { pic: S.settings.glass_pic, own: S.settings.glass_own });
     if (calm()) {
       // Con số đổi liên tục nên chỉ gửi khi đang đứng ở trang tab mới.
       const s = S.stats || {};
@@ -694,6 +696,11 @@ document.addEventListener("dragend", () => {
 function tintBg() {
   // Calm Workspace không nhuộm thanh bên theo màu không gian: màu chỉ ở chấm và biểu tượng.
   if (calm()) return "";
+  // Liquid Glass: khung quanh trang web lấy màu của ảnh nền. Ảnh chưa nạp xong thì dùng màu lần trước.
+  if (document.documentElement.dataset.look === "glass") {
+    const k = "dw.frame." + document.documentElement.dataset.theme, c = window.DwGlass ? window.DwGlass.frame() : "";
+    try { if (c) localStorage.setItem(k, c); return c || localStorage.getItem(k) || ""; } catch (e) { return c; }
+  }
   const bg = hexRgb(getComputedStyle(document.documentElement).getPropertyValue("--bg"));
   const c = hexRgb(getComputedStyle($("#app")).getPropertyValue("--c"));
   if (!bg || !c) return "";
@@ -761,6 +768,7 @@ function render() {
   let us = document.getElementById("user-css");
   if (!us) { us = document.createElement("style"); us.id = "user-css"; document.head.appendChild(us); }
   if (us.textContent !== (st.ui_css || "")) us.textContent = st.ui_css || "";
+  setGlassPic(st.glass_pic, st.glass_own);
   setLook(st.look, render);
   document.documentElement.dataset.theme = st.theme === "auto"
     ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.theme;
@@ -897,6 +905,7 @@ function render() {
   $("#list").scrollTop = scroll;
   // Nhớ tab nào đang ngủ, để lần vẽ sau tab vừa thức dậy có hiệu ứng băng tan.
   render.asleep = new Set(spaceTabs().filter((t) => t.sleeping).map((t) => t.id));
+  render.awake = new Set(spaceTabs().filter((t) => !t.sleeping).map((t) => t.id));
   if (renaming) { const r = $("#rename"); r.focus(); r.select(); }
 
   $("#spaces").innerHTML = S.spaces.map((sp) =>
@@ -2720,6 +2729,7 @@ function popSync(p) {
 function popShow(name, rect) {
   const p = POPS[name]; if (!p || !p.ready) return;
   p.shown = !!rect; p.rect = rect;
+  if (rect && window.DwGlass) window.DwGlass.moved();
   send(Object.assign({ cmd: "pop", name, show: !!rect, kb: !!barMode || document.hasFocus() }, rect || {}));
   // Thẻ xin quyền hiện, đổi cỡ hay tắt thì dời bảng Boost theo.
   const c = POPS["dw-card"];

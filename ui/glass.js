@@ -1,102 +1,149 @@
 // Theme "Liquid Glass": kính thật bằng thư viện LiquidGlass (ui/liquidglass.js, WebGL), chỉ được nạp khi chọn theme này.
 //
-// Kính bẻ cong cái gì: thanh bên, trang tab mới và Cài đặt là những trang riêng, không đọc được hình của trang web đang mở.
-// Nên mỗi trang tự vẽ một hình nền theo màu không gian (paint), và các thấu kính bẻ cong hình nền đó.
+// Kính bẻ cong cái gì: nền là một tấm ảnh phủ kín cửa sổ (ảnh có sẵn, hoặc ảnh của người dùng). Thanh bên, thanh trên, tab mới và
+// Cài đặt là những trang riêng, không đọc được hình của nhau hay của trang web đang mở. Nên mỗi trang tự vẽ đúng phần ảnh ở
+// chỗ của mình (Deskway báo vị trí qua __dwAt), và thấu kính bẻ cong phần ảnh đó. Ghép lại thì liền một tấm.
 //
 // Dùng thư viện thế nào: thư viện chụp lại HTML quanh kính và chạy một vòng requestAnimationFrame không nghỉ. Cả hai đều
 // không hợp với thanh bên (danh sách tab đổi liên tục, máy để yên thì phải nghỉ), nên ở đây thấu kính là các khung rỗng nằm trong
-// một lớp riêng chỉ có hình nền, và chỉ vẽ lại khi có gì đổi (draw). Không có vòng lặp nào chạy lúc đứng yên. Chữ nằm
+// một lớp riêng chỉ có ảnh nền, và chỉ vẽ lại khi có gì đổi (draw). Không có vòng lặp nào chạy lúc đứng yên. Chữ nằm
 // trên kính, không bao giờ đi qua WebGL.
 //
 // Không có WebGL, mất ngữ cảnh WebGL hay thư viện lỗi: gỡ thấu kính, kính CSS trong glass*.css thay chỗ ngay.
 "use strict";
 window.DwGlass = (() => {
-  const PAD = 24;            // hình nền rộng hơn trang từng này mỗi phía, để thấu kính sát mép không khúc xạ ra ngoài
-  const HALO = 20;           // phần viền thư viện vẽ thêm quanh kính (SHADOW_PAD trong thư viện)
+  const PAD = 24;            // ảnh vẽ rộng hơn trang từng này mỗi phía, để thấu kính sát mép không khúc xạ ra ngoài
   const IDLE_MS = 15000;     // trang không phải thanh bên: vẽ xong từng này lâu thì trả lại WebGL, hình kính vẫn còn
+  const PIC_MS = 6000;       // ảnh đã giải mã (khoảng 9 MB) chỉ giữ thêm từng này, đủ cho lúc đang kéo cỡ cửa sổ
   const calmly = matchMedia("(prefers-reduced-motion: reduce)");
   const panes = new Map();   // document -> Pane
   let broken = false;        // WebGL không dùng được: từ giờ chỉ còn kính CSS
 
-  const css = (el, name) => el.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue(name).trim();
-  const rgb = (s) => {
-    const h = /^#([0-9a-f]{6})$/i.exec(s);
-    if (h) return [0, 2, 4].map((i) => parseInt(h[1].slice(i, i + 2), 16));
-    const m = /rgba?\(([^)]+)\)/.exec(s);
-    return m ? m[1].split(/[ ,/]+/).slice(0, 3).map(Number) : null;
-  };
-  const mix = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
-  const col = (c, a = 1) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
-  // Cài đặt, Thư viện không biết màu không gian: lấy màu thanh bên vừa gửi cho trang tab mới.
-  const spaceColor = () => { try { return rgb(JSON.parse(localStorage.getItem("dw.nt") || "{}").tint || ""); } catch (e) { return null; } };
+  // ---------------- Ảnh nền ----------------
+  // Chữ mờ nhất của theme (--fg-faint trong glass*.css): ảnh phải đủ dịu để chữ này còn đọc rõ.
+  const FAINT = { light: [63, 72, 89], dark: [192, 200, 214] };
+  const VEIL = { light: [255, 255, 255], dark: [8, 12, 22] };
+  const BUSY = 7.5;          // ảnh rối hơn mức này mới bị làm mềm; ba ảnh có sẵn đều dưới mức
+  const lin = (v) => ((v /= 255) <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4));
+  const lum = (r, g, b) => .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+  const Wall = (() => {
+    const files = new Map(), pics = new Map(), wait = new Map();
+    /// Một file ui/pics/<tên>.js gọi lại DwGlass.pic(tên, dữ liệu).
+    function file(name, stamp) {
+      const id = name + (stamp || "");
+      if (!files.has(id)) files.set(id, new Promise((ok, no) => {
+        const s = document.createElement("script");
+        const end = (f, v) => { s.remove(); clearTimeout(t); if (wait.get(name) === got) wait.delete(name); f(v); };
+        const got = (b64) => { try { end(ok, new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))])); } catch (e) { end(no, e); } };
+        const t = setTimeout(() => end(no, new Error("quá lâu")), 10000);
+        wait.set(name, got);
+        s.onerror = () => end(no, new Error("không có file ảnh " + name));
+        // File chạy xong mà không đưa ảnh (file hỏng): coi như không có.
+        s.onload = () => { if (wait.get(name) === got) end(no, new Error("file ảnh hỏng")); };
+        s.src = `pics/${name}.js` + (stamp ? "?" + stamp : "");
+        document.head.appendChild(s);
+      }));
+      return files.get(id);
+    }
+    /// Đo ảnh một lần trên bản thu nhỏ: cần phủ bao nhiêu, làm mềm bao nhiêu, màu khung quanh trang. Mọi trang đo cùng một
+    /// cách trên cả tấm ảnh nên ra cùng số, không lệch màu ở chỗ giáp.
+    function measure(bmp, mode) {
+      const w = 280, h = 172, cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const g = cv.getContext("2d", { willReadFrequently: true });
+      g.imageSmoothingQuality = "high"; g.drawImage(bmp, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h).data, Y = new Float32Array(w * h);
+      for (let i = 0; i < Y.length; i++) Y[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2];
+      let busy = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; busy += Math.abs(4 * Y[i] - Y[i - 1] - Y[i + 1] - Y[i - w] - Y[i + w]); }
+      busy /= (w - 2) * (h - 2);
+      // Lớp phủ mỏng nhất để gần 99% điểm ảnh đạt tương phản 4,5 với chữ mờ nhất.
+      const to = VEIL[mode], f = FAINT[mode], yf = lum(f[0], f[1], f[2]), light = mode === "light";
+      let a = light ? .15 : 0;
+      for (; a < .9; a += .02) {
+        let bad = 0, n = 0;
+        for (let i = 0; i < d.length; i += 12) {
+          const y = lum(d[i] + (to[0] - d[i]) * a, d[i + 1] + (to[1] - d[i + 1]) * a, d[i + 2] + (to[2] - d[i + 2]) * a);
+          n++; if ((light ? (y + .05) / (yf + .05) : (yf + .05) / (y + .05)) < 4.5) bad++;
+        }
+        if (bad / n < .012) break;
+      }
+      const rim = [0, 0, 0]; let n = 0;
+      for (let y = 0; y < h; y++) for (let x = Math.round(w * .2); x < w; x++) if (y < 4 || y >= h - 4 || x >= w - 4) { const i = (y * w + x) * 4; for (let k = 0; k < 3; k++) rim[k] += d[i + k]; n++; }
+      return { veil: a, soft: Math.max(0, Math.min(8, (busy - BUSY) * .5)), busy, frame: `rgb(${rim.map((v, k) => Math.round(v / n + (to[k] - v / n) * a)).join(", ")})` };
+    }
+    const nameOf = (sel, mode) => (sel.startsWith("own:") ? ["own", sel.slice(4)] : [sel + "-" + mode, ""]);
+    async function open(p, sel, mode) {
+      const go = async ([name, stamp]) => {
+        const bmp = await createImageBitmap(await file(name, stamp));
+        if (!p.info) p.info = measure(bmp, mode);
+        return bmp;
+      };
+      // Ảnh của người dùng bị xoá hay hỏng: dùng ảnh có sẵn.
+      if (!p.lost) try { return await go(nameOf(sel, mode)); } catch (e) { console.warn("Liquid Glass: dùng ảnh có sẵn.", e); p.lost = true; }
+      return go(nameOf("water", mode));
+    }
+    return {
+      got(name, b64) { const f = wait.get(name); if (f) f(b64); },
+      info: (sel, mode) => (pics.get(sel + "|" + mode) || {}).info,
+      get state() { return [...pics].map(([k, p]) => ({ k, open: !!p.bmp, lost: !!p.lost, ...p.info })); },
+      /// Ảnh đã giải mã, hoặc null và gọi then() khi xong.
+      get(sel, mode, then) {
+        const key = sel + "|" + mode;
+        let p = pics.get(key); if (!p) pics.set(key, p = { then: new Set() });
+        const keep = () => { clearTimeout(p.t); p.t = setTimeout(() => { if (p.bmp) p.bmp.close(); p.bmp = null; }, PIC_MS); };
+        if (p.bmp) { keep(); return p; }
+        if (p.dead) return null;
+        p.then.add(then);
+        if (!p.opening) {
+          p.opening = true;
+          open(p, sel, mode).then((bmp) => { p.bmp = bmp; keep(); }, (e) => { p.dead = true; console.warn("Liquid Glass: không có ảnh nền.", e); })
+            .finally(() => { p.opening = false; const fs = [...p.then]; p.then.clear(); if (!p.dead) for (const f of fs) f(); });
+        }
+        return null;
+      },
+    };
+  })();
 
-  // ---------------- Hình nền: những nếp lụa chéo, mép trên rõ, dưới mép tan dần ----------------
-  // Mỗi nếp: [cao độ ở mép trái, độ dốc, biên độ, nhịp, pha, độ sâu, đậm, tông]. Đơn vị là chiều cao trang, nên đổi độ rộng
-  // thanh bên thì hình không chạy. Nếp tập trung ở trên và dưới, nơi có thấu kính; giữa trang để lặng cho dễ đọc.
-  const SIDE = [
-    [.02, -.10, .030, .9, .10, .20, .9, 0], [.145, .30, .028, 1.1, .55, .26, 1, 1], [.40, .42, .040, .8, .20, .42, .55, 0],
-    [.80, .36, .034, 1.0, .75, .30, .8, 1], [1.02, .30, .024, 1.3, .35, .22, 1, 0]];
-  const WIDE = [
-    [.10, .16, .060, .42, .05, .34, .8, 0], [.46, .22, .075, .36, .42, .46, 1, 1], [.84, .20, .060, .40, .78, .42, .9, 0], [1.14, .22, .050, .5, .2, .36, 1, 1]];
-  const strip = document.createElement("canvas");
-  function paint(pane, W, H, scale, base, c, light) {
-    const cv = pane.wall, w = W + PAD * 2, h = H + PAD * 2;
+  /// Vẽ phần ảnh nằm dưới trang này. at: góc trang trong cửa sổ và cỡ cửa sổ, theo điểm ảnh CSS của trang.
+  function paint(pane, p, W, H, scale, at, mode) {
+    const cv = pane.wall, w = W + PAD * 2, h = H + PAD * 2, { veil, soft } = p.info;
     cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
-    const g = cv.getContext("2d");
-    g.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale);
-    g.fillStyle = col(base); g.fillRect(-PAD, -PAD, w, h);
-    // Hai tông: màu không gian, và chính nó ngả xám xanh (màu lạnh) hay ngả cát (màu ấm; pha xám xanh vào cam, đỏ thì thành
-    // xám đục). Không pha sang sắc khác để nền không thành cầu vồng.
-    const warm = c[0] > c[2] + 30 && c[0] > c[1];
-    const slate = warm ? (light ? [222, 168, 120] : [190, 150, 124]) : light ? [120, 140, 176] : [132, 152, 190];
-    const tones = [mix(c, slate, .15), mix(c, slate, .6)];
-    // Bảng tối: xanh ngọc, vàng sáng hơn tím nhiều. Hạ về cùng độ sáng để chữ trắng trên kính rõ như nhau ở mọi không gian.
-    if (!light) for (let i = 0; i < 2; i++) { const Y = .3 * tones[i][0] + .59 * tones[i][1] + .11 * tones[i][2]; if (Y > 138) tones[i] = mix([0, 0, 0], tones[i], 138 / Y); }
-    const U = Math.max(H, 480);
-    for (const [y0, dy, amp, f, ph, deep, k, t] of pane.kind === "side" ? SIDE : WIDE) {
-      const y = (x) => U * (y0 - dy * (x / U) + amp * Math.sin(6.283 * (f * x / U + ph)));
-      const tone = light ? mix([255, 255, 255], tones[t], .60) : tones[t], top = k * (light ? .60 : pane.kind === "side" ? .30 : .42) * (pane.kind === "page" ? .6 : 1); // Cài đặt nhiều chữ nên nền nhạt hơn
-      // Mỗi cột một điểm ảnh, đặt trên lưới điểm ảnh thật: không hở cũng không chồng, nên không thành sọc.
-      strip.width = 1; strip.height = 128;
-      const sg = strip.getContext("2d"), grad = sg.createLinearGradient(0, 0, 0, 128);
-      for (const [o, a] of [[0, 1], [.18, .62], [.45, .25], [1, 0]]) grad.addColorStop(o, col(tone, top * a));
-      sg.fillStyle = grad; sg.fillRect(0, 0, 1, 128);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      for (let i = 0; i < cv.width; i++) g.drawImage(strip, 0, 0, 1, 128, i, (y(i / scale - PAD) + PAD) * scale, 1, deep * U * scale);
-      g.setTransform(scale, 0, 0, scale, PAD * scale, PAD * scale);
-      g.beginPath();
-      for (let x = -PAD; x <= W + PAD; x += 6) g.lineTo(x, y(x));
-      g.strokeStyle = light ? `rgba(255, 255, 255, ${.9 * k})` : `rgba(255, 255, 255, ${.15 * k})`;
-      g.lineWidth = 1.5; g.stroke();
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+    const g = cv.getContext("2d", { alpha: false });
+    g.imageSmoothingQuality = "high";
+    const k = Math.max(at.W / p.bmp.width, at.H / p.bmp.height), iw = p.bmp.width * k, ih = p.bmp.height * k, ox = (at.W - iw) / 2, oy = (at.H - ih) / 2;
+    g.setTransform(scale, 0, 0, scale, (PAD - at.x) * scale, (PAD - at.y) * scale);
+    // Phần thò ra ngoài cửa sổ: soi gương mép ảnh. Ảnh thật vẽ sau cùng.
+    for (const ix of [-1, 1, 0]) for (const iy of [-1, 1, 0]) {
+      g.save();
+      if (ix) { g.translate(2 * (ix < 0 ? ox : ox + iw), 0); g.scale(-1, 1); }
+      if (iy) { g.translate(0, 2 * (iy < 0 ? oy : oy + ih)); g.scale(1, -1); }
+      g.drawImage(p.bmp, ox, oy, iw, ih);
+      g.restore();
     }
-    // Mép sát trang web tan hẳn vào màu khung, để thanh bên và khung quanh trang vẫn liền một mặt.
-    if (pane.kind === "side" && !pane.full) {
-      const right = pane.doc.body.classList.contains("right");
-      const f = right ? g.createLinearGradient(0, 0, 44, 0) : g.createLinearGradient(W, 0, W - 44, 0);
-      f.addColorStop(0, col(base, 1)); f.addColorStop(.18, col(base, 1)); f.addColorStop(1, col(base, 0));
-      g.fillStyle = f; g.fillRect(right ? -PAD : W - 44, -PAD, 44 + PAD, h);
-    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (soft) { g.filter = `blur(${soft * scale}px)`; g.drawImage(cv, 0, 0); g.filter = "none"; }
+    g.fillStyle = `rgba(${VEIL[mode].join()}, ${veil})`; g.fillRect(0, 0, cv.width, cv.height);
   }
 
   // ---------------- Thấu kính ở đâu, hình dạng thế nào ----------------
-  const LENS = { blurAmount: .35, refraction: .9, chromAberration: .05, edgeHighlight: .25, specular: 0, fresnel: 1, zRadius: 14, shadowOpacity: .16, shadowSpread: 5, shadowOffsetY: 1, saturation: .05 };
-  const tabLens = { zRadius: 11, shadowSpread: 4, shadowOpacity: .2, brightness: .10 };
+  // Viền chỉ là một nét mảnh (CSS), phần còn lại là ảnh nền bị bẻ cong thật. "list" nằm trong danh sách tab; "under" là
+  // tấm kính nổi nằm ngay dưới menu, gợi ý, thẻ (các khung đó cuộn được nên kính không nằm bên trong).
+  const LENS = { blurAmount: .10, refraction: 1.35, chromAberration: .11, edgeHighlight: .10, specular: 0, fresnel: .35, zRadius: 19, shadowOpacity: 0, shadowSpread: 6, shadowOffsetY: 2, saturation: .12 };
+  const GLOW = { light: -.03, dark: .17 };
+  const FLOAT = { zRadius: 26, refraction: 1.1, blurAmount: .45, glow: { light: -.02, dark: .05 } };
   const PLAN = {
-    side: [
-      ["#bar", { zRadius: 15, brightness: .05 }, 1],
-      [".pin, .pn", { zRadius: 12, shadowSpread: 3, shadowOpacity: .12 }, 16],
-      [".tab.active", tabLens, 1, "list"],
-      [".foot", { zRadius: 15, brightness: .05 }, 1],
-    ],
-    top: [["#bar", { zRadius: 13, brightness: .05 }, 1]],
-    newtab: [["form", { zRadius: 20, refraction: 1.1, brightness: .05 }, 1], [".tile i", { zRadius: 16 }, 12]],
-    page: [[".nav", { zRadius: 16, refraction: 1, blurAmount: .5, shadowSpread: 9, edgeHighlight: .15 }, 1], ["#nav a.on", { zRadius: 11, brightness: .12 }, 1]],
+    side: [["#bar", {}, 1], [".tab.active", { zRadius: 16 }, 1, "list"], [".foot", {}, 1], ["#menu:not([hidden])", FLOAT, 1, "under"]],
+    top: [["#bar", {}, 1]],
+    pop: [[".menu:not([hidden]), .suggest:not([hidden])", FLOAT, 1, "under"], [".card", { ...FLOAT, zRadius: 20 }, 6, "under"]],
+    newtab: [["form", { zRadius: 29, refraction: 1.5 }, 1]],
+    page: [[".nav", { zRadius: 26, refraction: 1.2, blurAmount: .35, glow: { light: -.02, dark: .06 } }, 1], ["#nav a.on", {}, 1]],
   };
 
   class Pane {
     constructor(doc) {
       this.doc = doc; this.win = doc.defaultView;
-      this.kind = doc.body.dataset.pop === "dw-top" ? "top" : doc.getElementById("app") ? "side" : doc.getElementById("tiles") ? "newtab" : "page";
+      this.kind = doc.body.dataset.pop ? (doc.body.dataset.pop === "dw-top" ? "top" : "pop") : doc.getElementById("app") ? "side" : doc.getElementById("tiles") ? "newtab" : "page";
       this.root = doc.createElement("div");
       this.root.id = "lg"; this.root.setAttribute("aria-hidden", "true");
       this.wall = doc.createElement("canvas");
@@ -117,9 +164,9 @@ window.DwGlass = (() => {
       this.sync();
     }
     watch() {
-      const d = this.doc, attr = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color", "data-look"] };
+      const d = this.doc, attr = { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-color", "data-look", "hidden"] };
       this.mut.observe(d.documentElement, attr); this.mut.observe(d.body, { ...attr, childList: true });
-      for (const s of ["#app", "#pinned", "#list", "#tiles", "#nav", ".tb-bar"]) {
+      for (const s of ["#app", "#menu", "#list", "#tiles", "#nav", ".tb-bar"]) {
         const el = d.querySelector(s);
         if (el) { this.mut.observe(el, { ...attr, childList: true }); this.size.observe(el); }
       }
@@ -133,23 +180,38 @@ window.DwGlass = (() => {
       if (!b || !W || !H || doc.visibilityState === "hidden" || b.classList.contains("compact")) return;
       if (this.root.parentNode !== b) b.prepend(this.root);
       if (this.kind === "top") { const bar = doc.getElementById("bar"); if (bar) this.size.observe(bar); }
-      const light = doc.documentElement.dataset.theme === "light";
-      this.full = b.classList.contains("desk") || b.classList.contains("centerbar");
-      const base = rgb(win.getComputedStyle(b).backgroundColor + "") || [0, 0, 0];
-      const solid = this.full && b.classList.contains("centerbar") ? rgb(css(doc.documentElement, "--bg")) || base : base;
-      const tint = rgb(css(doc.getElementById("app") || (b.dataset.color ? b : doc.documentElement), "--c")) || rgb(css(doc.documentElement, "--wall")) || spaceColor() || [110, 130, 180];
-      const dpr = win.devicePixelRatio || 1;
-      // Hình nền mềm nên trang rộng không cần đủ nét: 1 điểm ảnh CSS là đủ, đỡ bộ nhớ.
-      const scale = this.kind === "side" && !this.full ? Math.min(dpr, 1.5) : 1;
-      const key = [W, H, dpr, solid, tint, light, this.full, b.classList.contains("right")].join("|");
+      const mode = doc.documentElement.dataset.theme === "light" ? "light" : "dark", at = this.at(W, H), dpr = win.devicePixelRatio || 1;
+      const key = [W, H, dpr, at.x, at.y, at.W, at.H, glassPic, mode].join("|");
       let all = false;
-      if (key !== this.key) { this.key = key; paint(this, W, H, scale, solid, tint, light); all = true; }
-      if (!broken) this.place(light, all);
+      if (key !== this.key) {
+        const p = Wall.get(glassPic, mode, () => this.soon());
+        if (p) {
+          // Nét hơn tấm ảnh gốc thì chỉ tốn bộ nhớ.
+          paint(this, p, W, H, Math.min(dpr, Math.max(1, 1.25 * p.bmp.width / at.W)), at, mode);
+          this.key = key; all = true;
+          if (this.kind === "side" && typeof render === "function" && typeof S !== "undefined" && S) setTimeout(render, 0); // màu khung quanh trang theo ảnh
+        }
+      }
+      if (!broken && this.key) this.place(mode, all);
       this.mut.takeRecords();
+    }
+    /// Trang này nằm ở đâu trong cửa sổ. Deskway chưa báo thì đoán; cửa sổ con thì tính từ chỗ thanh bên xin đặt.
+    at(W, H) {
+      const a = glassAt, name = this.doc.body.dataset.pop, z = (a && a.z) || 1;
+      if (name) {
+        const [X, Y, AW, AH] = a ? [a.x, a.y, a.W, a.H] : [0, 0, screen.availWidth, innerHeight];
+        const top = (a && a.pops && a.pops["dw-top"]) || [document.body.classList.contains("right") ? 0 : innerWidth, 0];
+        const r = typeof POPS !== "undefined" && POPS[name] && POPS[name].rect;
+        if (this.kind === "top" || !r || !r.w) return { x: top[0], y: top[1], W: Math.max(AW, W), H: Math.max(AH, H) };
+        const o = r.rel === "top" ? top : [X, Y];
+        return { x: Math.max(0, Math.min(o[0] + r.x, AW - r.w)), y: Math.max(0, Math.min(o[1] + r.y, AH - r.h)), W: AW, H: AH };
+      }
+      if (a) return { x: a.x / z, y: a.y / z, W: a.W / z, H: a.H / z };
+      return this.kind === "side" ? { x: 0, y: 0, W: W < 500 ? screen.availWidth : W, H } : { x: 264, y: 0, W: W + 264, H };
     }
 
     /// Mỗi thấu kính: một khung rỗng trong #lg (thư viện đo và vẽ theo nó) và một canvas đặt ngay dưới chữ của phần tử thật.
-    place(light, all) {
+    place(mode, all) {
       const { doc } = this, seen = new Set(), dirty = [];
       for (const [sel, cfg, max, host] of PLAN[this.kind]) {
         let n = 0;
@@ -159,15 +221,15 @@ window.DwGlass = (() => {
           if (r.width < 8 || r.height < 8) continue;
           const key = sel + n++; seen.add(key);
           const style = doc.defaultView.getComputedStyle(el);
-          const conf = JSON.stringify({ ...LENS, ...cfg, ...(light ? {} : { edgeHighlight: cfg.edgeHighlight ? cfg.edgeHighlight * 1.2 : .5, shadowOpacity: .32, brightness: (cfg.brightness || 0) + .18 }),
-            cornerRadius: parseFloat(style.borderTopLeftRadius) || 10 });
+          const { glow, ...more } = cfg;
+          const conf = JSON.stringify({ ...LENS, ...more, brightness: (glow || GLOW)[mode], cornerRadius: parseFloat(style.borderTopLeftRadius) || 10 });
           let l = this.lenses.get(key);
           if (!l) {
             l = { box: doc.createElement("div"), cv: doc.createElement("canvas") };
             l.cv.className = "lg-lens";
             this.root.appendChild(l.box); this.lenses.set(key, l); l.fresh = true;
           }
-          if (host) this.inList(l, el, r); else if (l.cv.parentNode !== el) el.prepend(l.cv);
+          if (host === "under") this.under(l, el, r, style); else if (host) this.inList(l, el, r); else if (l.cv.parentNode !== el) el.prepend(l.cv);
           if (!el.classList.contains("lg-on")) el.classList.add("lg-on");
           l.el = el;
           const pos = [r.left, r.top, r.width, r.height].map((x) => Math.round(x * 4) / 4).join();
@@ -200,6 +262,13 @@ window.DwGlass = (() => {
       }
       l.y = y; l.id = id;
     }
+    /// Kính của menu, gợi ý, thẻ: một tấm đứng yên ngay dưới khung nội dung, cùng lớp với nó.
+    under(l, el, r, style) {
+      if (!l.slab) { l.slab = this.doc.createElement("div"); l.slab.className = "lg-slab lg-under"; l.slab.appendChild(l.cv); }
+      if (l.slab.nextSibling !== el) el.before(l.slab);
+      const at = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${style.borderTopLeftRadius};z-index:${style.zIndex === "auto" ? 0 : style.zIndex}`;
+      if (l.at !== at) { l.at = at; l.slab.style.cssText = at; }
+    }
     drop(key, l) {
       // Ô địa chỉ dời sang thanh trên trang thì kính ở cửa sổ kia lo, không gỡ nhầm.
       if (l.el && (l.el.ownerDocument === this.doc || !panes.has(l.el.ownerDocument))) l.el.classList.remove("lg-on");
@@ -228,8 +297,9 @@ window.DwGlass = (() => {
           if (!s || s.w !== w || s.h !== h || s.dpr !== this.win.devicePixelRatio) { g._updateGlassCanvasSize(l.box); l.size = { w, h, dpr: this.win.devicePixelRatio }; }
           g._glassDirty.add(l.box);
         }
+        // Kính chỉ bẻ cong những gì đứng trước nó trong danh sách: menu đứng đầu nên thấy ảnh nền, không thấy kính khác.
         // Kính nào không đổi thì giữ hình cũ: báo cho thư viện là đã vẽ ở đúng chỗ đó.
-        g._sortedChildren = [this.wall, ...[...this.lenses.values()].map((l) => l.box)];
+        g._sortedChildren = [this.wall, ...[...this.lenses].sort((a, b) => b[0].startsWith("#menu") - a[0].startsWith("#menu")).map(([, l]) => l.box)];
         const o = this.root.getBoundingClientRect();
         for (const l of this.lenses.values()) if (!dirty.includes(l)) {
           const r = l.box.getBoundingClientRect();
@@ -264,7 +334,7 @@ window.DwGlass = (() => {
     }
   }
 
-  const wants = (doc) => doc.body && (doc === document || doc.body.dataset.pop === "dw-top");
+  const wants = (doc) => doc.body && (doc === document || /^dw-(top|menu|sug|card|perm)$/.test(doc.body.dataset.pop || ""));
   const api = {
     start(doc) {
       for (const [d, p] of panes) if (!d.defaultView) { p.stop(); panes.delete(d); } // cửa sổ con đã đóng
@@ -274,7 +344,13 @@ window.DwGlass = (() => {
     stop(doc) {
       for (const [d, p] of panes) if (doc === document || d === doc) { p.stop(); panes.delete(d); }
     },
-    get state() { return { broken, panes: [...panes.values()].map((p) => ({ kind: p.kind, lenses: p.lenses.size, webgl: !!p.glass })) }; },
+    /// File ui/pics/<tên>.js gọi hàm này.
+    pic: (name, b64) => Wall.got(name, b64),
+    /// Đổi ảnh, đổi vị trí, mở cửa sổ con.
+    moved() { for (const p of panes.values()) p.soon(); },
+    /// Màu khung quanh trang web: trung bình của ảnh ở gần mép cửa sổ. Chưa đo xong thì rỗng.
+    frame() { const i = Wall.info(glassPic, document.documentElement.dataset.theme === "light" ? "light" : "dark"); return i ? i.frame : ""; },
+    get state() { return { broken, panes: [...panes.values()].map((p) => ({ kind: p.kind, lenses: p.lenses.size, webgl: !!p.glass, at: p.key })), pics: Wall.state }; },
   };
   const go = () => {
     if (window.DwGlass !== api) return;
