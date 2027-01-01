@@ -37,7 +37,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -60,7 +60,7 @@ jobs:
         shell: bash
         working-directory: tools/update-sim
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -79,7 +79,7 @@ jobs:
     # Chạy Deskway thật trên máy ảo Linux: mở trang, chặn quảng cáo, đo RAM, chụp màn hình.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -135,7 +135,7 @@ jobs:
           echo "RELEASES_TOKEN (secret): $HAS_RELEASE_TOKEN"
           echo "DESKWAY_UPDATE_PUBKEY (variable): ${{ vars.DESKWAY_UPDATE_PUBKEY != '' }}"
           echo "DESKWAY_UPDATE_PUBKEY_SPARE (variable, khoá dự phòng): ${{ vars.DESKWAY_UPDATE_PUBKEY_SPARE != '' }}"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
@@ -283,7 +283,7 @@ jobs:
           # Lần chạy thử ở trên tạo thư mục làm việc của bộ cập nhật; không đưa nó vào bản ký.
           Remove-Item -Recurse -Force dist/Deskway/.update -ErrorAction SilentlyContinue
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-windows-x64
           path: dist/Deskway-windows-x64.zip
@@ -325,7 +325,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Không dựng được bộ cài" }
           "Bộ cài: {0:N1} MB" -f ((Get-Item dist/Deskway-Setup.exe).Length / 1MB)
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-setup
           path: dist/Deskway-Setup.exe
@@ -398,7 +398,7 @@ jobs:
       # Bản đã dựng, cho các máy thử chạy song song (job win-tests và win-extra).
       - name: Gửi bản đã dựng cho các máy thử
         if: ${{ inputs.quick != true }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-dist
           path: |
@@ -412,7 +412,7 @@ jobs:
 
       - name: Lưu file dump khi lỗi (để đọc ngăn xếp)
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-crash-dumps
           path: |
@@ -421,7 +421,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ env.HAS_KEY == 'true' }}
         with:
           name: Deskway-update-assets
@@ -486,8 +486,8 @@ jobs:
       DESKWAY_SOFT_FAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.soft && github.ref != 'refs/heads/main' && '1' || '0' }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Deskway-dist
           path: dist
@@ -500,7 +500,7 @@ jobs:
         run: ./ci/win-group.ps1 -Group ${{ matrix.group }}
       - name: Lưu file dump khi lỗi
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-crash-dumps-${{ matrix.group }}
           path: ${{ runner.temp }}/dumps/*
@@ -522,8 +522,8 @@ jobs:
       DESKWAY_SOFT_FAIL: ${{ github.event_name == 'workflow_dispatch' && inputs.soft && github.ref != 'refs/heads/main' && '1' || '0' }}
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Deskway-dist
           path: dist
@@ -532,7 +532,7 @@ jobs:
         run: ./ci/win-group.ps1 -Group ${{ matrix.group }}
       - name: Lưu file dump khi lỗi
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Deskway-crash-dumps-${{ matrix.group }}
           path: ${{ runner.temp }}/dumps/*
@@ -559,11 +559,11 @@ jobs:
       SRC: ${{ github.repository }}
       REL: khanhbtq99/deskway-releases
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Deskway-windows-x64
           path: zip
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Deskway-setup
           path: zip
@@ -576,7 +576,7 @@ jobs:
 
           $(echo "$NOTES" | head -1)"
           gh release create "v$ver" --repo "$SRC" --target "${{ github.sha }}" --prerelease --title "Deskway $ver (thử)" --notes "$notes" zip/Deskway-windows-x64.zip zip/Deskway-Setup.exe
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ env.HAS_KEY == 'true' && env.HAS_RELEASE_TOKEN == 'true' }}
         with:
           name: Deskway-update-assets
