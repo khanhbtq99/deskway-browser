@@ -247,9 +247,13 @@ foreach ($c in @(@("dark", "a"), @("dark", "toi"), @("light", "a"), @("light", "
   Cmd ('{"cmd":"settings","patch":{"look":"glass","theme":"' + $theme + '","bar_top":true}}'); Start-Sleep 5
   Cmd $fakeExt; Start-Sleep 1
   $page = Get-DwCardButtonPoint "#bar-host"
-  if (ClickSel "[data-ext-manage]") { PopMeasure "tien-ich-$tag" ".popup-heading strong" "dw-menu"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "bảng tiện ích ${tag}: có nút ở thanh trên" $false "" }
+  # Máy thử: cửa sổ con của menu mất focus ngay khi hiện (chuột và cửa sổ do bài thử điều khiển), nên menu tự đóng trước khi chụp.
+  # Chỉ trong bài thử: tạm không đóng menu khi mất focus, để chụp được bảng thật.
+  Cmd 'ui:if(!window.__realClose){window.__realClose=closeSidebarMenu;closeSidebarMenu=function(){}}'
+  if (ClickSel "[data-ext-manage]") { PopMeasure "tien-ich-$tag" ".popup-heading strong" "dw-menu"; Cmd 'ui:window.__realClose&&window.__realClose()'; Start-Sleep 1 } else { Check "bảng tiện ích ${tag}: có nút ở thanh trên" $false "" }
   if (ClickSel "#shield") { PopMeasure "thong-tin-trang-$tag" ".popup-heading strong" "dw-card"; ClickSel "#siteinfo .popup-close" | Out-Null; Start-Sleep 1 } else { Check "thông tin trang ${tag}: có nút" $false "" }
-  if ($page) { RightClickAt $page; PopMeasure "menu-chuot-phai-$tag" ".menu button" "dw-menu"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 }
+  if ($page) { RightClickAt $page; PopMeasure "menu-chuot-phai-$tag" ".menu button" "dw-menu"; Cmd 'ui:window.__realClose&&window.__realClose()'; Start-Sleep 1 }
+  Cmd 'ui:if(window.__realClose){closeSidebarMenu=window.__realClose;window.__realClose=null}'
   Kill-Dw
 }
 
