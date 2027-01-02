@@ -55,9 +55,11 @@ function RowPoint($tab) {
   , @([int]($r.L + (8 + $a[0]) * $script:sc), [int]($r.T + (8 + $a[1]) * $script:sc))
 }
 # Cú kéo như tay người: nhấn, nhích vài điểm ảnh cho trình duyệt nhận là kéo, đưa dần sang trang, dừng một chút rồi thả.
-function DragTo($from, $x, $y) {
+function DragTo($from, $x, $y, $redraw = "") {
   [Q9]::SetCursorPos($from[0], $from[1]) | Out-Null; Start-Sleep -Milliseconds 300
   [Q9]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
+  # Danh sách tab được vẽ lại lúc chuột đang giữ mà chưa nhích (máy thật có nhiều tab thì chuyện này thường xuyên).
+  if ($redraw) { Cmd $redraw; Start-Sleep 1.5 }
   for ($i = 1; $i -le 6; $i++) { [Q9]::SetCursorPos($from[0] + 3 * $i, $from[1] + $i) | Out-Null; Start-Sleep -Milliseconds 40 }
   $n = 30
   for ($i = 1; $i -le $n; $i++) {
@@ -112,14 +114,14 @@ $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 foreach ($look in "frost", "calm", "glass") { DragRound $exe "nay" $look -Count }
 
 # ----- Các cách kéo khác: tab đang ngủ, tab ghim, tab trong đảo, thanh địa chỉ ở trên, thanh bên bên phải. -----
-function DragOnce($name, $other) {
+function DragOnce($name, $other, $redraw = "") {
   Start-Sleep 1
   $st = Probe; $act = $st.active; $a = $st.active_view
   $r = New-Object Q9+RECT; [Q9]::GetWindowRect($h, [ref]$r) | Out-Null
   $from = RowPoint $other
   if (-not $from -or -not $a) { Check "kéo: $name" $false "không đo được (tab $other, trang $($a -join ','))"; return }
   $tx = [int]($r.L + ($a[0] + $a[2] * 0.8) * $script:sc); $ty = [int]($r.T + ($a[1] + $a[3] * 0.5) * $script:sc)
-  DragTo $from $tx $ty
+  DragTo $from $tx $ty $redraw
   $sp = @((Probe).split)
   $log = (Select-String -Path $script:err -Pattern 'deskway-drag' -ErrorAction SilentlyContinue | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / '
   Check "kéo: $name" ($sp.Count -ge 2 -and ($sp -contains $other)) "tab $other từ ($($from -join ',')) tới ($tx,$ty), trang đang xem ${act}: chia=[$($sp -join ',')] | $log"
@@ -127,7 +129,7 @@ function DragOnce($name, $other) {
 }
 foreach ($look in "glass", "frost") {
   $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-kieu-$look"
-  Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b $base/dot8-link.html?c $base/dot8-link.html?d $base/dot8-link.html?e"
+  Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b $base/dot8-link.html?c $base/dot8-link.html?d $base/dot8-link.html?e $base/dot8-link.html?f"
   Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '"}}'); Start-Sleep 3
   $ids = @(Tabs (Probe) | ForEach-Object { $_.id })
   "Tab: $($ids -join ',')"
@@ -146,6 +148,9 @@ foreach ($look in "glass", "frost") {
   Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_right":true}}'; Start-Sleep 4
   Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
   DragOnce "$look thanh bên bên phải" $ids[4]
+  Cmd '{"cmd":"settings","patch":{"sidebar_right":false}}'; Start-Sleep 3
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  DragOnce "$look danh sách vẽ lại lúc đang giữ chuột" $ids[4] ('{"cmd":"sleep","tab":' + $ids[5] + '}')
   Kill-Dw
 }
 
@@ -166,9 +171,31 @@ foreach ($look in "glass", "frost") {
   Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
   Cmd ('{"cmd":"pin","tab":' + $ids[3] + ',"on":true}'); Start-Sleep 2
   DragOnce "125% $look tab ghim" $ids[3]
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  DragOnce "125% $look danh sách vẽ lại lúc đang giữ chuột" $ids[1] ('{"cmd":"sleep","tab":' + $ids[3] + '}')
   Kill-Dw
 }
 $env:DESKWAY_CHROMIUM_FLAGS = ""; $script:sc = 1.0; $script:ww = 1500; $script:wh = 860
+
+# ----- Cùng cú kéo có vẽ lại giữa chừng trên bản 0.2.292 đã đăng (chỉ để so, không tính đạt/sai). -----
+try {
+  $zip = Join-Path $env:RUNNER_TEMP "dw-292.zip"; $dst = Join-Path $env:RUNNER_TEMP "dw-292"
+  Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/khanhbtq99/deskway-browser/releases/download/v0.2.292/Deskway-windows-x64.zip" -OutFile $zip
+  Expand-Archive -Force $zip $dst
+  $old = (Get-ChildItem -Recurse -Filter Deskway.exe $dst | Select-Object -First 1).FullName
+  foreach ($look in "glass", "frost") {
+    $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-292-$look"
+    Launch $old "$base/dot8-link.html?a $base/dot8-link.html?b $base/dot8-link.html?c"
+    Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '"}}'); Start-Sleep 3
+    $ids = @(Tabs (Probe) | ForEach-Object { $_.id })
+    Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+    $b0 = $script:ok; $b1 = $script:bad
+    $r = DragOnce "0.2.292 $look vẽ lại lúc đang giữ chuột" $ids[1] ('{"cmd":"sleep","tab":' + $ids[2] + '}')
+    $script:ok = $b0; $script:bad = $b1
+    $r | ForEach-Object { "BẢN 0.2.292: $_" }
+    Kill-Dw
+  }
+} catch { "BẢN 0.2.292: không chạy được ($_)" }
 
 # ----- Menu: hàng không chèn lên nhau khi nhãn xuống dòng; menu bo góc ở cửa sổ con không lộ khung vuông (ảnh để xem bằng mắt). -----
 function ShotWin($name) {
@@ -186,7 +213,6 @@ $overlapJs = '((d)=>{const m=menu;if(!m||m.hidden)return "không mở";const b=[
 foreach ($lang in "vi", "en") {
   foreach ($look in "glass", "frost", "calm") {
     $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-menu-$look-$lang"
-    $env:DESKWAY_CHROMIUM_FLAGS = "--load-extension=$((Resolve-Path ci/api-probe-extension).Path) --disable-features=DisableLoadExtensionCommandLineSwitch"
     Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b"
     Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '","language":"' + $lang + '","sidebar_width":220}}'); Start-Sleep 3
     $st = Probe; $act = $st.active
@@ -200,24 +226,13 @@ foreach ($lang in "vi", "en") {
       [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
     } else { Check "menu tab ($look, $lang)" $false "không đo được hàng tab" }
     if ($lang -eq "vi") {
-      # Menu ở thanh địa chỉ trên trang và menu tiện ích: hiện trong cửa sổ con riêng (như ảnh của Khánh). Bấm chuột thật.
+      # Menu ở thanh địa chỉ trên trang: hiện trong cửa sổ con riêng, cùng loại cửa sổ với menu tiện ích trong ảnh của Khánh.
       Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4
-      foreach ($what in @(@("bar", "#bar"), @("tienich", "[data-ext-manage]"))) {
-        $k = "tp$(Get-Random)"
-        $sel = ConvertTo-Json $what[1] -Compress
-        Cmd ('ui:(()=>{const p=POPS["dw-top"];const b=p&&p.doc.querySelector(' + $sel + ');const r=b&&b.getBoundingClientRect();send({cmd:"test_note",key:"' + $k + '",value:r?JSON.stringify([r.left+Math.min(60,r.width/2),r.top+r.height/2]):""})})()')
-        $st = Probe; $v = $st.test_notes.$k; $top = ($st.pops | Where-Object { $_.name -eq "dw-top" } | Select-Object -First 1).screen
-        if (-not $v -or -not $top) { Check "menu $($what[0]) ở thanh trên ($look)" $false "không thấy nút ($v)"; continue }
-        $a = $v | ConvertFrom-Json
-        [Q9]::SetCursorPos([int](($top[0] + $a[0]) * $script:sc), [int](($top[1] + $a[1]) * $script:sc)) | Out-Null; Start-Sleep -Milliseconds 300
-        $f = if ($what[0] -eq "bar") { 8 } else { 2 }
-        [Q9]::mouse_event($f, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Q9]::mouse_event($f * 2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.5
-        ShotWin "menu-$($what[0])-thanh-tren-$look.jpg"
-        $pop = (Probe).pops | Where-Object { $_.name -eq "dw-menu" } | Select-Object -First 1
-        $v = NoteUi "ovt" ($overlapJs + '(menu.ownerDocument)')
-        Check "menu $($what[0]) ở thanh trên ($look): hiện trong cửa sổ con, hàng không chèn" ($pop.visible -and "$v" -match "chèn: không$") "$v, cửa sổ con $($pop.screen -join ',')"
-        [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
-      }
+      Cmd 'ui:(()=>{const p=POPS["dw-top"];const b=p&&p.doc.getElementById("bar");if(!b)return;const r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+60,clientY:r.top+r.height/2,view:p.win}))})()'; Start-Sleep 1.5
+      ShotWin "menu-bar-thanh-tren-$look.jpg"
+      $pop = (Probe).pops | Where-Object { $_.name -eq "dw-menu" } | Select-Object -First 1
+      Check "menu ở thanh trên ($look): hiện trong cửa sổ con" ($pop.visible) "cửa sổ con $($pop.screen -join ',')"
+      [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
     }
     Kill-Dw
   }

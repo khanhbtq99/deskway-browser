@@ -84,6 +84,8 @@ let sugSel = 0;
 let barEpoch = 0, barBlurT = 0;
 let sugEpoch = 0, sugQuery = null, sugReady = -1, sugInFlight = null, sugQueued = null;
 let dragTab = null;
+// Đang giữ chuột trái trên một tab (có thể sắp kéo).
+let holdTab = false;
 // id đảo đang đổi tên
 let renaming = null;
 let pendingRender = false;
@@ -109,7 +111,9 @@ window.__dw = {
     }
     try { for (const t of deskTabs()) if (t && t.favicon) favLearn(t.url, t.favicon); } catch (e) {}
     if (deskOpen && deskMode === "all") { clearTimeout(window.__ovReq); window.__ovReq = setTimeout(() => send({ cmd: "overview" }), 250); }
-    if (dragTab || renaming) { pendingRender = true; return; }
+    // Đang giữ chuột trên một tab (chưa đủ xa để thành cú kéo): vẽ lại danh sách lúc này thay mất phần tử đang bấm,
+    // Chromium huỷ cú kéo trước khi nó bắt đầu (kéo tab vào trang để chia màn hình không có gì xảy ra). Đợi nhả chuột.
+    if (dragTab || renaming || holdTab) { pendingRender = true; return; }
     render();
   },
   suggestions(list) {
@@ -631,6 +635,18 @@ function renderDesk() {
 const PRESS_ATTRS = ["data-close", "data-mute", "data-desk-close", "data-tab", "data-desk-tab", "data-ov-tab", "data-island-head", "data-island-add", "data-space"];
 const PRESS_SEL = PRESS_ATTRS.map((a) => `[${a}]`).join(",");
 let pressAt = null, pressEat = 0;
+document.addEventListener("pointerdown", (e) => {
+  holdTab = e.button === 0 && !!(e.target.closest && e.target.closest("[draggable='true'][data-tab]"));
+}, true);
+const holdEnd = () => {
+  if (!holdTab) return;
+  holdTab = false;
+  // Cú kéo đã bắt đầu thì dragend vẽ lại; không thì vẽ phần đã để dành.
+  if (pendingRender && dragTab == null) setTimeout(() => { if (pendingRender && dragTab == null && !holdTab) render(); }, 0);
+};
+document.addEventListener("pointerup", holdEnd, true);
+document.addEventListener("pointercancel", holdEnd, true);
+window.addEventListener("blur", holdEnd);
 document.addEventListener("pointerdown", (e) => {
   pressAt = null;
   if (e.button !== 0 || !e.isPrimary || !e.target.closest) return;
