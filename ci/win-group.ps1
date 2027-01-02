@@ -33,6 +33,7 @@ switch ($Group) {
   "dot6"      { ./ci/win-dot6.ps1 -Dir $Dir }
   "dot7"      { ./ci/win-dot7.ps1 -Dir $Dir }
   "dot8"      { ./ci/win-dot8.ps1 -Dir $Dir }
+  "dot9"      { ./ci/win-dot9.ps1 -Dir $Dir }
   "trace220"  { ./ci/win-trace220.ps1 -Dir $Dir }
   "switch"    { ./ci/win-switch.ps1 -Dir $Dir }
   "path"      { ./ci/win-path.ps1 -Dir $Dir }

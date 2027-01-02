@@ -1,0 +1,129 @@
+# Kéo tab từ thanh bên vào trang bằng chuột thật để chia màn hình, ở cả ba theme.
+# Trước đây mọi bài thử chia màn hình đều gửi lệnh "split" thẳng, nên không bài nào bắt được lỗi ở đường kéo thả.
+# Phần cuối chạy cùng cú kéo trên vài bản đã đăng, để biết bản nào bắt đầu hỏng (chỉ in ra, không tính đạt/sai).
+param([string]$Dir = "dist/Deskway")
+$ErrorActionPreference = "Continue"
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class Q9 {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  public struct RECT { public int L, T, R, B; }
+}
+"@
+[Q9]::SetProcessDPIAware() | Out-Null
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Không đổi được độ phân giải: $_" }
+$www = (Resolve-Path ci/test-pages).Path
+$server = Start-Process -PassThru -WindowStyle Hidden -FilePath python -ArgumentList @((Resolve-Path ci/slow-server.py).Path, "8796", $www)
+$base = "http://127.0.0.1:8796"
+$script:ok = 0; $script:bad = 0
+function Check($name, $cond, $info) { if ($cond) { $script:ok++; "DOT9 OK   $name $info" } else { $script:bad++; "DOT9 SAI  $name $info" } }
+function Cmd($line) { Add-Content -Path (Join-Path $out "cmds.jsonl") -Value $line -Encoding utf8; Start-Sleep -Milliseconds 450 }
+function Probe {
+  $f = Join-Path $out "state.json"; Remove-Item $f -ErrorAction SilentlyContinue; Cmd "probe"
+  for ($i = 0; $i -lt 40 -and -not (Test-Path $f); $i++) { Start-Sleep -Milliseconds 100 }
+  Start-Sleep -Milliseconds 100; Get-Content $f -Raw -Encoding utf8 -ErrorAction SilentlyContinue | ConvertFrom-Json
+}
+function Tabs($st) { $l = @(); foreach ($it in $st.space.items) { if ($it.kind -eq "tab") { $l += $it.tab } else { foreach ($t in $it.tabs) { $l += $t } } }; $l }
+function Launch($exe, $urls) {
+  $env:DESKWAY_SELFTEST = $out; $env:DESKWAY_SELFTEST_WAIT = "1800"; $env:DESKWAY_SELFTEST_URLS = $urls
+  Remove-Item (Join-Path $out "cmds.jsonl") -ErrorAction SilentlyContinue
+  $script:err = Join-Path $out "stderr-$(Get-Random).txt"
+  $script:p = Start-Process -PassThru -FilePath $exe -RedirectStandardError $script:err
+  Start-Sleep 18; $script:p.Refresh(); $script:h = $script:p.MainWindowHandle
+  [Q9]::ShowWindow($script:h, 1) | Out-Null
+  [Q9]::MoveWindow($script:h, 20, 20, 1500, 860, $true) | Out-Null
+  [Q9]::SetForegroundWindow($script:h) | Out-Null; Start-Sleep 2
+}
+function Kill-Dw { Get-Process Deskway -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3 }
+# Toạ độ màn hình của hàng tab (DIP = điểm ảnh, máy thử ở 100%).
+function RowPoint($tab) {
+  $k = "row$(Get-Random)"
+  Cmd ('ui:(()=>{const b=document.querySelector(''.list [data-tab="' + $tab + '"] .title'')||document.querySelector(''[data-tab="' + $tab + '"]'');const r=b&&b.getBoundingClientRect();send({cmd:"test_note",key:"' + $k + '",value:r?JSON.stringify([r.x+Math.min(40,r.width/2),r.y+r.height/2]):""})})()')
+  $st = Probe; $v = $st.test_notes.$k
+  if (-not $v) { return $null }
+  $a = $v | ConvertFrom-Json
+  $sb = $st.sidebar_screen
+  if ($sb) { return , @([int]($sb[0] + $a[0]), [int]($sb[1] + $a[1])) }
+  $r = New-Object Q9+RECT; [Q9]::GetWindowRect($h, [ref]$r) | Out-Null
+  , @([int]($r.L + 8 + $a[0]), [int]($r.T + 8 + $a[1]))
+}
+# Cú kéo như tay người: nhấn, nhích vài điểm ảnh cho trình duyệt nhận là kéo, đưa dần sang trang, dừng một chút rồi thả.
+function DragTo($from, $x, $y) {
+  [Q9]::SetCursorPos($from[0], $from[1]) | Out-Null; Start-Sleep -Milliseconds 300
+  [Q9]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 150
+  for ($i = 1; $i -le 6; $i++) { [Q9]::SetCursorPos($from[0] + 3 * $i, $from[1] + $i) | Out-Null; Start-Sleep -Milliseconds 40 }
+  $n = 30
+  for ($i = 1; $i -le $n; $i++) {
+    $cx = [int]($from[0] + 18 + ($x - $from[0] - 18) * $i / $n); $cy = [int]($from[1] + 6 + ($y - $from[1] - 6) * $i / $n)
+    [Q9]::SetCursorPos($cx, $cy) | Out-Null; Start-Sleep -Milliseconds 35
+  }
+  for ($i = 0; $i -lt 6; $i++) { [Q9]::SetCursorPos($x + ($i % 2), $y) | Out-Null; Start-Sleep -Milliseconds 100 }
+  [Q9]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 2
+}
+# Một lượt: mở 3 trang, kéo trang thứ hai vào nửa phải (và nửa trái) của trang đang xem.
+function DragRound($exe, $label, $look, [switch]$Count) {
+  $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-$label-$look"
+  Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b $base/dot8-link.html?c"
+  if ($look) { Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '"}}'); Start-Sleep 3 }
+  $st = Probe
+  $tabs = @(Tabs $st)
+  $act = $st.active
+  $other = ($tabs | Where-Object { $_.id -ne $act } | Select-Object -First 1).id
+  $a = $st.active_view; $r = New-Object Q9+RECT; [Q9]::GetWindowRect($h, [ref]$r) | Out-Null
+  $res = @()
+  foreach ($side in "phai", "trai") {
+    Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
+    $st = Probe; $act = $st.active; $a = $st.active_view
+    $other = (Tabs $st | Where-Object { $_.id -ne $act } | Select-Object -First 1).id
+    $from = RowPoint $other
+    if (-not $from -or -not $a) { $res += "${side}: không đo được hàng tab"; if ($Count) { Check "$label $look kéo sang $side" $false "không đo được hàng tab (tab $other, trang $($a -join ','))" }; continue }
+    $fx = if ($side -eq "phai") { 0.85 } else { 0.15 }
+    $tx = [int]($r.L + $a[0] + $a[2] * $fx); $ty = [int]($r.T + $a[1] + $a[3] * 0.5)
+    DragTo $from $tx $ty
+    $st = Probe
+    $sp = @($st.split)
+    $good = ($sp.Count -eq 2 -and ($sp -contains $other) -and ($sp -contains $act))
+    $want = if ($side -eq "phai") { $sp.Count -eq 2 -and $sp[1] -eq $other } else { $sp.Count -eq 2 -and $sp[0] -eq $other }
+    $log = (Select-String -Path $script:err -Pattern 'deskway-drag|tab_drag' -ErrorAction SilentlyContinue | Select-Object -Last 3 | ForEach-Object { $_.Line }) -join ' / '
+    $info = "kéo tab $other từ ($($from -join ',')) tới ($tx,$ty): chia=[$($sp -join ',')] | $log"
+    $res += "$side $(if ($good) { 'CHIA ĐƯỢC' } else { 'KHÔNG CHIA' }) $info"
+    if ($Count) { Check "$label $look kéo sang $side thì chia màn hình" ($good -and $want) $info }
+  }
+  if ($Count) {
+    $shot = Join-Path $env:RUNNER_TEMP "dot9-$look.png"
+    try { $bmp = New-Object System.Drawing.Bitmap 1500, 860; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(20, 20, 0, 0, $bmp.Size); $bmp.Save($shot); $g.Dispose(); $bmp.Dispose() } catch {}
+  }
+  Kill-Dw
+  $res
+}
+
+$out = Join-Path $env:RUNNER_TEMP "dot9"; New-Item -ItemType Directory -Force $out | Out-Null
+Remove-Item Env:DESKWAY_CHROMIUM_FLAGS -ErrorAction SilentlyContinue
+$exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
+
+"===== bản này, ba theme ====="
+foreach ($look in "frost", "calm", "glass") { DragRound $exe "nay" $look -Count }
+
+"===== các bản đã đăng (chỉ để biết bản nào bắt đầu hỏng) ====="
+foreach ($v in "0.2.220", "0.2.260", "0.2.273", "0.2.292") {
+  $zip = Join-Path $env:RUNNER_TEMP "dw-$v.zip"; $dst = Join-Path $env:RUNNER_TEMP "dw-$v"
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/khanhbtq99/deskway-browser/releases/download/v$v/Deskway-windows-x64.zip" -OutFile $zip
+    Expand-Archive -Force $zip $dst
+    $e = Get-ChildItem -Recurse -Filter Deskway.exe $dst | Select-Object -First 1
+    if (-not $e) { "BẢN ${v}: không thấy Deskway.exe"; continue }
+    foreach ($look in "frost", "glass") { if ($look -eq "glass" -and $v -ne "0.2.292") { continue }; DragRound $e.FullName "v$v" $look | ForEach-Object { "BẢN ${v} ${look}: $_" } }
+  } catch { "BẢN ${v}: không tải được ($_)" }
+}
+
+Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+"DOT9 tổng: $($script:ok) đạt, $($script:bad) sai"
+if ($script:bad -gt 0) { exit 1 }
+exit 0

@@ -5960,6 +5960,9 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 }
             }
             Command::TabDragStart { tab } => {
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-drag] bắt đầu kéo tab {tab}");
+                }
                 handlers::TAB_DRAGGING.store(true, std::sync::atomic::Ordering::Relaxed);
                 // Xoá dấu "vừa bấm Esc" còn sót từ trước khi bắt đầu kéo.
                 let _ = esc_down();
@@ -5976,8 +5979,12 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if let Some((oc, _, _)) = self.drag_preview.take() {
                     oc.destroy();
                 }
+                let zone = self.drag_zone();
+                if std::env::var_os("DESKWAY_SELFTEST").is_some() {
+                    eprintln!("[deskway-drag] thả tab {tab}: inside={inside} esc={esc} vùng={:?}", zone.as_ref().map(|(e, _)| *e));
+                }
                 if !inside && !esc {
-                    if let Some((edge, _)) = self.drag_zone() {
+                    if let Some((edge, _)) = zone {
                         self.drop_tab_split(tab, edge);
                     }
                 }
