@@ -114,13 +114,13 @@ foreach ($c in @(@("glass", "dark", $true), @("glass", "light", $true), @("glass
     $v = NoteUi "solid" $solidJs
     Check "$tag đảo, đảo con và ô ghim có tấm nền riêng" ($v -match "^đảo: rgba\(\d+, \d+, \d+, 0\.\d+\)" -and $v -match "đảo con: rgba\(\d+, \d+, \d+, 0\.\d+\)" -and $v -match "ô ghim: rgba\(\d+, \d+, \d+, 0\.\d+\)") $v
     if ($theme -eq "dark") { Check "$tag biểu tượng trang có miếng lót bo tròn đều" ($v -match "biểu tượng: .*0px 0px 0px 2px") $v }
-    "SAU $tag: khoảng trống trên ô ghim $(NoteUi 'gap' $gapJs)"
+    "SAU ${tag}: khoảng trống trên ô ghim $(NoteUi 'gap' $gapJs)"
     ShotWin "sau-$tag.jpg"
     if ($s.viec) { Cmd ('{"cmd":"collapse","island":' + $s.viec + ',"collapsed":true}'); Start-Sleep 2; ShotWin "sau-$tag-thu-gon.jpg"; Cmd ('{"cmd":"collapse","island":' + $s.viec + ',"collapsed":false}'); Start-Sleep 1 }
   } else {
     $k = "$look-$theme"
     if ($before.ContainsKey($k)) { Check "$tag giữ nguyên như 0.2.298 (đảo, ô ghim, biểu tượng)" ($st -eq $before[$k]) "$(if ($st -ne $before[$k]) { "cũ: $($before[$k]) || mới: $st" })" }
-    else { "  $tag: không có số của bản cũ để so" }
+    else { "  ${tag}: không có số của bản cũ để so" }
     if ($theme -eq "dark") { ShotWin "sau-$tag.jpg" }
   }
   Kill-Dw
@@ -212,8 +212,8 @@ function PopMeasure($label, $textSel) {
   $tc = NoteUi "tc" ('(()=>{const P=POPS["' + $p.name + '"];const e=P&&P.doc.querySelector("' + $textSel + '");return e?getComputedStyle(e).color:""})()')
   $ratio = 0
   if ($tc -match "rgba?\((\d+), (\d+), (\d+)") { $tl = Lum @([int]$matches[1], [int]$matches[2], [int]$matches[3]); $ratio = [math]::Round(([math]::Max($tl, $bg) + 0.05) / ([math]::Min($tl, $bg) + 0.05), 1) }
-  Check "bảng nổi $label: bốn góc liền với bảng" ($bad.Count -eq 0) "$($p.name) $x,$y ${w}x$hh $($bad -join ' | ')"
-  Check "bảng nổi $label: chữ đọc được (tương phản ít nhất 4,5)" ($ratio -ge 4.5) "$($p.name) chữ $tc, nền sáng $([math]::Round($bg, 3)), tương phản $ratio"
+  Check "bảng nổi ${label}: bốn góc liền với bảng" ($bad.Count -eq 0) "$($p.name) $x,$y ${w}x$hh $($bad -join ' | ')"
+  Check "bảng nổi ${label}: chữ đọc được (tương phản ít nhất 4,5)" ($ratio -ge 4.5) "$($p.name) chữ $tc, nền sáng $([math]::Round($bg, 3)), tương phản $ratio"
   try {
     $cx = [math]::Max(0, $x - 30); $cy = [math]::Max(0, $y - 30)
     $cw = [math]::Min($bmp.Width - $cx, $w + 60); $ch = [math]::Min($bmp.Height - $cy, $hh + 60)
@@ -232,8 +232,8 @@ foreach ($c in @(@("dark", "a"), @("dark", "toi"), @("light", "a"), @("light", "
   Launch $exe "$base/$pg.html"
   Cmd ('{"cmd":"settings","patch":{"look":"glass","theme":"' + $theme + '","bar_top":true}}'); Start-Sleep 5
   Cmd $fakeExt; Start-Sleep 1
-  if (ClickSel "[data-ext-manage]") { PopMeasure "tien-ich-$tag" ".popup-heading strong"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "bảng tiện ích $tag: có nút ở thanh trên" $false "" }
-  if (ClickSel "#shield") { PopMeasure "thong-tin-trang-$tag" ".popup-heading strong, strong, .t"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "thông tin trang $tag: có nút" $false "" }
+  if (ClickSel "[data-ext-manage]") { PopMeasure "tien-ich-$tag" ".popup-heading strong"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "bảng tiện ích ${tag}: có nút ở thanh trên" $false "" }
+  if (ClickSel "#shield") { PopMeasure "thong-tin-trang-$tag" ".popup-heading strong, strong, .t"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "thông tin trang ${tag}: có nút" $false "" }
   $pt = Get-DwCardButtonPoint "#bar-host"
   if ($pt) { RightClickAt $pt; PopMeasure "menu-chuot-phai-$tag" ".menu button"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 }
   if ($pt) { ClickAt $pt; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("ha noi"); Start-Sleep 3; PopMeasure "goi-y-$tag" ".sug"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 }
