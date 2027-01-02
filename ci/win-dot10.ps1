@@ -187,6 +187,57 @@ foreach ($look in "glass", "frost", "calm") {
   Kill-Dw
 }
 
+# ----- Bảng nổi của theme kính (cửa sổ con nằm đè lên trang): bảng tiện ích từ thanh trên, thông tin trang, menu chuột phải,
+# gợi ý của ô địa chỉ, Boost. Trên trang sáng và trang tối, app sáng và tối. Đo bằng ảnh chụp thật:
+# bốn góc không được lộ nền khác (đen, khung ảnh), và chữ phải đủ tương phản với nền thật phía sau nó.
+function Lum($c) { $f = { param($v) $v = $v / 255; if ($v -le 0.03928) { $v / 12.92 } else { [math]::Pow(($v + 0.055) / 1.055, 2.4) } }; 0.2126 * (& $f $c[0]) + 0.7152 * (& $f $c[1]) + 0.0722 * (& $f $c[2]) }
+function ScreenBmp { $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height; $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $g.Dispose(); $b }
+function PopMeasure($label, $textSel) {
+  Start-Sleep 1.5
+  $st = Probe
+  $p = @($st.pops | Where-Object { $_.visible -and $_.name -ne "dw-top" -and $_.name -ne "dw-div" -and $_.name -ne "dw-sug-off" }) | Select-Object -Last 1
+  if (-not $p -or -not $p.screen) { Check "bảng nổi $label hiện ra" $false "cửa sổ con đang hiện: $(@($st.pops | Where-Object { $_.visible } | ForEach-Object { $_.name }) -join ',')"; return }
+  $x = [int]$p.screen[0]; $y = [int]$p.screen[1]; $w = [int]$p.screen[2]; $hh = [int]$p.screen[3]
+  $bmp = ScreenBmp
+  $px = { param($a, $b) $c = $bmp.GetPixel([math]::Max(0, [math]::Min($bmp.Width - 1, $a)), [math]::Max(0, [math]::Min($bmp.Height - 1, $b))); , @([int]$c.R, [int]$c.G, [int]$c.B) }
+  $bad = @()
+  foreach ($k in @(@(1, 1, 7, 7), @(($w - 2), 1, ($w - 8), 7), @(1, ($hh - 2), 7, ($hh - 8)), @(($w - 2), ($hh - 2), ($w - 8), ($hh - 8)))) {
+    $c = & $px ($x + $k[0]) ($y + $k[1]); $i = & $px ($x + $k[2]) ($y + $k[3])
+    $d = ([math]::Abs($c[0] - $i[0]) + [math]::Abs($c[1] - $i[1]) + [math]::Abs($c[2] - $i[2])) / 3
+    if ($d -gt 70) { $bad += "góc ($($c -join ',')) trong ($($i -join ','))" }
+  }
+  # Nền thật: trung vị độ sáng của lưới điểm trong bảng (chữ chỉ chiếm ít điểm).
+  $ls = @(); for ($gx = 1; $gx -lt 12; $gx++) { for ($gy = 1; $gy -lt 12; $gy++) { $c = & $px ($x + [int]($w * $gx / 12)) ($y + [int]($hh * $gy / 12)); $ls += (Lum $c) } }
+  $bg = ($ls | Sort-Object)[[int]($ls.Count / 2)]
+  $tc = NoteUi "tc" ('(()=>{const P=POPS["' + $p.name + '"];const e=P&&P.doc.querySelector("' + $textSel + '");return e?getComputedStyle(e).color:""})()')
+  $ratio = 0
+  if ($tc -match "rgba?\((\d+), (\d+), (\d+)") { $tl = Lum @([int]$matches[1], [int]$matches[2], [int]$matches[3]); $ratio = [math]::Round(([math]::Max($tl, $bg) + 0.05) / ([math]::Min($tl, $bg) + 0.05), 1) }
+  Check "bảng nổi $label: bốn góc liền với bảng" ($bad.Count -eq 0) "$($p.name) $x,$y ${w}x$hh $($bad -join ' | ')"
+  Check "bảng nổi $label: chữ đọc được (tương phản ít nhất 4,5)" ($ratio -ge 4.5) "$($p.name) chữ $tc, nền sáng $([math]::Round($bg, 3)), tương phản $ratio"
+  try {
+    $cx = [math]::Max(0, $x - 30); $cy = [math]::Max(0, $y - 30)
+    $crop = $bmp.Clone((New-Object System.Drawing.Rectangle $cx, $cy, ([math]::Min($bmp.Width - $cx, $w + 60)), ([math]::Min($bmp.Height - $cy, $hh + 60)))), $bmp.PixelFormat)
+    $f = Join-Path $out "bang-$label.jpg"; $crop.Save($f, [System.Drawing.Imaging.ImageFormat]::Jpeg); $crop.Dispose()
+    "BEGIN-IMAGE dot10-bang-$label.jpg"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
+  } catch {}
+  $bmp.Dispose()
+}
+function RightClickAt($pt) { [Q10]::SetForegroundWindow($script:h) | Out-Null; [Q10]::SetCursorPos($pt[0], $pt[1]) | Out-Null; Start-Sleep -Milliseconds 250; [Q10]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 70; [Q10]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.2 }
+$fakeExt = 'ui:__dw.extensions([{id:"aaaabbbbccccddddeeeeffffgggghhhh",name:"Application Launcher For Drive",enabled:true,pinned:false,icon:""},{id:"hhhhggggffffeeeeddddccccbbbbaaaa",name:"Avira Password Manager",enabled:false,icon:""}])'
+foreach ($c in @(@("dark", "a"), @("dark", "toi"), @("light", "a"), @("light", "toi"))) {
+  $theme = $c[0]; $pg = $c[1]; $tag = "$theme-trang-$(if ($pg -eq 'a') { 'sang' } else { 'toi' })"
+  $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot10-bang-$tag"
+  Launch $exe "$base/$pg.html"
+  Cmd ('{"cmd":"settings","patch":{"look":"glass","theme":"' + $theme + '","bar_top":true}}'); Start-Sleep 5
+  Cmd $fakeExt; Start-Sleep 1
+  if (ClickSel "[data-ext-manage]") { PopMeasure "tien-ich-$tag" ".popup-heading strong"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "bảng tiện ích $tag: có nút ở thanh trên" $false "" }
+  if (ClickSel "#shield") { PopMeasure "thong-tin-trang-$tag" ".popup-heading strong, strong, .t"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 } else { Check "thông tin trang $tag: có nút" $false "" }
+  $pt = Get-DwCardButtonPoint "#bar-host"
+  if ($pt) { RightClickAt $pt; PopMeasure "menu-chuot-phai-$tag" ".menu button"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 }
+  if ($pt) { ClickAt $pt; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("ha noi"); Start-Sleep 3; PopMeasure "goi-y-$tag" ".sug"; [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1 }
+  Kill-Dw
+}
+
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 "DOT10 tổng: $($script:ok) đạt, $($script:bad) sai"
 if ($script:bad -gt 0) { exit 1 }

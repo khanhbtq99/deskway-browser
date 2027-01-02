@@ -229,13 +229,14 @@
 .siteinfo .si-section { border-radius: 16px; }
 .popup-mark { border-radius: 50%; }
 /* Cửa sổ con nằm trên trang web: Windows không cho lớp nổi trong suốt. Nó tự vẽ phần ảnh nền ở chỗ của mình, kính nằm trên đó. */
-/* Cửa sổ con của menu, gợi ý, thẻ là hình chữ nhật, còn menu và thẻ bo góc: nền cửa sổ và ảnh nền phải trong suốt, không thì
-   lộ một khung vuông quanh góc bo. Kính của menu tự vẽ phần ảnh nền của nó (tấm .lg-slab), không cần ảnh nền của cả cửa sổ. */
-body.pop:not([data-pop="dw-top"]):not([data-pop="dw-div"]) { background: transparent; }
-body.pop:not([data-pop="dw-top"]):not([data-pop="dw-div"]) > #lg > canvas { display: none; }
-.pop .menu, .pop .suggest { border-radius: 14px; backdrop-filter: none; }
-.pop .menu:not(.lg-on), .pop .suggest:not(.lg-on) { background: var(--g-solid); box-shadow: var(--g-rim), 0 0 0 1px var(--line); }
-.pop .card { border-radius: 14px; }
+/* Cửa sổ con của menu, gợi ý, thẻ (bảng tiện ích, thông tin trang, xin quyền...) là một khung chữ nhật nằm đè lên trang web,
+   và Windows không cho khung đó trong suốt: góc bo nào cũng lộ nền khung (trước là một khung ảnh vuông, rồi là bốn góc đen).
+   Nên trong cửa sổ con, menu và thẻ vuông góc, lấp kín khung như ở Frost; ảnh nền của khung phải còn, vì kính của menu
+   bẻ cong chính ảnh đó (ẩn ảnh đi thì kính thành một tấm trắng và chữ sáng không đọc được). */
+.pop .menu, .pop .suggest, .pop .card { border-radius: 0; backdrop-filter: none; }
+.pop .menu:not(.lg-on), .pop .suggest:not(.lg-on), .pop .card:not(.lg-on) { background: var(--g-solid); box-shadow: var(--g-rim), inset 0 0 0 1px var(--line); }
+.pop .menu.lg-on, .pop .suggest.lg-on, .pop .card.lg-on { box-shadow: inset 0 0 0 1px var(--line); }
+.pop .lg-slab { border-radius: 0; box-shadow: none; }
 .panel { background: color-mix(in srgb, var(--bg) 62%, transparent); backdrop-filter: blur(36px) saturate(1.4); }
 .link-btn, .field { background: var(--g-plate); }
 .panel-body > .link-btn { border-radius: 16px; box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent); }

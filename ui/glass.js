@@ -151,6 +151,9 @@ window.DwGlass = (() => {
     page: [[".nav", { zRadius: 26, refraction: 1.2, blurAmount: .35, glow: { light: -.02, dark: .06 } }, 1], ["#nav a.on", {}, 1]],
   };
 
+  // Góc bo của thấu kính theo góc của phần tử; menu vuông trong cửa sổ con thì kính cũng vuông (không lộ ảnh nền ở bốn góc).
+  const cornerOf = (style) => { const v = parseFloat(style.borderTopLeftRadius); return Number.isFinite(v) ? Math.max(1, v) : 10; };
+
   class Pane {
     constructor(doc) {
       this.doc = doc; this.win = doc.defaultView;
@@ -233,7 +236,7 @@ window.DwGlass = (() => {
           const key = sel + n++; seen.add(key);
           const style = doc.defaultView.getComputedStyle(el);
           const { glow, ...more } = cfg;
-          const conf = JSON.stringify({ ...LENS, ...more, brightness: (glow || GLOW)[mode], cornerRadius: parseFloat(style.borderTopLeftRadius) || 10 });
+          const conf = JSON.stringify({ ...LENS, ...more, brightness: (glow || GLOW)[mode], cornerRadius: cornerOf(style) });
           let l = this.lenses.get(key);
           if (!l) {
             l = { box: doc.createElement("div"), cv: doc.createElement("canvas") };
