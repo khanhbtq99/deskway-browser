@@ -216,7 +216,9 @@ function PopMeasure($label, $textSel) {
   Check "bảng nổi $label: chữ đọc được (tương phản ít nhất 4,5)" ($ratio -ge 4.5) "$($p.name) chữ $tc, nền sáng $([math]::Round($bg, 3)), tương phản $ratio"
   try {
     $cx = [math]::Max(0, $x - 30); $cy = [math]::Max(0, $y - 30)
-    $crop = $bmp.Clone((New-Object System.Drawing.Rectangle $cx, $cy, ([math]::Min($bmp.Width - $cx, $w + 60)), ([math]::Min($bmp.Height - $cy, $hh + 60)))), $bmp.PixelFormat)
+    $cw = [math]::Min($bmp.Width - $cx, $w + 60); $ch = [math]::Min($bmp.Height - $cy, $hh + 60)
+    $rect = New-Object System.Drawing.Rectangle $cx, $cy, $cw, $ch
+    $crop = $bmp.Clone($rect, $bmp.PixelFormat)
     $f = Join-Path $out "bang-$label.jpg"; $crop.Save($f, [System.Drawing.Imaging.ImageFormat]::Jpeg); $crop.Dispose()
     "BEGIN-IMAGE dot10-bang-$label.jpg"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
   } catch {}
