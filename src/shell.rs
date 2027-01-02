@@ -3967,6 +3967,14 @@ fn view_origin_in_window(w: &Window, v: &View) -> Point {
         let esc = esc || esc_down();
         let zone = if esc { None } else { self.drag_zone() };
         if let Some(d) = self.tab_drag.as_mut() {
+            if crate::trace_input::on() && d.2.as_ref().map(|z| z.0) != zone.as_ref().map(|z| z.0) {
+                // Chỉ toạ độ và cỡ khung, không địa chỉ hay nội dung trang.
+                let p = cursor_dip().map(|p| (p.x, p.y));
+                let cb = self.content.as_ref().map(|c| { let b = View::from(c).bounds_in_screen(); (b.x, b.y, b.width, b.height) });
+                let sb = self.sidebar.as_ref().map(|s| { let v = View::from(s); let b = v.bounds_in_screen(); (b.x, b.y, b.width, b.height, v.is_drawn()) });
+                crate::trace_input::note(&format!("keo tab vung={:?} esc={esc} tro={p:?} trang={cb:?} thanh_ben={sb:?} desk={} peek={} temp={}",
+                    zone.as_ref().map(|z| z.0), self.desk, self.peek, self.temp_ctx));
+            }
             d.1 = esc;
             d.2 = zone.clone();
         }
@@ -5963,6 +5971,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                     eprintln!("[deskway-drag] bắt đầu kéo tab {tab}");
                 }
+                crate::trace_input::note("keo tab bat dau");
                 handlers::TAB_DRAGGING.store(true, std::sync::atomic::Ordering::Relaxed);
                 // Xoá dấu "vừa bấm Esc" còn sót từ trước khi bắt đầu kéo.
                 let _ = esc_down();
@@ -5983,6 +5992,7 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 if std::env::var_os("DESKWAY_SELFTEST").is_some() {
                     eprintln!("[deskway-drag] thả tab {tab}: inside={inside} esc={esc} vùng={:?}", zone.as_ref().map(|(e, _)| *e));
                 }
+                crate::trace_input::note(&format!("keo tab tha inside={inside} esc={esc} vung={:?}", zone.as_ref().map(|(e, _)| *e)));
                 if !inside && !esc {
                     if let Some((edge, _)) = zone {
                         self.drop_tab_split(tab, edge);

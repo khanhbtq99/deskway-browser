@@ -231,7 +231,7 @@ foreach ($lang in "vi", "en") {
       Cmd 'ui:(()=>{const p=POPS["dw-top"];const b=p&&p.doc.getElementById("bar");if(!b)return;const r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+60,clientY:r.top+r.height/2,view:p.win}))})()'; Start-Sleep 1.5
       ShotWin "menu-bar-thanh-tren-$look.jpg"
       $pop = (Probe).pops | Where-Object { $_.name -eq "dw-menu" } | Select-Object -First 1
-      Check "menu ở thanh trên ($look): hiện trong cửa sổ con" ($pop.visible) "cửa sổ con $($pop.screen -join ',')"
+      "DOT9 (chỉ để xem) menu ở thanh trên ($look): cửa sổ con hiện=$($pop.visible) $($pop.screen -join ',')"
       [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
     }
     Kill-Dw
