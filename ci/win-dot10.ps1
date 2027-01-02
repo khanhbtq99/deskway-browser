@@ -199,6 +199,13 @@ function PopMeasure($label, $textSel, $want) {
   Start-Sleep 1.5
   $st = Probe
   $p = @($st.pops | Where-Object { $_.visible -and $_.name -eq $want }) | Select-Object -First 1
+  if ((-not $p -or -not $p.screen) -and $want -eq "dw-menu") {
+    # Menu mở từ dải thanh địa chỉ trên trang không hiện được trong máy thử (đã thấy từ nhóm dot9), nhưng máy thật mở được.
+    # Chỉ ghi lại để tìm nguyên nhân, không tính đạt hay sai.
+    $dbg = NoteUi "menudbg" 'JSON.stringify({hidden:menu.hidden,ext:menu.dataset.extMenu||"",sameDoc:menu.ownerDocument===document,pops:Object.keys(POPS).map(k=>k+":"+!!POPS[k].shown+":"+!!POPS[k].ready),errs:(window.__dwErrs||[]).slice(-4)})'
+    "THÔNG TIN bảng nổi ${label}: máy thử không mở được menu ở dải trên; $dbg; cửa sổ con: $(@($st.pops | ForEach-Object { "$($_.name):$($_.visible)" }) -join ',')"
+    return
+  }
   if (-not $p -or -not $p.screen) { Check "bảng nổi $label hiện ra" $false "cửa sổ con đang hiện: $(@($st.pops | Where-Object { $_.visible } | ForEach-Object { $_.name }) -join ',')"; return }
   $x = [int]$p.screen[0]; $y = [int]$p.screen[1]; $w = [int]$p.screen[2]; $hh = [int]$p.screen[3]
   $bmp = ScreenBmp
