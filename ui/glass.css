@@ -115,16 +115,22 @@
 .sug .k, .kbd { border-radius: 7px; box-shadow: none; }
 .sug .u, .sug .k { color: var(--fg-faint); }
 
-/* ---------- Ô ghim: đứng thẳng trên ảnh, không có tấm kính riêng ---------- */
-.pinned, .panels { gap: 4px; }
-.pin, .pn, .pin:hover, .pn:hover { height: 44px; border-radius: 15px; background: none; box-shadow: none; isolation: isolate; }
+/* ---------- Ô ghim: mỗi ô một tấm kính mỏng có viền, như ô ghim của Zen ----------
+   Trước đây ô không có nền nên biểu tượng trôi giữa khoảng trống, trông như thừa một đoạn phía trên. Dải trên cùng
+   vẫn giữ: đó là chỗ kéo cửa sổ và cao bằng dải thanh địa chỉ khi thanh này ở trên trang, nên ô ghim bắt đầu đúng mép trang. */
+.pinned, .panels { gap: 6px; }
+.pin, .pn, .pin:hover, .pn:hover { height: 44px; border-radius: 15px; background: var(--g-plate); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); isolation: isolate; }
 .pin::after, .pn::after { content: ""; display: block; z-index: -1; position: absolute; inset: 0; border-radius: inherit; background: var(--hover); opacity: 0; transition: opacity .14s var(--ease); pointer-events: none; }
 .pin:hover::after, .pn:hover::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; }
 .pin.active::after, .pn.active::after { display: block; opacity: 1; left: 0; bottom: 0; width: auto; height: auto; margin: 0; border-radius: 15px; background: color-mix(in srgb, var(--fg) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent); }
 .pin.sleeping img, .pin.sleeping .fallback { opacity: .7; filter: grayscale(.4); }
 .fallback { background: color-mix(in srgb, var(--raised) 75%, transparent); color: var(--fg); }
-/* Biểu tượng đen trong suốt vẫn có miếng lót sáng trên nền tối, nhưng không thành viền trắng quanh mọi biểu tượng. */
-:root:not([data-theme="light"]) :is(.tab .fav, .pin, .pn, .dsheet .tt .fav, .mp-row .fav, .sug) img:not(.shot) { box-shadow: none; }
+/* Biểu tượng trang trên nền tối: miếng lót sáng bo tròn đều, rộng hơn biểu tượng 2 px mỗi bên, như ô ứng dụng.
+   Trước đây nền trắng cắt sát mép mà không có viền, nên biểu tượng tròn (Messenger) hay có góc trong suốt thành
+   ô vuông trắng lởm chởm, mỗi trang một kiểu. Biểu tượng đen trong suốt (GitHub) vẫn đọc được. */
+:root:not([data-theme="light"]) :is(.tab .fav, .pin, .pn, .dsheet .tt .fav, .mp-row .fav, .sug) img:not(.shot) {
+  background: rgba(255, 255, 255, .94); border-radius: 5px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .94), 0 1px 4px 1px rgba(0, 0, 0, .30); }
+:root:not([data-theme="light"]) .tab.sleeping:not(.active) .fav img { box-shadow: 0 0 0 2px rgba(255, 255, 255, .94); }
 
 /* ---------- Tab ---------- */
 .space-head { color: var(--fg); }
@@ -170,17 +176,20 @@
 @keyframes lg-grow-r { from { opacity: 0; clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
 @media (prefers-reduced-motion: reduce) { .tab.freeze, .tab.freeze::before, .tab.freeze::after, .tab.thaw::before, .tab.thaw::after { animation: none !important; } }
 
-/* ---------- Đảo tab: đứng thẳng trên ảnh, màu đảo ở chấm ---------- */
-.island, :root[data-theme="light"] .island { background: none; border-radius: 17px; margin: 6px 0 2px; padding: 0; box-shadow: none; }
+/* ---------- Đảo tab: một tấm kính mỏng có viền ôm cả đảo, màu đảo ở chấm ----------
+   Trước đây đảo không có nền và tab trong đảo không thụt vào, nên không thấy đảo bắt đầu và kết thúc ở đâu. */
+.island, :root[data-theme="light"] .island { background: var(--g-plate); border-radius: 17px; margin: 6px 0 4px; padding: 0 4px 4px; box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 color-mix(in srgb, #fff 10%, transparent); }
 .island.collapsed { padding-bottom: 0; }
-.island-head { height: 34px; padding: 0 4px 0 10px; }
+.island-head { height: 34px; padding: 0 0 0 8px; }
 .island-head .name { color: var(--fg); font-weight: 550; }
 .island-head .count { color: var(--fg-faint); }
 .island-head .chev { color: var(--fg-dim); }
-.island-head .dot { width: 6px; height: 6px; box-shadow: none; }
+.island-head .dot { width: 8px; height: 8px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 28%, transparent); }
 .island .tabs { margin-left: 0; padding: 0; border-left: 0; }
-.sub-islands { margin: 2px 0 0 10px; padding: 0; border-left: 0; }
-.sub-islands .island { background: none; box-shadow: none; padding: 0; margin: 0; }
+/* Đảo con: tấm kính thứ hai nằm trong đảo cha, thụt vào một chút. */
+.sub-islands { margin: 4px 0 0 6px; padding: 0; border-left: 0; }
+.sub-islands .island { background: var(--g-plate); box-shadow: inset 0 0 0 1px var(--line); padding: 0 4px 4px; margin: 0; border-left: 0; border-radius: 14px; }
+.sub-islands .island.collapsed { padding-bottom: 0; }
 .tab.dragging { opacity: .85; background: var(--raised); }
 .drop-into { background: var(--accsoft); }
 

@@ -447,7 +447,15 @@ document.addEventListener("click", (e) => {
   if ($("#mempop") && !e.target.closest("#mempop")) closeMemPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMemPop(); });
-$("#bar-key").addEventListener("click", (e) => { e.stopPropagation(); const id = +$("#bar-key").dataset.id; if (id) send({ cmd: "login_reoffer", id }); });
+// Chìa khoá: chưa lưu (Không, Không bao giờ) thì hỏi lại; đã lưu thì mở thẻ nhỏ "đã lưu", bấm lần nữa để đóng.
+let keyCard = 0;
+$("#bar-key").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = $("#bar-key"), id = +b.dataset.id;
+  if (!id) return;
+  if (b.dataset.after === "saved") { keyCard = keyCard === id ? 0 : id; renderCards(); return; }
+  send({ cmd: "login_reoffer", id });
+});
 // Nút của ô tìm trong trang: trước, sau, đóng. Giữ con trỏ trong ô gõ để gõ tiếp được ngay.
 $("#findctl").addEventListener("mousedown", (e) => e.preventDefault());
 $("#findctl").addEventListener("click", (e) => {
@@ -839,10 +847,22 @@ function render() {
   for (const k in POPS) popSync(POPS[k]);
 
   $("#btn-back").disabled = !S.canBack;
-  // Đã bấm "Không" ở lời hỏi lưu mật khẩu: nút chìa khoá hỏi lại (như Chrome), hết sau 10 phút hay khi đóng tab.
+  // Đã trả lời lời hỏi lưu mật khẩu (Lưu, Không hay Không bao giờ): nút chìa khoá để đổi ý (như Chrome),
+  // hết sau 10 phút hay khi đóng tab.
   const later = (S.prompts || []).find((p) => p.kind === "loginLater");
-  $("#bar-key").hidden = !later || barMode === "find";
-  $("#bar-key").dataset.id = later ? later.id : "";
+  const kb = $("#bar-key");
+  kb.hidden = !later || barMode === "find";
+  kb.dataset.id = later ? later.id : "";
+  kb.dataset.after = later ? later.after || "later" : "";
+  kb.classList.toggle("saved", !!later && later.after === "saved");
+  if (later) {
+    const o = { origin: later.origin };
+    kb.title = later.after === "saved" ? T("Đã lưu mật khẩu cho {origin}", o)
+      : later.after === "never" ? T("Bạn đã chọn không bao giờ lưu mật khẩu cho {origin}. Bấm để đổi ý", o)
+      : T("Lưu mật khẩu cho {origin}?", o);
+    kb.setAttribute("aria-label", kb.title);
+  }
+  if (keyCard && !(later && later.id === keyCard && later.after === "saved")) keyCard = 0;
   $("#btn-fwd").disabled = !S.canForward;
   // Vạch chạy dưới ô địa chỉ khi trang đang tải, kể cả lúc máy chủ chưa trả lời (trang cũ còn hiện).
   $("#bar").classList.toggle("loading", !!S.loading);
@@ -999,6 +1019,13 @@ function renderCards() {
       <div class="row"><button class="btn primary" data-perm="${p.id}" data-allow="1" data-remember="0" title="${T("Tới khi không còn tab nào mở trang này")}">${T("Cho phép lần này")}</button>
       <button class="btn" data-perm="${p.id}" data-allow="1" data-remember="1">${T("Luôn cho phép")}</button>
       <button class="btn" data-perm="${p.id}" data-allow="0" data-remember="1" title="${T("Trang này sẽ không hỏi lại")}">${T("Chặn")}</button></div></div>`;
+  }
+  const saved = keyCard && (S.prompts || []).find((p) => p.kind === "loginLater" && p.id === keyCard && p.after === "saved");
+  if (saved) {
+    h += `<div class="card key-saved"><div class="t">${T("Đã lưu mật khẩu cho {origin}", { origin: esc(saved.origin) })}</div>
+      ${saved.user ? `<div class="d">${esc(saved.user)}</div>` : ""}
+      <div class="row"><button class="btn primary" data-act="key-done">${T("Xong")}</button>
+      <button class="btn" data-act="key-manage">${T("Quản lý mật khẩu")}</button></div></div>`;
   }
   if (calm()) h = h.replace(/<div class="card( perm| file)?"([^>]*)>/g, (m, k, rest) => `<div class="card${k || ""} has-ci"${rest}>${cardIcon(k)}`);
   // Chỉ vẽ lại khi thẻ đổi: thanh bên cập nhật liên tục, vẽ lại giữa lúc bấm thì cú bấm bị mất.
@@ -1731,6 +1758,8 @@ function doAct(a, el) {
     case "login-save": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: true });
     case "login-no": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: false });
     case "login-never": return send({ cmd: "login_save", id: +el?.dataset.cardId, save: false, never: true });
+    case "key-done": keyCard = 0; return renderCards();
+    case "key-manage": keyCard = 0; renderCards(); return send({ cmd: "open_settings" });
     case "peek-tab": return send({ cmd: "peek_to_tab" });
     case "peek-close": return send({ cmd: "peek_close" });
     case "settings-close": $("#panel").hidden = true; return;

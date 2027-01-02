@@ -967,7 +967,7 @@ pub struct Shell {
     /// Lời hỏi lưu mật khẩu mà người dùng vừa bấm "Không": giữ trong bộ nhớ (không ghi đĩa, không đưa ra giao diện)
     /// để nút chìa khoá trên thanh địa chỉ hỏi lại, như Chrome. Hết khi tab đóng hay ngủ, khi hỏi lưu lần khác
     /// trên trình duyệt đó, hoặc sau 10 phút.
-    login_later: TabCards<((String, String, String, bool), std::time::Instant)>,
+    login_later: TabCards<((String, String, String, bool), std::time::Instant, LoginAfter)>,
     /// Trang có ô tạo mật khẩu mới: (trình duyệt, địa chỉ) chờ người dùng chọn dùng mật khẩu mạnh.
     pending_gen: TabCards<String>,
     /// Trang có ô đăng nhập và có mật khẩu đã lưu: chờ người dùng bấm Điền (trình duyệt, địa chỉ khung chính, tên).
@@ -2446,6 +2446,11 @@ impl Shell {
                 Ok(()) => trf("Đã lưu mật khẩu cho {host}", &[("host", &host)]),
                 Err(e) => trf("Không lưu được mật khẩu: {e}", &[("e", &e.to_string())]),
             }).unwrap_or_default()));
+            // Đổi ý sau khi chọn không bao giờ: bỏ trang khỏi danh sách đó.
+            if self.settings.never_save_passwords.contains(&host) {
+                self.settings.never_save_passwords.retain(|h| h != &host);
+                self.settings.save(&profile());
+            }
         } else if never && !self.settings.never_save_passwords.contains(&host) {
             self.settings.never_save_passwords.push(host);
             self.settings.save(&profile());
@@ -7015,19 +7020,29 @@ d.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();consol
                 let front = self.card_front();
                 if let Some(card) = self.pending_login.take(id, &front) {
                     if !save && !never {
-                        self.login_later.offer(card.browser, card.tab, (card.payload, std::time::Instant::now()));
+                        self.login_later.offer(card.browser, card.tab, (card.payload, std::time::Instant::now(), LoginAfter::Later));
                         self.schedule_push();
                         return;
                     }
+                    // Sau "Lưu" hay "Không bao giờ" vẫn để nút chìa khoá trên thanh địa chỉ một lúc, để đổi ý được.
+                    // Đã lưu thì không giữ mật khẩu trong bộ nhớ nữa; chọn không bao giờ thì giữ, để bấm chìa khoá còn lưu được.
+                    let (url, user, pass, update) = card.payload.clone();
+                    let kept = if save { (url, user, String::new(), update) } else { (url, user, pass, update) };
+                    let after = if save { LoginAfter::Saved } else { LoginAfter::Never };
                     self.save_login_answer(card.payload, save, never);
+                    self.login_later.offer(card.browser, card.tab, (kept, std::time::Instant::now(), after));
                 }
                 self.schedule_push();
             }
             Command::LoginReoffer { id } => {
                 let front = self.card_front();
-                if let Some(card) = self.login_later.take(id, &front) {
-                    if card.payload.1.elapsed() < LOGIN_LATER_FOR {
-                        self.pending_login.offer(card.browser, card.tab, card.payload.0);
+                // Chìa khoá sau khi đã lưu chỉ mở bảng nhỏ ở thanh bên (không cần gì từ đây).
+                let saved = self.login_later.visible(&front).any(|c| c.id == id && c.payload.2 == LoginAfter::Saved);
+                if !saved {
+                    if let Some(card) = self.login_later.take(id, &front) {
+                        if card.payload.1.elapsed() < LOGIN_LATER_FOR {
+                            self.pending_login.offer(card.browser, card.tab, card.payload.0);
+                        }
                     }
                 }
                 self.schedule_push();
@@ -7670,9 +7685,12 @@ boxShadow:'0 0 0 1px {ring}, 0 22px 56px rgba(0,0,0,.34), 0 4px 14px rgba(0,0,0,
                     v.push(serde_json::json!({"kind": "login", "id": c.id, "origin": crate::vault::norm_host(url), "user": user, "update": update}));
                 }
                 // Chỉ tên trang, không có tên đăng nhập hay mật khẩu: đủ để hiện nút chìa khoá.
+                // Đã lưu thì kèm tên đăng nhập (như thẻ hỏi lưu vẫn hiện), không bao giờ kèm mật khẩu.
                 for c in self.login_later.visible(&card_front) {
                     if c.payload.1.elapsed() < LOGIN_LATER_FOR {
-                        v.push(serde_json::json!({"kind": "loginLater", "id": c.id, "origin": crate::vault::norm_host(&c.payload.0 .0)}));
+                        let saved = c.payload.2 == LoginAfter::Saved;
+                        v.push(serde_json::json!({"kind": "loginLater", "id": c.id, "origin": crate::vault::norm_host(&c.payload.0 .0),
+                            "after": c.payload.2.word(), "user": if saved { c.payload.0 .1.as_str() } else { "" }}));
                     }
                 }
                 for c in self.pending_gen.visible(&card_front) {
@@ -7977,12 +7995,28 @@ mod pane_tests {
 /// Tên miền chính (hai phần cuối) để so hai địa chỉ có cùng trang không: mail.google.com và docs.google.com là một.
 /// Tham số để Explorer mở thư mục chứa tệp và chọn tệp. Đường dẫn Windows không chứa ngoặc kép; có thì bỏ.
 #[cfg_attr(not(windows), allow(dead_code))]
+/// Người dùng đã trả lời thẻ hỏi lưu mật khẩu thế nào: nút chìa khoá trên thanh địa chỉ tuỳ theo đó.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoginAfter {
+    /// "Không": bấm chìa khoá thì hỏi lại.
+    Later,
+    /// "Không bao giờ": bấm chìa khoá thì hỏi lại, chọn Lưu thì bỏ trang khỏi danh sách không bao giờ.
+    Never,
+    /// "Lưu": bấm chìa khoá thì thấy đã lưu và đường tới trang mật khẩu.
+    Saved,
+}
+impl LoginAfter {
+    fn word(self) -> &'static str {
+        match self { LoginAfter::Later => "later", LoginAfter::Never => "never", LoginAfter::Saved => "saved" }
+    }
+}
+
 fn explorer_select_arg(path: &str) -> Option<String> {
     if path.is_empty() || path.contains('"') || path.contains('\0') { return None; }
     Some(format!("/select,\"{path}\""))
 }
 
-/// Nút chìa khoá hỏi lại lưu mật khẩu còn hiện bao lâu sau khi bấm "Không".
+/// Nút chìa khoá hỏi lại lưu mật khẩu còn hiện bao lâu sau khi trả lời thẻ hỏi lưu (Lưu, Không hay Không bao giờ).
 const LOGIN_LATER_FOR: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// JS cuộn trang tới kết quả tìm: y, h là vị trí kết quả trong khung trang (DIP), z là mức phóng to của trang.
