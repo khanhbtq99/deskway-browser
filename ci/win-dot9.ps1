@@ -111,6 +111,86 @@ $exe = Join-Path (Resolve-Path $Dir).Path "Deskway.exe"
 "===== bản này, ba theme ====="
 foreach ($look in "frost", "calm", "glass") { DragRound $exe "nay" $look -Count }
 
+# ----- Các cách kéo khác: tab đang ngủ, tab ghim, tab trong đảo, thanh địa chỉ ở trên, thanh bên bên phải. -----
+function DragOnce($name, $other) {
+  Start-Sleep 1
+  $st = Probe; $act = $st.active; $a = $st.active_view
+  $r = New-Object Q9+RECT; [Q9]::GetWindowRect($h, [ref]$r) | Out-Null
+  $from = RowPoint $other
+  if (-not $from -or -not $a) { Check "kéo: $name" $false "không đo được (tab $other, trang $($a -join ','))"; return }
+  $tx = [int]($r.L + $a[0] + $a[2] * 0.8); $ty = [int]($r.T + $a[1] + $a[3] * 0.5)
+  DragTo $from $tx $ty
+  $sp = @((Probe).split)
+  $log = (Select-String -Path $script:err -Pattern 'deskway-drag' -ErrorAction SilentlyContinue | Select-Object -Last 2 | ForEach-Object { $_.Line }) -join ' / '
+  Check "kéo: $name" ($sp.Count -ge 2 -and ($sp -contains $other)) "tab $other từ ($($from -join ',')) tới ($tx,$ty), trang đang xem ${act}: chia=[$($sp -join ',')] | $log"
+  Cmd '{"cmd":"unsplit"}'; Start-Sleep 1
+}
+foreach ($look in "glass", "frost") {
+  $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-kieu-$look"
+  Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b $base/dot8-link.html?c $base/dot8-link.html?d $base/dot8-link.html?e"
+  Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '"}}'); Start-Sleep 3
+  $ids = @(Tabs (Probe) | ForEach-Object { $_.id })
+  "Tab: $($ids -join ',')"
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  Cmd ('{"cmd":"sleep","tab":' + $ids[1] + '}'); Start-Sleep 2
+  DragOnce "$look tab đang ngủ" $ids[1]
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  Cmd ('{"cmd":"pin","tab":' + $ids[2] + ',"on":true}'); Start-Sleep 2
+  DragOnce "$look tab ghim" $ids[2]
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  Cmd ('{"cmd":"group","tabs":[' + $ids[3] + '],"name":"Dao"}'); Start-Sleep 2
+  DragOnce "$look tab trong đảo" $ids[3]
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4
+  DragOnce "$look thanh địa chỉ ở trên" $ids[4]
+  Cmd '{"cmd":"settings","patch":{"bar_top":false,"sidebar_right":true}}'; Start-Sleep 4
+  Cmd ('{"cmd":"activate","tab":' + $ids[0] + '}'); Start-Sleep 1
+  DragOnce "$look thanh bên bên phải" $ids[4]
+  Kill-Dw
+}
+
+# ----- Menu: hàng không chèn lên nhau khi nhãn xuống dòng; menu bo góc ở cửa sổ con không lộ khung vuông (ảnh để xem bằng mắt). -----
+function ShotWin($name) {
+  $f = Join-Path $out $name
+  try { $bmp = New-Object System.Drawing.Bitmap 1500, 860; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(20, 20, 0, 0, $bmp.Size); $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $bmp.Dispose() } catch { return }
+  "BEGIN-IMAGE dot9-$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($f)); "END-IMAGE"
+}
+function NoteUi($key, $js) {
+  Cmd ('ui:send({cmd:"test_note",key:"' + $key + '",value:""})')
+  Cmd ('ui:(()=>{let v;try{v=String(' + $js + ')}catch(e){v="err "+e}send({cmd:"test_note",key:"' + $key + '",value:v})})()')
+  (Probe).test_notes.$key
+}
+# Hàng nào có đáy thấp hơn đỉnh hàng kế tiếp (chèn lên nhau) trong menu ở tài liệu d.
+$overlapJs = '((d)=>{const m=d.getElementById("menu");if(!m||m.hidden)return "không mở";const b=[...m.querySelectorAll(":scope > button, :scope button")].filter(x=>x.offsetParent);let bad=[];for(let i=0;i+1<b.length;i++){const a=b[i].getBoundingClientRect(),c=b[i+1].getBoundingClientRect();if(Math.abs(a.left-c.left)<2&&c.top<a.bottom-0.5)bad.push(b[i].textContent.trim().slice(0,24))}return b.length+" hàng, rộng "+Math.round(m.getBoundingClientRect().width)+", chèn: "+(bad.join(" | ")||"không")})'
+foreach ($lang in "vi", "en") {
+  foreach ($look in "glass", "frost", "calm") {
+    $env:DESKWAY_PROFILE = Join-Path $env:RUNNER_TEMP "dot9-menu-$look-$lang"
+    Launch $exe "$base/dot8-link.html?a $base/dot8-link.html?b"
+    Cmd ('{"cmd":"settings","patch":{"look":"' + $look + '","language":"' + $lang + '","sidebar_width":220}}'); Start-Sleep 3
+    $st = Probe; $act = $st.active
+    $pt = RowPoint $act
+    if ($pt) {
+      [Q9]::SetCursorPos($pt[0], $pt[1]) | Out-Null; Start-Sleep -Milliseconds 300
+      [Q9]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Q9]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1.5
+      $v = NoteUi "ov" ($overlapJs + '(document)')
+      Check "menu tab ($look, $lang, thanh bên 220): hàng không chèn lên nhau" ("$v" -match "chèn: không$") "$v"
+      ShotWin "menu-tab-$look-$lang.jpg"
+      [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+    } else { Check "menu tab ($look, $lang)" $false "không đo được hàng tab" }
+    if ($lang -eq "vi") {
+      # Menu ở thanh địa chỉ trên trang: hiện trong cửa sổ con riêng.
+      Cmd '{"cmd":"settings","patch":{"bar_top":true}}'; Start-Sleep 4
+      Cmd 'ui:(()=>{const p=POPS["dw-top"];const b=p&&p.doc.getElementById("bar");if(!b)return;const r=b.getBoundingClientRect();b.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+60,clientY:r.top+r.height/2,view:p.win}))})()'; Start-Sleep 2
+      $v = NoteUi "ovt" ($overlapJs + '(POPS["dw-menu"].doc)')
+      $pop = (Probe).pops | Where-Object { $_.name -eq "dw-menu" } | Select-Object -First 1
+      Check "menu ở thanh trên ($look): hiện trong cửa sổ con, hàng không chèn" ($pop.visible -and "$v" -match "chèn: không$") "$v, cửa sổ con $($pop.screen -join ',')"
+      ShotWin "menu-thanh-tren-$look.jpg"
+      [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+    }
+    Kill-Dw
+  }
+}
+
 "===== các bản đã đăng (chỉ để biết bản nào bắt đầu hỏng) ====="
 foreach ($v in "0.2.220", "0.2.260", "0.2.273", "0.2.292") {
   $zip = Join-Path $env:RUNNER_TEMP "dw-$v.zip"; $dst = Join-Path $env:RUNNER_TEMP "dw-$v"

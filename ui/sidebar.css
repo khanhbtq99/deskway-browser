@@ -701,7 +701,8 @@ body.centerbar .suggest { position: static; box-shadow: none; background: transp
 
 /* Menu, thẻ, nút: một tấm nổi, viền mảnh, bóng nhẹ. */
 .menu { border-radius: 10px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--line); }
-.menu button { height: 30px; border-radius: 6px; font-size: 13.5px; }
+/* Chiều cao tối thiểu, không cố định: nhãn dài xuống dòng (menu không rộng hơn thanh bên) thì hàng cao theo, không chèn lên hàng dưới. */
+.menu button { min-height: 30px; padding-top: 6px; padding-bottom: 6px; border-radius: 6px; font-size: 13.5px; }
 .menu button:hover, :root[data-theme="light"] .menu button:hover { background: var(--card); }
 .card { background: var(--raised); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), var(--hi); }
 .btn { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); border-radius: 7px; }

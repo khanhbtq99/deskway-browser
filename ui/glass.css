@@ -74,7 +74,7 @@
 .lg-on { position: relative; isolation: isolate; }
 .lg-lens { display: block; position: absolute; z-index: -2; }
 .compact #lg { visibility: hidden; }
-.lg-slab { position: absolute; z-index: -1; pointer-events: none; will-change: transform; border-radius: 13px; box-shadow: var(--gl-shadow); }
+.lg-slab { position: absolute; z-index: -1; pointer-events: none; will-change: transform; border-radius: 13px; overflow: hidden; box-shadow: var(--gl-shadow); }
 .bar.lg-on::before, .foot.lg-on::before, .lg-slab::after {
   content: ""; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; z-index: 3; border-radius: inherit; padding: 1px; background: var(--gl-rim); pointer-events: none; opacity: 1;
   -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -220,7 +220,10 @@
 .siteinfo .si-section { border-radius: 16px; }
 .popup-mark { border-radius: 50%; }
 /* Cửa sổ con nằm trên trang web: Windows không cho lớp nổi trong suốt. Nó tự vẽ phần ảnh nền ở chỗ của mình, kính nằm trên đó. */
-body.pop:not([data-pop="dw-top"]):not([data-pop="dw-div"]) { background: var(--bg); }
+/* Cửa sổ con của menu, gợi ý, thẻ là hình chữ nhật, còn menu và thẻ bo góc: nền cửa sổ và ảnh nền phải trong suốt, không thì
+   lộ một khung vuông quanh góc bo. Kính của menu tự vẽ phần ảnh nền của nó (tấm .lg-slab), không cần ảnh nền của cả cửa sổ. */
+body.pop:not([data-pop="dw-top"]):not([data-pop="dw-div"]) { background: transparent; }
+body.pop:not([data-pop="dw-top"]):not([data-pop="dw-div"]) > #lg > canvas { display: none; }
 .pop .menu, .pop .suggest { border-radius: 14px; backdrop-filter: none; }
 .pop .menu:not(.lg-on), .pop .suggest:not(.lg-on) { background: var(--g-solid); box-shadow: var(--g-rim), 0 0 0 1px var(--line); }
 .pop .card { border-radius: 14px; }
